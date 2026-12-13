@@ -102,6 +102,15 @@ configure<ApplicationExtension> {
     buildFeatures {
         compose = true
     }
+    // Tes tangkapan layar (Robolectric) butuh resource Android
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "3g"
+            }
+        }
+    }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
     }
@@ -173,6 +182,12 @@ dependencies {
 
     // Test dependencies
     testImplementation(libs.junit)
+    // Tes tangkapan layar berbagai ukuran layar / huruf (Robolectric + Compose test)
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation("androidx.test:core-ktx:1.7.0")
+    testImplementation("androidx.test.ext:junit-ktx:1.3.0")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
