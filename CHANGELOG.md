@@ -1,5 +1,32 @@
 # Changelog - Penagaya App
 
+## Versi 2.0.1 — 13 Desember 2026
+
+### 📅 Kalender
+* **Tanggal Hijriah mengikuti pengumuman LF PBNU (NU Online).** Data awal bulan diperbarui otomatis dari internet, tanpa perlu memperbarui aplikasi. Hari ini tampil 3 Rajab 1448 H (sebelumnya 4 Rajab, versi Ummul Qura).
+* **Tanda Libur Nasional & Cuti Bersama sesuai SKB 3 Menteri** (2026 dan 2027): libur nasional berwarna merah, cuti bersama oranye, plus daftar "Hari Libur Bulan Ini" di bawah kalender.
+
+### 📷 Kamera GPS
+* **Pratinjau sama persis dengan hasil jepretan** (posisi, ukuran, dan isi watermark).
+* Jam pada foto kini sesuai waktu tombol ditekan, bukan waktu GPS terakhir.
+* Jam, tanggal, atau lokasi yang dimatikan benar-benar tidak muncul di foto.
+* Warna foto dibiarkan asli kamera, sama seperti di pratinjau.
+
+### 📱 Tampilan
+* Rapi di HP kecil, HP besar, tablet, dan saat huruf HP diperbesar (pembesaran huruf dibatasi 130%).
+* Kalender, beranda, menu, dan form aktivitas tidak lagi terpotong atau pecah baris.
+* Ikon tombol menu diganti ikon kotak 2×2 (Layanan Lainnya); indikator tarik di panel Menu & Catatan dihapus.
+* Subjudul beranda kini "SuperApp".
+
+### ✍️ Tambah Aktivitas
+* Tab hari otomatis bergeser ke hari ini saat form dibuka.
+* Kartu "Ganti Materi Cepat" dihapus agar form lebih ringkas.
+
+### 🔔 Lainnya
+* **Pemberitahuan pembaruan otomatis:** aplikasi memberi tahu bila ada versi baru di GitHub, lengkap dengan catatan pembaruan dan tombol unduh. Bisa dicek manual lewat Info → Cek Pembaruan.
+
+---
+
 ## Pembaruan 2.0 — 13 Desember 2026
 
 ### 🐞 Perbaikan

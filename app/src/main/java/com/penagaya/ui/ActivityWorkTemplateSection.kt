@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -161,24 +163,20 @@ fun ActivityWorkTemplateSection(
     val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
     val textMuted = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
 
-    // Palet warna chip materi
-    val materiList = remember {
-        listOf(
-            "Al-Qur'an" to "Al-Qur'an (tajwid/tahsin)",
-            "Fikih Ibadah" to "Fikih Ibadah praktis",
-            "Aqidah & Akhlak" to "Aqidah dan Akhlakul Karimah",
-            "Keluarga Sakinah" to "pembinaan Keluarga Sakinah",
-            "Moderasi Beragama" to "Moderasi Beragama dan wawasan kebangsaan",
-            "Zakat & Wakaf" to "literasi Zakat, Infaq, Sedekah, dan Wakaf"
-        )
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
     ) {
         // --- 1. PINNED: BARIS TAB HARI & AKSI (DI ATAS GARIS MERAH, TETAP DIAM SAAT SCROLL) ---
         val scrollState = rememberScrollState()
+        // Posisi setiap tab hari, agar baris bisa otomatis digeser ke tab yang aktif
+        val tabPositions = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        LaunchedEffect(activeTabCode, tabPositions[activeTabCode]) {
+            val x = tabPositions[activeTabCode] ?: return@LaunchedEffect
+            val leftPadding = with(density) { 24.dp.roundToPx() }
+            scrollState.animateScrollTo((x - leftPadding).coerceIn(0, scrollState.maxValue))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -261,6 +259,9 @@ fun ActivityWorkTemplateSection(
                             shape = RoundedCornerShape(50),
                             spotColor = if (isKondisional) Color(0xFFF59E0B).copy(alpha = 0.35f) else Color(0xFF0072FF).copy(alpha = 0.3f)
                         )
+                        .onGloballyPositioned { coords ->
+                            tabPositions[dayKey.code] = coords.positionInParent().x.toInt()
+                        }
                         .then(borderModifier)
                         .background(tabBg, RoundedCornerShape(50))
                         .clip(RoundedCornerShape(50))
@@ -310,89 +311,6 @@ fun ActivityWorkTemplateSection(
                 .verticalScroll(contentScrollState)
                 .padding(bottom = 24.dp)
         ) {
-            // --- CHIP GANTI MATERI CEPAT (NEUMORPHIC CARD) ---
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(2.dp, RoundedCornerShape(18.dp), spotColor = Color(0xFF0F172A).copy(alpha = 0.05f))
-                .background(
-                    if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.7f) else Color(0xFFF8FAFC),
-                    RoundedCornerShape(18.dp)
-                )
-                .border(
-                    1.dp,
-                    if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                    RoundedCornerShape(18.dp)
-                )
-                .padding(13.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "Ganti Materi Cepat",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textColor
-                    )
-                }
-                Text(
-                    text = "1x klik untuk ganti tema",
-                    fontSize = 11.sp,
-                    color = textMuted
-                )
-            }
-
-            Spacer(modifier = Modifier.height(9.dp))
-
-            val materiScroll = rememberScrollState()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(materiScroll),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                materiList.forEach { (label, valueString) ->
-                    Surface(
-                        onClick = {
-                            val newWork = replaceMateriInWork(workDescription, valueString)
-                            onUpdateWorkDescription(newWork)
-                            Toast.makeText(context, "Materi diubah: $label", Toast.LENGTH_SHORT).show()
-                        },
-                        shape = RoundedCornerShape(50),
-                        color = if (isDarkTheme) Color(0xFF0F172A) else Color.White,
-                        shadowElevation = 1.dp,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
-                        )
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = textColor,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
         // --- DAFTAR KARTU TEMPLATE UNTUK TAB AKTIF ---
         val currentTabTemplates = remember(templates, activeTabCode) {
             templates.filter { it.dayKey.equals(activeTabCode, ignoreCase = true) }

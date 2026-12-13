@@ -191,6 +191,7 @@ import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.FormatStrikethrough
 
 import android.widget.Toast
+import androidx.compose.material.icons.rounded.GridView
 import com.penagaya.R
 import com.penagaya.data.database.entity.Activity
 import com.penagaya.util.PdfExporter
@@ -448,6 +449,54 @@ fun MainScreen(
     }
     
     val scope = rememberCoroutineScope()
+
+    // ===== Pemberitahuan pembaruan dari GitHub Releases =====
+    var availableUpdate by remember { mutableStateOf<com.penagaya.util.UpdateChecker.UpdateInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(4000) // beri waktu aplikasi selesai tampil dulu
+        val result = com.penagaya.util.UpdateChecker.check(context, manual = false)
+        if (result is com.penagaya.util.UpdateChecker.Result.Available) availableUpdate = result.info
+    }
+    val checkUpdateManually: () -> Unit = {
+        if (!isCheckingUpdate) {
+            isCheckingUpdate = true
+            Toast.makeText(context, "Memeriksa pembaruan…", Toast.LENGTH_SHORT).show()
+            scope.launch {
+                when (val result = com.penagaya.util.UpdateChecker.check(context, manual = true)) {
+                    is com.penagaya.util.UpdateChecker.Result.Available -> availableUpdate = result.info
+                    is com.penagaya.util.UpdateChecker.Result.UpToDate ->
+                        Toast.makeText(context, "Anda sudah memakai versi terbaru (${result.latestTag}).", Toast.LENGTH_LONG).show()
+                    is com.penagaya.util.UpdateChecker.Result.Failed ->
+                        Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                    com.penagaya.util.UpdateChecker.Result.Skipped -> Unit
+                }
+                isCheckingUpdate = false
+            }
+        }
+    }
+    availableUpdate?.let { info ->
+        UpdateDialog(
+            info = info,
+            isDarkTheme = isDarkTheme,
+            onDownload = {
+                availableUpdate = null
+                try {
+                    context.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(info.apkUrl))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Tidak ada browser untuk mengunduh pembaruan.", Toast.LENGTH_LONG).show()
+                }
+            },
+            onLater = { availableUpdate = null },
+            onSkip = {
+                com.penagaya.util.UpdateChecker.skip(context, info)
+                availableUpdate = null
+            }
+        )
+    }
     
     val focusManager = LocalFocusManager.current
     // Reminders persistence
@@ -1978,7 +2027,7 @@ fun MainScreen(
                                                 shape = RoundedCornerShape(4.dp),
                                                 color = if (isDarkTheme) Color(0xFF0D9488).copy(alpha = 0.25f) else Color(0xFFCCFBF1)
                                             ) {
-                                                Text(
+                                                AutoSizeText(
                                                     text = "GoPay",
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -2011,6 +2060,15 @@ fun MainScreen(
                     )
                 ) {
                     Text("Tutup", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = checkUpdateManually,
+                    enabled = !isCheckingUpdate,
+                    colors = ButtonDefaults.textButtonColors(contentColor = primaryTeal)
+                ) {
+                    Text(if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan", fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -2578,7 +2636,7 @@ fun MainScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Edisi Kopi Nusantara",
+                        text = "SuperApp",
                         style = when (screenHeight) {
                             ScreenHeight.SHORT -> MaterialTheme.typography.bodySmall
                             ScreenHeight.TALL -> MaterialTheme.typography.bodyMedium
@@ -3170,8 +3228,8 @@ fun MainScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = "Menu",
+                                imageVector = Icons.Rounded.GridView,
+                                contentDescription = "Layanan Lainnya",
                                 modifier = Modifier.size(circleIconSize),
                                 tint = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
                             )
@@ -3285,13 +3343,12 @@ fun MainScreen(
                                     tint = Color.White
                                 )
                                 Spacer(Modifier.width(if (screenSize == ScreenSize.SMALL) 4.dp else 6.dp))
-                                Text(
+                                AutoSizeText(
                                     text = stringResource(R.string.add_activity),
                                     fontSize = if (screenSize == ScreenSize.SMALL) 11.5.sp else responsiveTextSize.small,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = Color.White
+                                    color = Color.White,
+                                    minScale = 0.7f
                                 )
                             }
                         }
@@ -3704,7 +3761,7 @@ fun MainScreen(
                                     if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0)
                                 )
                             ) {
-                                Text(
+                                AutoSizeText(
                                     text = if (searchQuery.isNotBlank()) "${activities.size} hasil" else "Total: ${activities.size}",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -3807,6 +3864,7 @@ fun MainScreen(
                                     Spacer(modifier = Modifier.width(10.dp))
 
                                     // 3. Kolom teks: Judul & Keterangan
+                                    val compactItem = effectiveWidthDp() < 330f
                                     Column(
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -3828,6 +3886,15 @@ fun MainScreen(
                                             color = if (isMarked) (if (isDarkTheme) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f) else Color(0xFF64748B)) else perDateTextColor.copy(alpha = 0.75f),
                                             lineHeight = 16.sp
                                         )
+                                        if (compactItem) {
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = SimpleDateFormat("dd/MM/yy", Locale.getDefault()).format(Date(activity.date)),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)
+                                            )
+                                        }
                                     }
 
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -3836,8 +3903,8 @@ fun MainScreen(
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Tanggal & Ikon Kalender
-                                        Row(
+                                        // Tanggal & Ikon Kalender (di layar sempit tanggal pindah ke bawah deskripsi)
+                                        if (!compactItem) Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.padding(end = 6.dp)
                                         ) {
@@ -4067,19 +4134,13 @@ fun MainScreen(
                     .fillMaxHeight(currentHeightFraction)
                     .animateContentSize() // Smooth resize
             ) {
-                // Custom Handle UI - Indikator tarik ke atas & ke bawah
+                // Area tarik tak terlihat (indikator panah dihilangkan); panel tetap bisa ditarik
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(34.dp)
-                        .then(draggableModifier),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SheetDragHandleIndicator(
-                        isDarkTheme = isDarkTheme,
-                        isExpanded = currentHeightFraction >= 0.98f
-                    )
-                }
+                        .height(22.dp)
+                        .then(draggableModifier)
+                )
 
                 val sheetScrollState = rememberScrollState()
 
@@ -4407,7 +4468,7 @@ fun MainScreen(
                                         color = Color(0xFF00AED6).copy(alpha = if (isDarkTheme) 0.25f else 0.12f),
                                         border = BorderStroke(1.dp, Color(0xFF00AED6).copy(alpha = if (isDarkTheme) 0.45f else 0.25f))
                                     ) {
-                                        Text(
+                                        AutoSizeText(
                                             text = "GoPay",
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
@@ -4507,19 +4568,13 @@ fun MainScreen(
                         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
             ) {
-                // Sleek Semi-transparent Drag Capsule - Indikator tarik ke atas & ke bawah
+                // Area tarik tak terlihat (indikator panah dihilangkan); panel tetap bisa ditarik
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(34.dp)
-                        .then(draggableModifier),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SheetDragHandleIndicator(
-                        isDarkTheme = isDarkTheme,
-                        isExpanded = heightAnimatable.value >= 0.98f
-                    )
-                }
+                        .height(22.dp)
+                        .then(draggableModifier)
+                )
 
                 Column(
                     modifier = Modifier
@@ -5172,95 +5227,6 @@ fun MainScreen(
 }
 
 @Composable
-private fun SheetDragHandleIndicator(
-    isDarkTheme: Boolean,
-    isExpanded: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "dragHandlePulse")
-    val chevronOffset by infiniteTransition.animateFloat(
-        initialValue = -1.2f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "chevronOffset"
-    )
-
-    val surfaceBg = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.55f) else Color(0xFFF1F5F9).copy(alpha = 0.9f)
-    val surfaceBorder = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFCBD5E1).copy(alpha = 0.8f)
-    val handleColor = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
-
-    Surface(
-        shape = RoundedCornerShape(13.dp),
-        color = surfaceBg,
-        border = BorderStroke(1.dp, surfaceBorder),
-        modifier = modifier
-    ) {
-        Canvas(
-            modifier = Modifier
-                .width(52.dp)
-                .height(26.dp)
-        ) {
-            val strokeWidth = 2.2.dp.toPx()
-            val chevronWidth = 6.dp.toPx()
-            val chevronHeight = 3.dp.toPx()
-            val barWidth = 24.dp.toPx()
-            val barHeight = 3.dp.toPx()
-
-            val centerX = size.width / 2f
-            val centerY = size.height / 2f
-
-            // 1. Up chevron (︿) - Menunjukkan bisa ditarik ke atas (expand)
-            val upAlpha = if (isExpanded) 0.20f else 1f
-            val upOffsetPx = if (isExpanded) 0f else chevronOffset.dp.toPx()
-            val upChevronY = (centerY - 7.5.dp.toPx()) + upOffsetPx
-            val upPath = Path().apply {
-                moveTo(centerX - chevronWidth, upChevronY + chevronHeight)
-                lineTo(centerX, upChevronY)
-                lineTo(centerX + chevronWidth, upChevronY + chevronHeight)
-            }
-            drawPath(
-                path = upPath,
-                color = handleColor.copy(alpha = handleColor.alpha * upAlpha),
-                style = Stroke(
-                    width = strokeWidth,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
-
-            // 2. Middle horizontal bar (——) - Pegangan utama
-            drawRoundRect(
-                color = handleColor,
-                topLeft = Offset(centerX - barWidth / 2f, centerY - barHeight / 2f),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
-            )
-
-            // 3. Down chevron (﹀) - Menunjukkan bisa ditarik ke bawah (collapse/close)
-            val downOffsetPx = if (isExpanded) 0f else -chevronOffset.dp.toPx()
-            val downChevronY = (centerY + 7.5.dp.toPx()) + downOffsetPx
-            val downPath = Path().apply {
-                moveTo(centerX - chevronWidth, downChevronY - chevronHeight)
-                lineTo(centerX, downChevronY)
-                lineTo(centerX + chevronWidth, downChevronY - chevronHeight)
-            }
-            drawPath(
-                path = downPath,
-                color = handleColor,
-                style = Stroke(
-                    width = strokeWidth,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
-        }
-    }
-}
-
-@Composable
 private fun ModernFeatureGridItem(
     modifier: Modifier = Modifier,
     title: String,
@@ -5338,7 +5304,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
     val idLocale = remember { java.util.Locale("id", "ID") }
     val dayName = remember(date) { date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", idLocale)) }
     val masehiDate = remember(date) { date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", idLocale)) }
-    val hijri = remember(date) { CalendarUtils.formatHijriDate(date) }
+    val hijri = remember(date, CalendarUtils.dataVersion.intValue) { CalendarUtils.formatHijriDate(date) }
     val jawaPasaran = remember(date) { CalendarUtils.javanesePasaran(date) }
 
     val cardBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
@@ -5376,7 +5342,8 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
@@ -5391,13 +5358,12 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                             modifier = Modifier.size(15.dp)
                         )
                     }
-                    Text(
+                    AutoSizeText(
                         text = "Kalender & Penanggalan",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = titleColor
-                        )
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = titleColor,
+                        minScale = 0.65f
                     )
                 }
 
@@ -5405,13 +5371,11 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = "Buka Kalender",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.5.sp,
-                            color = accentColor
-                        )
+                    AutoSizeText(
+                        text = if (effectiveWidthDp() < 330f) "Buka" else "Buka Kalender",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor
                     )
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowRight,
@@ -5736,12 +5700,13 @@ private fun CalendarDialog(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .padding(horizontal = 10.dp)
+                            .weight(1f, fill = false)
+                            .padding(horizontal = 6.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { showMonthYearPicker = true }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text(
+                        AutoSizeText(
                             text = ym.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale("id","ID")) + " " + ym.year,
                             fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -5755,7 +5720,7 @@ private fun CalendarDialog(
                             color = if (isDarkTheme) Color(0x33F59E0B) else Color(0xFFFEF3C7),
                             border = BorderStroke(0.8.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
                         ) {
-                            Text(
+                            AutoSizeText(
                                 text = "🌙 $hijriHeader",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -5983,10 +5948,16 @@ private fun CalendarDialog(
                                     .padding(vertical = 9.dp, horizontal = 2.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                listOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu").forEachIndexed { index, dayName ->
+                                // Layar sempit / huruf besar: pakai nama hari singkat
+                                val dayNames = if (effectiveWidthDp() < 400f)
+                                    listOf("Ahad", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
+                                else listOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+                                dayNames.forEachIndexed { index, dayName ->
                                     val isSun = index == 0
                                     Text(
                                         text = dayName,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.weight(1f),
                                         textAlign = TextAlign.Center,
                                         color = if (isSun) {
@@ -5996,7 +5967,7 @@ private fun CalendarDialog(
                                         },
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = if (isSun) FontWeight.Bold else FontWeight.SemiBold,
-                                            fontSize = 12.sp,
+                                            fontSize = cappedSp(12f),
                                             letterSpacing = 0.2.sp
                                         )
                                     )
@@ -6035,6 +6006,10 @@ private fun CalendarDialog(
                                             val isSunday = cellDate.dayOfWeek == java.time.DayOfWeek.SUNDAY
                                             val pasaran = CalendarUtils.javanesePasaran(cellDate)
                                             val hijriDay = CalendarUtils.hijriDayOfMonth(cellDate)
+                                            // Hari libur SKB 3 Menteri: libur nasional = merah (seperti Minggu), cuti bersama = oranye
+                                            val holiday = com.penagaya.util.HolidayUtils.holidayFor(cellDate)
+                                            val isRedDay = isSunday || holiday?.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
+                                            val isCutiBersama = !isRedDay && holiday?.type == com.penagaya.util.HolidayUtils.Type.CUTI_BERSAMA
                                             val hasReminder = reminders[cellDate]?.isNotEmpty() == true
                                             val hasActivity = remember(cellDate, activities) {
                                                 activities.any { activity ->
@@ -6080,7 +6055,18 @@ private fun CalendarDialog(
                                                                     ),
                                                                     shape = RoundedCornerShape(16.dp)
                                                                 )
-                                                        } else if (isSunday) {
+                                                        } else if (isCutiBersama) {
+                                                            Modifier
+                                                                .background(
+                                                                    color = if (isDarkTheme) Color(0x26F59E0B) else Color(0x1AF59E0B),
+                                                                    shape = RoundedCornerShape(14.dp)
+                                                                )
+                                                                .border(
+                                                                    width = 0.8.dp,
+                                                                    color = if (isDarkTheme) Color(0x40F59E0B) else Color(0x33F59E0B),
+                                                                    shape = RoundedCornerShape(14.dp)
+                                                                )
+                                                        } else if (isRedDay) {
                                                             Modifier
                                                                 .shadow(
                                                                     elevation = 2.dp,
@@ -6123,13 +6109,14 @@ private fun CalendarDialog(
                                                     Text(
                                                         text = currentDayNumber.toString(),
                                                         style = MaterialTheme.typography.bodyLarge.copy(
-                                                            fontWeight = if (isSelected || isSunday) FontWeight.ExtraBold else FontWeight.Bold,
-                                                            fontSize = 15.sp,
+                                                            fontWeight = if (isSelected || isRedDay || isCutiBersama) FontWeight.ExtraBold else FontWeight.Bold,
+                                                            fontSize = cappedSp(15f),
                                                             letterSpacing = (-0.2).sp
                                                         ),
                                                         color = when {
                                                             isSelected -> Color.White
-                                                            isSunday -> if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
+                                                            isRedDay -> if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
+                                                            isCutiBersama -> if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
                                                             else -> if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
                                                         }
                                                     )
@@ -6138,12 +6125,13 @@ private fun CalendarDialog(
                                                     Text(
                                                         text = pasaran,
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 8.5.sp,
+                                                            fontSize = cappedSp(8.5f),
                                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                                         ),
                                                         color = when {
                                                             isSelected -> Color(0xFFD1FAE5)
-                                                            isSunday -> if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                                                            isRedDay -> if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                                                            isCutiBersama -> if (isDarkTheme) Color(0xFFFCD34D) else Color(0xFFB45309)
                                                             else -> if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
                                                         },
                                                         maxLines = 1,
@@ -6155,7 +6143,7 @@ private fun CalendarDialog(
                                                     Text(
                                                         text = hijriDay.toString(),
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 8.5.sp,
+                                                            fontSize = cappedSp(8.5f),
                                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                                         ),
                                                         color = when {
@@ -6217,6 +6205,74 @@ private fun CalendarDialog(
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
+
+                // Daftar Libur Nasional & Cuti Bersama (SKB 3 Menteri) bulan ini
+                val monthHolidays = remember(ym, com.penagaya.util.HolidayUtils.dataVersion.intValue) {
+                    com.penagaya.util.HolidayUtils.holidaysIn(ym)
+                }
+                if (monthHolidays.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.88f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color(0xFFFECACA)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(Color(0xFFEF4444), CircleShape)
+                                )
+                                Text(
+                                    "Hari Libur Bulan Ini (SKB 3 Menteri)",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+                                )
+                            }
+                            monthHolidays.forEach { h ->
+                                val isLibur = h.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
+                                val accent = if (isLibur) Color(0xFFEF4444) else Color(0xFFD97706)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = h.date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale("id", "ID"))),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = accent,
+                                        modifier = Modifier.width(78.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = h.name,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1E293B)
+                                        )
+                                        Text(
+                                            text = h.type.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = accent
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
 
                 // Reminders list below calendar for current month (scrollable)
                 val monthReminders = remember(reminders, ym) {
@@ -7334,7 +7390,7 @@ fun AddEditActivityDialog(
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
+                            AutoSizeText(
                                 text = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(selectedDate)),
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,

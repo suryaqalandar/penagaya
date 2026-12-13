@@ -15,8 +15,8 @@ configure<ApplicationExtension> {
         applicationId = "com.penagaya"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -27,6 +27,15 @@ configure<ApplicationExtension> {
     }
 
     signingConfigs {
+        // Kunci debug tetap yang disimpan di repo. Tanpa ini setiap build debug di
+        // GitHub Actions memakai kunci acak, sehingga APK debug tidak bisa saling menimpa.
+        // Kunci ini hanya untuk build debug dan bukan rahasia.
+        getByName("debug") {
+            storeFile = rootProject.file("app/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_FILE")
             if (!keystorePath.isNullOrBlank()) {
@@ -59,6 +68,11 @@ configure<ApplicationExtension> {
             isPseudoLocalesEnabled = false
         }
         debug {
+            // APK debug terpasang sebagai aplikasi terpisah ("Penagaya Debug")
+            // sehingga tidak menimpa APK rilis dan datanya pun terpisah.
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = true
@@ -87,6 +101,15 @@ configure<ApplicationExtension> {
     }
     buildFeatures {
         compose = true
+    }
+    // Tes tangkapan layar (Robolectric) butuh resource Android
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "3g"
+            }
+        }
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
@@ -159,6 +182,12 @@ dependencies {
 
     // Test dependencies
     testImplementation(libs.junit)
+    // Tes tangkapan layar berbagai ukuran layar / huruf (Robolectric + Compose test)
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation("androidx.test:core-ktx:1.7.0")
+    testImplementation("androidx.test.ext:junit-ktx:1.3.0")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

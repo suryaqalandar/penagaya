@@ -42,3 +42,6 @@ Thumbs.db
 /search_to_file.py
 /update_camera.ps1
 
+
+# Kunci debug bersama (bukan rahasia): agar APK debug dari GitHub Actions bisa saling menimpa
+!app/debug.keystore

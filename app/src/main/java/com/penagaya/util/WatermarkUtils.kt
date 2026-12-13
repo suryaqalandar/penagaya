@@ -95,6 +95,63 @@ object WatermarkUtils {
      * Enhanced high-accuracy GPS Watermark engine with Live Maps & Clean Layouts
      * Mengikuti 100% gaya foto referensi pengguna (Timemark Penagaya).
      */
+    /** Isi watermark Timemark Penagaya. Dipakai bersama oleh pratinjau kamera dan hasil jepretan. */
+    data class TimemarkContent(
+        val timeString: String?,
+        val dateString: String?,
+        val dayString: String?,
+        val addressString: String?,
+        val coordString: String?,
+        val customNote: String?,
+        val mapBitmap: Bitmap?
+    )
+
+    /**
+     * Susun isi watermark dari pengaturan kamera. Pratinjau dan hasil jepretan WAJIB memakai fungsi ini
+     * dengan data yang sama agar hasilnya identik.
+     */
+    fun buildTimemarkContent(
+        locationDetails: GpsLocationDetails?,
+        timeMillis: Long,
+        showDate: Boolean,
+        showTime: Boolean,
+        showLocation: Boolean,
+        showMap: Boolean,
+        customNote: String?
+    ): TimemarkContent {
+        val now = Date(timeMillis)
+        val idLocale = Locale("id", "ID")
+        val hasFix = locationDetails != null && (locationDetails.latitude != 0.0 || locationDetails.longitude != 0.0)
+        return TimemarkContent(
+            timeString = if (showTime) SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) else null,
+            dateString = if (showDate) SimpleDateFormat("d MMMM yyyy", idLocale).format(now) else null,
+            dayString = if (showDate) SimpleDateFormat("EEEE", idLocale).format(now).replaceFirstChar { it.uppercase() } else null,
+            addressString = if (showLocation) {
+                locationDetails?.fullAddress?.takeIf { it.isNotBlank() }
+                    ?: locationDetails?.ddCoordinates?.takeIf { hasFix && it.isNotBlank() }
+                    ?: "Mencari sinyal GPS..."
+            } else null,
+            coordString = if (showLocation) {
+                if (hasFix) formatTimemarkCoordinates(locationDetails!!.latitude, locationDetails.longitude)
+                else "Koordinat: Mencari sinyal GPS..."
+            } else null,
+            customNote = customNote?.takeIf { it.isNotBlank() },
+            mapBitmap = if (showMap) {
+                locationDetails?.mapBitmap ?: GpsMapHelper.createProceduralMap(
+                    locationDetails?.latitude ?: 0.0,
+                    locationDetails?.longitude ?: 0.0,
+                    256,
+                    locationDetails?.headingDegrees ?: 0f
+                )
+            } else null
+        )
+    }
+
+    /** Gambar watermark Timemark pada kanvas berukuran [width] x [height] (pratinjau maupun foto). */
+    fun drawTimemark(canvas: Canvas, width: Int, height: Int, content: TimemarkContent) {
+        drawPenagayaTimemarkWatermark(canvas, width, height, content)
+    }
+
     fun applyGpsWatermark(
         context: Context,
         inputBitmap: Bitmap,
@@ -107,246 +164,224 @@ object WatermarkUtils {
         locationDetails: GpsLocationDetails? = null,
         customNote: String? = null,
         showAltitude: Boolean = true,
-        showAccuracy: Boolean = true
+        showAccuracy: Boolean = true,
+        timeMillis: Long = System.currentTimeMillis()
     ): Bitmap {
+        // Warna foto dibiarkan asli (tanpa color grading) agar sama dengan yang terlihat di pratinjau
         val resultBitmap = inputBitmap.copy(Bitmap.Config.ARGB_8888, true)
-        val width = resultBitmap.width
-        val height = resultBitmap.height
         val canvas = Canvas(resultBitmap)
-
-        // 1. Image Enhancement (Warna natural & jernih)
-        applyColorGrading(inputBitmap, canvas, width, height)
-
-        // 2. Format data persis dengan tampilan Live Preview di kamera
-        val timestamp = locationDetails?.timestampMillis ?: System.currentTimeMillis()
-        val now = Date(timestamp)
-
-        val timeString = if (showTime) {
-            SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-        } else null
-
-        val dateString = if (showDate) {
-            SimpleDateFormat("d MMMM yyyy", Locale("id", "ID")).format(now)
-        } else null
-
-        val dayString = if (showDate) {
-            SimpleDateFormat("EEEE", Locale("id", "ID")).format(now)
-        } else null
-
-        val addressString = if (showLocation) {
-            locationDetails?.fullAddress?.takeIf { it.isNotBlank() }
-                ?: locationDetails?.ddCoordinates?.takeIf { it.isNotBlank() }
-                ?: "Mencari sinyal GPS..."
-        } else null
-
-        val coordString = if (showLocation && locationDetails != null && (locationDetails.latitude != 0.0 || locationDetails.longitude != 0.0)) {
-            formatTimemarkCoordinates(locationDetails.latitude, locationDetails.longitude)
-        } else if (showLocation) {
-            "Koordinat: Mencari sinyal GPS..."
-        } else null
-
-        val heading = locationDetails?.headingDegrees ?: 0f
-
-        val mapBitmap = if (showMap) {
-            locationDetails?.mapBitmap ?: GpsMapHelper.createProceduralMap(
-                locationDetails?.latitude ?: 0.0,
-                locationDetails?.longitude ?: 0.0,
-                256,
-                heading
-            )
-        } else null
-
-        // 3. Render watermark Timemark Penagaya persis gambar referensi
-        drawPenagayaTimemarkWatermark(
-            canvas = canvas,
-            width = width,
-            height = height,
-            mapBitmap = mapBitmap,
-            timeString = timeString,
-            dateString = dateString,
-            dayString = dayString,
-            addressString = addressString,
-            coordString = coordString,
-            customNote = customNote,
-            headingDegrees = heading
+        val content = buildTimemarkContent(
+            locationDetails = locationDetails,
+            timeMillis = timeMillis,
+            showDate = showDate,
+            showTime = showTime,
+            showLocation = showLocation,
+            showMap = showMap,
+            customNote = customNote
         )
-
+        drawPenagayaTimemarkWatermark(canvas, resultBitmap.width, resultBitmap.height, content)
         return resultBitmap
     }
 
     /**
-     * Render Watermark Gaya Timemark Asli (100% presisi matematis dan seragam di semua rasio layar)
+     * Render watermark Timemark Penagaya. Semua ukuran (termasuk bayangan teks) proporsional terhadap
+     * lebar gambar, sehingga pratinjau di layar dan foto beresolusi penuh tampil identik.
+     * Elemen yang dimatikan benar-benar tidak digambar.
      */
     private fun drawPenagayaTimemarkWatermark(
         canvas: Canvas,
         width: Int,
         height: Int,
-        mapBitmap: Bitmap?,
-        timeString: String?,
-        dateString: String?,
-        dayString: String?,
-        addressString: String?,
-        coordString: String?,
-        customNote: String?,
-        headingDegrees: Float = 0f
+        content: TimemarkContent
     ) {
         val W = width.toFloat()
         val H = height.toFloat()
+        val k = W / 1080f // skala bayangan teks relatif terhadap lebar 1080 px
 
         val leftMargin = W * 0.045f
         val rightMargin = W * 0.045f
         val bottomMargin = H * 0.042f
+        val mapBottom = H - bottomMargin
 
         // 1. Teks Verifikasi Vertikal di Tepi Kanan ("penagaya verified")
-        val vertCode = "penagaya verified"
-        val vertTextSize = W * 0.0155f
         val vertPaint = Paint().apply {
             color = Color.argb(195, 255, 255, 255)
-            textSize = vertTextSize
+            textSize = W * 0.0155f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             isAntiAlias = true
+            linearTextSafe()
             textAlign = Paint.Align.CENTER
-            setShadowLayer(2f, 1f, 1f, Color.argb(160, 0, 0, 0))
+            setShadowLayer(2f * k, 1f * k, 1f * k, Color.argb(160, 0, 0, 0))
         }
         val vertX = W - (rightMargin * 0.38f)
-        val vertY = H - bottomMargin - (W * 0.17f)
+        val vertY = mapBottom - (W * 0.17f)
         canvas.save()
         canvas.rotate(-90f, vertX, vertY)
-        canvas.drawText(vertCode, vertX, vertY, vertPaint)
+        canvas.drawText("penagaya verified", vertX, vertY, vertPaint)
         canvas.restore()
 
-        // 2. Peta Mini Satelit di Pojok Kanan Bawah
+        // 2. Peta Mini di Pojok Kanan Bawah
         val mapWidth = W * 0.285f
         val mapHeight = mapWidth * 1.05f
         val mapRight = W - rightMargin - (W * 0.038f)
         val mapLeft = mapRight - mapWidth
-        val mapBottom = H - bottomMargin
         val mapTop = mapBottom - mapHeight
         val mapCornerRadius = W * 0.016f
-
+        val mapBitmap = content.mapBitmap
         if (mapBitmap != null) {
-            val mapPath = Path().apply {
-                addRoundRect(RectF(mapLeft, mapTop, mapRight, mapBottom), mapCornerRadius, mapCornerRadius, Path.Direction.CW)
-            }
+            val dst = RectF(mapLeft, mapTop, mapRight, mapBottom)
+            val mapPath = Path().apply { addRoundRect(dst, mapCornerRadius, mapCornerRadius, Path.Direction.CW) }
             canvas.save()
             canvas.clipPath(mapPath)
-            val src = Rect(0, 0, mapBitmap.width, mapBitmap.height)
-            val dst = RectF(mapLeft, mapTop, mapRight, mapBottom)
-            canvas.drawBitmap(mapBitmap, src, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+            // Center-crop agar proporsi peta tidak gepeng
+            val srcAspect = mapBitmap.width.toFloat() / mapBitmap.height
+            val dstAspect = mapWidth / mapHeight
+            val src = if (srcAspect > dstAspect) {
+                val w = (mapBitmap.height * dstAspect).toInt()
+                val x = (mapBitmap.width - w) / 2
+                Rect(x, 0, x + w, mapBitmap.height)
+            } else {
+                val h = (mapBitmap.width / dstAspect).toInt()
+                val y = (mapBitmap.height - h) / 2
+                Rect(0, y, mapBitmap.width, y + h)
+            }
+            canvas.drawBitmap(mapBitmap, src, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
             canvas.restore()
-
-            // Border putih solid dan tegas
             val borderPaint = Paint().apply {
                 color = Color.WHITE
                 style = Paint.Style.STROKE
                 strokeWidth = W * 0.0038f
                 isAntiAlias = true
             }
-            canvas.drawRoundRect(RectF(mapLeft, mapTop, mapRight, mapBottom), mapCornerRadius, mapCornerRadius, borderPaint)
+            canvas.drawRoundRect(dst, mapCornerRadius, mapCornerRadius, borderPaint)
         }
 
-        // 3. Kolom Konten di Sisi Kiri
-        val contentRight = if (mapBitmap != null) mapLeft - (W * 0.032f) else W - rightMargin
+        // 3. Kolom Konten di Sisi Kiri (disusun dari bawah ke atas)
+        val contentRight = if (mapBitmap != null) mapLeft - (W * 0.032f) else W - rightMargin - (W * 0.038f)
         val contentLeft = leftMargin
         val contentWidth = contentRight - contentLeft
+        var cursorBottom = mapBottom // batas bawah elemen berikutnya
 
-        // A. Kapsul / Badge Bawah: Koordinat & Catatan (Catatan tidak muncul jika tidak dipilih/diisi)
-        val hasCustomNote = !customNote.isNullOrBlank()
-        val infoFontSize = W * 0.024f
-        val infoLineSpacing = W * 0.008f
-        val infoPadX = W * 0.022f
-        val infoPadY = W * 0.016f
-        val linesCount = if (hasCustomNote) 2 else 1
-        val infoHeight = (infoFontSize * linesCount) + (if (hasCustomNote) infoLineSpacing else 0f) + (infoPadY * 2f)
-        val infoBottom = mapBottom
-        val infoTop = infoBottom - infoHeight
-
-        val infoBgPaint = Paint().apply {
-            color = Color.argb(125, 15, 23, 42) // Frosted slate gelap transparan
-            style = Paint.Style.FILL
-            isAntiAlias = true
+        // A. Kapsul Koordinat & Catatan
+        val infoLines = listOfNotNull(content.coordString, content.customNote?.let { "Catatan: $it" })
+        if (infoLines.isNotEmpty()) {
+            val infoFontSize = W * 0.024f
+            val infoLineSpacing = W * 0.008f
+            val infoPadX = W * 0.022f
+            val infoPadY = W * 0.016f
+            val infoHeight = (infoFontSize * infoLines.size) + (infoLineSpacing * (infoLines.size - 1)) + (infoPadY * 2f)
+            val infoTop = cursorBottom - infoHeight
+            val infoBgPaint = Paint().apply {
+                color = Color.argb(125, 15, 23, 42)
+                style = Paint.Style.FILL
+                isAntiAlias = true
+            }
+            val infoCornerR = W * 0.012f
+            canvas.drawRoundRect(RectF(contentLeft, infoTop, contentRight, cursorBottom), infoCornerR, infoCornerR, infoBgPaint)
+            val infoTextPaint = Paint().apply {
+                color = Color.WHITE
+                textSize = infoFontSize
+                isAntiAlias = true
+                linearTextSafe()
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                setShadowLayer(3f * k, 1f * k, 1f * k, Color.argb(220, 0, 0, 0))
+            }
+            val maxTextWidth = contentWidth - infoPadX * 2f
+            infoLines.forEachIndexed { i, line ->
+                val fitted = ellipsize(line, infoTextPaint, maxTextWidth)
+                val baseline = infoTop + infoPadY + infoFontSize * (i + 1) + infoLineSpacing * i - infoFontSize * 0.15f
+                canvas.drawText(fitted, contentLeft + infoPadX, baseline, infoTextPaint)
+            }
+            cursorBottom = infoTop - (W * 0.018f)
         }
-        val infoCornerR = W * 0.012f
-        canvas.drawRoundRect(RectF(contentLeft, infoTop, contentRight, infoBottom), infoCornerR, infoCornerR, infoBgPaint)
 
-        val infoTextPaint = Paint().apply {
-            color = Color.WHITE
-            textSize = infoFontSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            setShadowLayer(3f, 1f, 1f, Color.argb(220, 0, 0, 0))
-        }
-
-        val coordLine = coordString ?: "Koordinat: Mencari sinyal GPS..."
-        canvas.drawText(coordLine, contentLeft + infoPadX, infoTop + infoPadY + infoFontSize, infoTextPaint)
-        if (hasCustomNote) {
-            val noteLine = "Catatan: $customNote"
-            canvas.drawText(noteLine, contentLeft + infoPadX, infoTop + infoPadY + (infoFontSize * 2f) + infoLineSpacing, infoTextPaint)
-        }
-
-        // B. Alamat Lengkap
+        // B. Alamat Lengkap (maks. 3 baris)
         val addressFontSize = W * 0.028f
         val addressLineHeight = W * 0.037f
-        val addressPaint = Paint().apply {
-            color = Color.WHITE
-            textSize = addressFontSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            setShadowLayer(4f, 1.2f, 1.5f, Color.argb(230, 0, 0, 0))
+        val address = content.addressString
+        var timeBaseline = cursorBottom
+        if (!address.isNullOrBlank()) {
+            val addressPaint = Paint().apply {
+                color = Color.WHITE
+                textSize = addressFontSize
+                isAntiAlias = true
+                linearTextSafe()
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                setShadowLayer(4f * k, 1.2f * k, 1.5f * k, Color.argb(230, 0, 0, 0))
+            }
+            val wrapped = wrapText(address, addressPaint, contentWidth)
+            val addressLines = if (wrapped.size > 3) {
+                wrapped.take(2) + ellipsize(wrapped.drop(2).joinToString(" "), addressPaint, contentWidth)
+            } else wrapped
+            val addressStartY = cursorBottom - (addressLines.size * addressLineHeight) + addressFontSize
+            addressLines.forEachIndexed { idx, line ->
+                canvas.drawText(line, contentLeft, addressStartY + (idx * addressLineHeight), addressPaint)
+            }
+            timeBaseline = addressStartY - addressFontSize - (W * 0.02f)
         }
-        val rawAddress = addressString ?: "Mencari sinyal GPS..."
-        val addressLines = wrapText(rawAddress, addressPaint, contentWidth).take(3)
-        val addressHeight = addressLines.size * addressLineHeight
-        val addressBottom = infoTop - (W * 0.018f)
-        val addressStartY = addressBottom - addressHeight + addressFontSize
 
-        for ((idx, line) in addressLines.withIndex()) {
-            canvas.drawText(line, contentLeft, addressStartY + (idx * addressLineHeight), addressPaint)
+        // C. Jam Besar + Garis Pemisah Emas + Tanggal & Hari
+        val timeString = content.timeString
+        val hasDate = !content.dateString.isNullOrBlank()
+        var dateX = contentLeft
+        if (!timeString.isNullOrBlank()) {
+            val timePaint = Paint().apply {
+                color = Color.WHITE
+                textSize = W * 0.088f
+                isAntiAlias = true
+                linearTextSafe()
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setShadowLayer(6f * k, 1.5f * k, 2f * k, Color.argb(240, 0, 0, 0))
+            }
+            canvas.drawText(timeString, contentLeft, timeBaseline, timePaint)
+            dateX = contentLeft + timePaint.measureText(timeString) + (W * 0.016f)
         }
-
-        // C. Jam Digital Besar + Garis Pemisah Kuning/Emas + Tanggal & Hari
-        val timeFontSize = W * 0.088f
-        val timePaint = Paint().apply {
-            color = Color.WHITE
-            textSize = timeFontSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setShadowLayer(6f, 1.5f, 2f, Color.argb(240, 0, 0, 0))
+        if (hasDate) {
+            val dateBlockHeight = W * 0.065f
+            val dateBlockTop = timeBaseline - dateBlockHeight - (W * 0.005f)
+            if (!timeString.isNullOrBlank()) {
+                val dividerPaint = Paint().apply {
+                    color = Color.rgb(245, 158, 11) // Amber 500
+                    strokeWidth = W * 0.0038f
+                    style = Paint.Style.STROKE
+                    isAntiAlias = true
+                    setShadowLayer(3f * k, 1f * k, 1f * k, Color.argb(180, 0, 0, 0))
+                }
+                canvas.drawLine(dateX, dateBlockTop, dateX, timeBaseline - (W * 0.004f), dividerPaint)
+                dateX += W * 0.016f
+            }
+            val dateFontSize = W * 0.027f
+            val datePaint = Paint().apply {
+                color = Color.WHITE
+                textSize = dateFontSize
+                isAntiAlias = true
+                linearTextSafe()
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setShadowLayer(4f * k, 1.2f * k, 1.5f * k, Color.argb(230, 0, 0, 0))
+            }
+            canvas.drawText(content.dateString!!, dateX, dateBlockTop + dateFontSize, datePaint)
+            content.dayString?.let {
+                canvas.drawText(it, dateX, dateBlockTop + (dateFontSize * 2f) + (W * 0.006f), datePaint)
+            }
         }
-        val displayTime = timeString ?: "20:52"
-        val timeWidth = timePaint.measureText(displayTime)
+    }
 
-        val timeBaseline = addressStartY - addressFontSize - (W * 0.02f)
+    /**
+     * Matikan "hinting" huruf agar lebar teks persis sebanding dengan ukurannya. Tanpa ini teks di
+     * pratinjau (resolusi layar) dan di foto (resolusi penuh) bisa berbeda lebar beberapa piksel.
+     */
+    private fun Paint.linearTextSafe() {
+        isLinearText = true
+        isSubpixelText = true
+        if (android.os.Build.VERSION.SDK_INT >= 29) hinting = Paint.HINTING_OFF
+    }
 
-        canvas.drawText(displayTime, contentLeft, timeBaseline, timePaint)
-
-        // Garis Pemisah Vertikal Kuning/Emas (Amber 500)
-        val dividerX = contentLeft + timeWidth + (W * 0.016f)
-        val dividerPaint = Paint().apply {
-            color = Color.rgb(245, 158, 11) // Amber 500
-            strokeWidth = W * 0.0038f
-            style = Paint.Style.STROKE
-            isAntiAlias = true
-            setShadowLayer(3f, 1f, 1f, Color.argb(180, 0, 0, 0))
-        }
-        val dateBlockHeight = W * 0.065f
-        val dateBlockTop = timeBaseline - dateBlockHeight - (W * 0.005f)
-        canvas.drawLine(dividerX, dateBlockTop, dividerX, timeBaseline - (W * 0.004f), dividerPaint)
-
-        // Tanggal dan Hari
-        val dateX = dividerX + (W * 0.016f)
-        val dateFontSize = W * 0.027f
-        val datePaint = Paint().apply {
-            color = Color.WHITE
-            textSize = dateFontSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setShadowLayer(4f, 1.2f, 1.5f, Color.argb(230, 0, 0, 0))
-        }
-        val displayDate = dateString ?: "22 Oktober 2026"
-        val displayDay = dayString ?: "Kamis"
-        canvas.drawText(displayDate, dateX, dateBlockTop + dateFontSize, datePaint)
-        canvas.drawText(displayDay, dateX, dateBlockTop + (dateFontSize * 2f) + (W * 0.006f), datePaint)
+    /** Potong teks dengan "…" bila lebih lebar dari [maxWidth]. */
+    private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 0 && paint.measureText(text, 0, end) + paint.measureText("…") > maxWidth) end--
+        return text.substring(0, end).trimEnd() + "…"
     }
 
     // --- STYLE 1: TIMEMARK CLASSIC (Rapi, Sejajar, Card Plate Emerald Mewah) ---
@@ -1457,19 +1492,14 @@ object WatermarkUtils {
             val instant = java.time.Instant.ofEpochMilli(timeMillis)
             val zoneId = java.time.ZoneId.systemDefault()
             val localDate = instant.atZone(zoneId).toLocalDate()
-            val hijrahDate = java.time.chrono.HijrahDate.from(localDate)
-
-            val day = hijrahDate.get(java.time.temporal.ChronoField.DAY_OF_MONTH)
-            val month = hijrahDate.get(java.time.temporal.ChronoField.MONTH_OF_YEAR)
-            val year = hijrahDate.get(java.time.temporal.ChronoField.YEAR)
-
+            // Mengikuti kalender LF PBNU (sama dengan tampilan kalender di aplikasi)
+            val h = CalendarUtils.hijriFor(localDate)
             val monthNames = arrayOf(
                 "Muharram", "Safar", "Rabi'ul Awwal", "Rabi'ul Akhir",
                 "Jumadil Awal", "Jumadil Akhir", "Rajab", "Sya'ban",
                 "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"
             )
-            val monthName = if (month in 1..12) monthNames[month - 1] else "H"
-            "$day $monthName $year H"
+            "${h.day} ${monthNames[(h.month - 1).coerceIn(0, 11)]} ${h.year} H"
         } catch (e: Exception) {
             ""
         }

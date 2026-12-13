@@ -1,0 +1,167 @@
+package com.penagaya
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.penagaya.data.database.PenagayaDatabase
+import com.penagaya.data.database.entity.Activity
+import com.penagaya.data.database.entity.UserProfile
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Tes tangkapan layar: merender layar utama Penagaya di berbagai ukuran layar,
+ * ukuran huruf, dan tema, lalu menyimpannya sebagai PNG di app/build/screenshots/.
+ *
+ * Jalankan: ./gradlew :app:testDebugUnitTest --tests "com.penagaya.ScreenshotTest"
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = PenagayaApplication::class)
+class ScreenshotTest {
+
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
+
+    private data class Device(val name: String, val qualifiers: String, val fontScale: Float)
+
+    private val devices = listOf(
+        Device("1_hp-kecil-320dp", "in-rID-w320dp-h640dp-notnight-xhdpi", 1.0f),
+        Device("2_hp-standar-360dp", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.0f),
+        Device("3_hp-besar-411dp", "in-rID-w411dp-h891dp-notnight-xxhdpi", 1.0f),
+        Device("4_tablet-800dp", "in-rID-w800dp-h1280dp-notnight-xhdpi", 1.0f),
+        Device("5_hp-kecil-huruf-130", "in-rID-w320dp-h640dp-notnight-xhdpi", 1.3f),
+        Device("6_hp-standar-huruf-130", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.3f),
+        Device("7_hp-standar-huruf-160", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.6f),
+        Device("8_hp-standar-gelap", "in-rID-w360dp-h780dp-night-xxhdpi", 1.0f),
+    )
+
+    private val outDir = File("build/screenshots").apply { mkdirs() }
+
+    @Test
+    fun captureScreens() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // Jangan tampilkan dialog pembaruan saat tes
+        context.getSharedPreferences("update_checker_prefs", Context.MODE_PRIVATE)
+            .edit().putLong("last_check_ms", System.currentTimeMillis()).commit()
+        // Lewati dialog izin notifikasi (sudah pernah ditanyakan)
+        context.getSharedPreferences("penagaya_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("notification_permission_asked", true).commit()
+        seedData(context)
+
+        val failures = mutableListOf<String>()
+        for (device in devices) {
+            RuntimeEnvironment.setQualifiers(device.qualifiers)
+            RuntimeEnvironment.setFontScale(device.fontScale)
+
+            capture(device, "a_beranda", failures) { }
+            capture(device, "b_menu-layanan", failures) {
+                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+            }
+            capture(device, "c_kalender", failures) {
+                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                composeRule.waitForIdle()
+                composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick()
+            }
+            capture(device, "d_tambah-aktivitas", failures) {
+                composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick()
+            }
+        }
+        File(outDir, "_laporan.txt").writeText(
+            if (failures.isEmpty()) "Semua langkah navigasi berhasil.\n"
+            else failures.joinToString("\n", postfix = "\n")
+        )
+    }
+
+    private fun capture(device: Device, screen: String, failures: MutableList<String>, navigate: () -> Unit) {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            composeRule.waitForIdle()
+            // Tutup dialog izin notifikasi yang muncul saat pertama dibuka
+            runCatching { composeRule.onAllNodesWithText("Nanti")[0].performClick(); composeRule.waitForIdle() }
+            try {
+                navigate()
+                composeRule.waitForIdle()
+                composeRule.mainClock.advanceTimeBy(1500)
+                composeRule.waitForIdle()
+            } catch (e: Throwable) {
+                failures += "${device.name}/$screen: navigasi gagal (${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()})"
+            }
+            scenario.onActivity { activity ->
+                val main = activity.window.decorView
+                val bitmap = Bitmap.createBitmap(main.width, main.height, Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(Color.WHITE)
+                val canvas = Canvas(bitmap)
+                // Gambar semua jendela (layar utama + bottom sheet/dialog) sesuai urutan tumpukan
+                for (root in rootViews().ifEmpty { listOf(main) }) {
+                    if (!root.isShown || root.width == 0) continue
+                    val loc = IntArray(2)
+                    root.getLocationOnScreen(loc)
+                    canvas.save()
+                    canvas.translate(loc[0].toFloat(), loc[1].toFloat())
+                    root.draw(canvas)
+                    canvas.restore()
+                }
+                File(outDir, "${device.name}__$screen.png").outputStream().use {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        } catch (e: Throwable) {
+            failures += "${device.name}/$screen: gagal merender (${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()})"
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Semua root view jendela yang sedang tampil (lewat WindowManagerGlobal). */
+    @Suppress("UNCHECKED_CAST")
+    private fun rootViews(): List<android.view.View> = try {
+        val wmg = Class.forName("android.view.WindowManagerGlobal")
+        val instance = wmg.getMethod("getInstance").invoke(null)
+        val field = wmg.getDeclaredField("mViews").apply { isAccessible = true }
+        (field.get(instance) as List<android.view.View>).toList()
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /** Isi data contoh agar layar tampil realistis (nama panjang, beberapa aktivitas). */
+    private fun seedData(context: Context) = runBlocking {
+        val db = PenagayaDatabase.getDatabase(context)
+        db.userProfileDao().upsertUserProfile(
+            UserProfile(
+                name = "MUH RIKA SURYAWAN, S.H.",
+                nip = "199001012020121001",
+                position = "Penyuluh Agama Islam Ahli Pertama",
+                rank = "Penata Muda",
+                group = "III/a"
+            )
+        )
+        val today = LocalDate.now()
+        val samples = listOf(
+            "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi" to "Melaksanakan pembinaan pengelolaan masjid dan administrasi takmir",
+            "Pelaksanaan Kegiatan Jumat Berkah di Masjid Agung" to "Melaksanakan pembersihan dan penataan masjid bersama jamaah",
+            "Pembacaan Doa pada Acara Rutinan Majelis Taklim" to "Menghadiri serta memimpin pembacaan doa bersama",
+            "Bimbingan Perkawinan Calon Pengantin" to "Memberikan materi 5 Pilar Keluarga Sakinah",
+        )
+        samples.forEachIndexed { i, (name, desc) ->
+            val millis = today.minusDays(i.toLong()).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            db.activityDao().insertActivity(Activity(activityName = name, workDescription = desc, date = millis))
+        }
+    }
+}

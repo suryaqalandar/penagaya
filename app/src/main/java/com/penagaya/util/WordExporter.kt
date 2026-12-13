@@ -570,7 +570,7 @@ object WordExporter {
         val safeName = userProfile.name.replace(Regex("[^a-zA-Z0-9_]"), "_")
         val fileName = "${safeName}_Laporan Kerja_${dateStr}.docx"
         val file = java.io.File(context.filesDir, fileName)
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, "com.penagaya.provider", file)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             putExtra(android.content.Intent.EXTRA_STREAM, uri)

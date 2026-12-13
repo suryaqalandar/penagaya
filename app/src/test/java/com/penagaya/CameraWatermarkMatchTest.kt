@@ -1,0 +1,213 @@
+package com.penagaya
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.penagaya.ui.TimemarkWatermarkOverlay
+import com.penagaya.util.GpsLocationDetails
+import com.penagaya.util.WatermarkUtils
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.math.abs
+
+/**
+ * Membuktikan pratinjau watermark Kamera GPS identik dengan hasil jepretan.
+ * Pratinjau dirender di layar (1080x1440 px, viewfinder 3:4), foto dirender pada 3000x4000 px
+ * lalu diperkecil ke 1080x1440 dan dibandingkan piksel per piksel.
+ * Hasil gambar & angka: app/build/screenshots/kamera/
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "in-rID-w360dp-h800dp-xxhdpi")
+class CameraWatermarkMatchTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private data class Scenario(
+        val name: String,
+        val showTime: Boolean = true,
+        val showDate: Boolean = true,
+        val showLocation: Boolean = true,
+        val showMap: Boolean = true,
+        val note: String = "Bimbingan Majelis Taklim At-Taubah",
+        val fontScale: Float = 1.0f
+    )
+
+    private val scenarios = listOf(
+        Scenario("1_semua-aktif"),
+        Scenario("2_huruf-hp-130", fontScale = 1.3f),
+        Scenario("3_tanpa-jam-tanggal", showTime = false, showDate = false),
+        Scenario("4_tanpa-lokasi-peta", showLocation = false, showMap = false),
+        Scenario("5_tanpa-catatan", note = ""),
+    )
+
+    private val outDir = File("build/screenshots/kamera").apply { mkdirs() }
+
+    private val location = GpsLocationDetails(
+        latitude = -8.0507,
+        longitude = 111.7085,
+        ddCoordinates = "-8.050700, 111.708500",
+        fullAddress = "Jl. Soekarno-Hatta No. 1, Kelurahan Ngantru, Kecamatan Trenggalek, " +
+            "Kabupaten Trenggalek, Jawa Timur 66311",
+        timestampMillis = 0L
+    )
+    private val timeMillis = 1_797_150_000_000L // waktu tetap agar hasil bisa diulang
+
+    @Test
+    fun previewMatchesCapturedPhoto() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val report = StringBuilder("Perbandingan pratinjau vs hasil jepretan (1080x1440)\n\n")
+        val failures = mutableListOf<String>()
+
+        setupPreview()
+        for (sc in scenarios) {
+            val content = WatermarkUtils.buildTimemarkContent(
+                locationDetails = location,
+                timeMillis = timeMillis,
+                showDate = sc.showDate,
+                showTime = sc.showTime,
+                showLocation = sc.showLocation,
+                showMap = sc.showMap,
+                customNote = sc.note
+            )
+
+            // A. Hasil jepretan: foto 3000x4000 -> diperkecil ke 1080x1440
+            val photo = sampleScene(3000, 4000)
+            val captured = WatermarkUtils.applyGpsWatermark(
+                context = context,
+                inputBitmap = photo,
+                showDate = sc.showDate,
+                showTime = sc.showTime,
+                showLocation = sc.showLocation,
+                showMap = sc.showMap,
+                locationDetails = location,
+                customNote = sc.note,
+                timeMillis = timeMillis
+            )
+            val capturedSmall = Bitmap.createScaledBitmap(captured, 1080, 1440, true)
+
+            // B. Pratinjau di layar: viewfinder 360x480 dp (= 1080x1440 px pada xxhdpi)
+            val preview = renderPreview(content, sc.fontScale)
+
+            val diff = compare(preview, capturedSmall)
+            // Pembanding utama pada setengah ukuran: mengabaikan beda anti-aliasing di tepi huruf,
+            // tetapi tetap menangkap pergeseran posisi/tata letak sekecil 2 px.
+            val half = compare(
+                Bitmap.createScaledBitmap(preview, 540, 720, true),
+                Bitmap.createScaledBitmap(capturedSmall, 540, 720, true)
+            )
+            val ok = half.mismatchPercent < 0.2
+            report.append(
+                "%-22s beda nyata (1/2 ukuran): %.3f%%  | piksel penuh: %.3f%%  rata-rata selisih: %.2f -> %s\n".format(
+                    sc.name, half.mismatchPercent, diff.mismatchPercent, diff.meanDelta, if (ok) "SAMA" else "BERBEDA"
+                )
+            )
+            if (!ok) failures += sc.name
+            saveSideBySide(sc.name, preview, capturedSmall, diff.heatmap)
+        }
+        File(outDir, "_laporan.txt").writeText(report.toString())
+        assertTrue("Pratinjau berbeda dari foto pada: $failures\n$report", failures.isEmpty())
+    }
+
+    private val previewState = androidx.compose.runtime.mutableStateOf<Pair<WatermarkUtils.TimemarkContent, Float>?>(null)
+    private val previewScene by lazy { sampleScene(1080, 1440) }
+
+    private fun setupPreview() {
+        composeRule.setContent {
+            val state = previewState.value ?: return@setContent
+            val base = LocalDensity.current
+            // Simulasi setelan ukuran huruf HP
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalDensity provides androidx.compose.ui.unit.Density(base.density, state.second)
+            ) {
+                val w = with(LocalDensity.current) { 1080.toDp() }
+                val h = with(LocalDensity.current) { 1440.toDp() }
+                Box(Modifier.size(w, h)) {
+                    Image(
+                        bitmap = previewScene.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    TimemarkWatermarkOverlay(content = state.first, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+
+    private fun renderPreview(content: WatermarkUtils.TimemarkContent, fontScale: Float): Bitmap {
+        previewState.value = content to fontScale
+        composeRule.waitForIdle()
+        val root = composeRule.activity.window.decorView
+        val full = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(full))
+        val contentView = composeRule.activity.findViewById<android.view.View>(android.R.id.content)
+        val loc = IntArray(2).also { contentView.getLocationInWindow(it) }
+        return Bitmap.createBitmap(full, loc[0], loc[1], 1080, 1440)
+    }
+
+    /** Pemandangan contoh (langit-tanah) sebagai pengganti foto kamera. */
+    private fun sampleScene(w: Int, h: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply {
+            shader = LinearGradient(0f, 0f, 0f, h.toFloat(),
+                intArrayOf(Color.rgb(120, 170, 220), Color.rgb(200, 210, 190), Color.rgb(90, 120, 70)),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        })
+        c.drawCircle(w * 0.5f, h * 0.45f, w * 0.18f, Paint().apply { color = Color.rgb(230, 225, 210); isAntiAlias = true })
+        return bmp
+    }
+
+    private class Diff(val mismatchPercent: Double, val meanDelta: Double, val heatmap: Bitmap)
+
+    private fun compare(a: Bitmap, b: Bitmap): Diff {
+        val w = a.width; val h = a.height
+        val pa = IntArray(w * h).also { a.getPixels(it, 0, w, 0, 0, w, h) }
+        val pb = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
+        val heat = IntArray(w * h)
+        var mismatch = 0L; var total = 0.0
+        for (i in pa.indices) {
+            val d = (abs(Color.red(pa[i]) - Color.red(pb[i])) + abs(Color.green(pa[i]) - Color.green(pb[i])) +
+                abs(Color.blue(pa[i]) - Color.blue(pb[i]))) / 3
+            total += d
+            // Selisih > 48 dianggap beda nyata (bukan sekadar anti-aliasing tepi huruf)
+            if (d > 48) { mismatch++; heat[i] = Color.RED } else heat[i] = Color.argb(255, 255 - d * 3, 255 - d * 3, 255 - d * 3)
+        }
+        return Diff(mismatch * 100.0 / pa.size, total / pa.size, Bitmap.createBitmap(heat, w, h, Bitmap.Config.ARGB_8888))
+    }
+
+    private fun saveSideBySide(name: String, preview: Bitmap, captured: Bitmap, heat: Bitmap) {
+        val gap = 24
+        val out = Bitmap.createBitmap(1080 * 3 + gap * 2, 1440, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(Color.WHITE)
+        c.drawBitmap(preview, 0f, 0f, null)
+        c.drawBitmap(captured, (1080 + gap).toFloat(), 0f, null)
+        c.drawBitmap(heat, (2 * (1080 + gap)).toFloat(), 0f, null)
+        File(outDir, "$name.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}
