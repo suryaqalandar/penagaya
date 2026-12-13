@@ -90,6 +90,8 @@ class ScreenshotTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             composeRule.waitForIdle()
+            // Tutup dialog izin notifikasi yang muncul saat pertama dibuka
+            runCatching { composeRule.onAllNodesWithText("Nanti")[0].performClick(); composeRule.waitForIdle() }
             try {
                 navigate()
                 composeRule.waitForIdle()
