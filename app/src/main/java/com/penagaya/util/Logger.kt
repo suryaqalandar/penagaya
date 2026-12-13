@@ -17,7 +17,14 @@ object Logger {
     private const val MAX_LOG_FILE_SIZE = 5 * 1024 * 1024 // 5MB
     private const val MAX_LOG_FILES = 5
     
-    private var logFile: File? = null
+    @Volatile private var logFile: File? = null
+    @Volatile private var writeDebugToFile = true
+
+    // Penulisan file log dipindah ke satu thread latar belakang agar tidak
+    // memperlambat UI (sebelumnya setiap log menulis file di main thread).
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "PenagayaLogger").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
     
     /**
@@ -25,14 +32,21 @@ object Logger {
      */
     fun init(context: Context) {
         try {
+            // Log DEBUG hanya disimpan ke file pada build debug
+            writeDebugToFile = (context.applicationInfo.flags and
+                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
             val logDir = File(context.filesDir, "logs")
-            if (!logDir.exists()) {
-                logDir.mkdirs()
-            }
-            
             logFile = File(logDir, "app_log.txt")
-            cleanupOldLogs(logDir)
-            
+            writer.execute {
+                try {
+                    if (!logDir.exists()) logDir.mkdirs()
+                    cleanupOldLogs(logDir)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to prepare log dir", e)
+                }
+            }
+
             info("Logger initialized successfully")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize logger", e)
@@ -169,14 +183,27 @@ object Logger {
      * Menulis log ke file
      */
     private fun writeToFile(level: String, tag: String, message: String, throwable: Throwable?) {
+        if (level == "DEBUG" && !writeDebugToFile) return
+        val timestamp = synchronized(dateFormat) { dateFormat.format(Date()) }
+        val task = Runnable { writeNow(level, tag, message, throwable, timestamp) }
+        if (level == "ERROR") {
+            // Error (termasuk crash) ditulis langsung agar tidak hilang saat proses berhenti
+            task.run()
+        } else {
+            try { writer.execute(task) } catch (_: Exception) { task.run() }
+        }
+    }
+
+    @Synchronized
+    private fun writeNow(level: String, tag: String, message: String, throwable: Throwable?, timestamp: String) {
         try {
             logFile?.let { file ->
+                file.parentFile?.let { if (!it.exists()) it.mkdirs() }
                 if (file.length() > MAX_LOG_FILE_SIZE) {
                     rotateLogFile(file)
                 }
                 
                 FileWriter(file, true).use { writer ->
-                    val timestamp = dateFormat.format(Date())
                     val logEntry = buildString {
                         append("[$timestamp] $level/$tag: $message")
                         if (throwable != null) {

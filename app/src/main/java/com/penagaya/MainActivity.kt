@@ -86,20 +86,15 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
 
                 // Deteksi brightness wallpaper custom
-                var isFontDark by remember { mutableStateOf(false) }
-                if (customWallpaperUri != null) {
-                    val uri = Uri.parse(customWallpaperUri)
-                    val bitmap = remember(customWallpaperUri) {
-                        try {
-                            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                        } catch (e: Exception) { null }
+                // Wallpaper di-decode di background thread & diperkecil ke ukuran layar
+                // (lihat WallpaperLoader) agar pembukaan aplikasi tidak tersendat.
+                val wallpaperDarkness by androidx.compose.runtime.produceState<Boolean?>(null, customWallpaperUri) {
+                    val uri = customWallpaperUri
+                    value = if (uri == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.penagaya.util.WallpaperLoader.load(context, uri)?.let { isBitmapDark(it) }
                     }
-                    if (bitmap != null) {
-                        isFontDark = isBitmapDark(bitmap)
-                    }
-                } else {
-                    isFontDark = isDarkTheme
                 }
+                val isFontDark = if (customWallpaperUri == null) isDarkTheme else (wallpaperDarkness ?: false)
 
                 PenagayaTheme(darkTheme = isDarkTheme, forceFontDark = isFontDark) {
                     val rootBgColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD)
