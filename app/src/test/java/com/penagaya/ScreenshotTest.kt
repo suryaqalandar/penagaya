@@ -42,14 +42,14 @@ class ScreenshotTest {
     private data class Device(val name: String, val qualifiers: String, val fontScale: Float)
 
     private val devices = listOf(
-        Device("1_hp-kecil-320dp", "w320dp-h640dp-notnight-xhdpi", 1.0f),
-        Device("2_hp-standar-360dp", "w360dp-h780dp-notnight-xxhdpi", 1.0f),
-        Device("3_hp-besar-411dp", "w411dp-h891dp-notnight-xxhdpi", 1.0f),
-        Device("4_tablet-800dp", "w800dp-h1280dp-notnight-xhdpi", 1.0f),
-        Device("5_hp-kecil-huruf-130", "w320dp-h640dp-notnight-xhdpi", 1.3f),
-        Device("6_hp-standar-huruf-130", "w360dp-h780dp-notnight-xxhdpi", 1.3f),
-        Device("7_hp-standar-huruf-160", "w360dp-h780dp-notnight-xxhdpi", 1.6f),
-        Device("8_hp-standar-gelap", "w360dp-h780dp-night-xxhdpi", 1.0f),
+        Device("1_hp-kecil-320dp", "in-rID-w320dp-h640dp-notnight-xhdpi", 1.0f),
+        Device("2_hp-standar-360dp", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.0f),
+        Device("3_hp-besar-411dp", "in-rID-w411dp-h891dp-notnight-xxhdpi", 1.0f),
+        Device("4_tablet-800dp", "in-rID-w800dp-h1280dp-notnight-xhdpi", 1.0f),
+        Device("5_hp-kecil-huruf-130", "in-rID-w320dp-h640dp-notnight-xhdpi", 1.3f),
+        Device("6_hp-standar-huruf-130", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.3f),
+        Device("7_hp-standar-huruf-160", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.6f),
+        Device("8_hp-standar-gelap", "in-rID-w360dp-h780dp-night-xxhdpi", 1.0f),
     )
 
     private val outDir = File("build/screenshots").apply { mkdirs() }
@@ -99,10 +99,20 @@ class ScreenshotTest {
                 failures += "${device.name}/$screen: navigasi gagal (${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()})"
             }
             scenario.onActivity { activity ->
-                val view = activity.window.decorView
-                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                val main = activity.window.decorView
+                val bitmap = Bitmap.createBitmap(main.width, main.height, Bitmap.Config.ARGB_8888)
                 bitmap.eraseColor(Color.WHITE)
-                view.draw(Canvas(bitmap))
+                val canvas = Canvas(bitmap)
+                // Gambar semua jendela (layar utama + bottom sheet/dialog) sesuai urutan tumpukan
+                for (root in rootViews().ifEmpty { listOf(main) }) {
+                    if (!root.isShown || root.width == 0) continue
+                    val loc = IntArray(2)
+                    root.getLocationOnScreen(loc)
+                    canvas.save()
+                    canvas.translate(loc[0].toFloat(), loc[1].toFloat())
+                    root.draw(canvas)
+                    canvas.restore()
+                }
                 File(outDir, "${device.name}__$screen.png").outputStream().use {
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
@@ -112,6 +122,17 @@ class ScreenshotTest {
         } finally {
             scenario.close()
         }
+    }
+
+    /** Semua root view jendela yang sedang tampil (lewat WindowManagerGlobal). */
+    @Suppress("UNCHECKED_CAST")
+    private fun rootViews(): List<android.view.View> = try {
+        val wmg = Class.forName("android.view.WindowManagerGlobal")
+        val instance = wmg.getMethod("getInstance").invoke(null)
+        val field = wmg.getDeclaredField("mViews").apply { isAccessible = true }
+        (field.get(instance) as List<android.view.View>).toList()
+    } catch (_: Throwable) {
+        emptyList()
     }
 
     /** Isi data contoh agar layar tampil realistis (nama panjang, beberapa aktivitas). */
