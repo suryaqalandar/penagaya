@@ -113,10 +113,16 @@ class CameraWatermarkMatchTest {
             val preview = renderPreview(content, sc.fontScale)
 
             val diff = compare(preview, capturedSmall)
-            val ok = diff.mismatchPercent < 1.0
+            // Pembanding utama pada setengah ukuran: mengabaikan beda anti-aliasing di tepi huruf,
+            // tetapi tetap menangkap pergeseran posisi/tata letak sekecil 2 px.
+            val half = compare(
+                Bitmap.createScaledBitmap(preview, 540, 720, true),
+                Bitmap.createScaledBitmap(capturedSmall, 540, 720, true)
+            )
+            val ok = half.mismatchPercent < 0.2
             report.append(
-                "%-22s beda piksel nyata: %.3f%%  rata-rata selisih warna: %.2f  -> %s\n".format(
-                    sc.name, diff.mismatchPercent, diff.meanDelta, if (ok) "SAMA" else "BERBEDA"
+                "%-22s beda nyata (1/2 ukuran): %.3f%%  | piksel penuh: %.3f%%  rata-rata selisih: %.2f -> %s\n".format(
+                    sc.name, half.mismatchPercent, diff.mismatchPercent, diff.meanDelta, if (ok) "SAMA" else "BERBEDA"
                 )
             )
             if (!ok) failures += sc.name

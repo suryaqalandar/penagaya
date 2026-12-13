@@ -209,6 +209,7 @@ object WatermarkUtils {
             textSize = W * 0.0155f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             isAntiAlias = true
+            linearTextSafe()
             textAlign = Paint.Align.CENTER
             setShadowLayer(2f * k, 1f * k, 1f * k, Color.argb(160, 0, 0, 0))
         }
@@ -281,6 +282,7 @@ object WatermarkUtils {
                 color = Color.WHITE
                 textSize = infoFontSize
                 isAntiAlias = true
+                linearTextSafe()
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
                 setShadowLayer(3f * k, 1f * k, 1f * k, Color.argb(220, 0, 0, 0))
             }
@@ -303,6 +305,7 @@ object WatermarkUtils {
                 color = Color.WHITE
                 textSize = addressFontSize
                 isAntiAlias = true
+                linearTextSafe()
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
                 setShadowLayer(4f * k, 1.2f * k, 1.5f * k, Color.argb(230, 0, 0, 0))
             }
@@ -326,6 +329,7 @@ object WatermarkUtils {
                 color = Color.WHITE
                 textSize = W * 0.088f
                 isAntiAlias = true
+                linearTextSafe()
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 setShadowLayer(6f * k, 1.5f * k, 2f * k, Color.argb(240, 0, 0, 0))
             }
@@ -351,6 +355,7 @@ object WatermarkUtils {
                 color = Color.WHITE
                 textSize = dateFontSize
                 isAntiAlias = true
+                linearTextSafe()
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 setShadowLayer(4f * k, 1.2f * k, 1.5f * k, Color.argb(230, 0, 0, 0))
             }
@@ -359,6 +364,16 @@ object WatermarkUtils {
                 canvas.drawText(it, dateX, dateBlockTop + (dateFontSize * 2f) + (W * 0.006f), datePaint)
             }
         }
+    }
+
+    /**
+     * Matikan "hinting" huruf agar lebar teks persis sebanding dengan ukurannya. Tanpa ini teks di
+     * pratinjau (resolusi layar) dan di foto (resolusi penuh) bisa berbeda lebar beberapa piksel.
+     */
+    private fun Paint.linearTextSafe() {
+        isLinearText = true
+        isSubpixelText = true
+        if (android.os.Build.VERSION.SDK_INT >= 29) hinting = Paint.HINTING_OFF
     }
 
     /** Potong teks dengan "…" bila lebih lebar dari [maxWidth]. */
