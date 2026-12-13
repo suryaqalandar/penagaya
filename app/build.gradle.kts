@@ -1,10 +1,11 @@
+import com.android.build.api.dsl.ApplicationExtension
+import java.io.File
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.symbol.processing)
 }
-
-import com.android.build.api.dsl.ApplicationExtension
 
 configure<ApplicationExtension> {
     namespace = "com.penagaya"
@@ -29,7 +30,7 @@ configure<ApplicationExtension> {
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_FILE")
             if (!keystorePath.isNullOrBlank()) {
-                val keystoreFile = java.io.File(keystorePath)
+                val keystoreFile = File(keystorePath)
                 if (keystoreFile.exists()) {
                     storeFile = keystoreFile
                     storePassword = System.getenv("KEYSTORE_PASSWORD")
