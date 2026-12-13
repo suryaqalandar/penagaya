@@ -60,6 +60,9 @@ class ScreenshotTest {
         // Jangan tampilkan dialog pembaruan saat tes
         context.getSharedPreferences("update_checker_prefs", Context.MODE_PRIVATE)
             .edit().putLong("last_check_ms", System.currentTimeMillis()).commit()
+        // Lewati dialog izin notifikasi (sudah pernah ditanyakan)
+        context.getSharedPreferences("penagaya_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("notification_permission_asked", true).commit()
         seedData(context)
 
         val failures = mutableListOf<String>()
