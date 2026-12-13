@@ -77,7 +77,7 @@ class ScreenshotTest {
             capture(device, "c_kalender", failures) {
                 composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
                 composeRule.waitForIdle()
-                composeRule.onAllNodesWithText("Buka Kalender", substring = true)[0].performClick()
+                composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick()
             }
             capture(device, "d_tambah-aktivitas", failures) {
                 composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick()
