@@ -2964,6 +2964,7 @@ fun PusakaWebScreen(
         var mapSearchTarget by remember { mutableStateOf<Pair<Double, Double>?>(null) }
         var locationResults by remember { mutableStateOf<List<PlaceSearchResult>>(emptyList()) }
         var isSearchingLocation by remember { mutableStateOf(false) }
+        var locationSearchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
         val focusManager = LocalFocusManager.current
 
         LaunchedEffect(pickedLat, pickedLng) {
@@ -3018,20 +3019,48 @@ fun PusakaWebScreen(
             } catch (e: Exception) { "" }
         }
 
+        val applyPlace: (PlaceSearchResult) -> Unit = { place ->
+            pickedLat = place.latitude
+            pickedLng = place.longitude
+            mapSearchTarget = place.latitude to place.longitude
+            locationQuery = if (place.subtitle.isNotBlank()) "${place.title}, ${place.subtitle}" else place.title
+            locationResults = emptyList()
+            focusManager.clearFocus()
+            Toast.makeText(context, "Titik dipindahkan ke: ${place.title}", Toast.LENGTH_SHORT).show()
+        }
+
         val performSearch: () -> Unit = {
             val query = locationQuery.trim()
-            if (query.isNotBlank() && !isSearchingLocation) {
+            if (query.isNotBlank()) {
                 focusManager.clearFocus()
-                coroutineScope.launch {
+                locationSearchJob?.cancel()
+                // Titik peta saat ini dipakai sebagai acuan "terdekat"
+                val biasLat = pickedLat
+                val biasLng = pickedLng
+                locationSearchJob = coroutineScope.launch {
                     isSearchingLocation = true
-                    locationResults = try {
-                        PlaceSearchHelper.searchPlaces(context, query)
+                    locationResults = emptyList()
+                    val results = try {
+                        PlaceSearchHelper.searchPlaces(context, query, biasLat, biasLng) { partial ->
+                            locationResults = partial
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (_: Exception) { emptyList() }
                     isSearchingLocation = false
-                    if (locationResults.isEmpty()) {
-                        Toast.makeText(context, "Lokasi tidak ditemukan. Coba gunakan nama kota/kecamatan/jalan.", Toast.LENGTH_SHORT).show()
-                    } else if (locationResults.size > 1) {
-                        Toast.makeText(context, "Ditemukan ${locationResults.size} lokasi serupa. Silakan pilih lokasi yang sesuai.", Toast.LENGTH_SHORT).show()
+                    val single = results.singleOrNull()
+                    if (single != null && single.source == PlaceSearchHelper.SOURCE_COORDINATE) {
+                        applyPlace(single)
+                    } else {
+                        locationResults = results
+                        if (results.isEmpty()) {
+                            Toast.makeText(
+                                context,
+                                if (com.penagaya.util.MapLinkParser.isLink(query)) "Link tidak memuat titik lokasi. Coba salin koordinat dari Google Maps."
+                                else "Lokasi tidak ditemukan. Coba nama kecamatan/jalan, atau tempel koordinat/link Google Maps.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                 }
             }
@@ -3232,11 +3261,18 @@ fun PusakaWebScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             OutlinedTextField(
                                 value = locationQuery,
-                                onValueChange = { locationQuery = it },
+                                onValueChange = { newValue ->
+                                    val pasted = newValue.length - locationQuery.length > 6
+                                    locationQuery = newValue
+                                    // Koordinat / link Google Maps yang ditempel langsung diproses
+                                    if (pasted && com.penagaya.util.MapLinkParser.looksLikeLocationInput(newValue)) {
+                                        performSearch()
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
                                 placeholder = {
-                                    Text("Cari Lokasi", color = Color(0xFF64748B), fontSize = 12.sp, maxLines = 1)
+                                    Text("Cari tempat, koordinat, atau link Maps", color = Color(0xFF64748B), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 },
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = { performSearch() }),
@@ -3253,6 +3289,8 @@ fun PusakaWebScreen(
                             if (locationQuery.isNotEmpty()) {
                                 IconButton(
                                     onClick = {
+                                        locationSearchJob?.cancel()
+                                        isSearchingLocation = false
                                         locationQuery = ""
                                         locationResults = emptyList()
                                     },
@@ -3268,7 +3306,7 @@ fun PusakaWebScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                             }
                             Button(
-                                enabled = locationQuery.isNotBlank() && !isSearchingLocation,
+                                enabled = locationQuery.isNotBlank(),
                                 onClick = { performSearch() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color(0xFF2563EB),
@@ -3351,15 +3389,7 @@ fun PusakaWebScreen(
                                     }
 
                                     Surface(
-                                        onClick = {
-                                            pickedLat = place.latitude
-                                            pickedLng = place.longitude
-                                            mapSearchTarget = place.latitude to place.longitude
-                                            locationQuery = if (place.subtitle.isNotBlank()) "${place.title}, ${place.subtitle}" else place.title
-                                            locationResults = emptyList()
-                                            focusManager.clearFocus()
-                                            Toast.makeText(context, "Titik dipindahkan ke: ${place.title}", Toast.LENGTH_SHORT).show()
-                                        },
+                                        onClick = { applyPlace(place) },
                                         color = Color.Transparent,
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.fillMaxWidth()
@@ -3404,9 +3434,14 @@ fun PusakaWebScreen(
                                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                                             )
                                                         }
-                                                        if (place.source.isNotBlank()) {
+                                                        val distLabel = place.distanceKm?.let { d ->
+                                                            if (d < 1) "${(d * 1000).toInt()} m"
+                                                            else if (d < 10) String.format(Locale("id", "ID"), "%.1f km", d)
+                                                            else "${d.toInt()} km"
+                                                        }
+                                                        if (place.source.isNotBlank() || distLabel != null) {
                                                             Text(
-                                                                text = "• ${place.source}",
+                                                                text = listOfNotNull(place.source.ifBlank { null }, distLabel).joinToString(" • ", prefix = "• "),
                                                                 color = Color(0xFF64748B),
                                                                 fontSize = 9.5.sp,
                                                                 fontWeight = FontWeight.Medium

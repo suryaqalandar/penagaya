@@ -3,11 +3,17 @@ package com.penagaya.util
 import android.content.Context
 import android.location.Address
 import android.location.Geocoder
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
@@ -26,107 +32,131 @@ data class PlaceSearchResult(
     val category: String = "",       // e.g. "KUA", "Kantor", "Tempat Ibadah", "Pendidikan", "Alamat Jalan", "Desa", "Kecamatan"
     val roadAddress: String = "",    // Jalan dan nomor bangunan spesifik
     val source: String = "",
-    val specificityScore: Int = 0
+    val specificityScore: Int = 0,
+    val distanceKm: Double? = null   // jarak dari titik peta saat pencarian (bila diketahui)
 )
 
 object PlaceSearchHelper {
 
+    // ── Batas pemakaian layanan gratis OpenStreetMap: maks. 1 permintaan per detik ──
+    private val nominatimMutex = Mutex()
+    private var lastNominatimAt = 0L
+    private const val MAX_NOMINATIM_PER_SEARCH = 2
+    private const val TOTAL_TIMEOUT_MS = 8000L
+
+    private val cache = object : LinkedHashMap<String, List<PlaceSearchResult>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<PlaceSearchResult>>?) = size > 20
+    }
+
     /**
-     * Mencari lokasi presisi dan spesifik untuk fitur Ciluk Ba di seluruh Indonesia.
-     * Menggabungkan Android Geocoder (Google), OpenStreetMap Nominatim, Google Suggest,
-     * dan ekspansi varian instansi (KUA, Kemenag, Madrasah, Masjid, dll.).
+     * Mencari lokasi untuk Ciluk Ba.
      *
-     * Hasil difilter dan diranking agar lokasi spesifik (POI, Kantor, Gedung, Alamat Jalan)
-     * selalu diprioritaskan di atas batas administratif wilayah umum (Kabupaten/Provinsi).
+     * - Koordinat atau link Google Maps yang ditempel langsung dikenali (lihat [MapLinkParser]).
+     * - Hasil dari Google Geocoder, saran Google, dan OpenStreetMap digabung, diberi kategori,
+     *   lalu diurutkan dengan mengutamakan tempat spesifik yang DEKAT dengan titik peta saat ini
+     *   ([biasLat], [biasLng]).
+     * - [onPartial] dipanggil (di thread utama) setiap kali ada sumber yang selesai, sehingga
+     *   hasil pertama tampil cepat tanpa menunggu sumber yang lambat.
      */
-    suspend fun searchPlaces(context: Context, rawQuery: String): List<PlaceSearchResult> = withContext(Dispatchers.IO) {
+    suspend fun searchPlaces(
+        context: Context,
+        rawQuery: String,
+        biasLat: Double? = null,
+        biasLng: Double? = null,
+        onPartial: ((List<PlaceSearchResult>) -> Unit)? = null,
+    ): List<PlaceSearchResult> = withContext(Dispatchers.IO) {
         val query = rawQuery.trim()
         if (query.isBlank()) return@withContext emptyList()
 
-        coroutineScope {
-            // Task 1: Fetch Google Suggestions
-            val googleSuggestionsDeferred = async {
-                fetchGoogleSuggestions(query)
-            }
-
-            // Task 2: Query Android Geocoder langsung dengan raw query
-            val geocoderDirectDeferred = async {
-                searchWithGeocoder(context, query, 12)
-            }
-
-            // Task 3: Query Nominatim langsung dengan raw query
-            val nominatimDirectDeferred = async {
-                fetchNominatim(query, 12)
-            }
-
-            // Await initial tasks
-            val suggestions = googleSuggestionsDeferred.await()
-            val geocoderDirect = geocoderDirectDeferred.await()
-            val nominatimDirect = nominatimDirectDeferred.await()
-
-            // Task 4: Geocode saran pengetikan Google teratas untuk menemukan varian lokasi di berbagai kota
-            val suggestionGeocodingDeferred = suggestions.take(8).map { sug ->
-                async {
-                    val fromGeo = searchWithGeocoder(context, sug, 4)
-                    if (fromGeo.isNotEmpty()) fromGeo
-                    else fetchNominatim(sug, 4)
+        // 1. Koordinat / link peta
+        if (MapLinkParser.looksLikeLocationInput(query) || MapLinkParser.isLink(query)) {
+            when (val link = MapLinkParser.resolveLink(query)) {
+                is MapLinkParser.LinkResult.Coords -> {
+                    val c = link.coordinate
+                    return@withContext listOf(coordinateResult(c, biasLat, biasLng))
                 }
-            }
-
-            // Task 5: Ekspansi akronim instansi spesifik (KUA, Kemenag, MAN, MTsN, Masjid, dll.)
-            val acronymVariantsDeferred = async {
-                val results = mutableListOf<PlaceSearchResult>()
-                val upper = query.uppercase(Locale.ROOT)
-                val base = query.replace(Regex("(?i)\\b(kua|kemenag|man|mtsn|min|masjid|kantor|kecamatan|kec)\\b"), "").trim()
-
-                if (upper.contains("KUA")) {
-                    if (base.isNotBlank()) {
-                        results.addAll(searchWithGeocoder(context, "Kantor Urusan Agama $base", 5))
-                        results.addAll(searchWithGeocoder(context, "KUA Kecamatan $base", 5))
-                        results.addAll(fetchNominatim("Kantor Urusan Agama $base", 5))
-                        results.addAll(fetchNominatim("KUA $base", 5))
-                    }
-                } else if (upper.contains("KEMENAG")) {
-                    if (base.isNotBlank()) {
-                        results.addAll(searchWithGeocoder(context, "Kantor Kementerian Agama $base", 5))
-                        results.addAll(searchWithGeocoder(context, "Kemenag $base", 5))
-                        results.addAll(fetchNominatim("Kantor Kementerian Agama $base", 5))
-                    }
-                } else if (upper.matches(Regex(".*\\b(MAN|MTSN|MIN)\\b.*"))) {
-                    if (base.isNotBlank()) {
-                        results.addAll(searchWithGeocoder(context, "Madrasah $base", 5))
-                        results.addAll(fetchNominatim("Madrasah $base", 5))
-                    }
-                } else if (upper.contains("MASJID")) {
-                    if (base.isNotBlank()) {
-                        results.addAll(searchWithGeocoder(context, "Masjid Agung $base", 4))
-                        results.addAll(searchWithGeocoder(context, "Masjid Besar $base", 4))
-                        results.addAll(fetchNominatim("Masjid $base", 5))
-                    }
+                is MapLinkParser.LinkResult.PlaceText -> {
+                    return@withContext searchPlaces(context, link.text, biasLat, biasLng, onPartial)
                 }
-
-                // Jika query pendek seperti nama daerah saja, tambahkan pencarian kantor instansi terkait
-                if (query.split(" ").size in 1..2 && !upper.contains("KUA") && !upper.contains("KEMENAG")) {
-                    results.addAll(searchWithGeocoder(context, "Kecamatan $query", 3))
-                }
-
-                results
+                null -> if (MapLinkParser.isLink(query)) return@withContext emptyList()
             }
-
-            val suggestionResults = suggestionGeocodingDeferred.awaitAll().flatten()
-            val acronymResults = acronymVariantsDeferred.await()
-
-            // Gabungkan seluruh kandidat hasil pencarian
-            val allCandidates = mutableListOf<PlaceSearchResult>()
-            allCandidates.addAll(geocoderDirect)
-            allCandidates.addAll(suggestionResults)
-            allCandidates.addAll(nominatimDirect)
-            allCandidates.addAll(acronymResults)
-
-            // Deduplikasi cerdas dan perangkingan spesifisitas
-            deduplicateAndRank(allCandidates, query)
         }
+
+        val cacheKey = "${query.lowercase(Locale.ROOT)}|${biasLat?.let { "%.1f".format(Locale.ROOT, it) }}|${biasLng?.let { "%.1f".format(Locale.ROOT, it) }}"
+        synchronized(cache) { cache[cacheKey] }?.let { return@withContext it }
+
+        val collected = mutableListOf<PlaceSearchResult>()
+        val emitLock = Mutex()
+        suspend fun add(items: List<PlaceSearchResult>) {
+            if (items.isEmpty()) return
+            emitLock.withLock {
+                collected.addAll(items)
+                val ranked = deduplicateAndRank(collected.toList(), query, biasLat, biasLng)
+                onPartial?.let { cb -> withContext(Dispatchers.Main) { cb(ranked) } }
+            }
+        }
+        fun geocode(q: String, max: Int) = searchWithGeocoder(context, q, max, biasLat, biasLng)
+
+        // Geocoder & jaringan tidak bisa dibatalkan di tengah jalan, jadi tugas dijalankan di
+        // scope terpisah dan hasil diambil seadanya saat batas waktu habis.
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val upper = query.uppercase(Locale.ROOT)
+        val base = query.replace(Regex("(?i)\\b(kua|kemenag|man|mtsn|min|masjid|kantor|kecamatan|kec)\\b"), "")
+            .replace(Regex("\\s+"), " ").trim()
+        val expanded: List<String> = buildList {
+            if (base.isNotBlank()) when {
+                Regex("\\bKUA\\b").containsMatchIn(upper) -> { add("Kantor Urusan Agama $base"); add("KUA Kecamatan $base") }
+                Regex("\\bKEMENAG\\b").containsMatchIn(upper) -> { add("Kantor Kementerian Agama $base"); add("Kemenag Kabupaten $base") }
+                Regex("\\bMAN\\b").containsMatchIn(upper) -> add("Madrasah Aliyah Negeri $base")
+                Regex("\\bMTSN\\b").containsMatchIn(upper) -> add("Madrasah Tsanawiyah Negeri $base")
+                Regex("\\bMIN\\b").containsMatchIn(upper) -> add("Madrasah Ibtidaiyah Negeri $base")
+                Regex("\\bMASJID\\b").containsMatchIn(upper) -> { add("Masjid Agung $base"); add("Masjid Besar $base") }
+            }
+        }
+
+        val jobs = listOf(
+            scope.async { add(geocode(query, 10)) },
+            scope.async {
+                val suggestions = fetchGoogleSuggestions(query)
+                    .filterNot { it.equals(query, ignoreCase = true) }
+                    .take(5)
+                suggestions.map { sug -> scope.async { add(geocode(sug, 3)) } }.awaitAll()
+            },
+            scope.async { expanded.map { q -> scope.async { add(geocode(q, 4)) } }.awaitAll() },
+            scope.async {
+                // OpenStreetMap: maksimal 2 permintaan, berurutan (dibatasi 1/detik).
+                val osmQueries = (listOf(query) + expanded).distinct().take(MAX_NOMINATIM_PER_SEARCH)
+                for (q in osmQueries) add(fetchNominatim(q, 6, biasLat, biasLng))
+            },
+        )
+        try {
+            withTimeoutOrNull(TOTAL_TIMEOUT_MS) { jobs.awaitAll() }
+        } finally {
+            // Hentikan sisa tugas (juga bila pencarian ini dibatalkan oleh pencarian baru),
+            // supaya hasil lama tidak menimpa hasil pencarian berikutnya.
+            scope.cancel()
+        }
+
+        val result = emitLock.withLock { deduplicateAndRank(collected.toList(), query, biasLat, biasLng) }
+        if (result.isNotEmpty()) synchronized(cache) { cache[cacheKey] = result }
+        result
     }
+
+    private fun coordinateResult(c: MapLinkParser.Coordinate, biasLat: Double?, biasLng: Double?): PlaceSearchResult {
+        val coordText = "%.6f, %.6f".format(Locale.ROOT, c.latitude, c.longitude)
+        return PlaceSearchResult(
+            title = c.placeName ?: "Titik koordinat",
+            subtitle = coordText,
+            latitude = c.latitude,
+            longitude = c.longitude,
+            category = "Koordinat",
+            source = SOURCE_COORDINATE,
+            specificityScore = 100,
+            distanceKm = distanceKm(biasLat, biasLng, c.latitude, c.longitude),
+        )
+    }
+
+    const val SOURCE_COORDINATE = "Koordinat"
 
     private fun fetchGoogleSuggestions(query: String): List<String> {
         return try {
@@ -159,19 +189,30 @@ object PlaceSearchHelper {
         }
     }
 
-    private fun searchWithGeocoder(context: Context, query: String, maxResults: Int): List<PlaceSearchResult> {
+    private fun searchWithGeocoder(
+        context: Context,
+        query: String,
+        maxResults: Int,
+        biasLat: Double? = null,
+        biasLng: Double? = null,
+    ): List<PlaceSearchResult> {
         return try {
             if (!Geocoder.isPresent()) return emptyList()
             val geocoder = Geocoder(context, Locale("id", "ID"))
 
-            // Prioritaskan bounding box wilayah Indonesia (lat: -11.0..6.0, lon: 95.0..141.0)
-            val addresses: List<Address> = try {
+            // Cari dulu di sekitar titik peta (±0,7° ≈ 75 km), lalu seluruh Indonesia
+            // (lat: -11.0..6.0, lon: 95.0..141.0) agar tempat bernama sama di daerah lain tetap muncul.
+            @Suppress("DEPRECATION")
+            fun inBox(s: Double, w: Double, n: Double, e: Double): List<Address> =
+                try { geocoder.getFromLocationName(query, maxResults, s, w, n, e).orEmpty() } catch (_: Exception) { emptyList() }
+            val nearby = if (biasLat != null && biasLng != null) {
+                inBox(biasLat - 0.7, biasLng - 0.7, biasLat + 0.7, biasLng + 0.7)
+            } else emptyList()
+            val national = inBox(-11.0, 95.0, 6.0, 141.0).ifEmpty {
                 @Suppress("DEPRECATION")
-                geocoder.getFromLocationName(query, maxResults, -11.0, 95.0, 6.0, 141.0).orEmpty()
-            } catch (_: Exception) {
-                @Suppress("DEPRECATION")
-                geocoder.getFromLocationName(query, maxResults).orEmpty()
+                try { geocoder.getFromLocationName(query, maxResults).orEmpty() } catch (_: Exception) { emptyList() }
             }
+            val addresses: List<Address> = nearby + national
 
             addresses.mapNotNull { address ->
                 val lat = address.latitude
@@ -278,7 +319,8 @@ object PlaceSearchHelper {
                     category = category,
                     roadAddress = roadWithNumber,
                     source = "Google",
-                    specificityScore = score
+                    specificityScore = score,
+                    distanceKm = distanceKm(biasLat, biasLng, lat, lon)
                 )
             }
         } catch (_: Exception) {
@@ -286,12 +328,27 @@ object PlaceSearchHelper {
         }
     }
 
-    private fun fetchNominatim(query: String, maxResults: Int): List<PlaceSearchResult> {
+    private suspend fun fetchNominatim(
+        query: String,
+        maxResults: Int,
+        biasLat: Double? = null,
+        biasLng: Double? = null,
+    ): List<PlaceSearchResult> {
+        // Patuhi kebijakan Nominatim: jeda minimal 1,1 detik antar permintaan dari aplikasi ini.
+        nominatimMutex.withLock {
+            val wait = 1100L - (System.currentTimeMillis() - lastNominatimAt)
+            if (wait > 0) delay(wait)
+            lastNominatimAt = System.currentTimeMillis()
+        }
         return try {
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val urlStr = "https://nominatim.openstreetmap.org/search?format=json&q=$encoded&addressdetails=1&extratags=1&limit=$maxResults&countrycodes=id"
+            // viewbox = sekitar titik peta (bukan pembatas), agar hasil terdekat didahulukan.
+            val viewbox = if (biasLat != null && biasLng != null) {
+                "&viewbox=%.4f,%.4f,%.4f,%.4f".format(Locale.ROOT, biasLng - 0.7, biasLat + 0.7, biasLng + 0.7, biasLat - 0.7)
+            } else ""
+            val urlStr = "https://nominatim.openstreetmap.org/search?format=json&q=$encoded&addressdetails=1&limit=$maxResults&countrycodes=id&accept-language=id$viewbox"
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                setRequestProperty("User-Agent", "PenagayaApp/1.0 (contact@penagaya.com)")
+                setRequestProperty("User-Agent", "Penagaya/2.0 (Android; +https://github.com/suryaqalandar/penagaya)")
                 connectTimeout = 4000
                 readTimeout = 4000
                 doInput = true
@@ -315,14 +372,19 @@ object PlaceSearchHelper {
                     val objClass = obj.optString("class")
                     val objType = obj.optString("type")
 
+                    // optString() mengembalikan "" (bukan null) untuk kunci yang tidak ada,
+                    // jadi ambil kunci pertama yang benar-benar berisi.
+                    fun pick(vararg keys: String): String =
+                        keys.firstNotNullOfOrNull { k -> addrObj?.optString(k)?.trim()?.takeIf { it.isNotBlank() } }.orEmpty()
+
                     val rawName = obj.optString("name").trim()
-                    val road = addrObj?.optString("road").orEmpty().trim()
-                    val houseNumber = addrObj?.optString("house_number").orEmpty().trim()
-                    val suburb = (addrObj?.optString("suburb") ?: addrObj?.optString("village") ?: addrObj?.optString("hamlet")).orEmpty().trim()
-                    val municipality = (addrObj?.optString("municipality") ?: addrObj?.optString("town") ?: addrObj?.optString("subdistrict")).orEmpty().trim()
-                    val city = (addrObj?.optString("city") ?: addrObj?.optString("county") ?: addrObj?.optString("regency")).orEmpty().trim()
-                    val state = addrObj?.optString("state").orEmpty().trim()
-                    val postcode = addrObj?.optString("postcode").orEmpty().trim()
+                    val road = pick("road", "pedestrian", "footway")
+                    val houseNumber = pick("house_number")
+                    val suburb = pick("village", "suburb", "hamlet", "neighbourhood", "quarter")
+                    val municipality = pick("municipality", "city_district", "subdistrict", "town", "district")
+                    val city = pick("regency", "county", "city")
+                    val state = pick("state")
+                    val postcode = pick("postcode")
 
                     val roadWithNumber = when {
                         road.isNotBlank() && houseNumber.isNotBlank() -> "$road No. $houseNumber"
@@ -383,7 +445,8 @@ object PlaceSearchHelper {
                             category = category,
                             roadAddress = roadWithNumber,
                             source = "OSM",
-                            specificityScore = score
+                            specificityScore = score,
+                            distanceKm = distanceKm(biasLat, biasLng, lat, lon)
                         )
                     )
                 }
@@ -394,146 +457,137 @@ object PlaceSearchHelper {
         }
     }
 
+    private fun wordRegex(vararg words: String) =
+        Regex("""(?<![\p{L}\p{N}])(?:${words.joinToString("|")})(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+
+    private val kuaRx = wordRegex("kua", "kantor urusan agama")
+    private val kemenagRx = wordRegex("kemenag", "kementerian agama", "kementrian agama")
+    private val officeRx = wordRegex(
+        "kantor", "dinas", "pemkab", "pemkot", "pemda", "pemerintah", "bupati", "walikota", "wali kota",
+        "balai", "camat", "polsek", "polres", "polda", "koramil", "kodim", "lapas", "rutan", "pengadilan",
+        "kejaksaan", "dprd", "setda", "bappeda", "kelurahan kantor", "balai desa", "kantor desa"
+    )
+    private val worshipRx = wordRegex("masjid", "musholla", "mushola", "mushalla", "musala", "surau", "langgar", "gereja", "vihara", "klenteng", "pura")
+    private val eduRx = wordRegex(
+        "madrasah", "man", "mtsn", "mts", "min", "sekolah", "sd", "sdn", "smp", "smpn", "sma", "sman", "smk", "smkn",
+        "pesantren", "ponpes", "pondok pesantren", "universitas", "institut", "stai", "iain", "uin", "politeknik", "tk", "ra"
+    )
+    private val healthRx = wordRegex("puskesmas", "rumah sakit", "rs", "rsud", "rsu", "klinik", "posyandu", "apotek", "apotik")
+    private val roadRx = Regex("""^(jl\.?|jln\.?|jalan|gang|gg\.?)(\s|$)""", RegexOption.IGNORE_CASE)
+    private val villageRx = wordRegex("desa", "kelurahan", "dusun", "dukuh")
+    private val districtRx = Regex("""^(kecamatan|kec\.)\s""", RegexOption.IGNORE_CASE)
+
     /**
-     * Mendeteksi kategori tempat dan memberikan skor spesifisitas.
-     * Skor tinggi diberikan untuk POI, Kantor KUA, Gedung, Tempat Ibadah, dan Alamat Jalan,
-     * sedangkan wilayah administratif umum yang luas (Kota/Kabupaten) diberikan skor rendah/penalti.
+     * Mendeteksi kategori tempat dan skor spesifisitas.
+     * Kategori ditentukan dari NAMA tempat (bukan alamatnya) dengan pencocokan kata utuh,
+     * agar "Kuala" tidak dianggap KUA, "Kecamatan" tidak dianggap kantor camat, dan
+     * "Jl. Masjid" di alamat tidak membuat sebuah rumah dianggap tempat ibadah.
      */
-    private fun detectCategoryAndScore(
+    internal fun detectCategoryAndScore(
         title: String,
         subtitle: String,
         objClass: String,
         objType: String
     ): Pair<String, Int> {
-        val combined = "$title $subtitle $objClass $objType".lowercase(Locale.ROOT)
-
+        val t = title.trim()
         return when {
-            // 1. KUA / Kantor Urusan Agama (Prioritas Utama untuk aplikasi ASN Kemenag)
-            combined.contains("kua") || combined.contains("kantor urusan agama") -> {
-                Pair("KUA / Instansi", 85)
-            }
-            // 2. Kantor Kementerian Agama & Pemerintahan / Instansi
-            combined.contains("kemenag") || combined.contains("kementerian agama") -> {
-                Pair("Kantor Kemenag", 80)
-            }
-            combined.contains("kantor") || combined.contains("dinas") || combined.contains("pemerintah") ||
-                    combined.contains("bupati") || combined.contains("walikota") || combined.contains("balai") ||
-                    combined.contains("camat") || combined.contains("polsek") || combined.contains("koramil") ||
-                    objClass == "office" || objType == "government" -> {
-                Pair("Kantor / Instansi", 75)
-            }
-            // 3. Tempat Ibadah
-            combined.contains("masjid") || combined.contains("musholla") || combined.contains("mushola") ||
-                    combined.contains("gereja") || combined.contains("vihara") || combined.contains("pura") ||
-                    objType == "place_of_worship" -> {
-                Pair("Tempat Ibadah", 70)
-            }
-            // 4. Lembaga Pendidikan / Madrasah
-            combined.contains("madrasah") || combined.contains("man ") || combined.contains("mtsn") ||
-                    combined.contains("min ") || combined.contains("sekolah") || combined.contains("sdn") ||
-                    combined.contains("smpn") || combined.contains("sman") || combined.contains("pesantren") ||
-                    combined.contains("universitas") || objType == "school" || objType == "college" -> {
-                Pair("Pendidikan", 65)
-            }
-            // 5. Fasilitas Kesehatan
-            combined.contains("puskesmas") || combined.contains("rumah sakit") || combined.contains("rsud") ||
-                    combined.contains("klinik") || objType == "hospital" || objType == "clinic" -> {
-                Pair("Kesehatan", 65)
-            }
-            // 6. Alamat Jalan dan Nomor Rumah / Bangunan Spesifik
-            Regex("^(jl\\.|jalan|gang|gg\\.).*", RegexOption.IGNORE_CASE).containsMatchIn(title) ||
-                    Regex("no\\.\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn("$title $subtitle") ||
-                    objClass == "highway" -> {
-                Pair("Alamat Jalan", 50)
-            }
-            // 7. Kelurahan / Desa
-            combined.contains("kelurahan") || combined.contains("desa ") ||
-                    objType == "village" || objType == "suburb" || objType == "hamlet" -> {
+            kuaRx.containsMatchIn(t) -> Pair("KUA / Instansi", 85)
+            kemenagRx.containsMatchIn(t) -> Pair("Kantor Kemenag", 80)
+            objType == "place_of_worship" || worshipRx.containsMatchIn(t) -> Pair("Tempat Ibadah", 70)
+            objType in setOf("school", "college", "university", "kindergarten") || eduRx.containsMatchIn(t) -> Pair("Pendidikan", 65)
+            objType in setOf("hospital", "clinic", "doctors", "pharmacy") || healthRx.containsMatchIn(t) -> Pair("Kesehatan", 65)
+            objClass == "office" || objType in setOf("government", "townhall", "police", "courthouse", "prison") ||
+                officeRx.containsMatchIn(t) -> Pair("Kantor / Instansi", 75)
+            objClass == "highway" || roadRx.containsMatchIn(t) ||
+                Regex("""no\.\s*\d+""", RegexOption.IGNORE_CASE).containsMatchIn(t) -> Pair("Alamat Jalan", 50)
+            objType in setOf("village", "suburb", "hamlet", "neighbourhood", "quarter") || villageRx.containsMatchIn(t) ->
                 Pair("Kelurahan / Desa", 30)
-            }
-            // 8. Kecamatan
-            combined.contains("kecamatan") || combined.contains("kec. ") ||
-                    objType == "municipality" || objType == "town" || objType == "subdistrict" -> {
+            objType in setOf("municipality", "town", "subdistrict", "city_district") || districtRx.containsMatchIn(t) ->
                 Pair("Kecamatan", 15)
-            }
-            // 9. Batas Administratif Wilayah / Kota Luas (Sangat Umum)
             objClass == "boundary" || objType == "administrative" ||
-                    title.startsWith("Kabupaten", ignoreCase = true) || title.startsWith("Kota", ignoreCase = true) -> {
+                Regex("""^(kabupaten|kab\.|kota|provinsi)\s""", RegexOption.IGNORE_CASE).containsMatchIn(t) ->
                 Pair("Wilayah Kota/Kab", -20)
-            }
-            else -> {
-                Pair("Lokasi", 20)
-            }
+            objClass == "amenity" || objClass == "building" || objClass == "shop" || objClass == "tourism" -> Pair("Lokasi", 40)
+            else -> Pair("Lokasi", 20)
         }
     }
 
     /**
-     * Melakukan deduplikasi dalam radius presisi (60 meter) dan mengurutkan hasil
-     * berdasarkan relevansi kata kunci + tingkat spesifisitas lokasi.
+     * Deduplikasi (radius 40 m, atau 200 m bila namanya sama) lalu urutkan berdasarkan
+     * kecocokan kata kunci, spesifisitas tempat, dan JARAK dari titik peta.
      */
-    private fun deduplicateAndRank(candidates: List<PlaceSearchResult>, query: String): List<PlaceSearchResult> {
+    internal fun deduplicateAndRank(
+        candidates: List<PlaceSearchResult>,
+        query: String,
+        biasLat: Double? = null,
+        biasLng: Double? = null,
+    ): List<PlaceSearchResult> {
         val unique = mutableListOf<PlaceSearchResult>()
         val queryKeywords = query.lowercase(Locale.ROOT)
-            .split(Regex("[^a-zA-Z0-9]"))
-            .filter { it.length > 2 && it != "kua" && it != "kec" && it != "kab" && it != "kota" }
+            .split(Regex("""[^\p{L}\p{N}]+"""))
+            .filter { it.length > 2 && it !in setOf("kua", "kec", "kab", "kota", "jalan", "desa") }
 
-        for (cand in candidates) {
-            // Deduplikasi cerdas: Radius 60 meter untuk lokasi berbeda, atau 200m jika nama/title hampir identik
-            val existing = unique.find { u ->
+        for (cand0 in candidates) {
+            val cand = if (cand0.distanceKm == null) cand0.copy(distanceKm = distanceKm(biasLat, biasLng, cand0.latitude, cand0.longitude)) else cand0
+            val existingIdx = unique.indexOfFirst { u ->
                 val dist = distanceBetween(u.latitude, u.longitude, cand.latitude, cand.longitude)
                 val sameName = u.title.equals(cand.title, ignoreCase = true) ||
                         u.title.contains(cand.title, ignoreCase = true) ||
                         cand.title.contains(u.title, ignoreCase = true)
-                dist < 60.0 || (dist < 200.0 && sameName)
+                (dist < 40.0 && (sameName || u.category == cand.category)) || (dist < 200.0 && sameName)
             }
-
-            if (existing == null) {
+            if (existingIdx < 0) {
                 unique.add(cand)
             } else {
-                // Pilih yang memiliki skor spesifisitas lebih tinggi atau subtitle lebih kaya informasi
+                val existing = unique[existingIdx]
                 if (cand.specificityScore > existing.specificityScore ||
                     (cand.specificityScore == existing.specificityScore && cand.subtitle.length > existing.subtitle.length)) {
-                    val idx = unique.indexOf(existing)
-                    unique[idx] = cand
+                    unique[existingIdx] = cand
                 }
             }
         }
 
         val cleanQuery = query.trim().lowercase(Locale.ROOT)
-
-        // Urutkan dengan pembobotan spesifisitas tinggi
-        return unique.sortedByDescending { r ->
-            var score = r.specificityScore
-            val fullText = "${r.title} ${r.subtitle}".lowercase(Locale.ROOT)
-            val titleLower = r.title.lowercase(Locale.ROOT)
-
-            // Bonus kecocokan Title dengan query
-            if (titleLower == cleanQuery) score += 60
-            else if (titleLower.startsWith(cleanQuery)) score += 35
-            else if (titleLower.contains(cleanQuery)) score += 25
-
-            // Bonus kecocokan kata kunci
-            for (kw in queryKeywords) {
-                if (titleLower.contains(kw)) score += 20
-                else if (fullText.contains(kw)) score += 8
-            }
-
-            // Bonus jika memiliki alamat jalan dan nomor lengkap
-            if (r.roadAddress.isNotBlank()) score += 25
-
-            // Bonus jika mencantumkan Kabupaten / Kota dengan jelas di Subtitle
-            if (r.subtitle.contains("Kabupaten", ignoreCase = true) || r.subtitle.contains("Kota", ignoreCase = true)) {
-                score += 5
-            }
-
-            // Penalti untuk hasil yang hanya berupa nama Kabupaten/Kota tanpa jalan atau tempat spesifik
-            if (r.category == "Wilayah Kota/Kab") {
-                score -= 35
-            }
-
-            score
-        }
+        return unique.sortedByDescending { r -> rankScore(r, cleanQuery, queryKeywords) }
     }
+
+    private fun rankScore(r: PlaceSearchResult, cleanQuery: String, queryKeywords: List<String>): Int {
+        var score = r.specificityScore
+        val fullText = "${r.title} ${r.subtitle}".lowercase(Locale.ROOT)
+        val titleLower = r.title.lowercase(Locale.ROOT)
+
+        if (titleLower == cleanQuery) score += 60
+        else if (titleLower.startsWith(cleanQuery)) score += 35
+        else if (titleLower.contains(cleanQuery)) score += 25
+
+        var matched = 0
+        for (kw in queryKeywords) {
+            if (titleLower.contains(kw)) { score += 20; matched++ }
+            else if (fullText.contains(kw)) { score += 10; matched++ }
+        }
+        // Hasil yang sama sekali tidak memuat kata kunci pencarian diturunkan.
+        if (queryKeywords.isNotEmpty() && matched == 0) score -= 40
+
+        if (r.roadAddress.isNotBlank()) score += 15
+        if (r.category == "Wilayah Kota/Kab") score -= 35
+
+        // Kedekatan dengan titik peta: tempat bernama sama di kota lain turun ke bawah.
+        r.distanceKm?.let { d ->
+            score += when {
+                d < 3 -> 45
+                d < 15 -> 35
+                d < 40 -> 25
+                d < 100 -> 10
+                d < 300 -> 0
+                d < 800 -> -25
+                else -> -45
+            }
+        }
+        return score
+    }
+
+    private fun distanceKm(lat1: Double?, lon1: Double?, lat2: Double, lon2: Double): Double? =
+        if (lat1 == null || lon1 == null) null else distanceBetween(lat1, lon1, lat2, lon2) / 1000.0
 
     private fun distanceBetween(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val r = 6371000.0 // Radius Bumi dalam meter
@@ -546,4 +600,3 @@ object PlaceSearchHelper {
         return r * c
     }
 }
-
