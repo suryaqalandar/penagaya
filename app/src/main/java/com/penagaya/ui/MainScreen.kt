@@ -374,7 +374,7 @@ fun MainScreen(
     val configuration = LocalConfiguration.current
     val screenHeightDp = configuration.screenHeightDp.dp
     val screenHeightPx = with(LocalDensity.current) { screenHeightDp.toPx() }
-    val gson = Gson()
+    val gson = remember { Gson() }
     val userProfile by viewModel.userProfile.collectAsState()
     val activities by viewModel.activities.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -10722,15 +10722,22 @@ fun PdfMergeDialog(
 @Composable
 fun BatikBackground(isDarkTheme: Boolean, customWallpaperUri: String?, context: Context) {
     if (customWallpaperUri != null) {
-        val uri = Uri.parse(customWallpaperUri)
-        val bitmap = remember(customWallpaperUri) {
-            try {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            } catch (e: Exception) { null }
+        // Decode di background thread, diperkecil ke ukuran layar, dan memakai salinan
+        // yang sama dengan MainActivity (WallpaperLoader) agar tidak di-decode dua kali.
+        val wallpaperState by androidx.compose.runtime.produceState(
+            initialValue = false to (null as androidx.compose.ui.graphics.ImageBitmap?),
+            customWallpaperUri
+        ) {
+            val image = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.penagaya.util.WallpaperLoader.load(context, customWallpaperUri)?.asImageBitmap()
+            }
+            value = true to image
         }
-        if (bitmap != null) {
+        val (wallpaperLoaded, wallpaperImage) = wallpaperState
+        if (!wallpaperLoaded) return // tunggu sebentar; latar dasar tetap tampil
+        if (wallpaperImage != null) {
             androidx.compose.foundation.Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = wallpaperImage,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop
