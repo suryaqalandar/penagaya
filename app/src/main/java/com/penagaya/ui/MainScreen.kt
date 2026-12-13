@@ -2636,7 +2636,7 @@ fun MainScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Edisi Kopi Nusantara",
+                        text = "SuperApp",
                         style = when (screenHeight) {
                             ScreenHeight.SHORT -> MaterialTheme.typography.bodySmall
                             ScreenHeight.TALL -> MaterialTheme.typography.bodyMedium
@@ -4125,19 +4125,13 @@ fun MainScreen(
                     .fillMaxHeight(currentHeightFraction)
                     .animateContentSize() // Smooth resize
             ) {
-                // Custom Handle UI - Indikator tarik ke atas & ke bawah
+                // Area tarik tak terlihat (indikator panah dihilangkan); panel tetap bisa ditarik
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(34.dp)
-                        .then(draggableModifier),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SheetDragHandleIndicator(
-                        isDarkTheme = isDarkTheme,
-                        isExpanded = currentHeightFraction >= 0.98f
-                    )
-                }
+                        .height(22.dp)
+                        .then(draggableModifier)
+                )
 
                 val sheetScrollState = rememberScrollState()
 
