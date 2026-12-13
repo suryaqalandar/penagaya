@@ -27,6 +27,15 @@ configure<ApplicationExtension> {
     }
 
     signingConfigs {
+        // Kunci debug tetap yang disimpan di repo. Tanpa ini setiap build debug di
+        // GitHub Actions memakai kunci acak, sehingga APK debug tidak bisa saling menimpa.
+        // Kunci ini hanya untuk build debug dan bukan rahasia.
+        getByName("debug") {
+            storeFile = rootProject.file("app/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_FILE")
             if (!keystorePath.isNullOrBlank()) {
@@ -61,6 +70,7 @@ configure<ApplicationExtension> {
         debug {
             // APK debug terpasang sebagai aplikasi terpisah ("Penagaya Debug")
             // sehingga tidak menimpa APK rilis dan datanya pun terpisah.
+            signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isMinifyEnabled = false
