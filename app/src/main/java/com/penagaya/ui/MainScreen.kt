@@ -5295,7 +5295,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
     val idLocale = remember { java.util.Locale("id", "ID") }
     val dayName = remember(date) { date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", idLocale)) }
     val masehiDate = remember(date) { date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", idLocale)) }
-    val hijri = remember(date) { CalendarUtils.formatHijriDate(date) }
+    val hijri = remember(date, CalendarUtils.dataVersion.intValue) { CalendarUtils.formatHijriDate(date) }
     val jawaPasaran = remember(date) { CalendarUtils.javanesePasaran(date) }
 
     val cardBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White

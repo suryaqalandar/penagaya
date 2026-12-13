@@ -1457,19 +1457,14 @@ object WatermarkUtils {
             val instant = java.time.Instant.ofEpochMilli(timeMillis)
             val zoneId = java.time.ZoneId.systemDefault()
             val localDate = instant.atZone(zoneId).toLocalDate()
-            val hijrahDate = java.time.chrono.HijrahDate.from(localDate)
-
-            val day = hijrahDate.get(java.time.temporal.ChronoField.DAY_OF_MONTH)
-            val month = hijrahDate.get(java.time.temporal.ChronoField.MONTH_OF_YEAR)
-            val year = hijrahDate.get(java.time.temporal.ChronoField.YEAR)
-
+            // Mengikuti kalender LF PBNU (sama dengan tampilan kalender di aplikasi)
+            val h = CalendarUtils.hijriFor(localDate)
             val monthNames = arrayOf(
                 "Muharram", "Safar", "Rabi'ul Awwal", "Rabi'ul Akhir",
                 "Jumadil Awal", "Jumadil Akhir", "Rajab", "Sya'ban",
                 "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"
             )
-            val monthName = if (month in 1..12) monthNames[month - 1] else "H"
-            "$day $monthName $year H"
+            "${h.day} ${monthNames[(h.month - 1).coerceIn(0, 11)]} ${h.year} H"
         } catch (e: Exception) {
             ""
         }

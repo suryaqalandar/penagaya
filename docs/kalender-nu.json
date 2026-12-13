@@ -1,0 +1,140 @@
+{
+  "sumber": "Pengumuman Lembaga Falakiyah PBNU (NU Online)",
+  "diperbarui": "2026-12-13",
+  "catatan": "Tambahkan satu baris setiap ada pengumuman awal bulan baru dari LF PBNU. Bulan yang belum diumumkan diperkirakan otomatis oleh aplikasi.",
+  "bulan": [
+    {
+      "tahun": 1447,
+      "bulan": 1,
+      "awal": "2025-06-27",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/istikmal-lf-pbnu-umumkan-tahun-baru-1447-hijriah-jatuh-pada-jumat-27-juni-2205-oN21n"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 2,
+      "awal": "2025-07-26",
+      "dasar": "rukyah",
+      "rujukan": "https://www.nu.or.id/nasional/hilal-teramati-lf-pbnu-umumkan-awal-shafar-1447-h-jatuh-esok-isAoV"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 3,
+      "awal": "2025-08-25",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/istikmal-lf-pbnu-1-rabiul-awal-1447-jatuh-pada-senin-maulid-nabi-5-september-jLIK5"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 4,
+      "awal": "2025-09-23",
+      "dasar": "rukyah",
+      "rujukan": "https://www.nu.or.id/nasional/hilal-teramati-lf-pbnu-umumkan-awal-rabiul-akhir-1447-h-jatuh-esok-xallX"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 5,
+      "awal": "2025-10-23",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/istikmal-lf-pbnu-umumkan-1-jumadal-ula-1447-jatuh-pada-23-oktober-2025-cRxFs"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 6,
+      "awal": "2025-11-22",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/istikmal-lf-pbnu-umumkan-awal-jumadal-akhirah-1447-h-pada-22-november-2025-NDLMa"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 7,
+      "awal": "2025-12-22",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/istikmal-lf-pbnu-umumkan-awal-rajab-1447-h-jatuh-pada-senin-22-desember-OBwiy"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 8,
+      "awal": "2026-01-20",
+      "dasar": "rukyah",
+      "rujukan": "https://www.nu.or.id/nasional/lf-pbnu-umumkan-awal-sya-ban-1447-h-jatuh-pada-selasa-20-januari-2026-OrNyW"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 9,
+      "awal": "2026-02-19",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/pbnu-awal-ramadhan-1447-h-jatuh-pada-kamis-19-februari-2026-OBp3b"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 10,
+      "awal": "2026-03-21",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/istikmal-pbnu-ikhbarkan-idul-fitri-1447-h-jatuh-pada-sabtu-21-maret-2026-roBqO"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 11,
+      "awal": "2026-04-19",
+      "dasar": "rukyah",
+      "rujukan": "https://www.nu.or.id/nasional/lf-pbnu-umumkan-1-dzulqadah-1447-h-jatuh-pada-ahad-19-april-QVQdN"
+    },
+    {
+      "tahun": 1447,
+      "bulan": 12,
+      "awal": "2026-05-18",
+      "dasar": "rukyah",
+      "rujukan": "https://www.nu.or.id/nasional/hilal-terlihat-pbnu-idul-adha-1447-h-rabu-27-mei-2026-X57yO"
+    },
+    {
+      "tahun": 1448,
+      "bulan": 1,
+      "awal": "2026-06-17",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/lf-pbnu-umumkan-1-muharram-1448-h-jatuh-pada-rabu-17-juni-2026-PU1o5"
+    },
+    {
+      "tahun": 1448,
+      "bulan": 2,
+      "awal": "2026-07-16",
+      "dasar": "rukyah",
+      "rujukan": "https://www.nu.or.id/nasional/lf-pbnu-umumkan-1-safar-1448-h-jatuh-pada-kamis-16-juli-2026-eVPpT"
+    },
+    {
+      "tahun": 1448,
+      "bulan": 3,
+      "awal": "2026-08-14",
+      "dasar": "rukyah",
+      "rujukan": "https://www.nu.or.id/nasional/lf-pbnu-rilis-data-hilal-awal-rabiul-awal-1448-h-hE3VS"
+    },
+    {
+      "tahun": 1448,
+      "bulan": 4,
+      "awal": "2026-09-13",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/istikmal-lf-pbnu-awal-rabiul-akhir-1448-h-jatuh-lusa-NYuXB"
+    },
+    {
+      "tahun": 1448,
+      "bulan": 5,
+      "awal": "2026-10-12",
+      "dasar": "rukyah",
+      "rujukan": "https://www.nu.or.id/nasional/lf-pbnu-awal-jumadal-ula-1448-h-jatuh-esok-sBygr"
+    },
+    {
+      "tahun": 1448,
+      "bulan": 6,
+      "awal": "2026-11-11",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/data-hilal-awal-bulan-jumadal-akhirah-1448-h-f1dXJ"
+    },
+    {
+      "tahun": 1448,
+      "bulan": 7,
+      "awal": "2026-12-11",
+      "dasar": "istikmal",
+      "rujukan": "https://www.nu.or.id/nasional/baca-niat-puasa-rajab-berikut-ini-vCoSu"
+    }
+  ]
+}
