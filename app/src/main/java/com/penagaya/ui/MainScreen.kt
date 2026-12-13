@@ -5363,7 +5363,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = titleColor,
-                        minScale = 0.75f
+                        minScale = 0.65f
                     )
                 }
 
@@ -5372,7 +5372,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     AutoSizeText(
-                        text = "Buka Kalender",
+                        text = if (effectiveWidthDp() < 330f) "Buka" else "Buka Kalender",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor
