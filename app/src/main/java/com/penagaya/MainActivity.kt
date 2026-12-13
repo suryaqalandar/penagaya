@@ -1,0 +1,165 @@
+package com.penagaya
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import android.app.Activity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import com.penagaya.data.database.PenagayaDatabase
+import com.penagaya.data.repository.PenagayaRepository
+import com.penagaya.ui.MainScreen
+import com.penagaya.ui.isBitmapDark
+import com.penagaya.ui.theme.PenagayaTheme
+import com.penagaya.viewmodel.MainViewModel
+import com.penagaya.viewmodel.MainViewModelFactory
+import com.penagaya.util.Logger
+import kotlinx.coroutines.delay
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import com.penagaya.R
+import android.content.Context
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import android.net.Uri
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.BitmapFactory
+
+class MainActivity : ComponentActivity() {
+
+    private val database by lazy { PenagayaDatabase.getDatabase(this) }
+    private val repository by lazy { PenagayaRepository(database.userProfileDao(), database.activityDao(), database.noteDao()) }
+    private val viewModel: MainViewModel by viewModels { MainViewModelFactory(repository, this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        
+        try {
+            Logger.info("MainActivity onCreate started")
+
+            val sharedPreferences = getSharedPreferences("theme_prefs", Context.MODE_PRIVATE)
+            // Tambahan: load custom wallpaper URI dari penagaya_prefs
+            val wallpaperPrefs = getSharedPreferences("penagaya_prefs", Context.MODE_PRIVATE)
+            val customWallpaperUri = wallpaperPrefs.getString("custom_wallpaper_uri", null)
+            if (customWallpaperUri != null) {
+                viewModel.setCustomWallpaperUri(customWallpaperUri)
+            }
+            
+            setContent {
+                var isDarkTheme by remember {
+                    mutableStateOf(sharedPreferences.getBoolean("is_dark_theme", false))
+                }
+
+                val onThemeToggle = {
+                    isDarkTheme = !isDarkTheme
+                    with(sharedPreferences.edit()) {
+                        putBoolean("is_dark_theme", isDarkTheme)
+                        apply()
+                    }
+                }
+
+                
+
+                val customWallpaperUri by viewModel.customWallpaperUri.collectAsState()
+                val context = LocalContext.current
+
+                // Deteksi brightness wallpaper custom
+                var isFontDark by remember { mutableStateOf(false) }
+                if (customWallpaperUri != null) {
+                    val uri = Uri.parse(customWallpaperUri)
+                    val bitmap = remember(customWallpaperUri) {
+                        try {
+                            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                        } catch (e: Exception) { null }
+                    }
+                    if (bitmap != null) {
+                        isFontDark = isBitmapDark(bitmap)
+                    }
+                } else {
+                    isFontDark = isDarkTheme
+                }
+
+                PenagayaTheme(darkTheme = isDarkTheme, forceFontDark = isFontDark) {
+                    val rootBgColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD)
+                    val view = LocalView.current
+                    if (!view.isInEditMode) {
+                        SideEffect {
+                            val window = (context as? Activity)?.window
+                            window?.decorView?.setBackgroundColor(if (isDarkTheme) 0xFF0F172A.toInt() else 0xFFFBFBFD.toInt())
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(rootBgColor)
+                    ) {
+                        // BatikBackground dipindahkan ke dalam MainScreen agar ikut kena blur
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = Color.Transparent
+                        ) {
+                            MainScreen(
+                                viewModel = viewModel,
+                                isDarkTheme = isDarkTheme,
+                                onThemeToggle = onThemeToggle,
+                                forceFontDark = isFontDark
+                            )
+                        }
+                    }
+                }
+            }
+            
+            Logger.info("MainActivity onCreate completed successfully")
+            
+            // Inisialisasi shortcut dinamis dan periksa intent shortcut
+            com.penagaya.util.ShortcutHelper.initShortcuts(this)
+            handleShortcutIntent(intent)
+            
+        } catch (e: Exception) {
+            Logger.logFeatureError("MainActivity", "onCreate", e)
+            throw e
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShortcutIntent(intent)
+    }
+
+    private fun handleShortcutIntent(intent: android.content.Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        val feature = intent.getStringExtra(com.penagaya.util.ShortcutHelper.EXTRA_OPEN_FEATURE)
+        val data = intent.dataString
+        if (action == com.penagaya.util.ShortcutHelper.ACTION_OPEN_PUSAKA ||
+            feature == com.penagaya.util.ShortcutHelper.FEATURE_PUSAKA ||
+            data?.contains("pusaka") == true
+        ) {
+            Logger.info("Pusaka shortcut intent received, opening Pusaka screen", "PenagayaApp-Shortcut")
+            viewModel.requestNavigateToPusaka()
+        }
+    }
+}

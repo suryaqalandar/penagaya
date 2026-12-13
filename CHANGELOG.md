@@ -1,0 +1,353 @@
+# Changelog - Penagaya App
+
+## Versi 2.0 (Era Integrasi Layanan & Multi-Fitur: Sejak Fitur e-PA)
+
+Berikut adalah rekam jejak pembaruan, penambahan fitur besar, dan perbaikan antarmuka sejak diperkenalkannya fitur integrasi **e-PA (Penyuluh Agama)**:
+
+---
+
+### 🌐 1. Integrasi Layanan Portal Resmi (e-PA, Pusaka, & Pi7)
+* **Peluncuran Fitur e-PA (Simpenais Web In-App):**
+  * Integrasi antarmuka peramban internal (*WebView*) untuk portal e-PA Kemenag (Simpenais).
+  * Pengelola Kredensial Otomatis (*Auto-Credential Manager*): menyimpan akun pengguna secara aman dan mengisi form login otomatis.
+  * Fitur *Cetak ke PDF* langsung dari halaman e-PA dengan opsi latar putih hemat tinta printer.
+  * Downloader khusus (`SimpenaisDownloader`) untuk menangani unduhan Blob data, Base64, dan berkas streaming (PDF, DOCX, XLSX).
+  * Opsi pergantian mode tampilan Desktop vs Mobile dan mode Penyamaran (*Incognito*).
+  * Alat pembersih data lokal (*Clear Cache & Cookies*).
+* **Integrasi Portal Pusaka Superapps (`PusakaWebScreen`):**
+  * Akses langsung portal Pusaka Kemenag tanpa keluar aplikasi.
+  * Penanganan unduhan dokumen otomatis dan auto-fill kredensial.
+* **Integrasi Utilitas Gambar Pi7 (`Pi7WebScreen` & `Pi7Downloader`):**
+  * Fitur kompresi, konversi, dan pengubahan ukuran (*resize*) foto langsung dari dalam aplikasi.
+  * Penyimpanan otomatis hasil kompresi ke memori internal/galeri perangkat.
+
+---
+
+### 📷 2. Kamera GPS & Watermark Otomatis (`WatermarkCameraScreen`)
+* **Modul Kamera Mandiri (CameraX):**
+  * Pengambilan foto berkecepatan tinggi dengan fitur fokus sentuh, zoom slider, lampu kilat (*flash*), dan peralihan kamera depan/belakang.
+* **Watermark Presisi & Otomatis:**
+  * Penambahan stempel koordinat GPS akurat (Latitude/Longitude), alamat lokasi hasil *reverse-geocoding*, serta mini-map snapshot.
+  * Penyematan stempel tanggal multi-kalender: Masehi, Hijriah, dan Pasaran Jawa (Weton).
+  * Integrasi foto profil dinas/avatar ke dalam bingkai watermark.
+* **Manajemen Template Watermark:**
+  * Pilihan beragam gaya template watermark (Modern, Klasik, Minimalis, Badge).
+  * Fitur simpan ke Template Favorit pengguna.
+* **Kualitas & Metadata:**
+  * Penyimpanan beresolusi tinggi langsung ke Galeri Foto Android dengan metadata EXIF yang valid.
+
+---
+
+### ✍️ 3. Tanda Tangan Digital & Format Dokumen Resmi (`SignaturePad`)
+* **Kanvas Tanda Tangan Digital:**
+  * Kanvas responsif dengan dukungan penyesuaian ketebalan goresan dan warna tinta.
+  * Pemisahan tanda tangan Pegawai dan tanda tangan Atasan Langsung.
+  * Penyimpanan otomatis berformat PNG transparan.
+* **Penyematan pada Laporan:**
+  * Tanda tangan digital disematkan secara otomatis pada lembar dokumen cetak PDF dan Word (`.docx`).
+* **Pratinjau PDF Interaktif (`PdfPreviewDialog`):**
+  * Tinjau dokumen sebelum disimpan atau dibagikan ke aplikasi lain.
+
+---
+
+### 🗓️ 4. Sistem Kalender 3-in-1 & Dialog Interaktif
+* **Widget Kalender Terpadu di Menu Bawah:**
+  * Menggantikan kotak teks terpisah dengan kartu widget kalender modern berheader *"Kalender & Penanggalan"* dan tautan *"Buka Kalender ›"*.
+  * Tiga kolom proporsional berbadge warna: **[Masehi]** (Hari & Tanggal), **[Hijriah]** (Tanggal, Bulan, & Tahun H), dan **[Jawa]** (Pasaran & Weton lengkap).
+* **Dialog Pengaturan Kalender Modern:**
+  * Desain kartu dialog bersudut membulat `24.dp` dengan header ikon gear/pengaturan.
+  * Stepper koreksi offset hari Hijriah yang interaktif: tombol `[–]` dan `[+]` lingkaran dengan status keterangan jelas (*"0 Hari - Standar Kemenag RI"*, *"+1 Hari - Maju 1 hari"*, *"-1 Hari - Mundur 1 hari"*).
+  * Kotak penjelasan koreksi rukyatul hilal lokal.
+* **Dialog Buat & Edit Pengingat (Reminder):**
+  * Tampilan dialog baru dengan kapsul tanggal terpilih berikon kalender.
+  * Area teks *multiline* dengan placeholder panduan yang nyaman.
+  * Tombol aksi Batal dan Simpan yang proporsional.
+
+---
+
+### 🎨 5. Desain UI/UX & Peningkatan Responsivitas Layar
+* **Optimalisasi Layar Ponsel Ringkas (~6 Inci / <360dp):**
+  * Tombol `+ Tambah Aktivitas` kini memiliki teks dan ikon yang presisi tepat di tengah (*center aligned*), menghilangkan pergeseran layout pada layar sempit.
+  * Penyempurnaan `ResponsiveUtils` dan `ResponsiveDimens` untuk mendukung berbagai rasio layar (16:9, 18:9, 20:9).
+* **Pembersihan Header Redundan:**
+  * Menghilangkan judul-judul yang tidak perlu pada 5 dialog/layar (*Add Activity*, *Pilih Bulan dan Tahun*, *Pilih Format Ekspor*, *Buat Bukti Dukung*, dan *Catatan*) untuk tampilan yang lebih bersih (*clean*) dan minimalis.
+* **Sticky Header Daftar Aktivitas yang Lebih Intuitif:**
+  * Mengganti tombol dropdown sortir dengan badge ringkas **Total Data** pada sticky header.
+  * Merapatkan jarak vertikal antara kolom pencarian dengan tombol aksi agar lebih proporsional.
+* **Penyempurnaan Tema & Kontras Warna:**
+  * Melembutkan kontras teks label tanggal pada formulir bukti dukung.
+  * Memperbaiki warna teks isi kartu catatan (*NoteCard*) pada Mode Gelap (Dark Mode) agar berwarna terang dan mudah dibaca.
+  * Mengganti huruf inisial avatar profil default ("A") dengan ikon profil modern (`Icons.Default.Person`) yang adaptif.
+* **Animasi Interaktif:**
+  * Menambahkan animasi transisi geser saat scroll daftar kartu kegiatan.
+
+---
+
+### 📝 6. Sistem Catatan & Markdown Renderer
+* **Dukungan Format Markdown:**
+  * Editor catatan mendukung rendering Markdown (tebal, miring, daftar/checklist, judul).
+  * Pewarnaan teks Markdown yang adaptif sesuai tema terang dan tema gelap.
+* **Reorganisasi Layar Catatan:**
+  * Pemisahan navigasi catatan ke layar khusus (*NotesScreen*) dengan grid kartu warna-warni dinamis dan filter pencarian.
+
+---
+
+### ℹ️ 7. Pembaruan Informasi Aplikasi (Info Dialog)
+* **Pembaruan Fitur Unggulan Penagaya:**
+  * Merestrukturisasi isi dialog Info dengan daftar lengkap kemampuan aplikasi (Kamera GPS Watermark, Ekspor PDF/Word, Kalender 3-in-1, Integrasi Portal Resmi, Catatan Markdown, Backup/Restore, dan Desain Responsif).
+  * Setiap fitur disajikan dalam kartu mini berikon emoji dengan tipografi berjenjang yang elegan.
+* **Kartu Apresiasi Developer Interaktif:**
+  * Kartu *"Ingin membelikan secangkir kopi?"* kini dapat diklik langsung untuk menyalin nomor GoPay ke clipboard pengguna.
+
+---
+
+### ⚙️ 8. Optimasi Sistem, Performa, & Stabilitas Kompilasi
+* Penyesuaian ke SDK 36 (Android 15+ ready) dengan perbaikan kompatibilitas Material 3.
+* Eliminasi konflik dependensi dan duplikasi import pada Jetpack Compose.
+* Peningkatan kecepatan render dan optimasi alokasi memori pada daftar panjang (*LazyColumn*).
+
+---
+
+## Perubahan UI/UX Terbaru
+
+### 1. Reorganisasi Fitur Catatan
+**Tanggal:** Sesi terakhir
+
+- **Perubahan:** Semua fitur catatan sekarang terpusat dalam ikon catatan
+- **Detail:**
+  - Ketika ikon catatan diklik, muncul layar catatan (notes screen) dengan:
+    - Tombol "Tambah Catatan" di bagian atas
+    - Daftar catatan yang pernah ditulis pengguna di bawah tombol
+  - Format dan bentuk daftar catatan tetap sama seperti sebelumnya (grid 2 kolom dengan kartu berwarna)
+  - Daftar catatan dipindahkan dari bottom sheet utama ke dalam layar catatan
+  - **Navigasi:**
+    - Menambahkan tombol back di bagian atas layar catatan
+    - Ketika tombol back diklik di layar catatan → kembali ke menu bottom sheet
+    - Ketika tombol back/save diklik di layar fullscreen catatan → kembali ke tampilan catatan
+    - Ketika layar catatan ditutup (swipe down) → kembali ke menu bottom sheet
+
+### 2. Perbaikan UI Fitur Bukti Dukung
+**Tanggal:** Sesi terakhir
+
+- **Perubahan:** Reorganisasi tombol di form bukti dukung
+- **Detail:**
+  - Memindahkan tombol "Simpan ke PDF" dari topBar (kanan atas) ke bagian bawah form
+  - Tombol "Simpan ke PDF" sekarang sejajar dengan tombol "Foto Kegiatan"
+  - Kedua tombol ditampilkan dalam satu baris dengan lebar yang sama
+  - Mengubah teks tombol dari "Pilih Foto Kegiatan" menjadi "Foto Kegiatan"
+
+### 3. Perbaikan UI Kalender
+**Tanggal:** Sesi terakhir
+
+- **Perubahan:** Menghapus border pada sel kalender
+- **Detail:**
+  - Menghapus border pada sel kalender yang kosong dan yang berisi tanggal
+  - Menyederhanakan tampilan kalender dengan menghilangkan garis pembatas
+
+---
+
+## Fitur-Fitur Utama Aplikasi
+
+### 📋 Fitur Kegiatan (Activities)
+- **Manajemen Kegiatan:**
+  - Tambah, edit, dan hapus kegiatan harian
+  - Input nama kegiatan, deskripsi pekerjaan, dan kuantitas
+  - Pilih tanggal untuk setiap kegiatan
+  - Sistem warna random untuk setiap kartu kegiatan berdasarkan ID
+  - Mode seleksi untuk operasi batch (tandai/hapus)
+  - Filter berdasarkan bulan dan tahun
+  - Export kegiatan ke PDF dan Word
+
+- **UI/UX:**
+  - Kartu kegiatan dengan warna konsisten berdasarkan ID
+  - Tampilan grid/list yang responsif
+  - Swipe gesture untuk aksi cepat
+  - Icon delete yang muncul saat long press
+
+### 📅 Fitur Kalender
+- **Kalender Multi-Sistem:**
+  - Kalender Masehi (Indonesia)
+  - Kalender Hijriah dengan offset yang dapat disesuaikan
+  - Kalender Jawa (Pasaran) dengan sistem weton
+  - Tampilan kalender bulanan dengan navigasi bulan
+  - Highlight tanggal yang memiliki kegiatan atau reminder
+
+- **Reminder/Pengingat:**
+  - Tambah pengingat untuk tanggal tertentu
+  - Edit dan hapus pengingat
+  - Notifikasi reminder (dengan permission)
+  - Tampilan reminder di kalender dengan indikator visual
+  - Pengaturan offset Hijriah (-2 hingga +2 hari)
+
+- **Catatan Kalender:**
+  - Tambah catatan khusus untuk tanggal tertentu
+  - Catatan ditampilkan di kalender
+
+### 📝 Fitur Catatan (Notes)
+- **Manajemen Catatan:**
+  - Buat, edit, dan hapus catatan
+  - Format teks dengan opsi alignment (kiri, tengah, kanan, justify)
+  - Ukuran teks yang dapat disesuaikan
+  - Pilih warna teks dari palette
+  - Pilih icon untuk catatan
+  - Sistem warna random untuk kartu catatan berdasarkan ID
+  - Fitur favorite untuk catatan penting
+  - Tampilan grid 2 kolom dengan kartu berwarna
+
+- **UI/UX:**
+  - Layar fullscreen untuk menulis/mengedit catatan
+  - Tombol "Tambah Catatan" yang mudah diakses
+  - Daftar catatan dengan preview
+  - Navigasi yang intuitif
+
+### 📄 Fitur Bukti Dukung
+- **Form Bukti Dukung:**
+  - Input data lengkap (nama, NIP, jabatan, pangkat/golongan, dll.)
+  - Pilih foto kegiatan
+  - Preview foto yang dipilih
+  - Auto-complete untuk field yang sering digunakan (history)
+  - Date picker untuk hari/tanggal
+  - Time picker untuk waktu
+  - Export ke PDF dengan format resmi
+
+- **UI/UX:**
+  - Tombol "Foto Kegiatan" dan "Simpan ke PDF" sejajar di bawah form
+  - Form yang user-friendly dengan validasi
+  - Preview gambar sebelum export
+
+### 🔗 Fitur Gabungkan PDF
+- **Tools PDF:**
+  - Pilih multiple file PDF
+  - Gabungkan beberapa PDF menjadi satu file
+  - Preview daftar file yang akan digabungkan
+  - Hapus file dari daftar sebelum menggabungkan
+
+### 🌐 Fitur Akses Web Services
+- **Quick Access:**
+  - ASN Digital (BKN) - Link langsung ke portal ASN Digital
+  - SSO Kemenag - Link langsung ke Single Sign-On Kemenag
+  - Pusaka v3 - Link langsung ke Pusaka KEMENAG SUPER APPS
+  - Membuka link di browser default
+
+### 💾 Fitur Backup & Restore
+- **Manajemen Data:**
+  - Backup data ke file JSON (aktivitas, catatan, profil user)
+  - Restore data dari file backup
+  - Validasi format backup
+  - Backup otomatis setelah perubahan data
+  - Backup manual dengan pilihan lokasi file
+  - Informasi jumlah data yang di-backup/restore
+
+### 📤 Fitur Export
+- **Export Kegiatan:**
+  - Export ke PDF dengan format tabel
+  - Export ke Word (.docx) dengan format tabel
+  - Filter berdasarkan bulan dan tahun
+  - Pilih lokasi penyimpanan file
+
+### 👤 Fitur Profil User
+- **Manajemen Profil:**
+  - Input/edit profil (nama, NIP, jabatan, pangkat/golongan, foto)
+  - Foto profil dengan preview
+  - Data profil digunakan untuk form bukti dukung
+  - Auto-fill form dari data profil
+
+### ⚙️ Fitur Pengaturan
+- **Settings:**
+  - Pengaturan offset kalender Hijriah
+  - Pengaturan notifikasi reminder
+  - Tema dark/light mode
+  - Permission untuk notifikasi
+
+### ℹ️ Fitur Informasi
+- **About App:**
+  - Dialog informasi tentang aplikasi
+  - Daftar fitur unggulan
+  - Informasi developer
+  - Kontak developer
+
+---
+
+## Perubahan Teknis
+
+### State Management
+- Menambahkan `showNotesScreen: MutableState<Boolean>` untuk kontrol layar catatan
+- Mempertahankan state catatan yang sudah ada (`showNoteDialog`, `selectedNote`, dll.)
+- State management untuk reminder dengan persistence
+- State management untuk backup/restore
+
+### UI Components
+- Membuat `ModalBottomSheet` baru untuk layar catatan
+- Menambahkan tombol back dengan `IconButton` dan `Icons.Default.ArrowBack`
+- Menggunakan `Row` dengan `weight(1f)` untuk tombol sejajar di form bukti dukung
+- Responsive design dengan `ResponsiveUtils`
+- Grid layout untuk daftar catatan dan kegiatan
+
+### Data Persistence
+- Room Database untuk kegiatan dan catatan
+- SharedPreferences untuk reminder dan pengaturan
+- File system untuk backup/restore
+- History preferences untuk auto-complete form
+
+### Utilities
+- `CalendarUtils` untuk konversi kalender (Hijriah, Jawa)
+- `ResponsiveUtils` untuk ukuran responsif
+- `ReminderNotificationManager` untuk notifikasi
+- PDF dan Word export utilities
+- Image picker dan file picker
+
+---
+
+## Struktur Navigasi
+
+### Flow Navigasi Utama:
+1. **Main Screen** → Klik menu (bottom sheet) → **Menu Bottom Sheet**
+2. **Menu Bottom Sheet** → Klik ikon catatan → **Layar Catatan**
+3. **Layar Catatan** → Klik "Tambah Catatan" → **Layar Fullscreen Catatan**
+4. **Layar Fullscreen Catatan** → Klik back/save → **Layar Catatan**
+5. **Layar Catatan** → Klik back → **Menu Bottom Sheet**
+
+### Flow Fitur Lainnya:
+- **Menu Bottom Sheet** → Klik kalender → **Dialog Kalender**
+- **Menu Bottom Sheet** → Klik bukti dukung → **Form Bukti Dukung**
+- **Menu Bottom Sheet** → Klik gabungkan PDF → **Dialog Gabungkan PDF**
+- **Menu Bottom Sheet** → Klik backup/restore → **Dialog Backup/Restore**
+
+---
+
+## File yang Dimodifikasi
+
+### File Utama:
+- `app/src/main/java/com/penagaya/ui/MainScreen.kt`
+
+### Komponen UI:
+- `BuktiDukungDialog` - Form bukti dukung
+- `NoteFullScreenInterface` - Editor catatan fullscreen
+- `CalendarDialog` - Dialog kalender dengan reminder
+- `PdfMergeDialog` - Dialog gabungkan PDF
+- `AddEditActivityDialog` - Dialog tambah/edit kegiatan
+
+---
+
+## Catatan Pengembangan
+
+### Konsistensi UI
+- Semua fitur menggunakan tema yang konsisten (dark/light mode)
+- Responsive design untuk berbagai ukuran layar
+- Warna random yang konsisten berdasarkan ID untuk kartu
+
+### User Experience
+- Navigasi yang intuitif dengan tombol back
+- Auto-save dan auto-backup untuk keamanan data
+- Preview sebelum export/save
+- Auto-complete untuk kemudahan input
+
+### Performance
+- Lazy loading untuk daftar panjang
+- Efficient state management
+- Optimized image loading
+- Background processing untuk backup/export
+
+---
+
+*Changelog ini mencakup semua fitur dan perubahan sejak implementasi warna random pada daftar kegiatan hingga perubahan terbaru.*

@@ -1,0 +1,42 @@
+<resources>
+    <string name="app_name">Penagaya</string>
+
+    <string name="user_profile">User Profile</string>
+    <string name="name">Name</string>
+    <string name="nip">NIP</string>
+    <string name="position">Position</string>
+    <string name="rank">Rank</string>
+    <string name="group_rank">Group/Rank</string>
+    <string name="save_profile">Save Profile</string>
+
+    <string name="activities">Activities</string>
+    <string name="add_activity">Add Activity</string>
+    <string name="edit_activity">Edit Activity</string>
+    <string name="search_activities">Search Activities</string>
+    <string name="filter_by_date">Filter by Date</string>
+    <string name="filtering_by">Filter: %s</string>
+    <string name="clear_filter">Clear Filter</string>
+
+    <string name="export_to_pdf">Export to PDF</string>
+    <string name="export_to_word">Export to Word</string>
+
+    <string name="table_header_no">No.</string>
+    <string name="table_header_activity">Activity</string>
+    <string name="table_header_work">Work</string>
+    <string name="table_header_date">Date</string>
+
+    <string name="delete_activity">Delete Activity</string>
+    <string name="select_date">Select Date: %s</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+
+    <string name="toast_pdf_exported">PDF Exported</string>
+    <string name="toast_word_exported">Word Doc Exported</string>
+    <string name="toast_save_profile_first">Please save user profile first</string>
+    <string name="printed_on">Printed on: %s</string>
+    <string name="change_print_date">Change print date</string>
+    <string name="toggle_profile_visibility">Toggle Profile Visibility</string>
+    <string name="shortcut_pusaka_short">Pusaka</string>
+    <string name="shortcut_pusaka_long">Pusaka Kemenag</string>
+</resources>

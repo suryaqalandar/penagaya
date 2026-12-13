@@ -1,0 +1,44 @@
+# Android & Gradle build outputs
+*.iml
+.gradle/
+/local.properties
+/build/
+/app/build/
+/app/release/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+
+# IDE & OS files
+.idea/
+.kotlin/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local Gradle user home / cache directories in workspace root
+/android/
+/caches/
+/daemon/
+/jdks/
+/kotlin-profile/
+/native/
+/wrapper/
+/.tmp/
+
+# Keystores & secrets
+*.jks
+*.keystore
+
+# Local debug & temporary scripts
+/build_log.txt
+/R
+/powershell.bat
+/read_transcript.py
+/search.py
+/search_to_file.py
+/update_camera.ps1
+

@@ -1,0 +1,40 @@
+<resources>
+    <string name="app_name">Penagaya</string>
+
+    <string name="user_profile">Profil Pengguna</string>
+    <string name="name">Nama</string>
+    <string name="nip">NIP</string>
+    <string name="position">Jabatan</string>
+    <string name="rank">Pangkat</string>
+    <string name="group_rank">Golongan/Ruang</string>
+    <string name="save_profile">Simpan Profil</string>
+
+    <string name="activities">Aktivitas</string>
+    <string name="add_activity">Tambah Aktivitas</string>
+    <string name="edit_activity">Ubah Aktivitas</string>
+    <string name="search_activities">Cari Aktivitas</string>
+    <string name="filter_by_date">Filter berdasarkan Tanggal</string>
+    <string name="filtering_by">Filter: %s</string>
+    <string name="clear_filter">Hapus Filter</string>
+
+    <string name="export_to_pdf">Ekspor ke PDF</string>
+    <string name="export_to_word">Ekspor ke Word</string>
+
+    <string name="table_header_no">No.</string>
+    <string name="table_header_activity">Kegiatan</string>
+    <string name="table_header_work">Pekerjaan</string>
+    <string name="table_header_date">Tanggal</string>
+
+    <string name="delete_activity">Hapus Aktivitas</string>
+    <string name="select_date">Pilih Tanggal: %s</string>
+    <string name="save">Simpan</string>
+    <string name="cancel">Batal</string>
+    <string name="ok">OK</string>
+
+    <string name="toast_pdf_exported">PDF diekspor</string>
+    <string name="toast_word_exported">Dokumen Word diekspor</string>
+    <string name="toast_save_profile_first">Harap simpan profil pengguna terlebih dahulu</string>
+    <string name="printed_on">Dicetak pada: %s</string>
+    <string name="change_print_date">Ubah tanggal cetak</string>
+    <string name="toggle_profile_visibility">Ubah Visibilitas Profil</string>
+</resources> 

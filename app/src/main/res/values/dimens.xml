@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Responsive dimensions for different screen sizes -->
+    
+    <!-- Small screens (width < 360dp) -->
+    <dimen name="small_screen_padding">8dp</dimen>
+    <dimen name="small_screen_margin">6dp</dimen>
+    <dimen name="small_screen_text_size">12sp</dimen>
+    <dimen name="small_screen_button_height">36dp</dimen>
+    <dimen name="small_screen_icon_size">24dp</dimen>
+    
+    <!-- Medium screens (360dp <= width < 600dp) -->
+    <dimen name="medium_screen_padding">12dp</dimen>
+    <dimen name="medium_screen_margin">8dp</dimen>
+    <dimen name="medium_screen_text_size">14sp</dimen>
+    <dimen name="medium_screen_button_height">40dp</dimen>
+    <dimen name="medium_screen_icon_size">28dp</dimen>
+    
+    <!-- Large screens (width >= 600dp) -->
+    <dimen name="large_screen_padding">16dp</dimen>
+    <dimen name="large_screen_margin">12dp</dimen>
+    <dimen name="large_screen_text_size">16sp</dimen>
+    <dimen name="large_screen_button_height">48dp</dimen>
+    <dimen name="large_screen_icon_size">32dp</dimen>
+    
+    <!-- Short screens (height < 600dp) -->
+    <dimen name="short_screen_spacing">6dp</dimen>
+    <dimen name="short_screen_card_height">300dp</dimen>
+    
+    <!-- Tall screens (height >= 600dp) -->
+    <dimen name="tall_screen_spacing">8dp</dimen>
+    <dimen name="tall_screen_card_height">400dp</dimen>
+    
+    <!-- Profile image sizes -->
+    <dimen name="profile_image_small">72dp</dimen>
+    <dimen name="profile_image_medium">88dp</dimen>
+    <dimen name="profile_image_large">96dp</dimen>
+    
+    <!-- Button sizes -->
+    <dimen name="button_height_small">36dp</dimen>
+    <dimen name="button_height_medium">40dp</dimen>
+    <dimen name="button_height_large">48dp</dimen>
+    
+    <!-- Text sizes -->
+    <dimen name="text_size_small">11sp</dimen>
+    <dimen name="text_size_medium">12sp</dimen>
+    <dimen name="text_size_large">14sp</dimen>
+    <dimen name="text_size_xlarge">16sp</dimen>
+    
+    <!-- Corner radius -->
+    <dimen name="corner_radius_small">8dp</dimen>
+    <dimen name="corner_radius_medium">12dp</dimen>
+    <dimen name="corner_radius_large">16dp</dimen>
+</resources> 
