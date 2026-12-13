@@ -3343,13 +3343,12 @@ fun MainScreen(
                                     tint = Color.White
                                 )
                                 Spacer(Modifier.width(if (screenSize == ScreenSize.SMALL) 4.dp else 6.dp))
-                                Text(
+                                AutoSizeText(
                                     text = stringResource(R.string.add_activity),
                                     fontSize = if (screenSize == ScreenSize.SMALL) 11.5.sp else responsiveTextSize.small,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = Color.White
+                                    color = Color.White,
+                                    minScale = 0.7f
                                 )
                             }
                         }
@@ -5343,7 +5342,8 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
@@ -5358,13 +5358,12 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                             modifier = Modifier.size(15.dp)
                         )
                     }
-                    Text(
+                    AutoSizeText(
                         text = "Kalender & Penanggalan",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = titleColor
-                        )
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = titleColor,
+                        minScale = 0.75f
                     )
                 }
 
