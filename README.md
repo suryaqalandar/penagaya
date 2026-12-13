@@ -1,119 +1,136 @@
+<div align="center">
+
+<img src="docs/icon.png" alt="Logo Penagaya" width="110" />
+
 # Penagaya
 
-**Penagaya** adalah aplikasi Android berbasis Kotlin & Jetpack Compose yang dirancang untuk membantu pencatatan aktivitas harian, penyusunan laporan dan bukti dukung, dokumentasi foto ber-watermark, manajemen catatan, serta akses cepat ke berbagai layanan portal kedinasan secara praktis dalam satu aplikasi.
+**Asisten kerja harian di HP untuk Penyuluh Agama dan ASN.**<br/>
+Catat aktivitas, susun laporan & bukti dukung, ambil foto ber-watermark GPS, dan buka portal dinas dari satu aplikasi.
+
+[![Rilis terbaru](https://img.shields.io/github/v/release/suryaqalandar/penagaya?label=Rilis&color=0f9d76)](https://github.com/suryaqalandar/penagaya/releases/latest)
+[![Build APK](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml/badge.svg)](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml)
+[![Jumlah unduhan](https://img.shields.io/github/downloads/suryaqalandar/penagaya/total?label=Unduhan&color=0f6b52)](https://github.com/suryaqalandar/penagaya/releases)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white)
+
+<a href="https://github.com/suryaqalandar/penagaya/releases/latest">
+  <img src="https://img.shields.io/badge/Unduh%20APK-Rilis%20Terbaru-0f9d76?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK" height="44" />
+</a>
+
+</div>
 
 ---
 
 ## Tangkapan Layar
 
-| Beranda (Mode Terang) | Beranda (Mode Gelap) | Menu & Layanan | Kalender 3-in-1 |
+<div align="center">
+
+| Beranda (Terang) | Beranda (Gelap) | Menu & Layanan | Kalender 3-in-1 |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/beranda_terang.png" alt="Beranda Mode Terang" width="220" /> | <img src="docs/screenshots/beranda_gelap.png" alt="Beranda Mode Gelap" width="220" /> | <img src="docs/screenshots/menu_utama.png" alt="Menu dan Layanan" width="220" /> | <img src="docs/screenshots/kalender.png" alt="Kalender 3-in-1" width="220" /> |
+| <img src="docs/screenshots/beranda_terang.webp" alt="Beranda mode terang" width="200" /> | <img src="docs/screenshots/beranda_gelap.webp" alt="Beranda mode gelap" width="200" /> | <img src="docs/screenshots/menu_utama.webp" alt="Menu dan layanan" width="200" /> | <img src="docs/screenshots/kalender.webp" alt="Kalender 3-in-1" width="200" /> |
+
+</div>
 
 ---
 
 ## Fitur Utama
 
-### Manajemen Aktivitas & Laporan
-- Pencatatan, pencarian, penyuntingan, dan pengelolaan aktivitas harian dengan filter per bulan dan tahun.
-- Dukungan template uraian pekerjaan dan seleksi massal (*batch selection*).
-- Ekspor laporan kegiatan ke format **PDF** dan **Word (`.docx`)** secara otomatis dalam format tabel resmi.
-- Penyematan **tanda tangan digital** (Pegawai & Atasan Langsung) langsung pada dokumen laporan.
-
-### Bukti Dukung & Utilitas PDF
-- Formulir pembuatan **Bukti Dukung** yang terhubung otomatis dengan data profil pengguna (Nama, NIP, Jabatan, Pangkat/Golongan) dan riwayat isian.
-- Pratinjau dokumen PDF langsung di dalam aplikasi sebelum disimpan atau dibagikan.
-- Fitur **Gabungkan PDF** (*PDF Merge*) untuk menyatukan beberapa dokumen PDF menjadi satu berkas.
-
-### Kamera GPS & Watermark Otomatis
-- Modul kamera internal berbasis **CameraX** dengan kontrol fokus sentuh, zoom, flash, dan perpindahan kamera.
-- Penyematan watermark otomatis berisi koordinat GPS, alamat lokasi, mini-map, serta penanggalan Masehi, Hijriah, dan Pasaran Jawa.
-- Pilihan beberapa gaya template watermark yang dapat disimpan sebagai favorit.
-
-### Kalender 3-in-1 & Pengingat
-- Tampilan kalender terpadu **Masehi**, **Hijriah** (dilengkapi pengaturan koreksi offset hari), dan **Pasaran Jawa (Weton)**.
-- Penandaan tanggal yang memiliki aktivitas, catatan tanggal, serta fitur pengingat (*reminder*) dengan notifikasi.
-
-### Catatan & Markdown
-- Editor catatan layar penuh dengan dukungan rendering **Markdown** dan tampilan grid kartu berwarna.
-- Pengelolaan catatan favorit, pencarian cepat, dan ekspor catatan.
-
-### Integrasi Portal Layanan
-- Akses terintegrasi ke layanan portal kedinasan seperti **e-PA (Simpenais)**, **Pusaka Kemenag**, **SSO Kemenag**, dan **ASN Digital (BKN)**.
-- Integrasi utilitas gambar **Pi7** untuk kompresi dan penyesuaian ukuran foto sebelum diunggah.
-
-### Backup & Restore
-- Pencadangan (*backup*) dan pemulihan (*restore*) data aktivitas, catatan, dan profil pengguna dalam format JSON.
-
-### Antarmuka Modern & Responsif
-- Dibangun dengan **Jetpack Compose** dan **Material 3**.
-- Mendukung tema terang (*Light Mode*) dan gelap (*Dark Mode*) serta tata letak responsif untuk berbagai ukuran layar.
+| | Fitur | Yang bisa dilakukan |
+| :---: | --- | --- |
+| 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** dan **Word** dengan tanda tangan Pegawai & Atasan. |
+| 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), pratinjau PDF, dan gabungkan beberapa PDF jadi satu. |
+| 📷 | **Kamera GPS Watermark** | Foto dengan koordinat, alamat, mini-map, serta tanggal Masehi, Hijriah, dan Pasaran Jawa; tersedia beberapa gaya watermark. |
+| 📅 | **Kalender 3-in-1** | Masehi, Hijriah (dengan koreksi hari), dan Weton dalam satu tampilan, lengkap dengan penanda aktivitas dan pengingat. |
+| 🗒️ | **Catatan Markdown** | Editor layar penuh dengan Markdown, kartu berwarna, favorit, dan ekspor catatan. |
+| 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive. |
+| 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, dan profil dalam format JSON. |
+| 🌗 | **Ringan & Responsif** | Tema terang/gelap, tata letak menyesuaikan layar, dan hemat RAM untuk HP 4 GB. |
 
 ---
 
-## Teknologi yang Digunakan
+## Cara Memasang di HP
+
+1. Buka halaman **[Rilis Terbaru](https://github.com/suryaqalandar/penagaya/releases/latest)**.
+2. Unduh salah satu APK:
+   - `Penagaya-vX.X-universal.apk`: **disarankan**, cocok untuk semua HP.
+   - `Penagaya-vX.X-arm64-v8a.apk`: lebih kecil, untuk HP 64-bit (hampir semua HP sekarang).
+   - `Penagaya-vX.X-armeabi-v7a.apk`: untuk HP 32-bit lama.
+3. Buka file APK lalu izinkan **Instal dari sumber tidak dikenal** jika diminta.
+4. Untuk memperbarui, cukup pasang APK versi baru: aplikasi lama tertimpa dan **data tetap aman**.
+
+> Aplikasi ini belum tersedia di Google Play Store.
+
+---
+
+## Untuk Pengembang
+
+<details>
+<summary><b>Teknologi yang digunakan</b></summary>
 
 | Komponen | Teknologi |
 | --- | --- |
-| Bahasa | Kotlin (`2.2.10`) |
-| UI Framework | Jetpack Compose + Material 3 |
-| Arsitektur | MVVM (`ViewModel`, StateFlow / LiveData) |
-| Database Lokal | Room (`2.7.2`) + KSP |
-| Penyimpanan Preferensi | Jetpack DataStore Preferences |
-| Kamera & Lokasi | CameraX (`1.4.1`), ExifInterface, Play Services Location |
-| Ekspor Dokumen | iText PDF (`9.2.0`), Apache POI (`5.2.5`) |
-| Serialisasi | Gson (`2.13.1`) |
+| Bahasa | Kotlin 2.2 |
+| UI | Jetpack Compose + Material 3 |
+| Arsitektur | MVVM (ViewModel, StateFlow) |
+| Database | Room + KSP |
+| Preferensi | Jetpack DataStore |
+| Kamera & Lokasi | CameraX, ExifInterface, Play Services Location |
+| Ekspor Dokumen | iText PDF, Apache POI |
+| Peta | Leaflet (lokal) |
+| Serialisasi | Gson |
 
----
+</details>
 
-## Spesifikasi & Cara Menjalankan
+<details>
+<summary><b>Build sendiri</b></summary>
 
-### Prasyarat
-- **Android Studio** terbaru yang mendukung Android Gradle Plugin `9.5.3`
-- **JDK 17**
-- Perangkat Android atau Emulator dengan **Android 8.0 (API 26)** atau lebih tinggi (`compileSdk = 36`, `targetSdk = 36`)
+Prasyarat: Android Studio terbaru, JDK 17, perangkat Android 8.0 (API 26) ke atas.
 
-### Langkah Build
-1. Clone repository ini:
-   ```bash
-   git clone https://github.com/suryaqalandar/penagaya.git
-   cd penagaya
-   ```
-2. Buka folder proyek di **Android Studio** dan tunggu proses sinkronisasi Gradle selesai.
-3. Jalankan aplikasi langsung ke perangkat/emulator, atau build melalui terminal:
-   ```bash
-   # Windows
-   gradlew.bat assembleDebug
-
-   # macOS / Linux
-   ./gradlew assembleDebug
-   ```
-
----
-
-## Struktur Proyek
-
-```text
-├── app/
-│   ├── src/main/
-│   │   ├── java/com/penagaya/
-│   │   │   ├── data/          # Room database, DAO, entity, repository, DataStore preferences
-│   │   │   ├── ui/            # Layar Compose, dialog, tema, dan komponen antarmuka
-│   │   │   ├── util/          # Ekspor PDF/Word, kalender, kamera watermark, notifikasi, utilitas
-│   │   │   └── viewmodel/     # State management (MainViewModel)
-│   │   ├── assets/            # Font & aset pendukung
-│   │   └── res/               # Resource UI, ikon, warna, dan lokalisasi (EN / ID)
-│   └── build.gradle.kts
-├── gradle/
-│   └── libs.versions.toml     # Version catalog dependensi
-├── CHANGELOG.md               # Riwayat perubahan aplikasi
-└── settings.gradle.kts
+```bash
+git clone https://github.com/suryaqalandar/penagaya.git
+cd penagaya
+./gradlew assembleDebug        # Windows: gradlew.bat assembleDebug
 ```
 
+**Build otomatis:** setiap push ke `main` membuat APK rilis bertanda tangan lewat GitHub Actions dan mengunggahnya ke [Releases](https://github.com/suryaqalandar/penagaya/releases). Build debug bisa dijalankan manual dari tab [Actions](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml) → *Run workflow* → `debug`.
+
+</details>
+
+<details>
+<summary><b>Struktur proyek</b></summary>
+
+```text
+app/src/main/
+├── java/com/penagaya/
+│   ├── data/        # Room (entity, DAO), repository, DataStore
+│   ├── ui/          # Layar Compose, dialog, tema, WebView portal
+│   ├── util/        # Ekspor PDF/Word, kamera watermark, kalender, notifikasi
+│   └── viewmodel/   # MainViewModel
+├── assets/          # Font Arab & Leaflet
+└── res/             # Ikon, string (EN/ID), tema
+docs/                # Ikon, tangkapan layar, catatan pengembangan
+```
+
+</details>
+
+<details>
+<summary><b>Dokumentasi lain</b></summary>
+
+- [Changelog](CHANGELOG.md): riwayat perubahan
+- [Logging Guide](docs/dev/LOGGING_GUIDE.md): pencatatan log internal
+- [Responsiveness Guide](docs/dev/RESPONSIVENESS_GUIDE.md): panduan tata letak responsif
+- [Catatan perbaikan responsif](docs/dev/RESPONSIVE_FIXES.md) · [Catatan perbaikan kompilasi](docs/dev/COMPILATION_FIXES.md)
+
+</details>
+
 ---
 
-## Dokumentasi Lainnya
+## Catatan
 
-- [Changelog](CHANGELOG.md) — Riwayat pembaruan dan fitur aplikasi
-- [Logging Guide](LOGGING_GUIDE.md) — Panduan pencatatan log internal aplikasi
-- [Responsiveness Guide](RESPONSIVENESS_GUIDE.md) — Panduan desain antarmuka responsif
+Penagaya adalah aplikasi independen dan **bukan aplikasi resmi** Kementerian Agama, BKN, atau instansi lain. Logo dan nama layanan dipakai hanya sebagai penanda tautan ke portal masing-masing; seluruh hak atas merek tersebut milik pemiliknya.
+
+<div align="center">
+
+Dibuat oleh **[Surya Qalandar](https://github.com/suryaqalandar)**
+
+</div>

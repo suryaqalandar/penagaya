@@ -1,5 +1,18 @@
 # Changelog - Penagaya App
 
+## Pembaruan 2.0 — 13 Desember 2026
+
+### 🐞 Perbaikan
+* **Unggah PDF dari Google Drive di e-PA:** dokumen dari Drive dan penyimpanan cloud lain kini disalin dulu ke penyimpanan sementara aplikasi sebelum diunggah, sehingga halaman e-PA bisa membacanya. Muncul pesan jelas bila dokumen gagal dibaca.
+
+### ⚡ Lebih Ringan (HP RAM 4 GB)
+* Ikon dan logo diperkecil, diubah ke WebP, dan tidak lagi diperbesar otomatis sesuai kepadatan layar (sebelumnya satu ikon bisa memakan puluhan MB RAM).
+* Wallpaper kustom dimuat sekali, diperkecil ke ukuran layar, dan diproses di latar belakang.
+* Penulisan log dipindah ke thread latar belakang.
+* Ukuran APK rilis sekitar 9,6 MB (arm64-v8a).
+
+---
+
 ## Versi 2.0 (Era Integrasi Layanan & Multi-Fitur: Sejak Fitur e-PA)
 
 Berikut adalah rekam jejak pembaruan, penambahan fitur besar, dan perbaikan antarmuka sejak diperkenalkannya fitur integrasi **e-PA (Penyuluh Agama)**:
