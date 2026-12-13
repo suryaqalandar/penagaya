@@ -5992,6 +5992,10 @@ private fun CalendarDialog(
                                             val isSunday = cellDate.dayOfWeek == java.time.DayOfWeek.SUNDAY
                                             val pasaran = CalendarUtils.javanesePasaran(cellDate)
                                             val hijriDay = CalendarUtils.hijriDayOfMonth(cellDate)
+                                            // Hari libur SKB 3 Menteri: libur nasional = merah (seperti Minggu), cuti bersama = oranye
+                                            val holiday = com.penagaya.util.HolidayUtils.holidayFor(cellDate)
+                                            val isRedDay = isSunday || holiday?.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
+                                            val isCutiBersama = !isRedDay && holiday?.type == com.penagaya.util.HolidayUtils.Type.CUTI_BERSAMA
                                             val hasReminder = reminders[cellDate]?.isNotEmpty() == true
                                             val hasActivity = remember(cellDate, activities) {
                                                 activities.any { activity ->
@@ -6037,7 +6041,18 @@ private fun CalendarDialog(
                                                                     ),
                                                                     shape = RoundedCornerShape(16.dp)
                                                                 )
-                                                        } else if (isSunday) {
+                                                        } else if (isCutiBersama) {
+                                                            Modifier
+                                                                .background(
+                                                                    color = if (isDarkTheme) Color(0x26F59E0B) else Color(0x1AF59E0B),
+                                                                    shape = RoundedCornerShape(14.dp)
+                                                                )
+                                                                .border(
+                                                                    width = 0.8.dp,
+                                                                    color = if (isDarkTheme) Color(0x40F59E0B) else Color(0x33F59E0B),
+                                                                    shape = RoundedCornerShape(14.dp)
+                                                                )
+                                                        } else if (isRedDay) {
                                                             Modifier
                                                                 .shadow(
                                                                     elevation = 2.dp,
@@ -6080,13 +6095,14 @@ private fun CalendarDialog(
                                                     Text(
                                                         text = currentDayNumber.toString(),
                                                         style = MaterialTheme.typography.bodyLarge.copy(
-                                                            fontWeight = if (isSelected || isSunday) FontWeight.ExtraBold else FontWeight.Bold,
+                                                            fontWeight = if (isSelected || isRedDay || isCutiBersama) FontWeight.ExtraBold else FontWeight.Bold,
                                                             fontSize = 15.sp,
                                                             letterSpacing = (-0.2).sp
                                                         ),
                                                         color = when {
                                                             isSelected -> Color.White
-                                                            isSunday -> if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
+                                                            isRedDay -> if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
+                                                            isCutiBersama -> if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
                                                             else -> if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
                                                         }
                                                     )
@@ -6100,7 +6116,8 @@ private fun CalendarDialog(
                                                         ),
                                                         color = when {
                                                             isSelected -> Color(0xFFD1FAE5)
-                                                            isSunday -> if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                                                            isRedDay -> if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                                                            isCutiBersama -> if (isDarkTheme) Color(0xFFFCD34D) else Color(0xFFB45309)
                                                             else -> if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
                                                         },
                                                         maxLines = 1,
@@ -6174,6 +6191,74 @@ private fun CalendarDialog(
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
+
+                // Daftar Libur Nasional & Cuti Bersama (SKB 3 Menteri) bulan ini
+                val monthHolidays = remember(ym, com.penagaya.util.HolidayUtils.dataVersion.intValue) {
+                    com.penagaya.util.HolidayUtils.holidaysIn(ym)
+                }
+                if (monthHolidays.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.88f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color(0xFFFECACA)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(Color(0xFFEF4444), CircleShape)
+                                )
+                                Text(
+                                    "Hari Libur Bulan Ini (SKB 3 Menteri)",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+                                )
+                            }
+                            monthHolidays.forEach { h ->
+                                val isLibur = h.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
+                                val accent = if (isLibur) Color(0xFFEF4444) else Color(0xFFD97706)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = h.date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale("id", "ID"))),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = accent,
+                                        modifier = Modifier.width(78.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = h.name,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1E293B)
+                                        )
+                                        Text(
+                                            text = h.type.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = accent
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
 
                 // Reminders list below calendar for current month (scrollable)
                 val monthReminders = remember(reminders, ym) {
