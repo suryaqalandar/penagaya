@@ -1930,8 +1930,7 @@ val clearBrowserCache = {
                         Spacer(modifier = Modifier.width(6.dp))
 
                         // Menu Opsi Lainnya (Lingkaran Modern Adaptive)
-                        val menuAnchor = rememberMenuAnchor()
-                        Box(modifier = Modifier.menuAnchor(menuAnchor)) {
+                        Box {
                             Surface(
                                 shape = CircleShape,
                                 color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
@@ -1951,7 +1950,7 @@ val clearBrowserCache = {
                                 }
                             }
 
-                            DropdownMenu(
+                            AnchoredDropdownMenu(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false },
                                 shape = RoundedCornerShape(18.dp),
@@ -1959,7 +1958,7 @@ val clearBrowserCache = {
                                 tonalElevation = 8.dp,
                                 shadowElevation = if (isDarkTheme) 16.dp else 12.dp,
                                 border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFE2E8F0)),
-                                modifier = Modifier.width(285.dp).belowAnchor(menuAnchor)
+                                modifier = Modifier.width(285.dp)
                             ) {
                                 // Header Mini Menu
                                 Row(

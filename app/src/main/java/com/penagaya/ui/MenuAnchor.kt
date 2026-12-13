@@ -1,49 +1,96 @@
 package com.penagaya.ui
 
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 
 /**
- * Menjaga DropdownMenu yang panjang tetap muncul DI BAWAH tombol pemicunya.
+ * Pengganti DropdownMenu untuk menu titik tiga di portal web.
  *
- * Material3 menggeser menu ke atas (menutupi tombol titik tiga) bila tingginya
- * tidak muat di bawah tombol. Dengan membatasi tinggi menu ke ruang yang
- * tersisa di bawah tombol, menu selalu muncul di bawah dan isinya bisa digulir,
- * sehingga tombol titik tiga tetap terlihat dan bisa ditekan untuk menutup.
+ * DropdownMenu bawaan Material3 menggeser menu yang panjang ke atas sampai
+ * menutupi tombol pemicunya. Menu ini SELALU dibuka tepat di bawah tombol,
+ * rata kanan dengan tombol, dan tingginya dibatasi sisa layar di bawah tombol
+ * (isinya bisa digulir). Tombol titik tiga tetap terlihat; mengetuk di luar
+ * menu (termasuk tombol itu) menutup menu.
  */
-@Stable
-class MenuAnchorState {
-    var bottomPx by mutableFloatStateOf(0f)
-}
-
 @Composable
-fun rememberMenuAnchor(): MenuAnchorState = remember { MenuAnchorState() }
-
-fun Modifier.menuAnchor(state: MenuAnchorState): Modifier =
-    onGloballyPositioned { state.bottomPx = it.boundsInWindow().bottom }
-
-@Composable
-fun Modifier.belowAnchor(state: MenuAnchorState): Modifier {
+fun AnchoredDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.extraSmall,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = 8.dp,
+    border: BorderStroke? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!expanded) return
     val density = LocalDensity.current
-    val windowHeight = LocalView.current.rootView.height
-    val navBottom = WindowInsets.navigationBars.getBottom(density)
-    if (state.bottomPx <= 0f || windowHeight <= 0) return this
-    // 48dp = margin vertikal bawaan posisi DropdownMenu Material3, +8dp cadangan.
-    val margin = with(density) { 56.dp.toPx() }
-    val minHeight = with(density) { 220.dp.toPx() }
-    val available = (windowHeight - navBottom - state.bottomPx - margin).coerceAtLeast(minHeight)
-    return heightIn(max = with(density) { available.toDp() })
+    var maxHeightPx by remember { mutableIntStateOf(0) }
+    val provider = remember(density) {
+        val gap = with(density) { 6.dp.roundToPx() }
+        val edge = with(density) { 8.dp.roundToPx() }
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val top = anchorBounds.bottom + gap
+                val available = (windowSize.height - top - edge * 2).coerceAtLeast(edge * 20)
+                if (available != maxHeightPx) maxHeightPx = available
+                val maxX = (windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge)
+                val x = (anchorBounds.right - popupContentSize.width).coerceIn(edge, maxX)
+                return IntOffset(x, top)
+            }
+        }
+    }
+    Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true),
+    ) {
+        val cap = if (maxHeightPx > 0) with(density) { maxHeightPx.toDp() } else Dp.Unspecified
+        Surface(
+            modifier = modifier.heightIn(max = cap),
+            shape = shape,
+            color = containerColor,
+            tonalElevation = tonalElevation,
+            shadowElevation = shadowElevation,
+            border = border,
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(vertical = 8.dp)
+                    .verticalScroll(rememberScrollState()),
+                content = content,
+            )
+        }
+    }
 }

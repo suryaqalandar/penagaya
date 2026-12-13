@@ -787,8 +787,7 @@ fun Pi7WebScreen(
                             Spacer(modifier = Modifier.width(6.dp))
 
                             // Tombol Menu Titik Tiga
-                            val menuAnchor = rememberMenuAnchor()
-                            Box(modifier = Modifier.menuAnchor(menuAnchor)) {
+                            Box {
                                 Surface(
                                     shape = CircleShape,
                                     color = if (showMenu) (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)) else (if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9)),
@@ -810,7 +809,7 @@ fun Pi7WebScreen(
                                 }
 
                                 // Dropdown Menu Modern, Rapi, Terstruktur & Intuitif
-                                DropdownMenu(
+                                AnchoredDropdownMenu(
                                     expanded = showMenu,
                                     onDismissRequest = { showMenu = false },
                                     shape = RoundedCornerShape(20.dp),
@@ -818,7 +817,7 @@ fun Pi7WebScreen(
                                     tonalElevation = 8.dp,
                                     shadowElevation = if (isDarkTheme) 20.dp else 12.dp,
                                     border = BorderStroke(1.2.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.9f) else Color(0xFFE2E8F0)),
-                                    modifier = Modifier.width(315.dp).belowAnchor(menuAnchor)
+                                    modifier = Modifier.width(315.dp)
                                 ) {
                                     val itemTitleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
                                     val itemSubtitleColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
