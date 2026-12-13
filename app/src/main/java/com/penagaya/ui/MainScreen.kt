@@ -448,6 +448,54 @@ fun MainScreen(
     }
     
     val scope = rememberCoroutineScope()
+
+    // ===== Pemberitahuan pembaruan dari GitHub Releases =====
+    var availableUpdate by remember { mutableStateOf<com.penagaya.util.UpdateChecker.UpdateInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(4000) // beri waktu aplikasi selesai tampil dulu
+        val result = com.penagaya.util.UpdateChecker.check(context, manual = false)
+        if (result is com.penagaya.util.UpdateChecker.Result.Available) availableUpdate = result.info
+    }
+    val checkUpdateManually: () -> Unit = {
+        if (!isCheckingUpdate) {
+            isCheckingUpdate = true
+            Toast.makeText(context, "Memeriksa pembaruan…", Toast.LENGTH_SHORT).show()
+            scope.launch {
+                when (val result = com.penagaya.util.UpdateChecker.check(context, manual = true)) {
+                    is com.penagaya.util.UpdateChecker.Result.Available -> availableUpdate = result.info
+                    is com.penagaya.util.UpdateChecker.Result.UpToDate ->
+                        Toast.makeText(context, "Anda sudah memakai versi terbaru (${result.latestTag}).", Toast.LENGTH_LONG).show()
+                    is com.penagaya.util.UpdateChecker.Result.Failed ->
+                        Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                    com.penagaya.util.UpdateChecker.Result.Skipped -> Unit
+                }
+                isCheckingUpdate = false
+            }
+        }
+    }
+    availableUpdate?.let { info ->
+        UpdateDialog(
+            info = info,
+            isDarkTheme = isDarkTheme,
+            onDownload = {
+                availableUpdate = null
+                try {
+                    context.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(info.apkUrl))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Tidak ada browser untuk mengunduh pembaruan.", Toast.LENGTH_LONG).show()
+                }
+            },
+            onLater = { availableUpdate = null },
+            onSkip = {
+                com.penagaya.util.UpdateChecker.skip(context, info)
+                availableUpdate = null
+            }
+        )
+    }
     
     val focusManager = LocalFocusManager.current
     // Reminders persistence
@@ -2011,6 +2059,15 @@ fun MainScreen(
                     )
                 ) {
                     Text("Tutup", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = checkUpdateManually,
+                    enabled = !isCheckingUpdate,
+                    colors = ButtonDefaults.textButtonColors(contentColor = primaryTeal)
+                ) {
+                    Text(if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan", fontWeight = FontWeight.Bold)
                 }
             }
         )
