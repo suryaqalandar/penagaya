@@ -191,6 +191,7 @@ import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.FormatStrikethrough
 
 import android.widget.Toast
+import androidx.compose.material.icons.rounded.Apps
 import com.penagaya.R
 import com.penagaya.data.database.entity.Activity
 import com.penagaya.util.PdfExporter
@@ -3227,8 +3228,8 @@ fun MainScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = "Menu",
+                                imageVector = Icons.Rounded.Apps,
+                                contentDescription = "Layanan Lainnya",
                                 modifier = Modifier.size(circleIconSize),
                                 tint = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
                             )
