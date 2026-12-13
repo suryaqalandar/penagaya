@@ -677,23 +677,32 @@ fun WatermarkCameraScreen(
                                 }
                         )
 
-                        // LIVE WYSIWYG WATERMARK PREVIEW (PINNED TO EXACT BOTTOM OF 3:4 VIEWPORT)
+                        // PRATINJAU WATERMARK: digambar dengan fungsi yang SAMA PERSIS dengan hasil jepretan
+                        // (WatermarkUtils.drawTimemark) di atas viewfinder 3:4, hanya beda skala.
+                        val minuteKey = currentTimeMillis / 60_000L
+                        val previewContent = remember(locationDetails, minuteKey, customNote, showMap, showDate, showTime, showLocation) {
+                            WatermarkUtils.buildTimemarkContent(
+                                locationDetails = locationDetails,
+                                timeMillis = currentTimeMillis,
+                                showDate = showDate,
+                                showTime = showTime,
+                                showLocation = showLocation,
+                                showMap = showMap,
+                                customNote = customNote
+                            )
+                        }
+                        TimemarkWatermarkOverlay(
+                            content = previewContent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        // Area ketuk untuk mengisi catatan (bagian bawah viewfinder)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .fillMaxHeight(0.38f)
                                 .align(Alignment.BottomCenter)
                                 .clickable { showNoteDialog = true }
-                        ) {
-                            LiveWatermarkCardPreview(
-                                locationDetails = locationDetails,
-                                timeMillis = currentTimeMillis,
-                                customNote = customNote,
-                                showMap = showMap,
-                                showDate = showDate,
-                                showTime = showTime,
-                                showLocation = showLocation
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -915,6 +924,10 @@ fun WatermarkCameraScreen(
                             )
                             .clickable(enabled = !isCapturing) {
                                 isCapturing = true
+                                // Bekukan isi watermark saat tombol ditekan (sama dengan yang tampil di pratinjau)
+                                val shotTimeMillis = System.currentTimeMillis()
+                                val shotLocation = locationDetails
+                                val shotNote = customNote
                                 val tempFile = File.createTempFile("gps_cam_${System.currentTimeMillis()}", ".jpg", context.cacheDir)
                                 val outputOptions = ImageCapture.OutputFileOptions.Builder(tempFile).build()
 
@@ -957,10 +970,11 @@ fun WatermarkCameraScreen(
                                                             showTime = showTime,
                                                             showLocation = showLocation,
                                                             showMap = showMap,
-                                                            locationDetails = locationDetails,
-                                                            customNote = customNote.takeIf { it.isNotBlank() },
+                                                            locationDetails = shotLocation,
+                                                            customNote = shotNote.takeIf { it.isNotBlank() },
                                                             showAltitude = showAltitude,
-                                                            showAccuracy = showAccuracy
+                                                            showAccuracy = showAccuracy,
+                                                            timeMillis = shotTimeMillis
                                                         )
 
                                                         val finalBitmap = watermarked
@@ -1889,249 +1903,21 @@ private fun LiveMapThumbnail(
 }
 
 /**
- * Live Watermark Preview on Screen (WYSIWYG dengan gambar peta dan tata letak persis Timemark Penagaya)
+ * Pratinjau watermark Timemark: menggambar dengan WatermarkUtils.drawTimemark, fungsi yang sama
+ * dengan yang dipakai pada hasil jepretan, sehingga pratinjau = foto (hanya beda resolusi).
+ * [modifier] harus berukuran sama dengan bingkai foto (viewfinder 3:4).
  */
 @Composable
-private fun LiveWatermarkCardPreview(
-    locationDetails: GpsLocationDetails,
-    timeMillis: Long,
-    customNote: String,
-    showMap: Boolean,
-    showDate: Boolean,
-    showTime: Boolean,
-    showLocation: Boolean,
-    modifier: Modifier = Modifier,
-    style: GpsWatermarkStyle = GpsWatermarkStyle.TIMEMARK_PENAGAYA,
-    showHijriDate: Boolean = false,
-    showAltitude: Boolean = false,
-    showAccuracy: Boolean = false
+internal fun TimemarkWatermarkOverlay(
+    content: WatermarkUtils.TimemarkContent,
+    modifier: Modifier = Modifier
 ) {
-    val date = Date(timeMillis)
-    val timeFormatted = if (showTime) SimpleDateFormat("HH:mm", Locale.getDefault()).format(date) else ""
-    val dateFormatted = if (showDate) SimpleDateFormat("d MMMM yyyy", Locale("id", "ID")).format(date) else ""
-    val dayFormatted = if (showDate) SimpleDateFormat("EEEE", Locale("id", "ID")).format(date).replaceFirstChar { it.uppercase() } else ""
-
-    val address = if (showLocation) {
-        locationDetails.fullAddress.ifEmpty {
-            if (locationDetails.latitude != 0.0) locationDetails.ddCoordinates else "Mencari sinyal GPS..."
-        }
-    } else ""
-
-    val coordString = if (showLocation && (locationDetails.latitude != 0.0 || locationDetails.longitude != 0.0)) {
-        WatermarkUtils.formatTimemarkCoordinates(locationDetails.latitude, locationDetails.longitude)
-    } else if (showLocation) {
-        "Koordinat: Mencari sinyal GPS..."
-    } else ""
-
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth()
-    ) {
-        val W = maxWidth
-        val H = W * (4f / 3f)
-
-        val leftMargin = W * 0.045f
-        val rightMargin = W * 0.045f
-        val bottomMargin = H * 0.042f
-
-        // Map dimensions
-        val mapWidth = W * 0.285f
-        val mapHeight = mapWidth * 1.05f
-        val mapCornerRadius = W * 0.016f
-        val mapBorderWidth = (W.value * 0.0038f).coerceAtLeast(1.2f).dp
-
-        // Font sizes
-        val timeFontSize = (W.value * 0.088f).sp
-        val dateFontSize = (W.value * 0.027f).sp
-        val addressFontSize = (W.value * 0.028f).sp
-        val addressLineHeight = (W.value * 0.037f).sp
-        val infoFontSize = (W.value * 0.024f).sp
-        val vertFontSize = (W.value * 0.0155f).sp
-
-        val textShadow = Shadow(
-            color = Color.Black.copy(alpha = 0.85f),
-            offset = Offset(1.5f, 2f),
-            blurRadius = 4f
+    Canvas(modifier = modifier) {
+        WatermarkUtils.drawTimemark(
+            canvas = drawContext.canvas.nativeCanvas,
+            width = size.width.toInt(),
+            height = size.height.toInt(),
+            content = content
         )
-        val timeShadow = Shadow(
-            color = Color.Black.copy(alpha = 0.90f),
-            offset = Offset(2f, 2.5f),
-            blurRadius = 6f
-        )
-
-        // Outer positioning box
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = leftMargin,
-                    end = rightMargin,
-                    bottom = bottomMargin
-                )
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // LEFT COLUMN (Time + Date + Address + Info Capsule)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = W * 0.030f),
-                    verticalArrangement = Arrangement.spacedBy(W * 0.014f)
-                ) {
-                    // 1. Time + Divider + Date/Day
-                    if (showTime || showDate) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (showTime && timeFormatted.isNotBlank()) {
-                                Text(
-                                    text = timeFormatted,
-                                    color = Color.White,
-                                    fontSize = timeFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    style = TextStyle(shadow = timeShadow),
-                                    lineHeight = timeFontSize
-                                )
-                            }
-
-                            if (showDate && dateFormatted.isNotBlank()) {
-                                // Amber vertical divider line
-                                Box(
-                                    modifier = Modifier
-                                        .padding(horizontal = W * 0.016f)
-                                        .width((W.value * 0.0038f).coerceAtLeast(1.2f).dp)
-                                        .height(W * 0.065f)
-                                        .background(Color(0xFFF59E0B))
-                                )
-
-                                Column(
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        text = dateFormatted,
-                                        color = Color.White,
-                                        fontSize = dateFontSize,
-                                        fontWeight = FontWeight.Bold,
-                                        style = TextStyle(shadow = textShadow),
-                                        lineHeight = dateFontSize * 1.15f
-                                    )
-                                    Spacer(modifier = Modifier.height(W * 0.003f))
-                                    Text(
-                                        text = dayFormatted,
-                                        color = Color.White,
-                                        fontSize = dateFontSize,
-                                        fontWeight = FontWeight.Bold,
-                                        style = TextStyle(shadow = textShadow),
-                                        lineHeight = dateFontSize * 1.15f
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Full Address
-                    if (showLocation && address.isNotBlank()) {
-                        Text(
-                            text = address,
-                            color = Color.White,
-                            fontSize = addressFontSize,
-                            lineHeight = addressLineHeight,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(shadow = textShadow)
-                        )
-                    }
-
-                    // 3. Info Capsule (Coordinates & Note)
-                    if (showLocation) {
-                        Surface(
-                            shape = RoundedCornerShape(W * 0.012f),
-                            color = Color(0x7D0F172A),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(
-                                    horizontal = W * 0.022f,
-                                    vertical = W * 0.016f
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(W * 0.006f)
-                            ) {
-                                if (coordString.isNotBlank()) {
-                                    Text(
-                                        text = coordString,
-                                        color = Color.White,
-                                        fontSize = infoFontSize,
-                                        style = TextStyle(shadow = textShadow),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (customNote.isNotBlank()) {
-                                    Text(
-                                        text = "Catatan: $customNote",
-                                        color = Color.White,
-                                        fontSize = infoFontSize,
-                                        style = TextStyle(shadow = textShadow),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // RIGHT COLUMN (Satellite Map & Vertical Verified text)
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(W * 0.010f)
-                ) {
-                    if (showMap) {
-                        Box(
-                            modifier = Modifier
-                                .size(mapWidth, mapHeight)
-                                .clip(RoundedCornerShape(mapCornerRadius))
-                                .border(
-                                    width = mapBorderWidth,
-                                    color = Color.White,
-                                    shape = RoundedCornerShape(mapCornerRadius)
-                                )
-                        ) {
-                            LiveMapThumbnail(
-                                mapBitmap = locationDetails.mapBitmap,
-                                lat = locationDetails.latitude,
-                                lon = locationDetails.longitude,
-                                headingDegrees = locationDetails.headingDegrees,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-
-                    // Rotated text via Canvas to guarantee exact alignment & zero clipping
-                    Canvas(
-                        modifier = Modifier
-                            .width(W * 0.045f)
-                            .height(mapHeight)
-                    ) {
-                        drawContext.canvas.nativeCanvas.apply {
-                            save()
-                            rotate(-90f, size.width / 2f, size.height / 2f)
-                            val paint = android.graphics.Paint().apply {
-                                color = android.graphics.Color.argb(200, 255, 255, 255)
-                                textSize = vertFontSize.toPx()
-                                textAlign = android.graphics.Paint.Align.CENTER
-                                isAntiAlias = true
-                                setShadowLayer(2f, 1f, 1f, android.graphics.Color.argb(160, 0, 0, 0))
-                            }
-                            drawText("penagaya verified", size.width / 2f, size.height / 2f + (paint.textSize / 3f), paint)
-                            restore()
-                        }
-                    }
-                }
-            }
-        }
     }
 }
-
