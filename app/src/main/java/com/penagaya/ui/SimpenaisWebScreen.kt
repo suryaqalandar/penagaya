@@ -1087,25 +1087,40 @@ fun SimpenaisWebScreen(
         }
 
         coroutineScope.launch {
-            val (uploadUris, compressionFailed) = withContext(Dispatchers.IO) {
-                var failed = false
-                val processed = selectedUris.map { uri ->
+            var compressionFailed = false
+            var documentCopyFailed = false
+            val uploadUris = withContext(Dispatchers.IO) {
+                selectedUris.map { uri ->
                     val mimeType = context.contentResolver.getType(uri).orEmpty()
                     if (mimeType.startsWith("image/")) {
                         com.penagaya.util.EpaPhotoCompressor.compress(context, uri).also {
-                            if (it == null) failed = true
+                            if (it == null) compressionFailed = true
                         } ?: uri
-                    } else uri
+                    } else {
+                        // PDF/dokumen dari Google Drive & cloud lain disalin dulu ke cache lokal,
+                        // karena WebView sering gagal membaca URI Drive secara langsung.
+                        com.penagaya.util.EpaDocumentCopier.copyToCache(context, uri).also {
+                            if (it == null) documentCopyFailed = true
+                        } ?: uri
+                    }
                 }
-                processed to failed
             }
             if (compressionFailed) {
                 callback.onReceiveValue(null)
                 Toast.makeText(context, "Foto gagal dikompres. Coba pilih foto lain.", Toast.LENGTH_LONG).show()
                 return@launch
             }
+            if (documentCopyFailed) {
+                callback.onReceiveValue(null)
+                Toast.makeText(
+                    context,
+                    "Dokumen gagal dibaca. Pastikan sinyal internet stabil (file Drive perlu diunduh dulu), lalu coba lagi.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
             callback.onReceiveValue(uploadUris.toTypedArray())
-            if (uploadUris.indices.any { uploadUris[it] != selectedUris[it] }) {
+            if (uploadUris.any { it.path?.contains("epa_photo_") == true }) {
                 Toast.makeText(context, "Foto dikompres otomatis maksimal 100 KB", Toast.LENGTH_SHORT).show()
             }
         }
