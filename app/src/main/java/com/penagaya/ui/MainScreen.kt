@@ -4559,19 +4559,13 @@ fun MainScreen(
                         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
             ) {
-                // Sleek Semi-transparent Drag Capsule - Indikator tarik ke atas & ke bawah
+                // Area tarik tak terlihat (indikator panah dihilangkan); panel tetap bisa ditarik
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(34.dp)
-                        .then(draggableModifier),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SheetDragHandleIndicator(
-                        isDarkTheme = isDarkTheme,
-                        isExpanded = heightAnimatable.value >= 0.98f
-                    )
-                }
+                        .height(22.dp)
+                        .then(draggableModifier)
+                )
 
                 Column(
                     modifier = Modifier
@@ -5220,95 +5214,6 @@ fun MainScreen(
             },
             profileImageUri = profileImageUri
         )
-    }
-}
-
-@Composable
-private fun SheetDragHandleIndicator(
-    isDarkTheme: Boolean,
-    isExpanded: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "dragHandlePulse")
-    val chevronOffset by infiniteTransition.animateFloat(
-        initialValue = -1.2f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "chevronOffset"
-    )
-
-    val surfaceBg = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.55f) else Color(0xFFF1F5F9).copy(alpha = 0.9f)
-    val surfaceBorder = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFCBD5E1).copy(alpha = 0.8f)
-    val handleColor = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
-
-    Surface(
-        shape = RoundedCornerShape(13.dp),
-        color = surfaceBg,
-        border = BorderStroke(1.dp, surfaceBorder),
-        modifier = modifier
-    ) {
-        Canvas(
-            modifier = Modifier
-                .width(52.dp)
-                .height(26.dp)
-        ) {
-            val strokeWidth = 2.2.dp.toPx()
-            val chevronWidth = 6.dp.toPx()
-            val chevronHeight = 3.dp.toPx()
-            val barWidth = 24.dp.toPx()
-            val barHeight = 3.dp.toPx()
-
-            val centerX = size.width / 2f
-            val centerY = size.height / 2f
-
-            // 1. Up chevron (︿) - Menunjukkan bisa ditarik ke atas (expand)
-            val upAlpha = if (isExpanded) 0.20f else 1f
-            val upOffsetPx = if (isExpanded) 0f else chevronOffset.dp.toPx()
-            val upChevronY = (centerY - 7.5.dp.toPx()) + upOffsetPx
-            val upPath = Path().apply {
-                moveTo(centerX - chevronWidth, upChevronY + chevronHeight)
-                lineTo(centerX, upChevronY)
-                lineTo(centerX + chevronWidth, upChevronY + chevronHeight)
-            }
-            drawPath(
-                path = upPath,
-                color = handleColor.copy(alpha = handleColor.alpha * upAlpha),
-                style = Stroke(
-                    width = strokeWidth,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
-
-            // 2. Middle horizontal bar (——) - Pegangan utama
-            drawRoundRect(
-                color = handleColor,
-                topLeft = Offset(centerX - barWidth / 2f, centerY - barHeight / 2f),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
-            )
-
-            // 3. Down chevron (﹀) - Menunjukkan bisa ditarik ke bawah (collapse/close)
-            val downOffsetPx = if (isExpanded) 0f else -chevronOffset.dp.toPx()
-            val downChevronY = (centerY + 7.5.dp.toPx()) + downOffsetPx
-            val downPath = Path().apply {
-                moveTo(centerX - chevronWidth, downChevronY - chevronHeight)
-                lineTo(centerX, downChevronY)
-                lineTo(centerX + chevronWidth, downChevronY - chevronHeight)
-            }
-            drawPath(
-                path = downPath,
-                color = handleColor,
-                style = Stroke(
-                    width = strokeWidth,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
-        }
     }
 }
 
