@@ -59,6 +59,10 @@ configure<ApplicationExtension> {
             isPseudoLocalesEnabled = false
         }
         debug {
+            // APK debug terpasang sebagai aplikasi terpisah ("Penagaya Debug")
+            // sehingga tidak menimpa APK rilis dan datanya pun terpisah.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = true

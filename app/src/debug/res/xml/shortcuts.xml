@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_pusaka"
+        android:enabled="true"
+        android:icon="@drawable/logo_pusaka"
+        android:shortcutShortLabel="@string/shortcut_pusaka_short"
+        android:shortcutLongLabel="@string/shortcut_pusaka_long">
+        <intent
+            android:action="com.penagaya.action.OPEN_PUSAKA"
+            android:targetPackage="com.penagaya.debug"
+            android:targetClass="com.penagaya.MainActivity">
+            <extra
+                android:name="open_feature"
+                android:value="pusaka" />
+        </intent>
+        <categories android:name="android.intent.category.DEFAULT" />
+    </shortcut>
+</shortcuts>
