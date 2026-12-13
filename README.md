@@ -4,6 +4,14 @@
 
 ---
 
+## Tangkapan Layar
+
+| Beranda (Mode Terang) | Beranda (Mode Gelap) | Menu & Layanan | Kalender 3-in-1 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/beranda_terang.png" alt="Beranda Mode Terang" width="220" /> | <img src="docs/screenshots/beranda_gelap.png" alt="Beranda Mode Gelap" width="220" /> | <img src="docs/screenshots/menu_utama.png" alt="Menu dan Layanan" width="220" /> | <img src="docs/screenshots/kalender.png" alt="Kalender 3-in-1" width="220" /> |
+
+---
+
 ## Fitur Utama
 
 ### Manajemen Aktivitas & Laporan
