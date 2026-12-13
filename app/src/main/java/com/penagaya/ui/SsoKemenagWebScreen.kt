@@ -716,7 +716,8 @@ fun SsoKemenagWebScreen(
                         }
 
                         // Menu Lainnya
-                        Box {
+                        val menuAnchor = rememberMenuAnchor()
+                        Box(modifier = Modifier.menuAnchor(menuAnchor)) {
                             IconButton(
                                 onClick = { showMenu = true },
                                 modifier = Modifier
@@ -739,7 +740,7 @@ fun SsoKemenagWebScreen(
                                 tonalElevation = 8.dp,
                                 shadowElevation = if (isDarkTheme) 18.dp else 12.dp,
                                 border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                modifier = Modifier.width(300.dp)
+                                modifier = Modifier.width(300.dp).belowAnchor(menuAnchor)
                             ) {
                                 val itemTitleColor = if (isDarkTheme) Color.White else Color(0xFF0F172A)
                                 val itemSubtitleColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)

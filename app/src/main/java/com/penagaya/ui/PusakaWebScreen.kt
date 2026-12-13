@@ -1108,7 +1108,8 @@ fun PusakaWebScreen(
                         Spacer(modifier = Modifier.width(6.dp))
 
                         // Tombol Menu Titik Tiga
-                        Box {
+                        val menuAnchor = rememberMenuAnchor()
+                        Box(modifier = Modifier.menuAnchor(menuAnchor)) {
                             Surface(
                                 shape = CircleShape,
                                 color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
@@ -1137,7 +1138,7 @@ fun PusakaWebScreen(
                                 tonalElevation = 8.dp,
                                 shadowElevation = if (isDarkTheme) 18.dp else 12.dp,
                                 border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                modifier = Modifier.width(320.dp)
+                                modifier = Modifier.width(320.dp).belowAnchor(menuAnchor)
                             ) {
                                 Column(
                                     modifier = Modifier
