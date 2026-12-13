@@ -2027,7 +2027,7 @@ fun MainScreen(
                                                 shape = RoundedCornerShape(4.dp),
                                                 color = if (isDarkTheme) Color(0xFF0D9488).copy(alpha = 0.25f) else Color(0xFFCCFBF1)
                                             ) {
-                                                Text(
+                                                AutoSizeText(
                                                     text = "GoPay",
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -3762,7 +3762,7 @@ fun MainScreen(
                                     if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0)
                                 )
                             ) {
-                                Text(
+                                AutoSizeText(
                                     text = if (searchQuery.isNotBlank()) "${activities.size} hasil" else "Total: ${activities.size}",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -3865,6 +3865,7 @@ fun MainScreen(
                                     Spacer(modifier = Modifier.width(10.dp))
 
                                     // 3. Kolom teks: Judul & Keterangan
+                                    val compactItem = effectiveWidthDp() < 330f
                                     Column(
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -3886,6 +3887,15 @@ fun MainScreen(
                                             color = if (isMarked) (if (isDarkTheme) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f) else Color(0xFF64748B)) else perDateTextColor.copy(alpha = 0.75f),
                                             lineHeight = 16.sp
                                         )
+                                        if (compactItem) {
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = SimpleDateFormat("dd/MM/yy", Locale.getDefault()).format(Date(activity.date)),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)
+                                            )
+                                        }
                                     }
 
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -3894,8 +3904,8 @@ fun MainScreen(
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Tanggal & Ikon Kalender
-                                        Row(
+                                        // Tanggal & Ikon Kalender (di layar sempit tanggal pindah ke bawah deskripsi)
+                                        if (!compactItem) Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.padding(end = 6.dp)
                                         ) {
@@ -4459,7 +4469,7 @@ fun MainScreen(
                                         color = Color(0xFF00AED6).copy(alpha = if (isDarkTheme) 0.25f else 0.12f),
                                         border = BorderStroke(1.dp, Color(0xFF00AED6).copy(alpha = if (isDarkTheme) 0.45f else 0.25f))
                                     ) {
-                                        Text(
+                                        AutoSizeText(
                                             text = "GoPay",
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
@@ -5362,13 +5372,11 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
+                    AutoSizeText(
                         text = "Buka Kalender",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.5.sp,
-                            color = accentColor
-                        )
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor
                     )
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowRight,
@@ -5693,12 +5701,13 @@ private fun CalendarDialog(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .padding(horizontal = 10.dp)
+                            .weight(1f, fill = false)
+                            .padding(horizontal = 6.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { showMonthYearPicker = true }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text(
+                        AutoSizeText(
                             text = ym.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale("id","ID")) + " " + ym.year,
                             fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -5712,7 +5721,7 @@ private fun CalendarDialog(
                             color = if (isDarkTheme) Color(0x33F59E0B) else Color(0xFFFEF3C7),
                             border = BorderStroke(0.8.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
                         ) {
-                            Text(
+                            AutoSizeText(
                                 text = "🌙 $hijriHeader",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -5940,10 +5949,16 @@ private fun CalendarDialog(
                                     .padding(vertical = 9.dp, horizontal = 2.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                listOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu").forEachIndexed { index, dayName ->
+                                // Layar sempit / huruf besar: pakai nama hari singkat
+                                val dayNames = if (effectiveWidthDp() < 400f)
+                                    listOf("Ahad", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
+                                else listOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+                                dayNames.forEachIndexed { index, dayName ->
                                     val isSun = index == 0
                                     Text(
                                         text = dayName,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.weight(1f),
                                         textAlign = TextAlign.Center,
                                         color = if (isSun) {
@@ -5953,7 +5968,7 @@ private fun CalendarDialog(
                                         },
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = if (isSun) FontWeight.Bold else FontWeight.SemiBold,
-                                            fontSize = 12.sp,
+                                            fontSize = cappedSp(12f),
                                             letterSpacing = 0.2.sp
                                         )
                                     )
@@ -6096,7 +6111,7 @@ private fun CalendarDialog(
                                                         text = currentDayNumber.toString(),
                                                         style = MaterialTheme.typography.bodyLarge.copy(
                                                             fontWeight = if (isSelected || isRedDay || isCutiBersama) FontWeight.ExtraBold else FontWeight.Bold,
-                                                            fontSize = 15.sp,
+                                                            fontSize = cappedSp(15f),
                                                             letterSpacing = (-0.2).sp
                                                         ),
                                                         color = when {
@@ -6111,7 +6126,7 @@ private fun CalendarDialog(
                                                     Text(
                                                         text = pasaran,
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 8.5.sp,
+                                                            fontSize = cappedSp(8.5f),
                                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                                         ),
                                                         color = when {
@@ -6129,7 +6144,7 @@ private fun CalendarDialog(
                                                     Text(
                                                         text = hijriDay.toString(),
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = 8.5.sp,
+                                                            fontSize = cappedSp(8.5f),
                                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                                         ),
                                                         color = when {
@@ -7376,7 +7391,7 @@ fun AddEditActivityDialog(
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
+                            AutoSizeText(
                                 text = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(selectedDate)),
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,

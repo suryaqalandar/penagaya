@@ -11,6 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -111,16 +115,35 @@ class MainActivity : ComponentActivity() {
                             .background(rootBgColor)
                     ) {
                         // BatikBackground dipindahkan ke dalam MainScreen agar ikut kena blur
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = Color.Transparent
+                        // Batasi pembesaran huruf (maks. 130%) agar tata letak tidak rusak,
+                        // dan batasi lebar konten di tablet agar proporsinya tetap seperti HP.
+                        val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+                        val cappedDensity = androidx.compose.ui.unit.Density(
+                            density = baseDensity.density,
+                            fontScale = baseDensity.fontScale.coerceAtMost(com.penagaya.ui.MAX_APP_FONT_SCALE)
+                        )
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.ui.platform.LocalDensity provides cappedDensity
                         ) {
-                            MainScreen(
-                                viewModel = viewModel,
-                                isDarkTheme = isDarkTheme,
-                                onThemeToggle = onThemeToggle,
-                                forceFontDark = isFontDark
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = androidx.compose.ui.Alignment.TopCenter
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .widthIn(max = 640.dp)
+                                        .fillMaxWidth(),
+                                    color = Color.Transparent
+                                ) {
+                                    MainScreen(
+                                        viewModel = viewModel,
+                                        isDarkTheme = isDarkTheme,
+                                        onThemeToggle = onThemeToggle,
+                                        forceFontDark = isFontDark
+                                    )
+                                }
+                            }
                         }
                     }
                 }
