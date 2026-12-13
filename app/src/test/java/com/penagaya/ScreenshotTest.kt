@@ -42,14 +42,14 @@ class ScreenshotTest {
     private data class Device(val name: String, val qualifiers: String, val fontScale: Float)
 
     private val devices = listOf(
-        Device("1_hp-kecil-320dp", "w320dp-h640dp-xhdpi-notnight", 1.0f),
-        Device("2_hp-standar-360dp", "w360dp-h780dp-xxhdpi-notnight", 1.0f),
-        Device("3_hp-besar-411dp", "w411dp-h891dp-xxhdpi-notnight", 1.0f),
-        Device("4_tablet-800dp", "w800dp-h1280dp-xhdpi-notnight", 1.0f),
-        Device("5_hp-kecil-huruf-130", "w320dp-h640dp-xhdpi-notnight", 1.3f),
-        Device("6_hp-standar-huruf-130", "w360dp-h780dp-xxhdpi-notnight", 1.3f),
-        Device("7_hp-standar-huruf-160", "w360dp-h780dp-xxhdpi-notnight", 1.6f),
-        Device("8_hp-standar-gelap", "w360dp-h780dp-xxhdpi-night", 1.0f),
+        Device("1_hp-kecil-320dp", "w320dp-h640dp-notnight-xhdpi", 1.0f),
+        Device("2_hp-standar-360dp", "w360dp-h780dp-notnight-xxhdpi", 1.0f),
+        Device("3_hp-besar-411dp", "w411dp-h891dp-notnight-xxhdpi", 1.0f),
+        Device("4_tablet-800dp", "w800dp-h1280dp-notnight-xhdpi", 1.0f),
+        Device("5_hp-kecil-huruf-130", "w320dp-h640dp-notnight-xhdpi", 1.3f),
+        Device("6_hp-standar-huruf-130", "w360dp-h780dp-notnight-xxhdpi", 1.3f),
+        Device("7_hp-standar-huruf-160", "w360dp-h780dp-notnight-xxhdpi", 1.6f),
+        Device("8_hp-standar-gelap", "w360dp-h780dp-night-xxhdpi", 1.0f),
     )
 
     private val outDir = File("build/screenshots").apply { mkdirs() }
