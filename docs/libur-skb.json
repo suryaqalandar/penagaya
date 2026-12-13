@@ -1,0 +1,266 @@
+{
+  "sumber": "SKB 3 Menteri (Menag, Menaker, MenPANRB) tentang Hari Libur Nasional dan Cuti Bersama",
+  "diperbarui": "2026-12-13",
+  "skb": {
+    "2026": "Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, Nomor 5 Tahun 2025",
+    "2027": "Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, Nomor 2 Tahun 2026"
+  },
+  "catatan": "jenis: libur = Libur Nasional, cuti = Cuti Bersama. Tambahkan tahun baru setelah SKB terbit, atau ubah bila SKB direvisi.",
+  "hari": [
+    {
+      "tanggal": "2026-01-01",
+      "jenis": "libur",
+      "nama": "Tahun Baru 2026 Masehi"
+    },
+    {
+      "tanggal": "2026-01-16",
+      "jenis": "libur",
+      "nama": "Isra Mikraj Nabi Muhammad SAW"
+    },
+    {
+      "tanggal": "2026-02-16",
+      "jenis": "cuti",
+      "nama": "Tahun Baru Imlek 2577 Kongzili"
+    },
+    {
+      "tanggal": "2026-02-17",
+      "jenis": "libur",
+      "nama": "Tahun Baru Imlek 2577 Kongzili"
+    },
+    {
+      "tanggal": "2026-03-18",
+      "jenis": "cuti",
+      "nama": "Hari Suci Nyepi (Tahun Baru Saka 1948)"
+    },
+    {
+      "tanggal": "2026-03-19",
+      "jenis": "libur",
+      "nama": "Hari Suci Nyepi (Tahun Baru Saka 1948)"
+    },
+    {
+      "tanggal": "2026-03-20",
+      "jenis": "cuti",
+      "nama": "Idulfitri 1447 H"
+    },
+    {
+      "tanggal": "2026-03-21",
+      "jenis": "libur",
+      "nama": "Idulfitri 1447 H"
+    },
+    {
+      "tanggal": "2026-03-22",
+      "jenis": "libur",
+      "nama": "Idulfitri 1447 H"
+    },
+    {
+      "tanggal": "2026-03-23",
+      "jenis": "cuti",
+      "nama": "Idulfitri 1447 H"
+    },
+    {
+      "tanggal": "2026-03-24",
+      "jenis": "cuti",
+      "nama": "Idulfitri 1447 H"
+    },
+    {
+      "tanggal": "2026-04-03",
+      "jenis": "libur",
+      "nama": "Wafat Yesus Kristus"
+    },
+    {
+      "tanggal": "2026-04-05",
+      "jenis": "libur",
+      "nama": "Kebangkitan Yesus Kristus (Paskah)"
+    },
+    {
+      "tanggal": "2026-05-01",
+      "jenis": "libur",
+      "nama": "Hari Buruh Internasional"
+    },
+    {
+      "tanggal": "2026-05-14",
+      "jenis": "libur",
+      "nama": "Kenaikan Yesus Kristus"
+    },
+    {
+      "tanggal": "2026-05-15",
+      "jenis": "cuti",
+      "nama": "Kenaikan Yesus Kristus"
+    },
+    {
+      "tanggal": "2026-05-27",
+      "jenis": "libur",
+      "nama": "Iduladha 1447 H"
+    },
+    {
+      "tanggal": "2026-05-28",
+      "jenis": "cuti",
+      "nama": "Iduladha 1447 H"
+    },
+    {
+      "tanggal": "2026-05-31",
+      "jenis": "libur",
+      "nama": "Hari Raya Waisak 2570 BE"
+    },
+    {
+      "tanggal": "2026-06-01",
+      "jenis": "libur",
+      "nama": "Hari Lahir Pancasila"
+    },
+    {
+      "tanggal": "2026-06-16",
+      "jenis": "libur",
+      "nama": "1 Muharam Tahun Baru Islam 1448 H"
+    },
+    {
+      "tanggal": "2026-08-17",
+      "jenis": "libur",
+      "nama": "Proklamasi Kemerdekaan"
+    },
+    {
+      "tanggal": "2026-08-25",
+      "jenis": "libur",
+      "nama": "Maulid Nabi Muhammad SAW"
+    },
+    {
+      "tanggal": "2026-12-24",
+      "jenis": "cuti",
+      "nama": "Kelahiran Yesus Kristus"
+    },
+    {
+      "tanggal": "2026-12-25",
+      "jenis": "libur",
+      "nama": "Kelahiran Yesus Kristus"
+    },
+    {
+      "tanggal": "2027-01-01",
+      "jenis": "libur",
+      "nama": "Tahun Baru 2027 Masehi"
+    },
+    {
+      "tanggal": "2027-01-05",
+      "jenis": "libur",
+      "nama": "Isra Mikraj Nabi Muhammad SAW 1448 H"
+    },
+    {
+      "tanggal": "2027-02-05",
+      "jenis": "cuti",
+      "nama": "Tahun Baru Imlek 2578 Kongzili"
+    },
+    {
+      "tanggal": "2027-02-06",
+      "jenis": "libur",
+      "nama": "Tahun Baru Imlek 2578 Kongzili"
+    },
+    {
+      "tanggal": "2027-03-08",
+      "jenis": "libur",
+      "nama": "Hari Suci Nyepi (Tahun Baru Saka 1949)"
+    },
+    {
+      "tanggal": "2027-03-09",
+      "jenis": "cuti",
+      "nama": "Idulfitri 1448 H"
+    },
+    {
+      "tanggal": "2027-03-10",
+      "jenis": "libur",
+      "nama": "Idulfitri 1448 H"
+    },
+    {
+      "tanggal": "2027-03-11",
+      "jenis": "libur",
+      "nama": "Idulfitri 1448 H"
+    },
+    {
+      "tanggal": "2027-03-12",
+      "jenis": "cuti",
+      "nama": "Idulfitri 1448 H"
+    },
+    {
+      "tanggal": "2027-03-15",
+      "jenis": "cuti",
+      "nama": "Idulfitri 1448 H"
+    },
+    {
+      "tanggal": "2027-03-25",
+      "jenis": "cuti",
+      "nama": "Wafat Yesus Kristus"
+    },
+    {
+      "tanggal": "2027-03-26",
+      "jenis": "libur",
+      "nama": "Wafat Yesus Kristus"
+    },
+    {
+      "tanggal": "2027-03-28",
+      "jenis": "libur",
+      "nama": "Kebangkitan Yesus Kristus (Paskah)"
+    },
+    {
+      "tanggal": "2027-05-01",
+      "jenis": "libur",
+      "nama": "Hari Buruh Internasional"
+    },
+    {
+      "tanggal": "2027-05-06",
+      "jenis": "libur",
+      "nama": "Kenaikan Yesus Kristus"
+    },
+    {
+      "tanggal": "2027-05-17",
+      "jenis": "libur",
+      "nama": "Iduladha 1448 H"
+    },
+    {
+      "tanggal": "2027-05-18",
+      "jenis": "cuti",
+      "nama": "Iduladha 1448 H"
+    },
+    {
+      "tanggal": "2027-05-19",
+      "jenis": "cuti",
+      "nama": "Hari Raya Waisak 2571 BE"
+    },
+    {
+      "tanggal": "2027-05-20",
+      "jenis": "libur",
+      "nama": "Hari Raya Waisak 2571 BE"
+    },
+    {
+      "tanggal": "2027-06-01",
+      "jenis": "libur",
+      "nama": "Hari Lahir Pancasila"
+    },
+    {
+      "tanggal": "2027-06-06",
+      "jenis": "libur",
+      "nama": "1 Muharam Tahun Baru Islam 1449 H"
+    },
+    {
+      "tanggal": "2027-08-15",
+      "jenis": "libur",
+      "nama": "Maulid Nabi Muhammad SAW"
+    },
+    {
+      "tanggal": "2027-08-17",
+      "jenis": "libur",
+      "nama": "Proklamasi Kemerdekaan Republik Indonesia"
+    },
+    {
+      "tanggal": "2027-12-24",
+      "jenis": "cuti",
+      "nama": "Kelahiran Yesus Kristus"
+    },
+    {
+      "tanggal": "2027-12-25",
+      "jenis": "libur",
+      "nama": "Kelahiran Yesus Kristus"
+    },
+    {
+      "tanggal": "2027-12-26",
+      "jenis": "libur",
+      "nama": "Isra Mikraj Nabi Muhammad SAW 1449 H"
+    }
+  ]
+}
