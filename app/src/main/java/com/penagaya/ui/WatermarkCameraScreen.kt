@@ -167,7 +167,11 @@ fun WatermarkCameraScreen(
     // GPS Engine Instance
     val gpsHelper = remember { GpsLocationHelper(context) }
     val gps by gpsHelper.locationDetails.collectAsState()
-    var correction by remember(gps.addressId) { mutableStateOf<String?>(null) }
+    // RT/RW yang pernah dikoreksi di sekitar titik ini (radius 100 m) dipakai otomatis
+    var rtRwStoreVersion by remember { mutableStateOf(0) }
+    val correction: String? = remember(gps.latitude, gps.longitude, rtRwStoreVersion) {
+        com.penagaya.util.RtRwStore.find(context, gps.latitude, gps.longitude)
+    }
     val locationDetails = correction?.let { number ->
         gps.copy(
             rtRw = number,
@@ -1708,7 +1712,14 @@ fun WatermarkCameraScreen(
 
                                 if (isFix) {
                                     key(gps.addressId) {
-                                        RtRwEditor(locationDetails, correction != null) { correction = it }
+                                        RtRwEditor(locationDetails, correction != null) { number ->
+                                            if (number == null) {
+                                                com.penagaya.util.RtRwStore.remove(context, gps.latitude, gps.longitude)
+                                            } else {
+                                                com.penagaya.util.RtRwStore.save(context, gps.latitude, gps.longitude, number)
+                                            }
+                                            rtRwStoreVersion++
+                                        }
                                     }
                                 }
 
@@ -1949,7 +1960,7 @@ private fun RtRwEditor(details: GpsLocationDetails, corrected: Boolean, onChange
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         GpsDetailMicroCard(
             icon = Icons.Default.LocationCity,
-            label = if (corrected) "RT / RW · Disesuaikan" else "RT / RW · Otomatis",
+            label = if (corrected) "RT / RW · Tersimpan" else "RT / RW · Otomatis",
             value = details.rtRw.ifBlank { "Belum tersedia" }
         )
         if (!editing) {
@@ -1960,7 +1971,7 @@ private fun RtRwEditor(details: GpsLocationDetails, corrected: Boolean, onChange
                     editing = true
                 }) { Text("Cari atau ubah RT/RW") }
                 if (corrected) {
-                    TextButton(onClick = { onChange(null) }) { Text("Reset") }
+                    TextButton(onClick = { onChange(null) }) { Text("Hapus simpanan") }
                 }
             }
         }
@@ -1995,7 +2006,10 @@ private fun RtRwEditor(details: GpsLocationDetails, corrected: Boolean, onChange
                         )
                     }
                 }
-                Text("Nomor direset setelah berpindah 10 m.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Disimpan untuk lokasi ini dan dipakai otomatis setiap memotret dalam radius 100 m.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text(
                     "Cari di peta memakai koordinat untuk mencari alamat sekitar melalui Android dan Photon (© OpenStreetMap contributors).",
                     style = MaterialTheme.typography.bodySmall

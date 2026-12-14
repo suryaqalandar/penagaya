@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 
 data class GpsLocationDetails(
     val latitude: Double = 0.0,
@@ -72,6 +73,8 @@ class GpsLocationHelper(private val context: Context) {
     private var lookupJob: Job? = null
     private var addressOrigin: Location? = null
     private var retryAt = 0L
+    // Cache alamat per petak ~11 m, agar tidak meminta ulang ke Google untuk titik yang sama
+    private val geocodeCache = ConcurrentHashMap<String, Address>()
     private var isTracking = false
 
     @SuppressLint("MissingPermission")
@@ -244,13 +247,12 @@ class GpsLocationHelper(private val context: Context) {
         val dms = formatDms(lat, lon)
         val tz = detectIndonesianTimezone(lon, lat)
 
-        // Pakai ulang alamat hanya di sekitar titik awal, bukan seluruh petak 110 m.
-        val moved = addressOrigin?.let { it.distanceTo(loc) >= 10f } ?: true
-        val previous = if (moved) GpsLocationDetails(
-            addressId = current.addressId + 1,
-            headingDegrees = current.headingDegrees,
-            headingDirection = current.headingDirection
-        ) else current
+        // Dianggap pindah tempat bila bergeser ≥ 30 m atau ≥ akurasi GPS (mana yang lebih besar),
+        // supaya geseran GPS saat HP diam tidak memicu pencarian alamat ulang.
+        val moveThreshold = maxOf(30f, acc)
+        val moved = addressOrigin?.let { it.distanceTo(loc) >= moveThreshold } ?: true
+        // Alamat lama TETAP ditampilkan sampai alamat baru didapat (tidak pernah kosong).
+        val previous = if (moved) current.copy(addressId = current.addressId + 1) else current
         _locationDetails.value = previous.copy(
             latitude = lat,
             longitude = lon,
@@ -318,6 +320,10 @@ class GpsLocationHelper(private val context: Context) {
                     )
                 } else {
                     retryAt = android.os.SystemClock.elapsedRealtime() + 15_000L
+                    // Belum pernah dapat alamat: tampilkan koordinat sebagai cadangan
+                    if (_locationDetails.value.fullAddress.isEmpty()) {
+                        _locationDetails.value = _locationDetails.value.copy(fullAddress = dd)
+                    }
                 }
             }
 
@@ -330,10 +336,12 @@ class GpsLocationHelper(private val context: Context) {
     }
 
     private fun reverseGeocode(lat: Double, lon: Double): Address? {
+        val cacheKey = String.format(Locale.US, "%.4f,%.4f", lat, lon)
+        geocodeCache[cacheKey]?.let { return it }
         return try {
             val geocoder = Geocoder(context, Locale("id", "ID"))
             val list = geocoder.getFromLocation(lat, lon, 1)
-            list?.firstOrNull()
+            list?.firstOrNull()?.also { geocodeCache[cacheKey] = it }
         } catch (e: Exception) {
             null
         }

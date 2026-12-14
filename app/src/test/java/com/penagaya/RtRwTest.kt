@@ -37,4 +37,20 @@ class RtRwTest {
         assertEquals(listOf("RW 02", "RT 03"), RtRw.photonNumbers(data))
         assertEquals(emptyList<String>(), RtRw.photonNumbers(org.json.JSONObject("""{"features":[]}""")))
     }
+
+    @Test fun storeUsesNearestWithinRadius() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = com.penagaya.util.RtRwStore
+        // Masjid A dan Masjid B berjarak ~220 m
+        store.save(ctx, -8.05000, 111.71000, "RT 03/RW 05")
+        store.save(ctx, -8.05200, 111.71000, "RT 01/RW 02")
+        assertEquals("RT 03/RW 05", store.find(ctx, -8.05030, 111.71020)) // ~40 m dari A
+        assertEquals("RT 01/RW 02", store.find(ctx, -8.05180, 111.71010)) // ~25 m dari B
+        assertEquals(null, store.find(ctx, -8.06000, 111.71000))          // >1 km: tidak ada
+        // Koreksi ulang di titik yang sama menggantikan nilai lama
+        store.save(ctx, -8.05001, 111.71001, "RT 04/RW 05")
+        assertEquals("RT 04/RW 05", store.find(ctx, -8.05000, 111.71000))
+        store.remove(ctx, -8.05000, 111.71000)
+        assertEquals(null, store.find(ctx, -8.05000, 111.71000))
+    }
 }
