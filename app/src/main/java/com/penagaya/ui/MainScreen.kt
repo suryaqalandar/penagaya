@@ -361,6 +361,9 @@ val customDatePickerTypography @Composable get() = MaterialTheme.typography.copy
 )
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+/** Tinggi panel Menu & Catatan (bagian dari tinggi layar). */
+private const val SHEET_HEIGHT_FRACTION = 0.75f
+
 @Composable
 fun MainScreen(
     viewModel: MainViewModel,
@@ -4130,10 +4133,10 @@ fun MainScreen(
             scrimColor = Color.Black.copy(alpha = 0.6f),
             dragHandle = null // Hide default handle to use custom one
         ) {
-            // Tinggi panel = setinggi isinya (maks. sesuai defaultSheetFraction), tanpa animasi ubah-ukuran.
+            // Tinggi panel tetap ±75% layar, tanpa animasi ubah-ukuran.
             // Tarik ke bawah memakai gerakan bawaan panel (halus, tidak memantul).
             Column(
-                modifier = Modifier.heightIn(max = configuration.screenHeightDp.dp * defaultSheetFraction)
+                modifier = Modifier.fillMaxHeight(SHEET_HEIGHT_FRACTION)
             ) {
                 // Area tarik tak terlihat di atas panel
                 Spacer(
@@ -4184,7 +4187,7 @@ fun MainScreen(
 
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .weight(1f)
                         .verticalScroll(sheetScrollState)
                 ) {
                     // Bagian 1: Kalender & Penanggalan (Indonesia, Hijriah, Jawa)
@@ -4510,7 +4513,6 @@ fun MainScreen(
 
     // Notes Screen - Shows when notes icon is clicked
     if (showNotesScreen) {
-        val heightAnimatable = remember(currentHeightFraction) { Animatable(currentHeightFraction) }
         val notesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
         
@@ -4525,37 +4527,10 @@ fun MainScreen(
             scrimColor = Color.Black.copy(alpha = 0.6f),
             dragHandle = null // Custom handle provided below
         ) {
-            // Custom Drag Handle Logic
-            val snapThreshold = (defaultSheetFraction + (1f - defaultSheetFraction) * 0.45f).coerceAtMost(0.96f)
-            val draggableModifier = Modifier.pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        scope.launch {
-                            if (heightAnimatable.value > snapThreshold) {
-                                heightAnimatable.animateTo(1f)
-                                currentHeightFraction = 1f
-                            } else if (heightAnimatable.value < 0.45f) {
-                                showNotesScreen = false
-                                showSheet = true
-                            } else {
-                                heightAnimatable.animateTo(defaultSheetFraction)
-                                currentHeightFraction = defaultSheetFraction
-                            }
-                        }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        val newHeight = heightAnimatable.value - (dragAmount / screenHeightPx.toFloat())
-                        scope.launch {
-                            heightAnimatable.snapTo(newHeight.coerceIn(0.35f, 1f))
-                        }
-                    }
-                )
-            }
-
+            // Tinggi panel tetap ±75% layar; tarik turun memakai gerakan bawaan (tidak memantul)
             Column(
                 modifier = Modifier
-                    .fillMaxHeight(heightAnimatable.value)
+                    .fillMaxHeight(SHEET_HEIGHT_FRACTION)
                     .border(
                         width = 1.dp,
                         brush = Brush.verticalGradient(
@@ -4573,7 +4548,7 @@ fun MainScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(22.dp)
-                        .then(draggableModifier)
+                        
                 )
 
                 Column(
