@@ -28,7 +28,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.ConcurrentHashMap
 
 data class GpsLocationDetails(
     val latitude: Double = 0.0,
@@ -51,7 +50,8 @@ data class GpsLocationDetails(
     val isLocating: Boolean = true,
     val mapBitmap: Bitmap? = null,
     val headingDegrees: Float = 0f,
-    val headingDirection: String = "" // Contoh: "295° Barat Laut (NW)"
+    val headingDirection: String = "", // Contoh: "295° Barat Laut (NW)"
+    val addressId: Long = 0L
 )
 
 class GpsLocationHelper(private val context: Context) {
@@ -69,7 +69,9 @@ class GpsLocationHelper(private val context: Context) {
     private var locationCallback: LocationCallback? = null
     private var nativeGpsListener: android.location.LocationListener? = null
     private val scope = CoroutineScope(Dispatchers.Main + Job())
-    private val geocodeCache = ConcurrentHashMap<String, Address>()
+    private var lookupJob: Job? = null
+    private var addressOrigin: Location? = null
+    private var retryAt = 0L
     private var isTracking = false
 
     @SuppressLint("MissingPermission")
@@ -142,6 +144,8 @@ class GpsLocationHelper(private val context: Context) {
     fun stopLocationUpdates() {
         if (!isTracking) return
         isTracking = false
+        lookupJob?.cancel()
+        addressOrigin = null
         stopCompassUpdates()
         locationCallback?.let {
             fusedLocationClient.removeLocationUpdates(it)
@@ -217,6 +221,7 @@ class GpsLocationHelper(private val context: Context) {
     }
 
     private fun processLocation(loc: Location, isFresh: Boolean) {
+        if (!isTracking) return
         val current = _locationDetails.value
         val now = System.currentTimeMillis()
 
@@ -239,53 +244,46 @@ class GpsLocationHelper(private val context: Context) {
         val dms = formatDms(lat, lon)
         val tz = detectIndonesianTimezone(lon, lat)
 
-        // Update state with coordinates immediately so UI is instantaneous
-        _locationDetails.value = current.copy(
+        // Pakai ulang alamat hanya di sekitar titik awal, bukan seluruh petak 110 m.
+        val moved = addressOrigin?.let { it.distanceTo(loc) >= 10f } ?: true
+        val previous = if (moved) GpsLocationDetails(
+            addressId = current.addressId + 1,
+            headingDegrees = current.headingDegrees,
+            headingDirection = current.headingDirection
+        ) else current
+        _locationDetails.value = previous.copy(
             latitude = lat,
             longitude = lon,
             altitude = alt,
             accuracy = acc,
             ddCoordinates = dd,
             dmsCoordinates = dms,
-            timezone = tz,
+            timezone = if (moved) tz else current.timezone,
             timestampMillis = loc.time.takeIf { it > 0 } ?: System.currentTimeMillis(),
             hasFix = true,
             isLocating = false
         )
 
-        // Asynchronously reverse geocode in background
-        scope.launch(Dispatchers.IO) {
+        if (!moved && android.os.SystemClock.elapsedRealtime() < retryAt) return
+        lookupJob?.cancel()
+        if (moved) addressOrigin = Location(loc)
+        retryAt = Long.MAX_VALUE
+        lookupJob = scope.launch(Dispatchers.IO) {
             val address = reverseGeocode(lat, lon)
             withContext(Dispatchers.Main) {
                 if (address != null) {
-                    val subThorough = address.subThoroughfare ?: ""
-                    val subThoroughIsRtRw = subThorough.contains("RT", ignoreCase = true) || subThorough.contains("RW", ignoreCase = true)
-                    val street = address.thoroughfare?.let {
-                        if (subThorough.isNotEmpty() && !subThoroughIsRtRw) "$it No. $subThorough" else it
-                    } ?: ""
+                    val street = RtRw.street(address)
                     val rtRw = extractRtRw(address)
-                    val village = address.subLocality ?: ""
+                    val village = RtRw.clean(address.subLocality)
                     val district = address.locality?.replace("Kecamatan", "Kec.")?.trim() ?: ""
                     val city = address.subAdminArea?.replace("Kabupaten", "Kab.")?.trim() ?: ""
                     val province = address.adminArea ?: ""
                     val postal = address.postalCode ?: ""
 
-                    val parts = mutableListOf<String>()
-                    if (street.isNotEmpty()) parts.add(street)
-                    if (rtRw.isNotEmpty() && !street.contains("RT", ignoreCase = true) && !village.contains("RT", ignoreCase = true)) {
-                        parts.add(rtRw)
-                    }
-                    if (village.isNotEmpty()) parts.add(village)
-                    if (district.isNotEmpty()) parts.add(district)
-                    if (city.isNotEmpty()) parts.add(city)
-                    if (province.isNotEmpty()) parts.add(province)
-                    if (postal.isNotEmpty()) parts.add(postal)
-
-                    val full = when {
-                        parts.isNotEmpty() -> parts.joinToString(", ")
-                        !address.getAddressLine(0).isNullOrBlank() -> address.getAddressLine(0)
-                        else -> dd
-                    }
+                    val full = RtRw.format(
+                        listOf(street, village, district, city, province, postal),
+                        rtRw, address.getAddressLine(0).orEmpty()
+                    ).ifEmpty { dd }
 
                     // Refine timezone if province is known
                     val resolvedTz = when {
@@ -318,10 +316,8 @@ class GpsLocationHelper(private val context: Context) {
                         fullAddress = full,
                         timezone = resolvedTz
                     )
-                } else if (_locationDetails.value.fullAddress.isEmpty()) {
-                    _locationDetails.value = _locationDetails.value.copy(
-                        fullAddress = dd
-                    )
+                } else {
+                    retryAt = android.os.SystemClock.elapsedRealtime() + 15_000L
                 }
             }
 
@@ -334,84 +330,17 @@ class GpsLocationHelper(private val context: Context) {
     }
 
     private fun reverseGeocode(lat: Double, lon: Double): Address? {
-        // Cache key rounded to ~3 decimal places (~110 meters) for quick cache hits
-        val cacheKey = String.format(Locale.US, "%.3f,%.3f", lat, lon)
-        geocodeCache[cacheKey]?.let { return it }
-
         return try {
             val geocoder = Geocoder(context, Locale("id", "ID"))
             val list = geocoder.getFromLocation(lat, lon, 1)
-            if (!list.isNullOrEmpty()) {
-                val addr = list[0]
-                geocodeCache[cacheKey] = addr
-                addr
-            } else {
-                null
-            }
+            list?.firstOrNull()
         } catch (e: Exception) {
             null
         }
     }
 
     companion object {
-        fun extractRtRw(address: Address): String {
-            val sources = mutableListOf<String>()
-            try {
-                val line0 = address.getAddressLine(0)
-                if (!line0.isNullOrBlank()) sources.add(line0)
-            } catch (_: Exception) {}
-            address.subThoroughfare?.takeIf { it.isNotBlank() }?.let { sources.add(it) }
-            address.premises?.takeIf { it.isNotBlank() }?.let { sources.add(it) }
-            address.featureName?.takeIf { it.isNotBlank() }?.let { sources.add(it) }
-            address.subLocality?.takeIf { it.isNotBlank() }?.let { sources.add(it) }
-            address.thoroughfare?.takeIf { it.isNotBlank() }?.let { sources.add(it) }
-
-            // Pattern 1: Format "RT.01/RW.02", "RT 01 / RW 02", "RT.001/RW.002", "RT 01, RW 02", "RT 01 RW 02"
-            val p1 = Regex("""\bRT[\.\s]*([0-9A-Za-z]+)\s*[/,\s\-]+\s*RW[\.\s]*([0-9A-Za-z]+)\b""", RegexOption.IGNORE_CASE)
-            for (src in sources) {
-                val m = p1.find(src)
-                if (m != null) {
-                    val rt = m.groupValues[1]
-                    val rw = m.groupValues[2]
-                    return "RT $rt/RW $rw"
-                }
-            }
-
-            // Pattern 2: Format "RT/RW 01/02" atau "RT/RW: 01/02"
-            val p2 = Regex("""\bRT\s*/\s*RW[\s\.:]*([0-9A-Za-z]+)\s*/\s*([0-9A-Za-z]+)\b""", RegexOption.IGNORE_CASE)
-            for (src in sources) {
-                val m = p2.find(src)
-                if (m != null) {
-                    val rt = m.groupValues[1]
-                    val rw = m.groupValues[2]
-                    return "RT $rt/RW $rw"
-                }
-            }
-
-            // Pattern 3: Terpisah (misal hanya RT atau hanya RW di dalam string)
-            var foundRt: String? = null
-            var foundRw: String? = null
-            val rtRegex = Regex("""\bRT[\.\s]+([0-9A-Za-z]+)\b""", RegexOption.IGNORE_CASE)
-            val rwRegex = Regex("""\bRW[\.\s]+([0-9A-Za-z]+)\b""", RegexOption.IGNORE_CASE)
-
-            for (src in sources) {
-                if (foundRt == null) {
-                    val m = rtRegex.find(src)
-                    if (m != null) foundRt = m.groupValues[1]
-                }
-                if (foundRw == null) {
-                    val m = rwRegex.find(src)
-                    if (m != null) foundRw = m.groupValues[1]
-                }
-            }
-
-            return when {
-                foundRt != null && foundRw != null -> "RT $foundRt/RW $foundRw"
-                foundRt != null -> "RT $foundRt"
-                foundRw != null -> "RW $foundRw"
-                else -> ""
-            }
-        }
+        fun extractRtRw(address: Address): String = RtRw.extract(address)
 
         fun formatDms(lat: Double, lon: Double): String {
             fun toDms(deg: Double, isLat: Boolean): String {
