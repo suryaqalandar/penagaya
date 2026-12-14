@@ -360,6 +360,19 @@ val customDatePickerTypography @Composable get() = MaterialTheme.typography.copy
     )
 )
 
+/** Usap ke bawah (≥ 48 dp) pada area ini memanggil [onClose]; panel tidak ikut bergerak saat diusap. */
+private fun Modifier.swipeDownToClose(onClose: () -> Unit): Modifier = pointerInput(Unit) {
+    var total = 0f
+    detectVerticalDragGestures(
+        onDragStart = { total = 0f },
+        onDragEnd = { if (total > 48.dp.toPx()) onClose() },
+        onVerticalDrag = { change, dragAmount ->
+            change.consume()
+            total += dragAmount
+        }
+    )
+}
+
 /** Tinggi panel Menu: minimal 75% layar, bertambah bila isinya lebih panjang (maks. 95%) agar tidak terpotong. */
 private const val MENU_SHEET_MIN_FRACTION = 0.75f
 private const val MENU_SHEET_MAX_FRACTION = 0.95f
@@ -4134,7 +4147,10 @@ fun MainScreen(
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             containerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFC),
             scrimColor = Color.Black.copy(alpha = 0.6f),
-            dragHandle = null // Hide default handle to use custom one
+            dragHandle = null, // Hide default handle to use custom one
+            // Panel tidak ikut bergeser mengikuti jari (penyebab efek mantul); tutup dengan
+            // usap ke bawah di bagian atas panel, ketuk area gelap, atau tombol kembali.
+            sheetGesturesEnabled = false
         ) {
             // Tinggi panel minimal 75% layar; bila isi lebih panjang (HP kecil/huruf besar) panel ikut
             // meninggi sampai 95% agar semua tampil. Tanpa animasi ubah-ukuran (tidak memantul).
@@ -4144,11 +4160,14 @@ fun MainScreen(
                     max = configuration.screenHeightDp.dp * MENU_SHEET_MAX_FRACTION
                 )
             ) {
-                // Area tarik tak terlihat di atas panel
-                Spacer(
+                // Area usap tak terlihat di atas panel: usap ke bawah untuk menutup
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(22.dp)
+                        .height(28.dp)
+                        .swipeDownToClose {
+                            scope.launch { sheetState.hide() }.invokeOnCompletion { showSheet = false }
+                        }
                 )
 
                 val sheetScrollState = rememberScrollState()
@@ -4533,7 +4552,8 @@ fun MainScreen(
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8F9FA),
             scrimColor = Color.Black.copy(alpha = 0.6f),
-            dragHandle = null // Custom handle provided below
+            dragHandle = null, // Custom handle provided below
+            sheetGesturesEnabled = false // tidak ikut bergeser mengikuti jari (tidak mantul)
         ) {
             // Tinggi panel 90% layar; tarik turun memakai gerakan bawaan (tidak memantul)
             Column(
@@ -4551,12 +4571,17 @@ fun MainScreen(
                         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
             ) {
-                // Area tarik tak terlihat (indikator panah dihilangkan); panel tetap bisa ditarik
+                // Area usap tak terlihat di atas panel: usap ke bawah untuk menutup
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(22.dp)
-                        
+                        .height(28.dp)
+                        .swipeDownToClose {
+                            scope.launch { notesSheetState.hide() }.invokeOnCompletion {
+                                showNotesScreen = false
+                                showSheet = true
+                            }
+                        }
                 )
 
                 Column(
