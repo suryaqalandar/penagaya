@@ -284,6 +284,7 @@ import com.penagaya.util.ResponsiveUtils
 import com.penagaya.util.ScreenSize
 import com.penagaya.util.ScreenHeight
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import com.penagaya.util.CalendarUtils
@@ -899,6 +900,8 @@ fun MainScreen(
     
     // Bottom Sheet Menu state
     var showSheet by remember { mutableStateOf(false) }
+    // Tinggi panel Menu terakhir (px); panel Catatan memakai tinggi yang persis sama
+    var menuSheetHeightPx by remember { mutableIntStateOf(0) }
     val defaultSheetFraction = when {
         configuration.screenHeightDp < 700 -> 0.94f
         configuration.screenHeightDp < 860 -> 0.90f
@@ -4145,6 +4148,7 @@ fun MainScreen(
             Column(
                 modifier = Modifier
                     .sheetDragContainer(menuDrag)
+                    .onSizeChanged { if (it.height > 0) menuSheetHeightPx = it.height }
                     .background(
                         if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFC),
                         RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
@@ -4557,12 +4561,16 @@ fun MainScreen(
             Column(
                 modifier = Modifier
                     .sheetDragContainer(notesDrag)
+                    // Tinggi persis sama dengan panel Menu (termasuk area tombol navigasi)
+                    .then(
+                        if (menuSheetHeightPx > 0) Modifier.height(with(LocalDensity.current) { menuSheetHeightPx.toDp() })
+                        else Modifier.fillMaxHeight(NOTES_SHEET_FRACTION)
+                    )
                     .background(
                         if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8F9FA),
                         RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
                     .navigationBarsPadding()
-                    .fillMaxHeight(NOTES_SHEET_FRACTION)
                     .border(
                         width = 1.dp,
                         brush = Brush.verticalGradient(
