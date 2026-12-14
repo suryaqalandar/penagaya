@@ -135,18 +135,6 @@
 # Disable warnings for XMLBeans
 -dontwarn javax.xml.**
 
-# ===== FIX FOR APACHE COMMONS COMPRESS CRASH IN WORD EXPORT =====
-
-# Keep Apache Commons Compress classes needed by POI
-
-# Keep specific classes that might be obfuscated
-
-# Keep constructors for Commons Compress classes
-    public <init>(...);
-}
-
-# Disable warnings for Commons Compress
-
 # ===== FIX FOR ANDROID 15+ COMPATIBILITY =====
 
 # Keep FileProvider and related classes
