@@ -961,7 +961,7 @@ fun WatermarkCameraScreen(
                                             isCapturing = false
                                             scope.launch(Dispatchers.IO) {
                                                 try {
-                                                    // Baca dalam ukuran secukupnya (hemat RAM; foto akhir maks. 500 KB)
+                                                    // Baca dalam ukuran secukupnya (hemat RAM; foto akhir maks. 200 KB)
                                                     val bitmap = PhotoCompressor.decodeSampled(tempFile.absolutePath)
                                                     val exif = ExifInterface(tempFile.absolutePath)
                                                     val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)

@@ -7,24 +7,24 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Membuat foto Kamera GPS berukuran file maksimal [MAX_BYTES] (500 KB) dengan kualitas setinggi mungkin.
+ * Membuat foto Kamera GPS berukuran file maksimal [MAX_BYTES] (200 KB) dengan kualitas setinggi mungkin.
  *
  * Caranya:
  * 1. Foto kamera (bisa 12–50 MP) dibaca langsung dalam ukuran kecil (hemat RAM).
  * 2. Sisi terpanjang dijadikan [TARGET_LONG_EDGE] px, cukup tajam untuk dokumen/laporan dan layar HP.
- * 3. Kualitas JPEG dicari setinggi mungkin (92 → 72) yang masih muat 500 KB.
- * 4. Bila foto sangat detail sehingga kualitas 72 pun belum muat, ukuran diperkecil bertahap
+ * 3. Kualitas JPEG dicari setinggi mungkin (90 → 70) yang masih muat 200 KB.
+ * 4. Bila foto sangat detail sehingga kualitas 70 pun belum muat, ukuran diperkecil bertahap
  *    (bukan kualitasnya yang dihancurkan), dengan batas bawah [MIN_LONG_EDGE] px.
  */
 object PhotoCompressor {
-    const val MAX_BYTES = 500 * 1024
+    const val MAX_BYTES = 200 * 1024
     /** Cadangan untuk metadata EXIF (GPS, tanggal, keterangan) yang ditulis setelah kompresi. */
-    private const val EXIF_RESERVE = 12 * 1024
-    const val TARGET_LONG_EDGE = 2048
-    private const val MIN_LONG_EDGE = 1280
-    private const val MAX_QUALITY = 92
-    private const val MIN_QUALITY = 72
-    private const val FLOOR_QUALITY = 60
+    const val EXIF_RESERVE = 8 * 1024
+    const val TARGET_LONG_EDGE = 1600
+    const val MIN_LONG_EDGE = 1080
+    private const val MAX_QUALITY = 90
+    private const val MIN_QUALITY = 70
+    private const val FLOOR_QUALITY = 55
 
     /** Baca file foto dalam ukuran secukupnya (tidak memuat 50 MP penuh ke RAM). */
     fun decodeSampled(path: String, targetLongEdge: Int = TARGET_LONG_EDGE): Bitmap? {
@@ -84,7 +84,7 @@ object PhotoCompressor {
                 return bestQuality(current, budget, FLOOR_QUALITY, MIN_QUALITY)
                     ?: encode(current, FLOOR_QUALITY)
             }
-            current = scaleToLongEdge(current, max(MIN_LONG_EDGE, (longEdge * 0.85f).roundToInt()))
+            current = scaleToLongEdge(current, max(MIN_LONG_EDGE, (longEdge * 0.9f).roundToInt()))
         }
     }
 
