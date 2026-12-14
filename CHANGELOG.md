@@ -1,5 +1,36 @@
 # Changelog - Penagaya App
 
+## Versi 2.0.2 — 14 Desember 2026
+
+### 📝 Catatan & Tanya AI
+* **Tidak perlu lagi memotong judul.** Setelah menyalin jawaban dari Gemini, ketuk **Tempel**: judul dan isi terpisah sendiri.
+* Begitu kembali dari Gemini, muncul tawaran "Hasil AI siap ditempel". Salah tempel? Ketuk **Urungkan**.
+* Tidak wajib mengisi judul dulu. Tulis topiknya saja, lalu ketuk Tanya AI.
+* Bisa lewat tombol **Bagikan** di Gemini, Chrome, atau WhatsApp: pilih "Catatan Penagaya", catatan baru langsung jadi.
+* Hasil tempelan lebih rapi: nomor urut benar (1, 2, 3), jarak antarparagraf lega, tanda-tanda aneh dari AI dibersihkan.
+
+### 📖 Teks Arab & Dalil
+* Teks Arab kini **dimulai dari kanan**, hurufnya lebih besar, dan terpisah dari terjemahannya.
+* Tanya AI meminta AI **selalu menyertakan teks Arab** ayat dan hadis beserta sumbernya, dari rujukan ulama Ahlussunnah wal Jamaah yang kredibel.
+* File PDF catatan kini **dinamai sesuai judulnya**, mudah dicari di HP.
+
+### 📷 Kamera GPS
+* Ukuran foto **maksimal 500 KB**, tetap tajam, hemat memori, dan cepat diunggah.
+* **RT/RW cukup diisi sekali**: foto berikutnya di sekitar lokasi itu (radius 100 m) otomatis memakai RT/RW yang sama.
+* Alamat di foto tidak lagi tiba-tiba kosong saat GPS bergeser.
+* Proses memotret lebih ringan di HP dengan RAM kecil.
+
+### 🗺️ Pencarian Lokasi (Ciluk Ba)
+* Hasil **terdekat tampil paling atas**, lengkap dengan jaraknya.
+* Bisa **menempel koordinat atau link Google Maps**, peta langsung pindah ke titik itu.
+* Hasil muncul lebih cepat dan alamatnya lebih lengkap.
+
+### 🔧 Perbaikan Lain
+* Menu titik tiga di portal web (Pusaka, e-PA, Pi7, ASN Digital, SSO) tidak lagi menutupi tombolnya.
+* Komponen aplikasi diperbarui ke versi terbaru, lebih stabil dan ringan.
+
+---
+
 ## Versi 2.0.1 — 13 Desember 2026
 
 ### 📅 Kalender
