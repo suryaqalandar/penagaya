@@ -1,5 +1,36 @@
 # Changelog - Penagaya App
 
+## Versi 2.0.3 — 14 Desember 2026
+
+### ⚡ Aplikasi Lebih Ringan
+* Ukuran aplikasi turun **hampir separuh**, dari ±11 MB menjadi ±6 MB. Unduhan lebih cepat dan hemat kuota.
+
+### 🔔 Pengingat Presensi
+* Notifikasi **presensi datang** pukul 07.00 (Senin–Jumat), serta **presensi pulang** pukul 16.00 (Senin–Kamis) dan 16.30 (Jumat).
+* Sabtu, Minggu, libur nasional, dan cuti bersama **tidak ada notifikasi**.
+* Ketuk notifikasinya, **Pusaka langsung terbuka**.
+
+### 📄 Laporan Kerja (Word & PDF)
+* Nama file otomatis sesuai bulan, contoh: **Lapkin November 2026**.
+* Tanggal cetak yang dipilih kini ikut masuk ke laporan Word (sebelumnya selalu tanggal hari ini).
+* Tabel Word lebih rapi dan lega: kolom Pekerjaan lebih lebar, judul kolom muncul di setiap halaman, baris tidak terpotong ke halaman berikutnya.
+* Tanda tangan lebih pas di atas nama dan tidak gepeng.
+
+### 📷 Kamera GPS
+* Ukuran foto **maksimal 200 KB**, gambar dan tulisan tetap jelas.
+* RT/RW yang pernah diisi **ikut tersimpan di backup**, jadi tidak perlu diketik ulang saat ganti HP.
+
+### 📝 Catatan & AI
+* Tulisan Arab memakai huruf **Amiri** yang indah, lengkap dengan tanda waqaf, dan harakat tidak bertabrakan.
+* Jarak baris lebih nyaman dibaca.
+* Nomor urut hasil AI tetap berurutan (1, 2, 3, 4), tidak kembali ke 1.
+* AI juga menyertakan kutipan Arab dari **kitab-kitab mu'tabarah Aswaja**, tidak hanya ayat dan hadis.
+
+### 🧭 Tampilan
+* Panel Menu dan Catatan **tidak lagi "mantul-mantul"** dan tingginya sama.
+* Tutup panel cukup **digeser ke bawah**, gerakannya halus mengikuti jari.
+* Tulisan menu menyesuaikan ukuran layar, tidak terpotong.
+
 ## Versi 2.0.2 — 14 Desember 2026
 
 ### 📝 Catatan & Tanya AI
