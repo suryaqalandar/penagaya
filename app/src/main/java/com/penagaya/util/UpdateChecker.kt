@@ -27,7 +27,8 @@ object UpdateChecker {
     private const val PREFS = "update_checker_prefs"
     private const val KEY_LAST_CHECK = "last_check_ms"
     private const val KEY_SKIPPED = "skipped_release_key"
-    private const val AUTO_CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000
+    // Cek otomatis setiap aplikasi dibuka/kembali ke layar, paling sering tiap 30 menit
+    private const val AUTO_CHECK_INTERVAL_MS = 30L * 60 * 1000
     private const val REBUILD_MARGIN_MS = 30L * 60 * 1000
 
     data class UpdateInfo(
@@ -132,14 +133,14 @@ object UpdateChecker {
         return 0
     }
 
-    /** Pilih APK yang cocok dengan arsitektur HP; universal sebagai cadangan. */
+    /** Selalu pilih APK universal (bisa dipasang di semua HP); APK sesuai arsitektur HP hanya cadangan. */
     private fun pickAsset(release: JSONObject): JSONObject? {
         val assets = release.optJSONArray("assets") ?: return null
         val apks = (0 until assets.length()).map { assets.getJSONObject(it) }
             .filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
         val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
-        return apks.firstOrNull { abi.isNotEmpty() && it.optString("name").contains(abi) }
-            ?: apks.firstOrNull { it.optString("name").contains("universal") }
+        return apks.firstOrNull { it.optString("name").contains("universal", ignoreCase = true) }
+            ?: apks.firstOrNull { abi.isNotEmpty() && it.optString("name").contains(abi) }
             ?: apks.firstOrNull()
     }
 

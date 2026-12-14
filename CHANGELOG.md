@@ -28,6 +28,7 @@
 ### 🔧 Perbaikan Lain
 * Menu titik tiga di portal web (Pusaka, e-PA, Pi7, ASN Digital, SSO) tidak lagi menutupi tombolnya.
 * Komponen aplikasi diperbarui ke versi terbaru, lebih stabil dan ringan.
+* **Pemberitahuan pembaruan muncul sendiri** setiap kali aplikasi dibuka, tidak perlu cek manual lagi. Tombol unduh langsung memakai APK universal yang bisa dipasang di semua HP.
 
 ---
 

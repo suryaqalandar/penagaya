@@ -455,10 +455,25 @@ fun MainScreen(
     // ===== Pemberitahuan pembaruan dari GitHub Releases =====
     var availableUpdate by remember { mutableStateOf<com.penagaya.util.UpdateChecker.UpdateInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(4000) // beri waktu aplikasi selesai tampil dulu
-        val result = com.penagaya.util.UpdateChecker.check(context, manual = false)
-        if (result is com.penagaya.util.UpdateChecker.Result.Available) availableUpdate = result.info
+    // Cek otomatis setiap kali aplikasi dibuka atau kembali ke layar (dibatasi tiap 30 menit di UpdateChecker)
+    val updateLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(updateLifecycleOwner) {
+        var job: kotlinx.coroutines.Job? = null
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START && availableUpdate == null) {
+                job?.cancel()
+                job = scope.launch {
+                    kotlinx.coroutines.delay(3000) // beri waktu aplikasi selesai tampil dulu
+                    val result = com.penagaya.util.UpdateChecker.check(context, manual = false)
+                    if (result is com.penagaya.util.UpdateChecker.Result.Available) availableUpdate = result.info
+                }
+            }
+        }
+        updateLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            job?.cancel()
+            updateLifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
     val checkUpdateManually: () -> Unit = {
         if (!isCheckingUpdate) {
