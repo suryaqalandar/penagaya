@@ -127,25 +127,44 @@ object AiTextParser {
 
     /**
      * Perbaiki nomor kembar: daftar yang dipecah AI sering bernomor "1." semua (1, 1, 1).
-     * Nomor yang SAMA dengan butir bernomor sebelumnya dilanjutkan (1, 2, 3). Daftar baru yang
-     * memang dimulai lagi dari 1 setelah 3 dibiarkan.
+     *
+     * Butir dibedakan dua jenis:
+     * - butir BAGIAN: diikuti paragraf penjelasan (mis. "1. Meluaskan rezeki" lalu uraian, ayat, hadis);
+     * - butir RINGKAS: deretan butir berurutan tanpa paragraf di antaranya (daftar pendek).
+     * Nomor kembar diperbaiki terpisah untuk masing-masing jenis, sehingga daftar pendek di dalam
+     * sebuah bagian tidak mengacaukan nomor bagian. Daftar yang memang dimulai lagi dari 1
+     * (1, 2 setelah 1, 2, 3) dibiarkan.
      */
     internal fun renumber(lines: List<String>): List<String> {
         val num = Regex("""^(\d{1,3})\. """)
         val numbers = lines.map { num.find(it)?.groupValues?.get(1)?.toInt() }
-        val itemIdx = numbers.indices.filter { numbers[it] != null }
+        val items = numbers.indices.filter { numbers[it] != null }
+        // Butir ringkas = bersebelahan langsung (tanpa baris kosong/uraian) dengan butir lain
+        val compact = items.filter { i ->
+            numbers.getOrNull(i + 1) != null || numbers.getOrNull(i - 1) != null
+        }.toSet()
         val out = lines.toMutableList()
-        var lastOrig = 0
-        var lastFixed = 0
-        for ((k, i) in itemIdx.withIndex()) {
-            val n = numbers[i]!!
-            val nextOrig = itemIdx.getOrNull(k + 1)?.let { numbers[it] }
-            val startsRealList = nextOrig == n + 1          // mis. "1. X" lalu "2. Y": daftar baru yang benar
-            val fixed = if (lastOrig > 0 && n == lastOrig && !startsRealList) lastFixed + 1 else n
-            lastOrig = n
-            lastFixed = fixed
-            if (fixed != n) out[i] = "$fixed. " + lines[i].substring(num.find(lines[i])!!.range.last + 1)
+        fun fix(group: List<Int>) {
+            var lastOrig = 0
+            var lastFixed = 0
+            for ((k, i) in group.withIndex()) {
+                val n = numbers[i]!!
+                val nextOrig = group.getOrNull(k + 1)?.let { numbers[it] }
+                val startsRealList = n == 1 && nextOrig == 2 && lastOrig != 1
+                val fixed = if (lastOrig > 0 && n == lastOrig && !startsRealList) lastFixed + 1 else n
+                lastOrig = n
+                lastFixed = fixed
+                if (fixed != n) out[i] = "$fixed. " + lines[i].substring(num.find(lines[i])!!.range.last + 1)
+            }
         }
+        fix(items.filterNot { it in compact })
+        // Butir ringkas: diperbaiki per deretan
+        var run = mutableListOf<Int>()
+        for (i in items.filter { it in compact }) {
+            if (run.isNotEmpty() && run.last() + 1 != i) { fix(run); run = mutableListOf() }
+            run.add(i)
+        }
+        if (run.isNotEmpty()) fix(run)
         return out
     }
 

@@ -137,4 +137,16 @@ class AiTextParserTest {
         assertEquals("Sabar dan Syukur Ujian Hidup", NoteExporter.fileNameForTitle("Sabar dan Syukur: Ujian/Hidup?"))
         assertTrue(NoteExporter.fileNameForTitle("   ").startsWith("Catatan "))
     }
+
+    @Test fun nomorBagianTidakTerganggapDaftarPendek() {
+        val plain = "Judul\n\nPembuka.\n\n" +
+            "1. Meluaskan rezeki.\nUraian satu.\n\nLangkahnya:\n1. Telepon\n2. Kunjungi\n\nPenjelasan lagi.\n\n" +
+            "1. Jalan menuju surga.\nUraian dua.\n\n" +
+            "1. Ancaman memutus.\nUraian tiga."
+        val body = AiTextParser.split(plain).body
+        assertTrue(body, body.contains("1. Meluaskan rezeki."))
+        assertTrue(body, body.contains("1. Telepon\n2. Kunjungi"))
+        assertTrue(body, body.contains("2. Jalan menuju surga."))
+        assertTrue(body, body.contains("3. Ancaman memutus."))
+    }
 }
