@@ -4465,11 +4465,13 @@ fun MainScreen(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    AutoSizeText(
                                         text = "0813-3213-9015",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                                        color = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        minScale = 0.6f
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Surface(
@@ -5270,14 +5272,14 @@ private fun ModernFeatureGridItem(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
+        // Label mengecil otomatis agar tidak terpotong ("ASN Digi…") saat huruf HP diperbesar
+        AutoSizeText(
             text = title,
             fontSize = if (isCompactScreen) 10.5.sp else 11.5.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF334155),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            minScale = 0.55f
         )
     }
 }
@@ -5465,30 +5467,26 @@ private fun CalendarInfoColumn(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
+            AutoSizeText(
                 text = primaryText,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (primaryText.length > 12) 11.5.sp else 12.5.sp,
-                    color = titleColor
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                fontSize = if (primaryText.length > 12) 11.5.sp else 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                minScale = 0.55f
             )
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            Text(
+            AutoSizeText(
                 text = secondaryText,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 10.5.sp,
-                    color = subtitleColor
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = subtitleColor,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                minScale = 0.55f
             )
         }
     }
