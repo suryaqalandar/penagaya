@@ -2,18 +2,18 @@
 agp = "9.5.3"
 kotlin = "2.2.10"
 ksp = "2.3.6"
-coreKtx = "1.16.0"
-lifecycle = "2.9.1"
-activityCompose = "1.10.1"
-composeBom = "2025.05.01"
-room = "2.7.2"
-camerax = "1.4.1"
-exifinterface = "1.3.7"
-playServicesLocation = "21.3.0"
-itext = "9.2.0"
+coreKtx = "1.19.1"
+lifecycle = "2.11.1"
+activityCompose = "1.13.0"
+composeBom = "2026.12.00"
+room = "2.8.5"
+camerax = "1.7.0"
+exifinterface = "1.4.2"
+playServicesLocation = "21.4.0"
+itext = "9.8.1"
 poi = "5.2.5"
-gson = "2.13.1"
-datastore = "1.1.7"
+gson = "2.15.0"
+datastore = "1.3.0"
 # Tes
 junit = "4.13.2"
 androidxJunit = "1.2.1"
@@ -57,7 +57,7 @@ itext-io = { group = "com.itextpdf", name = "io", version.ref = "itext" }
 itext-layout = { group = "com.itextpdf", name = "layout", version.ref = "itext" }
 apache-poi = { group = "org.apache.poi", name = "poi", version.ref = "poi" }
 apache-poi-ooxml = { group = "org.apache.poi", name = "poi-ooxml", version.ref = "poi" }
-gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+gson = "2.15.0"
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
