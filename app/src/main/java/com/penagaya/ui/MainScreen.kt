@@ -817,7 +817,9 @@ fun MainScreen(
                     "appPrefs" to appPrefsMap,
                     "signatures" to signaturesMap,
                     "hijriOffset" to hijriOffset,
-                    "aiApiKey" to aiApiKey
+                    "aiApiKey" to aiApiKey,
+                    // RT/RW Kamera GPS yang tersimpan per lokasi
+                    "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" }
                 )
                 val json = gson.toJson(backupData)
                 
@@ -870,7 +872,8 @@ fun MainScreen(
     }
 
     val isInitialBackupCheck = remember { mutableStateOf(true) }
-    LaunchedEffect(notes, activities, userProfile) {
+    val rtRwChanges by com.penagaya.util.RtRwStore.changes.collectAsState()
+    LaunchedEffect(notes, activities, userProfile, rtRwChanges) {
         if (isInitialBackupCheck.value) {
             isInitialBackupCheck.value = false
             return@LaunchedEffect

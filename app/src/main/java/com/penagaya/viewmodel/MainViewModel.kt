@@ -737,6 +737,16 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
                     }
                 }
 
+                // Restore RT/RW Kamera GPS (digabung dengan yang sudah ada)
+                (backupData["rtRw"] as? String)?.let { raw ->
+                    try {
+                        val n = com.penagaya.util.RtRwStore.importJson(context, raw)
+                        Logger.info("Restored $n RT/RW points", "PenagayaApp-ViewModel")
+                    } catch (e: Exception) {
+                        Logger.error("Failed to restore RT/RW", e, "PenagayaApp-ViewModel")
+                    }
+                }
+
                 // Restore Hijri offset
                 val hijriOffset = when (val h = backupData["hijriOffset"]) {
                     is Number -> h.toInt()
