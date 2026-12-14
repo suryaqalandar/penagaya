@@ -1,0 +1,28 @@
+name: Uji Pengingat Presensi Debug
+on:
+  push:
+    branches: ['debug/pengingat-presensi']
+permissions:
+  contents: read
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Uji jadwal WIB dan rakit debug
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --tests "com.penagaya.PresenceScheduleTest" :app:assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Penagaya-Pengingat-Presensi-Debug
+          path: app/build/outputs/apk/debug/app-universal-debug.apk
+          if-no-files-found: error
+          retention-days: 14

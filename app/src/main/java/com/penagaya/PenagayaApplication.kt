@@ -25,9 +25,11 @@ class PenagayaApplication : Application() {
         // Kalender Hijriah versi LF PBNU: muat data lokal, lalu perbarui dari GitHub di latar belakang
         com.penagaya.util.CalendarUtils.init(this)
         com.penagaya.util.HolidayUtils.init(this) // Libur Nasional & Cuti Bersama (SKB 3 Menteri)
+        com.penagaya.util.PresenceReminder.schedule(this)
         Thread({
             com.penagaya.util.CalendarUtils.refreshFromNetwork(this)
             com.penagaya.util.HolidayUtils.refreshFromNetwork(this)
+            com.penagaya.util.PresenceReminder.schedule(this)
         }, "KalenderNU").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY

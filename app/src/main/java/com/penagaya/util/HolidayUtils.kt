@@ -96,6 +96,8 @@ object HolidayUtils {
         }
     }
 
+    fun calendarYears(): Set<Int> = byDate.keys.mapTo(mutableSetOf()) { it.year }
+
     fun holidayFor(date: LocalDate): Holiday? = byDate[date]
 
     fun holidaysIn(month: YearMonth): List<Holiday> =
