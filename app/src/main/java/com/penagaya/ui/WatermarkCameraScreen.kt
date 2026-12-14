@@ -94,6 +94,7 @@ import com.penagaya.util.GpsMapHelper
 import com.penagaya.util.GpsTemplateManager
 import com.penagaya.util.GpsWatermarkStyle
 import com.penagaya.util.Logger
+import com.penagaya.util.PhotoCompressor
 import com.penagaya.util.WatermarkUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -197,9 +198,7 @@ fun WatermarkCameraScreen(
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, "Menerapkan Watermark GPS & Peta...", Toast.LENGTH_SHORT).show()
                         }
-                        val inputStream = context.contentResolver.openInputStream(uri)
-                        val bitmap = BitmapFactory.decodeStream(inputStream)
-                        inputStream?.close()
+                        val bitmap = PhotoCompressor.decodeSampled({ context.contentResolver.openInputStream(uri) })
 
                         if (bitmap != null) {
                             val exifStream = context.contentResolver.openInputStream(uri)
@@ -212,7 +211,9 @@ fun WatermarkCameraScreen(
                                 ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
                                 ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
                             }
-                            val rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                            val rotatedBitmap = PhotoCompressor.scaleToLongEdge(
+                                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                            )
 
                             val watermarked = WatermarkUtils.applyGpsWatermark(
                                 context = context,
@@ -242,7 +243,7 @@ fun WatermarkCameraScreen(
                             val destUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
                             if (destUri != null) {
                                 resolver.openOutputStream(destUri)?.use { outStream ->
-                                    watermarked.compress(Bitmap.CompressFormat.JPEG, 98, outStream)
+                                    outStream.write(PhotoCompressor.encodeWithinLimit(watermarked))
                                 }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                     contentValues.clear()
@@ -945,7 +946,8 @@ fun WatermarkCameraScreen(
                                             isCapturing = false
                                             scope.launch(Dispatchers.IO) {
                                                 try {
-                                                    val bitmap = BitmapFactory.decodeFile(tempFile.absolutePath)
+                                                    // Baca dalam ukuran secukupnya (hemat RAM; foto akhir maks. 500 KB)
+                                                    val bitmap = PhotoCompressor.decodeSampled(tempFile.absolutePath)
                                                     val exif = ExifInterface(tempFile.absolutePath)
                                                     val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
                                                     val matrix = Matrix()
@@ -959,7 +961,9 @@ fun WatermarkCameraScreen(
                                                     }
 
                                                     if (bitmap != null) {
-                                                        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                                                        val rotated = PhotoCompressor.scaleToLongEdge(
+                                                            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                                                        )
 
                                                         val watermarked = WatermarkUtils.applyGpsWatermark(
                                                             context = context,
@@ -978,7 +982,6 @@ fun WatermarkCameraScreen(
                                                         )
 
                                                         val finalBitmap = watermarked
-                                                        val jpegQuality = 95
 
                                                         val filename = "KameraGPS_${System.currentTimeMillis()}.jpg"
                                                         val contentValues = ContentValues().apply {
@@ -993,7 +996,7 @@ fun WatermarkCameraScreen(
                                                         val destUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
                                                         if (destUri != null) {
                                                             resolver.openOutputStream(destUri)?.use { out ->
-                                                                finalBitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
+                                                                out.write(PhotoCompressor.encodeWithinLimit(finalBitmap))
                                                             }
 
                                                             // Injeksi Metadata EXIF standar industri (koordinat GPS, arah kompas, tanggal, agenda)
