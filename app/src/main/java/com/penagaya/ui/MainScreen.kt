@@ -7726,8 +7726,17 @@ fun NoteFullScreenInterface(
             cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
         }.getOrNull()
     }
+    // Versi HTML papan klip (Gemini menyalin dengan format: nomor, poin, paragraf)
+    val readClipboardHtml: () -> String? = {
+        runCatching {
+            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.htmlText
+        }.getOrNull()
+    }
+    var aiClipHtml by remember { mutableStateOf<String?>(null) }
     val applyAiText: (String) -> Unit = { raw ->
-        val parsed = com.penagaya.util.AiTextParser.split(raw)
+        val parsed = com.penagaya.util.AiTextParser.split(raw, aiClipHtml)
+        aiClipHtml = null
         aiUndo = title to content.text
         if (parsed.title.isNotBlank()) title = parsed.title
         val body = parsed.body.ifBlank { raw.trim() }
@@ -7746,6 +7755,7 @@ fun NoteFullScreenInterface(
                     val clip = readClipboard()
                     if (com.penagaya.util.AiTextParser.looksLikeAiResult(clip) && clip.hashCode() != clipboardAtAsk) {
                         aiClipCandidate = clip
+                        aiClipHtml = readClipboardHtml()
                     }
                 }, 500)
             }
@@ -8221,6 +8231,7 @@ fun NoteFullScreenInterface(
                                     onClick = {
                                         showAiMenu = false
                                         val clip = readClipboard()
+                                        aiClipHtml = readClipboardHtml()
                                         if (clip.isNullOrBlank()) {
                                             Toast.makeText(context, "Papan klip kosong. Salin dulu jawaban dari Gemini.", Toast.LENGTH_SHORT).show()
                                         } else {

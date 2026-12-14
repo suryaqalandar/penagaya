@@ -1,11 +1,15 @@
 package com.penagaya.util
 
 /**
- * Memisahkan jawaban AI (Gemini dll.) menjadi Judul + Isi catatan dan membersihkan sisa format.
+ * Memisahkan jawaban AI (Gemini dll.) menjadi Judul + Isi catatan dan merapikan formatnya.
  *
+ * - Bila papan klip memuat versi HTML (Gemini menyalin dengan format), HTML itu yang dibaca
+ *   ([htmlToText]) sehingga daftar bernomor tetap bernomor, daftar poin tetap poin, paragraf tetap terpisah.
  * - Kalimat basa-basi pembuka ("Tentu, berikut naskahnya:") dibuang.
  * - Baris pertama yang pendek menjadi judul (label "Judul:", tanda #, ** dan kutip dibuang).
- * - Format di isi disesuaikan dengan catatan Penagaya (lihat [cleanLine]).
+ * - Isi dirapikan per blok ([formatBlocks]): satu baris kosong antar paragraf dan antar butir
+ *   daftar yang berpenjelasan; daftar pendek tetap rapat.
+ * - Format disesuaikan dengan catatan Penagaya (lihat [cleanLine]).
  */
 object AiTextParser {
 
@@ -22,7 +26,9 @@ object AiTextParser {
     private val bold = Regex("""(\*\*|__)(.+?)\1""")
     private val italic = Regex("""(?<![\p{L}\p{N}*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\p{L}\p{N}*])""")
     private val rule = Regex("""^\s*([-*_]\s*){3,}$""")
-    private val bullet = Regex("""^(\s*)[*\-+]\s+""")
+    private val bullet = Regex("""^\s*[*\-+•·]\s+""")
+    private val numbered = Regex("""^\s*(\d{1,3})[.)]\s+""")
+    private val listItem = Regex("""^(\d{1,3}\. |• )""")
 
     /** True bila teks layak dianggap hasil AI (cukup panjang, lebih dari satu baris). */
     fun looksLikeAiResult(text: String?): Boolean {
@@ -33,7 +39,7 @@ object AiTextParser {
     /**
      * Rapikan satu baris isi. Catatan Penagaya mendukung **tebal** dan _miring_, jadi format itu
      * dipertahankan; yang tidak didukung diubah: "## Subjudul" → **Subjudul**, *miring* → _miring_,
-     * "* poin"/"- poin" → "• poin", garis --- dibuang.
+     * "* poin"/"- poin" → "• poin", "1)  poin" → "1. poin", indentasi dibuang, garis --- dibuang.
      */
     fun cleanLine(line: String): String {
         var l = line.trimEnd()
@@ -44,12 +50,15 @@ object AiTextParser {
         }
         l = l.replace("__", "**")
         l = l.replace(italic, "_$1_")
-        l = l.replace(bullet, "$1• ")
-        return l
+        numbered.find(l)?.let { m -> l = "${m.groupValues[1]}. " + l.substring(m.range.last + 1).trimStart() }
+        if (bullet.containsMatchIn(l)) l = "• " + l.replace(bullet, "")
+        return l.trimStart()
     }
 
-    fun split(raw: String): Result {
-        val lines = raw.replace("\r\n", "\n").replace(' ', ' ').lines().toMutableList()
+    /** Pisahkan judul & isi. [html] (bila ada) lebih diutamakan karena memuat struktur aslinya. */
+    fun split(raw: String, html: String? = null): Result {
+        val source = html?.takeIf { it.contains('<') }?.let(::htmlToText)?.takeIf { it.isNotBlank() } ?: raw
+        val lines = source.replace("\r\n", "\n").replace(' ', ' ').lines().toMutableList()
 
         // Buang baris kosong & basa-basi di awal
         while (lines.isNotEmpty() && (lines.first().isBlank() || preamble.matches(lines.first().trim()))) {
@@ -61,23 +70,138 @@ object AiTextParser {
         val firstClean = cleanTitle(first)
         val isTitle = firstClean.isNotBlank() &&
             firstClean.length <= MAX_TITLE_LENGTH &&
+            !numbered.containsMatchIn(first) &&
             (titleLabel.containsMatchIn(first) || heading.containsMatchIn(first) || first.startsWith("**") ||
                 !firstClean.trimEnd().endsWith(".") || lines.getOrNull(1)?.isBlank() == true)
 
         val title = if (isTitle) firstClean else ""
-        val bodyLines = (if (isTitle) lines.drop(1) else lines).map(::cleanLine)
-
-        // Rapikan baris kosong: maksimal satu baris kosong berturut-turut, tanpa kosong di awal/akhir
-        val body = buildList {
-            var blank = false
-            for (l in bodyLines) {
-                if (l.isBlank()) { if (!blank && isNotEmpty()) add(""); blank = true }
-                else { add(l); blank = false }
-            }
-        }.joinToString("\n").trim()
-
+        val body = formatBlocks((if (isTitle) lines.drop(1) else lines).map(::cleanLine))
         return Result(title, body)
     }
+
+    /**
+     * Susun ulang baris menjadi blok yang enak dibaca:
+     * - paragraf dipisah satu baris kosong;
+     * - butir daftar beserta penjelasannya (baris di bawahnya) menjadi satu blok;
+     * - butir yang punya penjelasan dipisah baris kosong; daftar pendek satu baris tetap rapat.
+     * Bila teks sumber sama sekali tidak memakai baris kosong, setiap baris dianggap paragraf.
+     */
+    internal fun formatBlocks(lines: List<String>): String {
+        val noBlankLines = lines.none { it.isBlank() }
+        val blocks = mutableListOf<MutableList<String>>()
+        var current: MutableList<String>? = null
+        for (line in lines) {
+            val cur = current
+            when {
+                line.isBlank() -> current = null
+                listItem.containsMatchIn(line) -> { current = mutableListOf(line); blocks.add(current!!) }
+                cur != null && (listItem.containsMatchIn(cur.first()) || !noBlankLines) -> cur.add(line)
+                else -> { current = mutableListOf(line); blocks.add(current!!) }
+            }
+        }
+        val sb = StringBuilder()
+        blocks.forEachIndexed { i, block ->
+            if (i > 0) {
+                val prev = blocks[i - 1]
+                val compactList = prev.size == 1 && block.size == 1 &&
+                    listItem.containsMatchIn(prev.first()) && listItem.containsMatchIn(block.first()) &&
+                    runIsCompact(blocks, i)
+                sb.append(if (compactList) "\n" else "\n\n")
+            }
+            sb.append(block.joinToString("\n"))
+        }
+        return sb.toString().trim()
+    }
+
+    /** Daftar rapat hanya bila SEMUA butir dalam rangkaian daftar itu satu baris. */
+    private fun runIsCompact(blocks: List<List<String>>, index: Int): Boolean {
+        fun isItem(b: List<String>) = listItem.containsMatchIn(b.first())
+        var s = index
+        while (s > 0 && isItem(blocks[s - 1])) s--
+        var e = index
+        while (e < blocks.lastIndex && isItem(blocks[e + 1])) e++
+        return (s..e).all { blocks[it].size == 1 }
+    }
+
+    // ── HTML (dari papan klip) → teks catatan ──────────────────────────────────
+
+    private val tagOrText = Regex("""<(/?)([a-zA-Z0-9]+)[^>]*?(/?)>|<!--.*?-->|([^<]+)""", RegexOption.DOT_MATCHES_ALL)
+
+    /** Ubah HTML sederhana (p, br, h1–h6, ul/ol/li, b/strong, i/em) menjadi teks bergaya catatan Penagaya. */
+    fun htmlToText(html: String): String {
+        val body = Regex("""<body[^>]*>(.*)</body>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .find(html)?.groupValues?.get(1) ?: html
+        val out = StringBuilder()
+        val lists = ArrayDeque<IntArray>() // [jenis (0=ul,1=ol), nomor berikutnya]
+        var liParagraphs = 0
+        var inHeading = false
+        var skip = 0
+
+        fun newLine() { if (out.isNotEmpty() && out.last() != '\n') out.append('\n') }
+        fun blankLine() { newLine(); if (out.length >= 2 && !out.endsWith("\n\n")) out.append('\n') }
+
+        for (m in tagOrText.findAll(body)) {
+            val text = m.groups[4]?.value
+            if (text != null) {
+                if (skip > 0) continue
+                val t = decodeEntities(text).replace(Regex("""\s+"""), " ")
+                if (t.isBlank() && (out.isEmpty() || out.last() == '\n')) continue
+                out.append(if (out.isEmpty() || out.last() == '\n') t.trimStart() else t)
+                continue
+            }
+            if (m.groups[2] == null) continue
+            val closing = m.groupValues[1] == "/"
+            when (val tag = m.groupValues[2].lowercase()) {
+                "style", "script", "head", "title" -> if (closing) skip-- else skip++
+                "br" -> out.append('\n')
+                "p", "div", "blockquote", "section", "article", "table", "tr", "pre" -> {
+                    if (lists.isNotEmpty()) {
+                        // Paragraf di dalam butir: paragraf pertama menempel pada nomor, berikutnya baris baru
+                        if (!closing && liParagraphs++ > 0) newLine()
+                    } else blankLine()
+                }
+                "h1", "h2", "h3", "h4", "h5", "h6" -> {
+                    if (!closing) { blankLine(); out.append("**"); inHeading = true }
+                    else { trimTrailingSpaces(out); out.append("**"); inHeading = false; blankLine() }
+                }
+                "strong", "b" -> if (!inHeading) out.append("**")
+                "em", "i" -> out.append("_")
+                "ul", "ol" -> {
+                    if (!closing) {
+                        if (lists.isEmpty()) blankLine() else newLine()
+                        lists.addLast(intArrayOf(if (tag == "ol") 1 else 0, 1))
+                    } else {
+                        lists.removeLastOrNull()
+                        if (lists.isEmpty()) blankLine()
+                    }
+                }
+                "li" -> if (!closing) {
+                    newLine()
+                    liParagraphs = 0
+                    val top = lists.lastOrNull()
+                    out.append(if (top != null && top[0] == 1) "${top[1]++}. " else "• ")
+                } else newLine()
+                "td", "th" -> if (closing) out.append(" | ")
+                "hr" -> blankLine()
+            }
+        }
+        return out.toString()
+            .replace(Regex("""\*\*\s*\*\*"""), "")
+            .lines().joinToString("\n") { it.trimEnd().removeSuffix(" |") }
+            .replace(Regex("""\n{3,}"""), "\n\n")
+            .trim()
+    }
+
+    private fun trimTrailingSpaces(sb: StringBuilder) {
+        while (sb.isNotEmpty() && sb.last() == ' ') sb.setLength(sb.length - 1)
+    }
+
+    private fun decodeEntities(s: String): String =
+        s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+            .replace("&#39;", "'").replace("&apos;", "'")
+            .replace(Regex("""&#(\d+);""")) { it.groupValues[1].toIntOrNull()?.let { c -> String(Character.toChars(c)) } ?: it.value }
+            .replace(Regex("""&#x([0-9a-fA-F]+);""")) { it.groupValues[1].toIntOrNull(16)?.let { c -> String(Character.toChars(c)) } ?: it.value }
+            .replace("&amp;", "&")
 
     private fun cleanTitle(line: String): String {
         var t = line.trim()

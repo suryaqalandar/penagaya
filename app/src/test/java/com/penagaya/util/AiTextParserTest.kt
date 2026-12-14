@@ -8,14 +8,7 @@ import org.junit.Test
 class AiTextParserTest {
 
     @Test fun judulBarisPertama() {
-        val r = AiTextParser.split(
-            """
-            Menjaga Lisan di Era Media Sosial
-
-            Lisan adalah cermin hati.
-            Paragraf kedua.
-            """.trimIndent()
-        )
+        val r = AiTextParser.split("Menjaga Lisan di Era Media Sosial\n\nLisan adalah cermin hati.\nParagraf kedua.")
         assertEquals("Menjaga Lisan di Era Media Sosial", r.title)
         assertEquals("Lisan adalah cermin hati.\nParagraf kedua.", r.body)
     }
@@ -38,7 +31,44 @@ class AiTextParserTest {
         )
         assertEquals("Sabar dalam Ujian", r.title)
         assertEquals(
-            "Pembuka naskah dengan _penekanan_ dan **kata tebal**.\n\n**Poin Penting**\n• Pertama\n• Kedua\n\nPenutup.",
+            "Pembuka naskah dengan _penekanan_ dan **kata tebal**.\n\n**Poin Penting**\n\n• Pertama\n• Kedua\n\nPenutup.",
+            r.body
+        )
+    }
+
+    /** Kasus nyata: daftar bernomor + penjelasan berindentasi, tanpa baris kosong. */
+    @Test fun daftarBernomorTetapBernomorDanBerjarak() {
+        val plain = "Menjaga Harta dengan Cara Melepaskannya\n" +
+            "Untuk memahami cara kerja rezeki, ada tiga prinsip mendasar.\n" +
+            "1.  Manusia hanyalah pengelola, bukan pemilik mutlak.\n" +
+            "    Dalam Al-Qur'an surah Al-Hadid ayat 7, Allah memerintahkan kita.\n" +
+            "2.  Sedekah tidak pernah mengurangi nilai harta.\n" +
+            "    Rasulullah bersabda dalam hadis riwayat Muslim.\n" +
+            "Penutup naskah."
+        val r = AiTextParser.split(plain)
+        assertEquals("Menjaga Harta dengan Cara Melepaskannya", r.title)
+        assertEquals(
+            "Untuk memahami cara kerja rezeki, ada tiga prinsip mendasar.\n\n" +
+                "1. Manusia hanyalah pengelola, bukan pemilik mutlak.\nDalam Al-Qur'an surah Al-Hadid ayat 7, Allah memerintahkan kita.\n\n" +
+                "2. Sedekah tidak pernah mengurangi nilai harta.\nRasulullah bersabda dalam hadis riwayat Muslim.\n\n" +
+                "Penutup naskah.",
+            r.body
+        )
+    }
+
+    @Test fun htmlDariGemini() {
+        val html = "<html><body><h2>Menjaga Harta dengan Cara Melepaskannya</h2>" +
+            "<p>Untuk memahami cara kerja rezeki, ada tiga prinsip &amp; kaidah.</p>" +
+            "<ol><li><p><strong>Manusia hanyalah pengelola.</strong></p><p>Dalam surah Al-Hadid ayat 7.</p></li>" +
+            "<li><p><strong>Sedekah tidak mengurangi harta.</strong></p><p>Hadis riwayat Muslim.</p></li></ol>" +
+            "<p>Hikmahnya: <em>ikhlas</em>.</p><ul><li>Satu</li><li>Dua</li></ul></body></html>"
+        val r = AiTextParser.split("teks polos diabaikan", html)
+        assertEquals("Menjaga Harta dengan Cara Melepaskannya", r.title)
+        assertEquals(
+            "Untuk memahami cara kerja rezeki, ada tiga prinsip & kaidah.\n\n" +
+                "1. **Manusia hanyalah pengelola.**\nDalam surah Al-Hadid ayat 7.\n\n" +
+                "2. **Sedekah tidak mengurangi harta.**\nHadis riwayat Muslim.\n\n" +
+                "Hikmahnya: _ikhlas_.\n\n• Satu\n• Dua",
             r.body
         )
     }
