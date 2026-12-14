@@ -160,6 +160,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1019,7 +1020,8 @@ fun MainScreen(
     val filterDatePickerState = rememberDatePickerState()
     var showFilterDatePicker by remember { mutableStateOf(false) }
 
-    val printDatePickerState = rememberDatePickerState(initialSelectedDateMillis = System.currentTimeMillis())
+    // Tanggal cetak yang dipilih pengguna (dipakai ekspor PDF maupun Word)
+    var selectedPrintDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showPrintDatePicker by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var exportType by remember { mutableStateOf<String?>(null) }
@@ -1056,7 +1058,7 @@ fun MainScreen(
                     Logger.info("Starting Word export via launcher", "PenagayaApp-UI")
                     AppMonitor.trackButtonClick("MainScreen", "ExportWord")
                     context.contentResolver.openOutputStream(it)?.use { outputStream ->
-                        val selectedPrintDate = printDatePickerState.selectedDateMillis ?: System.currentTimeMillis()
+                        val selectedPrintDate = selectedPrintDateMillis
                         val printDateStr = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(selectedPrintDate))
                         val atasanSignatureFile = if (includeAtasanSignature) java.io.File(context.filesDir, "signature_atasan.png") else null
                         val pegawaiSignatureFile = if (includePegawaiSignature) java.io.File(context.filesDir, "signature_pegawai.png") else null
@@ -1110,7 +1112,7 @@ fun MainScreen(
                             // Fallback: regenerate (e.g. if direct export without preview, though we plan to always preview)
                             // Fallback: regenerate (e.g. if direct export without preview, though we plan to always preview)
                             if (userProfile != null) {
-                                val selectedPrintDate = printDatePickerState.selectedDateMillis ?: System.currentTimeMillis()
+                                val selectedPrintDate = selectedPrintDateMillis
                                 val printDateStr = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(selectedPrintDate))
                                 val atasanSignatureFile = if (includeAtasanSignature) java.io.File(context.filesDir, "signature_atasan.png") else null
                                 val pegawaiSignatureFile = if (includePegawaiSignature) java.io.File(context.filesDir, "signature_pegawai.png") else null
@@ -1356,10 +1358,11 @@ fun MainScreen(
 
     if (showPrintDatePicker) {
         ModernDatePickerDialog(
-            initialDateMillis = printDatePickerState.selectedDateMillis ?: System.currentTimeMillis(),
+            initialDateMillis = selectedPrintDateMillis,
             isDarkTheme = isDarkTheme,
             onDateSelected = { selectedPrintDate ->
                 showPrintDatePicker = false
+                selectedPrintDateMillis = selectedPrintDate
                 // Launch export based on type
                 when (exportType) {
                     "PDF" -> {
