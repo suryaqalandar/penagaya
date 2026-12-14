@@ -14,6 +14,33 @@ enum class NoteAiMode {
 
 object AiHelper {
 
+    /** Aturan dalil & rujukan untuk naskah keagamaan (Pendek/Sedang/Panjang). */
+    private val DALIL_RULES = """
+        ATURAN DALIL & RUJUKAN (WAJIB, TIDAK BOLEH DILANGGAR):
+        1. Setiap ayat Al-Qur'an dan hadis yang dikutip WAJIB disertai teks Arab lengkap berharakat, ditulis pada barisnya sendiri, lalu terjemahannya di baris berikutnya, lalu sumbernya.
+           - Ayat: sebutkan nama surah dan nomor ayat, contoh (QS. Al-Hadid [57]: 7). Teks Arab harus sesuai mushaf Rasm Utsmani.
+           - Hadis: sebutkan perawi dan kitabnya beserta nomor hadis bila diketahui, contoh (HR. Muslim no. 2588).
+           - Kutipan kitab ulama berbahasa Arab: sertakan teks Arabnya, nama kitab, dan pengarangnya.
+        2. Rujukan WAJIB dari sumber kredibel Ahlussunnah wal Jamaah: Al-Qur'an, Kutubus Sittah dan kitab hadis mu'tabar, kitab tafsir mu'tabar (mis. Ath-Thabari, Al-Qurthubi, Ibnu Katsir, Al-Jalalain, Ar-Razi), serta ulama mazhab empat dan ulama Asy'ariyah-Maturidiyah (mis. Imam An-Nawawi, Ibnu Hajar Al-Asqalani, As-Suyuthi, Al-Ghazali, Wahbah Az-Zuhaili).
+        3. DILARANG mengutip, merujuk, atau memakai penilaian (termasuk penilaian derajat hadis) dari Ibnu Taimiyyah, Muhammad Nashiruddin Al-Albani, Abdul Aziz bin Baz, Muhammad bin Abdul Wahhab, dan semua tokoh, lembaga, situs, atau penerbit yang terindikasi berafiliasi dengan kelompok Wahabi. Untuk derajat hadis, gunakan penilaian ulama hadis mu'tabar seperti Imam At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar Al-Asqalani, atau As-Suyuthi.
+        4. JANGAN mengarang atau menebak teks Arab, nomor ayat, maupun nomor hadis. Jika tidak yakin redaksi Arab atau sumbernya benar, JANGAN cantumkan dalil itu; pilih dalil lain yang pasti.
+    """.trimIndent()
+
+    /** Versi untuk mode Rapikan Teks: tidak menambah dalil baru, hanya menjaga & melengkapi. */
+    private val DALIL_RULES_RAPIKAN = """
+        ATURAN TEKS ARAB & RUJUKAN (WAJIB):
+        - Pertahankan seluruh teks Arab (ayat, hadis, kutipan kitab) apa adanya beserta harakatnya; jangan dihapus atau diubah.
+        - Jika teks mengutip ayat atau hadis hanya terjemahannya, lengkapi dengan teks Arab berharakat dan sumbernya (QS. Surah [no]: ayat / HR. Perawi no.), HANYA bila Anda yakin redaksinya benar.
+        - Jangan menambahkan rujukan baru dari Ibnu Taimiyyah, Al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, atau tokoh/kelompok Wahabi mana pun.
+    """.trimIndent()
+
+    /** Sisipkan aturan tepat sebelum bagian topik/teks masukan (agar dibaca sebelum masukan). */
+    private fun withRules(prompt: String, input: String, rules: String): String {
+        val inputAt = prompt.lastIndexOf(input).takeIf { it >= 0 } ?: return "$prompt\n\n$rules"
+        val headerAt = prompt.lastIndexOf("\n\n", inputAt).takeIf { it >= 0 } ?: return "$prompt\n\n$rules"
+        return prompt.substring(0, headerAt) + "\n\n" + rules + prompt.substring(headerAt)
+    }
+
     private fun launchGemini(context: Context, prompt: String, featureName: String) {
         try {
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -131,7 +158,7 @@ object AiHelper {
             Topik/Materi:
             $input
         """.trimIndent()
-        launchGemini(context, fullPrompt, "askGeminiNotePendek")
+        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNotePendek")
     }
 
     fun askGeminiNoteSedang(context: Context, input: String) {
@@ -171,7 +198,7 @@ object AiHelper {
             Topik/Materi:
             $input
         """.trimIndent()
-        launchGemini(context, fullPrompt, "askGeminiNoteSedang")
+        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNoteSedang")
     }
 
     fun askGeminiNotePanjang(context: Context, input: String) {
@@ -226,7 +253,7 @@ object AiHelper {
             Topik:
             $input
         """.trimIndent()
-        launchGemini(context, fullPrompt, "askGeminiNotePanjang")
+        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNotePanjang")
     }
 
     fun askGeminiRapikanTeks(context: Context, input: String) {
@@ -262,6 +289,6 @@ object AiHelper {
             Teks mentah yang perlu dirapikan:
             $input
         """.trimIndent()
-        launchGemini(context, fullPrompt, "askGeminiRapikanTeks")
+        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES_RAPIKAN), "askGeminiRapikanTeks")
     }
 }
