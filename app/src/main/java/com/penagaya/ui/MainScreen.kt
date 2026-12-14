@@ -9114,7 +9114,7 @@ fun BuktiDukungDialog(
                                         )
                                     )
                                 ),
-                                modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true)
+                                modifier = Modifier.exposedDropdownSize(matchAnchorWidth = true)
                             ) {
                                 titleOptions.forEach { option ->
                                     val isSelected = selectedOption.first == option.first
