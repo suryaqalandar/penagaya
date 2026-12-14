@@ -360,10 +360,10 @@ val customDatePickerTypography @Composable get() = MaterialTheme.typography.copy
     )
 )
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 /** Tinggi panel Menu & Catatan (bagian dari tinggi layar). */
 private const val SHEET_HEIGHT_FRACTION = 0.75f
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     viewModel: MainViewModel,
