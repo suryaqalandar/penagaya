@@ -1397,7 +1397,7 @@ fun MainScreen(
                                         previewPdfFile = tempFile
                                         tempPdfFileForExport = tempFile
                                         onPreviewSave = {
-                                            exportPdfLauncher.launch("Laporan Kerja.pdf")
+                                            exportPdfLauncher.launch(com.penagaya.util.LapkinName.of(selectedMonth, selectedYear, activities.map { it.date }) + ".pdf")
                                         }
                                         showPdfPreview = true
                                     }
@@ -1414,7 +1414,7 @@ fun MainScreen(
                             }
                         }
                     }
-                    "WORD" -> exportWordLauncher.launch("Laporan Kerja.docx")
+                    "WORD" -> exportWordLauncher.launch(com.penagaya.util.LapkinName.of(selectedMonth, selectedYear, activities.map { it.date }) + ".docx")
                 }
                 exportType = null
             },
