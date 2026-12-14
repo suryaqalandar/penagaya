@@ -6,6 +6,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.em
@@ -88,7 +89,13 @@ object ArabicText {
                         ParagraphStyle(
                             textAlign = TextAlign.Right,
                             textDirection = TextDirection.Rtl,
-                            lineHeight = ARABIC_LINE_HEIGHT_EM.em
+                            lineHeight = ARABIC_LINE_HEIGHT_EM.em,
+                            // Ruang ekstra di bawah baris terakhir dibuang agar terjemah di bawahnya
+                            // tidak terlalu jauh; ruang antar-baris Arab tetap lega.
+                            lineHeightStyle = LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.LastLineBottom
+                            )
                         ),
                         start, nl
                     )
