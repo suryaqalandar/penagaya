@@ -1,583 +1,33 @@
 package com.penagaya.util
 
-import android.content.ContentValues
-import android.content.Context
-import android.os.Build
-import android.provider.MediaStore
 import com.penagaya.data.database.entity.Activity
 import com.penagaya.data.database.entity.UserProfile
-import org.apache.poi.xwpf.usermodel.XWPFDocument
-import org.apache.poi.xwpf.usermodel.XWPFParagraph
-import org.apache.poi.xwpf.usermodel.XWPFRun
-import org.apache.poi.xwpf.usermodel.XWPFTable
-import org.apache.poi.xwpf.usermodel.XWPFTableRow
-import org.apache.poi.xwpf.usermodel.XWPFTableCell
-import org.apache.poi.xwpf.usermodel.ParagraphAlignment
-import java.io.IOException
+import java.io.File
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.io.File
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPageMar
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblWidth
-import java.math.BigInteger
+import java.util.TimeZone
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
+/**
+ * Ekspor Laporan Kerja ke Word (.docx).
+ *
+ * Berkas .docx ditulis langsung (zip berisi XML WordprocessingML) tanpa pustaka Apache POI,
+ * sehingga APK jauh lebih kecil. Isi dan tata letaknya sama dengan versi POI sebelumnya:
+ * kertas A4, margin 2 cm, judul tebal 18 pt, tabel profil (35% | 65%), tanggal cetak,
+ * tabel kegiatan (No. 8% | Kegiatan 37% | Pekerjaan 37% | Tanggal 18%) dan blok tanda tangan tanpa garis.
+ */
 object WordExporter {
 
-    fun createWordDoc(
-        context: Context,
-        userProfile: UserProfile,
-        activities: List<Activity>,
-        printedOnText: String,
-        pejabatKuaName: String,
-        pejabatKuaNip: String,
-        pejabatKuaJabatan: String,
-        lokasi: String,
-        tanggal: String,
-        penyuluhName: String,
-        penyuluhNip: String,
-        jabatanPegawai: String,
-        atasanSignatureFile: java.io.File? = null,
-        pegawaiSignatureFile: java.io.File? = null
-    ) {
-        val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        val fileName = "Laporan_Kerja_${userProfile.name}_$timeStamp.docx"
-
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Documents/PenagayaReports")
-            }
-        }
-
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Files.getContentUri("external"), contentValues)
-
-        if (uri != null) {
-            val outputStream = resolver.openOutputStream(uri)
-            if (outputStream == null) {
-                android.widget.Toast.makeText(context, "Gagal membuka file untuk ekspor. Coba lagi.", android.widget.Toast.LENGTH_LONG).show()
-                resolver.delete(uri, null, null)
-                return
-            }
-            try {
-                val document = XWPFDocument()
-                val sectPr = document.document.body.addNewSectPr()
-                val pageSize = sectPr.addNewPgSz()
-                pageSize.w = java.math.BigInteger.valueOf(11907) // Lebar A4 dalam twip
-                pageSize.h = java.math.BigInteger.valueOf(16840) // Tinggi A4 dalam twip
-                val pageMar = sectPr.addNewPgMar()
-                pageMar.left = java.math.BigInteger.valueOf(1134) // 2 cm
-                pageMar.right = java.math.BigInteger.valueOf(1134)
-                pageMar.top = java.math.BigInteger.valueOf(1134)
-                pageMar.bottom = java.math.BigInteger.valueOf(1134)
-
-                // Add content to the Word document
-                document.createParagraph().createRun().apply {
-                    setText("Laporan Kerja")
-                    isBold = true
-                    fontSize = 18
-                }
-
-                document.createParagraph() // spacer
-
-                // User Profile Table (5 baris x 2 kolom)
-                val profileTable = document.createTable(5, 2)
-                val profileTableWidth = 11907 - 1134*2
-                profileTable.width = profileTableWidth
-                // profileTable.removeBorders()
-                val profileLabels = listOf("Nama", "NIP", "Jabatan", "Pangkat", "Golongan/Ruang")
-                val profileData = listOf(userProfile.name, userProfile.nip, userProfile.position, userProfile.rank, userProfile.group)
-                for (i in 0 until 5) {
-                    val row = profileTable.getRow(i)
-                    val labelCell = row.getCell(0)
-                    val dataCell = row.getCell(1)
-                    labelCell.text = ""
-                    val labelPara = labelCell.paragraphs[0]
-                    labelPara.alignment = ParagraphAlignment.LEFT
-                    labelPara.spacingAfter = 0
-                    val labelRun = labelPara.createRun()
-                    labelRun.isBold = true
-                    labelRun.setText(profileLabels[i])
-                    labelCell.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-                    dataCell.text = ""
-                    val dataPara = dataCell.paragraphs[0]
-                    dataPara.alignment = ParagraphAlignment.LEFT
-                    dataPara.spacingAfter = 0
-                    val dataRun = dataPara.createRun()
-                    dataRun.isBold = true
-                    dataRun.setText(profileData[i])
-                    dataCell.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-                    // Set lebar kolom: label 35%, data 65%
-                    val labelTcPr = labelCell.ctTc.addNewTcPr()
-                    val labelTblWidth = labelTcPr.addNewTcW()
-                    labelTblWidth.w = BigInteger.valueOf((profileTableWidth * 0.35).toLong())
-                    labelTblWidth.type = STTblWidth.DXA
-                    val dataTcPr = dataCell.ctTc.addNewTcPr()
-                    val dataTblWidth = dataTcPr.addNewTcW()
-                    dataTblWidth.w = BigInteger.valueOf((profileTableWidth * 0.65).toLong())
-                    dataTblWidth.type = STTblWidth.DXA
-                }
-
-                document.createParagraph() // spacer
-
-                // Add "Printed on" date
-                val printedOnParagraph = document.createParagraph()
-                printedOnParagraph.alignment = ParagraphAlignment.CENTER
-                val printedOnRun = printedOnParagraph.createRun()
-                printedOnRun.setText(printedOnText)
-
-                // Add a spacer paragraph for a bit of room before the table
-                printedOnParagraph.spacingAfter = 200
-
-                val table = document.createTable(activities.size + 1, 4)
-                table.width = 0 // auto-fit to page width
-                val tableWidthTwip = 11907 - 1134*2 // total lebar halaman dikurangi margin
-                val colWidths = listOf(
-                    (0.08 * tableWidthTwip).toInt(), // No.
-                    (0.37 * tableWidthTwip).toInt(), // Kegiatan
-                    (0.37 * tableWidthTwip).toInt(), // Pekerjaan
-                    (0.18 * tableWidthTwip).toInt()  // Tanggal
-                )
-                table.getRow(0).tableCells.forEachIndexed { i, cell ->
-                    val ctTcPr = cell.ctTc.addNewTcPr()
-                    val ctTblWidth = ctTcPr.addNewTcW()
-                    ctTblWidth.w = BigInteger.valueOf(colWidths[i].toLong())
-                    ctTblWidth.type = STTblWidth.DXA
-                }
-                for (i in 1 until table.numberOfRows) {
-                    val row = table.getRow(i)
-                    row.tableCells.forEachIndexed { j, cell ->
-                        val ctTcPr = cell.ctTc.addNewTcPr()
-                        val ctTblWidth = ctTcPr.addNewTcW()
-                        ctTblWidth.w = BigInteger.valueOf(colWidths[j].toLong())
-                        ctTblWidth.type = STTblWidth.DXA
-                    }
-                }
-
-                // Table Header
-                val headerRow = table.getRow(0)
-                val headerTexts = listOf("No.", "Kegiatan", "Pekerjaan", "Tanggal")
-                headerTexts.forEachIndexed { index, text ->
-                    val cell = headerRow.getCell(index)
-                    val paragraph = cell.paragraphs[0]
-                    paragraph.alignment = ParagraphAlignment.CENTER
-                    val run = paragraph.createRun()
-                    run.isBold = true
-                    run.setText(text)
-                }
-
-                // Table Body
-                activities.forEachIndexed { index, activity ->
-                    val row = table.getRow(index + 1)
-
-                    val cellNo = row.getCell(0)
-                    cellNo.text = (index + 1).toString()
-                    cellNo.paragraphs[0].alignment = ParagraphAlignment.CENTER
-                    cellNo.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-
-                    val cellKegiatan = row.getCell(1)
-                    cellKegiatan.text = ""
-                    val paraKegiatan = cellKegiatan.paragraphs[0]
-                    paraKegiatan.alignment = ParagraphAlignment.CENTER
-                    paraKegiatan.spacingBefore = 0
-                    paraKegiatan.spacingAfter = 0
-                    val runKegiatan = paraKegiatan.createRun()
-                    runKegiatan.setText(activity.activityName)
-                    cellKegiatan.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-
-                    val cellPekerjaan = row.getCell(2)
-                    cellPekerjaan.text = ""
-                    val paraPekerjaan = cellPekerjaan.paragraphs[0]
-                    paraPekerjaan.alignment = ParagraphAlignment.CENTER
-                    paraPekerjaan.spacingBefore = 0
-                    paraPekerjaan.spacingAfter = 0
-                    val runPekerjaan = paraPekerjaan.createRun()
-                    runPekerjaan.setText(activity.workDescription)
-                    cellPekerjaan.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-
-                    val cellDate = row.getCell(3)
-                    cellDate.text = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(activity.date))
-                    cellDate.paragraphs[0].alignment = ParagraphAlignment.CENTER
-                    cellDate.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-                }
-
-                // Tambahkan spasi sebelum signature block
-                repeat(1) { document.createParagraph() }
-                // Signature Table: 5 baris x 2 kolom
-                val sigTableWidth = 11907 - 1134*2 // lebar isi halaman
-                val signatureTable = document.createTable(5, 2)
-                signatureTable.width = sigTableWidth
-                signatureTable.removeBorders()
-                // Baris 1: Mengetahui, | Lokasi dan tanggal
-                val row1 = signatureTable.getRow(0)
-                val cell1Left = row1.getCell(0)
-                val cell1Right = row1.getCell(1)
-                cell1Left.removeParagraph(0)
-                val para1Left = cell1Left.addParagraph()
-                para1Left.alignment = ParagraphAlignment.LEFT
-                para1Left.spacingAfter = 0
-                para1Left.createRun().setText("Mengetahui,")
-                cell1Right.removeParagraph(0)
-                val para1Right = cell1Right.addParagraph()
-                para1Right.alignment = ParagraphAlignment.RIGHT
-                para1Right.spacingAfter = 0
-                para1Right.createRun().setText("$lokasi, $tanggal")
-                // Baris 2: Jabatan Atasan | Jabatan Pegawai
-                val row2 = signatureTable.getRow(1)
-                val cell2Left = row2.getCell(0)
-                val cell2Right = row2.getCell(1)
-                cell2Left.removeParagraph(0)
-                val para2Left = cell2Left.addParagraph()
-                para2Left.alignment = ParagraphAlignment.LEFT
-                para2Left.spacingAfter = 0
-                para2Left.createRun().setText(pejabatKuaJabatan)
-                cell2Right.removeParagraph(0)
-                val para2Right = cell2Right.addParagraph()
-                para2Right.alignment = ParagraphAlignment.RIGHT
-                para2Right.spacingAfter = 0
-                para2Right.createRun().setText(jabatanPegawai)
-                // Baris 3: Spasi tanda tangan
-                val row3 = signatureTable.getRow(2)
-                val cell3Left = row3.getCell(0)
-                val cell3Right = row3.getCell(1)
-                cell3Left.removeParagraph(0)
-                val para3Left = cell3Left.addParagraph()
-                para3Left.spacingAfter = 500
-                cell3Right.removeParagraph(0)
-                val para3Right = cell3Right.addParagraph()
-                para3Right.spacingAfter = 500
-                
-                if (atasanSignatureFile != null && atasanSignatureFile.exists()) {
-                    try {
-                        val stream = java.io.FileInputStream(atasanSignatureFile)
-                        val run = para3Left.createRun()
-                        run.addPicture(stream, org.apache.poi.xwpf.usermodel.Document.PICTURE_TYPE_PNG, atasanSignatureFile.name, org.apache.poi.util.Units.toEMU(100.0), org.apache.poi.util.Units.toEMU(50.0))
-                        stream.close()
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                }
-                
-                if (pegawaiSignatureFile != null && pegawaiSignatureFile.exists()) {
-                    try {
-                        val stream = java.io.FileInputStream(pegawaiSignatureFile)
-                        val run = para3Right.createRun()
-                        run.addPicture(stream, org.apache.poi.xwpf.usermodel.Document.PICTURE_TYPE_PNG, pegawaiSignatureFile.name, org.apache.poi.util.Units.toEMU(100.0), org.apache.poi.util.Units.toEMU(50.0))
-                        stream.close()
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                }
-                // Baris 4: Nama Atasan | Nama Pegawai
-                val row4 = signatureTable.getRow(3)
-                val cell4Left = row4.getCell(0)
-                val cell4Right = row4.getCell(1)
-                cell4Left.removeParagraph(0)
-                val para4Left = cell4Left.addParagraph()
-                para4Left.alignment = ParagraphAlignment.LEFT
-                para4Left.spacingAfter = 0
-                para4Left.createRun().setText(pejabatKuaName)
-                cell4Right.removeParagraph(0)
-                val para4Right = cell4Right.addParagraph()
-                para4Right.alignment = ParagraphAlignment.RIGHT
-                para4Right.spacingAfter = 0
-                para4Right.createRun().setText(penyuluhName)
-                // Baris 5: NIP Atasan | NIP Pegawai
-                val row5 = signatureTable.getRow(4)
-                val cell5Left = row5.getCell(0)
-                val cell5Right = row5.getCell(1)
-                cell5Left.removeParagraph(0)
-                val para5Left = cell5Left.addParagraph()
-                para5Left.alignment = ParagraphAlignment.LEFT
-                para5Left.spacingAfter = 0
-                para5Left.createRun().setText("NIP. $pejabatKuaNip")
-                cell5Right.removeParagraph(0)
-                val para5Right = cell5Right.addParagraph()
-                para5Right.alignment = ParagraphAlignment.RIGHT
-                para5Right.spacingAfter = 0
-                para5Right.createRun().setText("NIP. $penyuluhNip")
-
-                document.write(outputStream)
-                outputStream.flush()
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(context, "Gagal ekspor Word: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-                e.printStackTrace()
-                resolver.delete(uri, null, null)
-            } finally {
-                try { outputStream.flush() } catch (_: Exception) {}
-                try { outputStream.close() } catch (_: Exception) {}
-            }
-        } else {
-            android.widget.Toast.makeText(context, "Gagal membuat file ekspor. Coba lagi.", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    fun createWordDocInternal(
-        context: Context,
-        userProfile: UserProfile,
-        activities: List<Activity>,
-        printedOnText: String,
-        pejabatKuaName: String,
-        pejabatKuaNip: String,
-        pejabatKuaJabatan: String,
-        lokasi: String,
-        tanggal: String,
-        penyuluhName: String,
-        penyuluhNip: String,
-        jabatanPegawai: String,
-        atasanSignatureFile: java.io.File? = null,
-        pegawaiSignatureFile: java.io.File? = null
-    ) {
-        val dateStr = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
-        val safeName = userProfile.name.replace(Regex("[^a-zA-Z0-9_]"), "_")
-        val fileName = "${safeName}_Laporan Kerja_${dateStr}.docx"
-        val file = java.io.File(context.filesDir, fileName)
-        try {
-            val outputStream = file.outputStream()
-            val document = org.apache.poi.xwpf.usermodel.XWPFDocument()
-            val sectPr = document.document.body.addNewSectPr()
-            val pageSize = sectPr.addNewPgSz()
-            pageSize.w = java.math.BigInteger.valueOf(11907) // Lebar A4 dalam twip
-            pageSize.h = java.math.BigInteger.valueOf(16840) // Tinggi A4 dalam twip
-            val pageMar = sectPr.addNewPgMar()
-            pageMar.left = java.math.BigInteger.valueOf(1134) // 2 cm
-            pageMar.right = java.math.BigInteger.valueOf(1134)
-            pageMar.top = java.math.BigInteger.valueOf(1134)
-            pageMar.bottom = java.math.BigInteger.valueOf(1134)
-
-            document.createParagraph().createRun().apply {
-                setText("Laporan Kerja")
-                isBold = true
-                fontSize = 18
-            }
-            document.createParagraph() // spacer
-            // User Profile Table (5 baris x 2 kolom)
-            val profileTable = document.createTable(5, 2)
-            val profileTableWidth = 11907 - 1134*2
-            profileTable.width = profileTableWidth
-            // profileTable.removeBorders()
-            val profileLabels = listOf("Nama", "NIP", "Jabatan", "Pangkat", "Golongan/Ruang")
-            val profileData = listOf(userProfile.name, userProfile.nip, userProfile.position, userProfile.rank, userProfile.group)
-            for (i in 0 until 5) {
-                val row = profileTable.getRow(i)
-                val labelCell = row.getCell(0)
-                val dataCell = row.getCell(1)
-                labelCell.text = ""
-                val labelPara = labelCell.paragraphs[0]
-                labelPara.alignment = ParagraphAlignment.LEFT
-                labelPara.spacingAfter = 0
-                val labelRun = labelPara.createRun()
-                labelRun.isBold = true
-                labelRun.setText(profileLabels[i])
-                labelCell.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-                dataCell.text = ""
-                val dataPara = dataCell.paragraphs[0]
-                dataPara.alignment = ParagraphAlignment.LEFT
-                dataPara.spacingAfter = 0
-                val dataRun = dataPara.createRun()
-                dataRun.isBold = true
-                dataRun.setText(profileData[i])
-                dataCell.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-                // Set lebar kolom: label 35%, data 65%
-                val labelTcPr = labelCell.ctTc.addNewTcPr()
-                val labelTblWidth = labelTcPr.addNewTcW()
-                labelTblWidth.w = BigInteger.valueOf((profileTableWidth * 0.35).toLong())
-                labelTblWidth.type = STTblWidth.DXA
-                val dataTcPr = dataCell.ctTc.addNewTcPr()
-                val dataTblWidth = dataTcPr.addNewTcW()
-                dataTblWidth.w = BigInteger.valueOf((profileTableWidth * 0.65).toLong())
-                dataTblWidth.type = STTblWidth.DXA
-            }
-            document.createParagraph() // spacer
-            val printedOnParagraph = document.createParagraph()
-            printedOnParagraph.alignment = org.apache.poi.xwpf.usermodel.ParagraphAlignment.CENTER
-            val printedOnRun = printedOnParagraph.createRun()
-            printedOnRun.setText(printedOnText)
-            printedOnParagraph.spacingAfter = 200
-            val table = document.createTable(activities.size + 1, 4)
-            table.width = 0 // auto-fit to page width
-            val tableWidthTwip = 11907 - 1134*2 // total lebar halaman dikurangi margin
-            val colWidths = listOf(
-                (0.08 * tableWidthTwip).toInt(), // No.
-                (0.37 * tableWidthTwip).toInt(), // Kegiatan
-                (0.37 * tableWidthTwip).toInt(), // Pekerjaan
-                (0.18 * tableWidthTwip).toInt()  // Tanggal
-            )
-            table.getRow(0).tableCells.forEachIndexed { i, cell ->
-                val ctTcPr = cell.ctTc.addNewTcPr()
-                val ctTblWidth = ctTcPr.addNewTcW()
-                ctTblWidth.w = BigInteger.valueOf(colWidths[i].toLong())
-                ctTblWidth.type = STTblWidth.DXA
-            }
-            for (i in 1 until table.numberOfRows) {
-                val row = table.getRow(i)
-                row.tableCells.forEachIndexed { j, cell ->
-                    val ctTcPr = cell.ctTc.addNewTcPr()
-                    val ctTblWidth = ctTcPr.addNewTcW()
-                    ctTblWidth.w = BigInteger.valueOf(colWidths[j].toLong())
-                    ctTblWidth.type = STTblWidth.DXA
-                }
-            }
-            // Table Header
-            val headerRow = table.getRow(0)
-            val headerTexts = listOf("No.", "Kegiatan", "Pekerjaan", "Tanggal")
-            headerTexts.forEachIndexed { index, text ->
-                val cell = headerRow.getCell(index)
-                val paragraph = cell.paragraphs[0]
-                paragraph.alignment = org.apache.poi.xwpf.usermodel.ParagraphAlignment.CENTER
-                val run = paragraph.createRun()
-                run.isBold = true
-                run.setText(text)
-            }
-            activities.forEachIndexed { index, activity ->
-                val row = table.getRow(index + 1)
-                val cellNo = row.getCell(0)
-                cellNo.text = (index + 1).toString()
-                cellNo.paragraphs[0].alignment = org.apache.poi.xwpf.usermodel.ParagraphAlignment.CENTER
-                cellNo.verticalAlignment = org.apache.poi.xwpf.usermodel.XWPFTableCell.XWPFVertAlign.CENTER
-                val cellKegiatan = row.getCell(1)
-                cellKegiatan.text = ""
-                val paraKegiatan = cellKegiatan.paragraphs[0]
-                paraKegiatan.alignment = org.apache.poi.xwpf.usermodel.ParagraphAlignment.CENTER
-                paraKegiatan.spacingBefore = 0
-                paraKegiatan.spacingAfter = 0
-                val runKegiatan = paraKegiatan.createRun()
-                runKegiatan.setText(activity.activityName)
-                cellKegiatan.verticalAlignment = org.apache.poi.xwpf.usermodel.XWPFTableCell.XWPFVertAlign.CENTER
-                val cellPekerjaan = row.getCell(2)
-                cellPekerjaan.text = ""
-                val paraPekerjaan = cellPekerjaan.paragraphs[0]
-                paraPekerjaan.alignment = org.apache.poi.xwpf.usermodel.ParagraphAlignment.CENTER
-                paraPekerjaan.spacingBefore = 0
-                paraPekerjaan.spacingAfter = 0
-                val runPekerjaan = paraPekerjaan.createRun()
-                runPekerjaan.setText(activity.workDescription)
-                cellPekerjaan.verticalAlignment = org.apache.poi.xwpf.usermodel.XWPFTableCell.XWPFVertAlign.CENTER
-                val cellDate = row.getCell(3)
-                cellDate.text = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(activity.date))
-                cellDate.paragraphs[0].alignment = org.apache.poi.xwpf.usermodel.ParagraphAlignment.CENTER
-                cellDate.verticalAlignment = org.apache.poi.xwpf.usermodel.XWPFTableCell.XWPFVertAlign.CENTER
-            }
-            // Tambahkan spasi sebelum signature block
-            repeat(1) { document.createParagraph() }
-            // Signature Table: 5 baris x 2 kolom
-            val sigTableWidth = 11907 - 1134*2 // lebar isi halaman
-            val signatureTable = document.createTable(5, 2)
-            signatureTable.width = sigTableWidth
-            signatureTable.removeBorders()
-            // Baris 1: Mengetahui, | Lokasi dan tanggal
-            val row1 = signatureTable.getRow(0)
-            val cell1Left = row1.getCell(0)
-            val cell1Right = row1.getCell(1)
-            cell1Left.removeParagraph(0)
-            val para1Left = cell1Left.addParagraph()
-            para1Left.alignment = ParagraphAlignment.LEFT
-            para1Left.spacingAfter = 0
-            para1Left.createRun().setText("Mengetahui,")
-            cell1Right.removeParagraph(0)
-            val para1Right = cell1Right.addParagraph()
-            para1Right.alignment = ParagraphAlignment.RIGHT
-            para1Right.spacingAfter = 0
-            para1Right.createRun().setText("$lokasi, $tanggal")
-            // Baris 2: Jabatan Atasan | Jabatan Pegawai
-            val row2 = signatureTable.getRow(1)
-            val cell2Left = row2.getCell(0)
-            val cell2Right = row2.getCell(1)
-            cell2Left.removeParagraph(0)
-            val para2Left = cell2Left.addParagraph()
-            para2Left.alignment = ParagraphAlignment.LEFT
-            para2Left.spacingAfter = 0
-            para2Left.createRun().setText(pejabatKuaJabatan)
-            cell2Right.removeParagraph(0)
-            val para2Right = cell2Right.addParagraph()
-            para2Right.alignment = ParagraphAlignment.RIGHT
-            para2Right.spacingAfter = 0
-            para2Right.createRun().setText(jabatanPegawai)
-            // Baris 3: Spasi tanda tangan
-            val row3 = signatureTable.getRow(2)
-            val cell3Left = row3.getCell(0)
-            val cell3Right = row3.getCell(1)
-            cell3Left.removeParagraph(0)
-            val para3Left = cell3Left.addParagraph()
-            para3Left.spacingAfter = 500
-            cell3Right.removeParagraph(0)
-            val para3Right = cell3Right.addParagraph()
-            para3Right.spacingAfter = 500
-            
-            if (atasanSignatureFile != null && atasanSignatureFile.exists()) {
-                try {
-                    val stream = java.io.FileInputStream(atasanSignatureFile)
-                    val run = para3Left.createRun()
-                    run.addPicture(stream, org.apache.poi.xwpf.usermodel.Document.PICTURE_TYPE_PNG, atasanSignatureFile.name, org.apache.poi.util.Units.toEMU(100.0), org.apache.poi.util.Units.toEMU(50.0))
-                    stream.close()
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-            
-            if (pegawaiSignatureFile != null && pegawaiSignatureFile.exists()) {
-                try {
-                    val stream = java.io.FileInputStream(pegawaiSignatureFile)
-                    val run = para3Right.createRun()
-                    run.addPicture(stream, org.apache.poi.xwpf.usermodel.Document.PICTURE_TYPE_PNG, pegawaiSignatureFile.name, org.apache.poi.util.Units.toEMU(100.0), org.apache.poi.util.Units.toEMU(50.0))
-                    stream.close()
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-            // Baris 4: Nama Atasan | Nama Pegawai
-            val row4 = signatureTable.getRow(3)
-            val cell4Left = row4.getCell(0)
-            val cell4Right = row4.getCell(1)
-            cell4Left.removeParagraph(0)
-            val para4Left = cell4Left.addParagraph()
-            para4Left.alignment = ParagraphAlignment.LEFT
-            para4Left.spacingAfter = 0
-            para4Left.createRun().setText(pejabatKuaName)
-            cell4Right.removeParagraph(0)
-            val para4Right = cell4Right.addParagraph()
-            para4Right.alignment = ParagraphAlignment.RIGHT
-            para4Right.spacingAfter = 0
-            para4Right.createRun().setText(penyuluhName)
-            // Baris 5: NIP Atasan | NIP Pegawai
-            val row5 = signatureTable.getRow(4)
-            val cell5Left = row5.getCell(0)
-            val cell5Right = row5.getCell(1)
-            cell5Left.removeParagraph(0)
-            val para5Left = cell5Left.addParagraph()
-            para5Left.alignment = ParagraphAlignment.LEFT
-            para5Left.spacingAfter = 0
-            para5Left.createRun().setText("NIP. $pejabatKuaNip")
-            cell5Right.removeParagraph(0)
-            val para5Right = cell5Right.addParagraph()
-            para5Right.alignment = ParagraphAlignment.RIGHT
-            para5Right.spacingAfter = 0
-            para5Right.createRun().setText("NIP. $penyuluhNip")
-            document.write(outputStream)
-            outputStream.flush()
-            outputStream.close()
-            android.widget.Toast.makeText(context, "Word berhasil diekspor ke internal storage!", android.widget.Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            android.widget.Toast.makeText(context, "Gagal ekspor Word: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-            e.printStackTrace()
-        }
-    }
-
-    fun shareWord(context: Context, userProfile: UserProfile) {
-        val dateStr = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
-        val safeName = userProfile.name.replace(Regex("[^a-zA-Z0-9_]"), "_")
-        val fileName = "${safeName}_Laporan Kerja_${dateStr}.docx"
-        val file = java.io.File(context.filesDir, fileName)
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(android.content.Intent.createChooser(intent, "Bagikan file Word"))
-    }
+    private const val PAGE_W = 11907 // A4 (twip)
+    private const val PAGE_H = 16840
+    private const val MARGIN = 1134 // 2 cm
+    private const val CONTENT_W = PAGE_W - MARGIN * 2
+    private const val EMU_PER_POINT = 12700L
+    private const val SIG_W_EMU = 100 * EMU_PER_POINT // 100 pt
+    private const val SIG_H_EMU = 50 * EMU_PER_POINT // 50 pt
 
     fun createWordDocToStream(
         userProfile: UserProfile,
@@ -591,252 +41,235 @@ object WordExporter {
         penyuluhName: String,
         penyuluhNip: String,
         jabatanPegawai: String,
-        atasanSignatureFile: java.io.File? = null,
-        pegawaiSignatureFile: java.io.File? = null,
-        outputStream: java.io.OutputStream
+        atasanSignatureFile: File? = null,
+        pegawaiSignatureFile: File? = null,
+        outputStream: OutputStream
     ) {
         try {
-            val document = org.apache.poi.xwpf.usermodel.XWPFDocument()
-            val sectPr = document.document.body.addNewSectPr()
-            val pageSize = sectPr.addNewPgSz()
-            pageSize.w = java.math.BigInteger.valueOf(11907)
-            pageSize.h = java.math.BigInteger.valueOf(16840)
-            val pageMar = sectPr.addNewPgMar()
-            pageMar.left = java.math.BigInteger.valueOf(1134)
-            pageMar.right = java.math.BigInteger.valueOf(1134)
-            pageMar.top = java.math.BigInteger.valueOf(1134)
-            pageMar.bottom = java.math.BigInteger.valueOf(1134)
-
-            // Add content to the Word document
-            document.createParagraph().createRun().apply {
-                setText("Laporan Kerja")
-                isBold = true
-                fontSize = 18
+            val images = mutableListOf<ByteArray>()
+            fun signature(file: File?): String {
+                if (file == null || !file.exists()) return ""
+                val bytes = runCatching { file.readBytes() }.getOrNull() ?: return ""
+                images += bytes
+                val n = images.size // 1, 2
+                return drawing(rId = "rIdImg$n", id = n, name = file.name)
             }
 
-            document.createParagraph() // spacer
+            val body = StringBuilder()
 
-            // User Profile Table (5 baris x 2 kolom)
-            val profileTable = document.createTable(5, 2)
-            val profileTableWidth = 11907 - 1134*2
-            profileTable.width = profileTableWidth
-            // profileTable.removeBorders()
+            // Judul
+            body.append(p(run("Laporan Kerja", bold = true, halfPoints = 36)))
+            body.append(p())
+
+            // Tabel profil (bergaris), label 35% | data 65%
             val profileLabels = listOf("Nama", "NIP", "Jabatan", "Pangkat", "Golongan/Ruang")
             val profileData = listOf(userProfile.name, userProfile.nip, userProfile.position, userProfile.rank, userProfile.group)
-            for (i in 0 until 5) {
-                val row = profileTable.getRow(i)
-                val labelCell = row.getCell(0)
-                val dataCell = row.getCell(1)
-                labelCell.text = ""
-                val labelPara = labelCell.paragraphs[0]
-                labelPara.alignment = ParagraphAlignment.LEFT
-                labelPara.spacingAfter = 0
-                val labelRun = labelPara.createRun()
-                labelRun.isBold = true
-                labelRun.setText(profileLabels[i])
-                labelCell.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-                dataCell.text = ""
-                val dataPara = dataCell.paragraphs[0]
-                dataPara.alignment = ParagraphAlignment.LEFT
-                dataPara.spacingAfter = 0
-                val dataRun = dataPara.createRun()
-                dataRun.isBold = true
-                dataRun.setText(profileData[i])
-                dataCell.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-                // Set lebar kolom: label 35%, data 65%
-                val labelTcPr = labelCell.ctTc.addNewTcPr()
-                val labelTblWidth = labelTcPr.addNewTcW()
-                labelTblWidth.w = BigInteger.valueOf((profileTableWidth * 0.35).toLong())
-                labelTblWidth.type = STTblWidth.DXA
-                val dataTcPr = dataCell.ctTc.addNewTcPr()
-                val dataTblWidth = dataTcPr.addNewTcW()
-                dataTblWidth.w = BigInteger.valueOf((profileTableWidth * 0.65).toLong())
-                dataTblWidth.type = STTblWidth.DXA
+            val labelW = (CONTENT_W * 0.35).toLong().toInt()
+            val dataW = (CONTENT_W * 0.65).toLong().toInt()
+            body.append(tableStart(width = CONTENT_W, borders = true))
+            for (i in profileLabels.indices) {
+                body.append("<w:tr>")
+                body.append(cell(labelW, vCenter = true, content = p(run(profileLabels[i], bold = true), jc = "left", after = 0)))
+                body.append(cell(dataW, vCenter = true, content = p(run(profileData[i], bold = true), jc = "left", after = 0)))
+                body.append("</w:tr>")
             }
+            body.append("</w:tbl>")
+            body.append(p())
 
-            document.createParagraph() // spacer
+            // Tanggal cetak
+            body.append(p(run(printedOnText), jc = "center", after = 200))
 
-            // Add "Printed on" date
-            val printedOnParagraph = document.createParagraph()
-            printedOnParagraph.alignment = ParagraphAlignment.CENTER
-            val printedOnRun = printedOnParagraph.createRun()
-            printedOnRun.setText(printedOnText)
-
-            // Add a spacer paragraph for a bit of room before the table
-            printedOnParagraph.spacingAfter = 200
-
-            val table = document.createTable(activities.size + 1, 4)
-            table.width = 0 // auto-fit to page width
-            val tableWidthTwip = 11907 - 1134*2 // total lebar halaman dikurangi margin
-            val colWidths = listOf(
-                (0.08 * tableWidthTwip).toInt(), // No.
-                (0.37 * tableWidthTwip).toInt(), // Kegiatan
-                (0.37 * tableWidthTwip).toInt(), // Pekerjaan
-                (0.18 * tableWidthTwip).toInt()  // Tanggal
-            )
-            table.getRow(0).tableCells.forEachIndexed { i, cell ->
-                val ctTcPr = cell.ctTc.addNewTcPr()
-                val ctTblWidth = ctTcPr.addNewTcW()
-                ctTblWidth.w = BigInteger.valueOf(colWidths[i].toLong())
-                ctTblWidth.type = STTblWidth.DXA
+            // Tabel kegiatan
+            val colW = listOf(0.08, 0.37, 0.37, 0.18).map { (it * CONTENT_W).toInt() }
+            body.append(tableStart(width = 0, borders = true))
+            body.append("<w:tr>")
+            listOf("No.", "Kegiatan", "Pekerjaan", "Tanggal").forEachIndexed { i, h ->
+                body.append(cell(colW[i], vCenter = false, content = p(run(h, bold = true), jc = "center")))
             }
-            for (i in 1 until table.numberOfRows) {
-                val row = table.getRow(i)
-                row.tableCells.forEachIndexed { j, cell ->
-                    val ctTcPr = cell.ctTc.addNewTcPr()
-                    val ctTblWidth = ctTcPr.addNewTcW()
-                    ctTblWidth.w = BigInteger.valueOf(colWidths[j].toLong())
-                    ctTblWidth.type = STTblWidth.DXA
-                }
-            }
-
-            // Table Header
-            val headerRow = table.getRow(0)
-            val headerTexts = listOf("No.", "Kegiatan", "Pekerjaan", "Tanggal")
-            headerTexts.forEachIndexed { index, text ->
-                val cell = headerRow.getCell(index)
-                val paragraph = cell.paragraphs[0]
-                paragraph.alignment = ParagraphAlignment.CENTER
-                val run = paragraph.createRun()
-                run.isBold = true
-                run.setText(text)
-            }
-
-            // Table Body
+            body.append("</w:tr>")
+            val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
             activities.forEachIndexed { index, activity ->
-                val row = table.getRow(index + 1)
-
-                val cellNo = row.getCell(0)
-                cellNo.text = (index + 1).toString()
-                cellNo.paragraphs[0].alignment = ParagraphAlignment.CENTER
-                cellNo.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-
-                val cellKegiatan = row.getCell(1)
-                cellKegiatan.text = ""
-                val paraKegiatan = cellKegiatan.paragraphs[0]
-                paraKegiatan.alignment = ParagraphAlignment.CENTER
-                paraKegiatan.spacingBefore = 0
-                paraKegiatan.spacingAfter = 0
-                val runKegiatan = paraKegiatan.createRun()
-                runKegiatan.setText(activity.activityName)
-                cellKegiatan.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-
-                val cellPekerjaan = row.getCell(2)
-                cellPekerjaan.text = ""
-                val paraPekerjaan = cellPekerjaan.paragraphs[0]
-                paraPekerjaan.alignment = ParagraphAlignment.CENTER
-                paraPekerjaan.spacingBefore = 0
-                paraPekerjaan.spacingAfter = 0
-                val runPekerjaan = paraPekerjaan.createRun()
-                runPekerjaan.setText(activity.workDescription)
-                cellPekerjaan.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
-
-                val cellDate = row.getCell(3)
-                cellDate.text = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(activity.date))
-                cellDate.paragraphs[0].alignment = ParagraphAlignment.CENTER
-                cellDate.verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
+                body.append("<w:tr>")
+                body.append(cell(colW[0], vCenter = true, content = p(run((index + 1).toString()), jc = "center")))
+                body.append(cell(colW[1], vCenter = true, content = p(run(activity.activityName), jc = "center", before = 0, after = 0)))
+                body.append(cell(colW[2], vCenter = true, content = p(run(activity.workDescription), jc = "center", before = 0, after = 0)))
+                body.append(cell(colW[3], vCenter = true, content = p(run(dateFormat.format(Date(activity.date))), jc = "center")))
+                body.append("</w:tr>")
             }
+            body.append("</w:tbl>")
+            body.append(p())
 
-            // Tambahkan spasi sebelum signature block
-            repeat(1) { document.createParagraph() }
-            // Signature Table: 5 baris x 2 kolom
-            val sigTableWidth = 11907 - 1134*2 // lebar isi halaman
-            val signatureTable = document.createTable(5, 2)
-            signatureTable.width = sigTableWidth
-            signatureTable.removeBorders()
-            // Baris 1: Mengetahui, | Lokasi dan tanggal
-            val row1 = signatureTable.getRow(0)
-            val cell1Left = row1.getCell(0)
-            val cell1Right = row1.getCell(1)
-            cell1Left.removeParagraph(0)
-            val para1Left = cell1Left.addParagraph()
-            para1Left.alignment = ParagraphAlignment.LEFT
-            para1Left.spacingAfter = 0
-            para1Left.createRun().setText("Mengetahui,")
-            cell1Right.removeParagraph(0)
-            val para1Right = cell1Right.addParagraph()
-            para1Right.alignment = ParagraphAlignment.RIGHT
-            para1Right.spacingAfter = 0
-            para1Right.createRun().setText("$lokasi, $tanggal")
-            // Baris 2: Jabatan Atasan | Jabatan Pegawai
-            val row2 = signatureTable.getRow(1)
-            val cell2Left = row2.getCell(0)
-            val cell2Right = row2.getCell(1)
-            cell2Left.removeParagraph(0)
-            val para2Left = cell2Left.addParagraph()
-            para2Left.alignment = ParagraphAlignment.LEFT
-            para2Left.spacingAfter = 0
-            para2Left.createRun().setText(pejabatKuaJabatan)
-            cell2Right.removeParagraph(0)
-            val para2Right = cell2Right.addParagraph()
-            para2Right.alignment = ParagraphAlignment.RIGHT
-            para2Right.spacingAfter = 0
-            para2Right.createRun().setText(jabatanPegawai)
-            // Baris 3: Spasi tanda tangan
-            val row3 = signatureTable.getRow(2)
-            val cell3Left = row3.getCell(0)
-            val cell3Right = row3.getCell(1)
-            cell3Left.removeParagraph(0)
-            val para3Left = cell3Left.addParagraph()
-            para3Left.spacingAfter = 500
-            cell3Right.removeParagraph(0)
-            val para3Right = cell3Right.addParagraph()
-            para3Right.spacingAfter = 500
-            
-            if (atasanSignatureFile != null && atasanSignatureFile.exists()) {
-                try {
-                    val stream = java.io.FileInputStream(atasanSignatureFile)
-                    val run = para3Left.createRun()
-                    run.addPicture(stream, org.apache.poi.xwpf.usermodel.Document.PICTURE_TYPE_PNG, atasanSignatureFile.name, org.apache.poi.util.Units.toEMU(100.0), org.apache.poi.util.Units.toEMU(50.0))
-                    stream.close()
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+            // Blok tanda tangan (tanpa garis)
+            body.append(tableStart(width = CONTENT_W, borders = false))
+            fun sigRow(left: String, right: String) {
+                body.append("<w:tr>")
+                body.append(cell(null, false, p(run(left), jc = "left", after = 0)))
+                body.append(cell(null, false, p(run(right), jc = "right", after = 0)))
+                body.append("</w:tr>")
             }
-            
-            if (pegawaiSignatureFile != null && pegawaiSignatureFile.exists()) {
-                try {
-                    val stream = java.io.FileInputStream(pegawaiSignatureFile)
-                    val run = para3Right.createRun()
-                    run.addPicture(stream, org.apache.poi.xwpf.usermodel.Document.PICTURE_TYPE_PNG, pegawaiSignatureFile.name, org.apache.poi.util.Units.toEMU(100.0), org.apache.poi.util.Units.toEMU(50.0))
-                    stream.close()
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-            // Baris 4: Nama Atasan | Nama Pegawai
-            val row4 = signatureTable.getRow(3)
-            val cell4Left = row4.getCell(0)
-            val cell4Right = row4.getCell(1)
-            cell4Left.removeParagraph(0)
-            val para4Left = cell4Left.addParagraph()
-            para4Left.alignment = ParagraphAlignment.LEFT
-            para4Left.spacingAfter = 0
-            para4Left.createRun().setText(pejabatKuaName)
-            cell4Right.removeParagraph(0)
-            val para4Right = cell4Right.addParagraph()
-            para4Right.alignment = ParagraphAlignment.RIGHT
-            para4Right.spacingAfter = 0
-            para4Right.createRun().setText(penyuluhName)
-            // Baris 5: NIP Atasan | NIP Pegawai
-            val row5 = signatureTable.getRow(4)
-            val cell5Left = row5.getCell(0)
-            val cell5Right = row5.getCell(1)
-            cell5Left.removeParagraph(0)
-            val para5Left = cell5Left.addParagraph()
-            para5Left.alignment = ParagraphAlignment.LEFT
-            para5Left.spacingAfter = 0
-            para5Left.createRun().setText("NIP. $pejabatKuaNip")
-            cell5Right.removeParagraph(0)
-            val para5Right = cell5Right.addParagraph()
-            para5Right.alignment = ParagraphAlignment.RIGHT
-            para5Right.spacingAfter = 0
-            para5Right.createRun().setText("NIP. $penyuluhNip")
+            sigRow("Mengetahui,", "$lokasi, $tanggal")
+            sigRow(pejabatKuaJabatan, jabatanPegawai)
+            body.append("<w:tr>")
+            body.append(cell(null, false, p(signature(atasanSignatureFile), after = 500)))
+            body.append(cell(null, false, p(signature(pegawaiSignatureFile), after = 500)))
+            body.append("</w:tr>")
+            sigRow(pejabatKuaName, penyuluhName)
+            sigRow("NIP. $pejabatKuaNip", "NIP. $penyuluhNip")
+            body.append("</w:tbl>")
 
-            document.write(outputStream)
+            body.append(
+                "<w:sectPr><w:pgSz w:w=\"$PAGE_W\" w:h=\"$PAGE_H\"/>" +
+                    "<w:pgMar w:top=\"$MARGIN\" w:right=\"$MARGIN\" w:bottom=\"$MARGIN\" w:left=\"$MARGIN\"/></w:sectPr>"
+            )
+
+            writePackage(outputStream, documentXml(body.toString()), images)
             outputStream.flush()
         } catch (e: Exception) {
             throw java.io.IOException("Gagal ekspor Word: ${e.message}", e)
         }
     }
-} 
+
+    // ---------- Pembentuk XML ----------
+
+    private fun documentXml(body: String) =
+        XML_HEADER +
+            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" " +
+            "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" " +
+            "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
+            "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" " +
+            "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+            "<w:body>$body</w:body></w:document>"
+
+    private fun p(content: String = "", jc: String? = null, before: Int? = null, after: Int? = null): String {
+        if (content.isEmpty() && jc == null && before == null && after == null) return "<w:p/>"
+        val ppr = StringBuilder()
+        if (before != null || after != null) {
+            ppr.append("<w:spacing")
+            if (before != null) ppr.append(" w:before=\"$before\"")
+            if (after != null) ppr.append(" w:after=\"$after\"")
+            ppr.append("/>")
+        }
+        if (jc != null) ppr.append("<w:jc w:val=\"$jc\"/>")
+        val pPr = if (ppr.isEmpty()) "" else "<w:pPr>$ppr</w:pPr>"
+        return "<w:p>$pPr$content</w:p>"
+    }
+
+    private fun run(text: String, bold: Boolean = false, halfPoints: Int? = null): String {
+        val rpr = StringBuilder()
+        if (bold) rpr.append("<w:b/>")
+        if (halfPoints != null) rpr.append("<w:sz w:val=\"$halfPoints\"/>")
+        val rPr = if (rpr.isEmpty()) "" else "<w:rPr>$rpr</w:rPr>"
+        return "<w:r>$rPr<w:t xml:space=\"preserve\">${escape(text)}</w:t></w:r>"
+    }
+
+    private fun tableStart(width: Int, borders: Boolean): String {
+        val b = if (borders) {
+            "<w:tblBorders>" + listOf("top", "left", "bottom", "right", "insideH", "insideV")
+                .joinToString("") { "<w:$it w:val=\"single\"/>" } + "</w:tblBorders>"
+        } else ""
+        return "<w:tbl><w:tblPr><w:tblW w:w=\"$width\" w:type=\"dxa\"/>$b</w:tblPr>"
+    }
+
+    private fun cell(width: Int?, vCenter: Boolean, content: String): String {
+        val pr = StringBuilder()
+        if (width != null) pr.append("<w:tcW w:w=\"$width\" w:type=\"dxa\"/>")
+        if (vCenter) pr.append("<w:vAlign w:val=\"center\"/>")
+        val tcPr = if (pr.isEmpty()) "" else "<w:tcPr>$pr</w:tcPr>"
+        return "<w:tc>$tcPr$content</w:tc>"
+    }
+
+    private fun drawing(rId: String, id: Int, name: String): String {
+        val descr = escape(name)
+        return "<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">" +
+            "<wp:extent cx=\"$SIG_W_EMU\" cy=\"$SIG_H_EMU\"/>" +
+            "<wp:docPr id=\"$id\" name=\"Gambar $id\" descr=\"$descr\"/>" +
+            "<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>" +
+            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+            "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"$id\" name=\"Gambar $id\" descr=\"$descr\"/>" +
+            "<pic:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></pic:cNvPicPr></pic:nvPicPr>" +
+            "<pic:blipFill><a:blip r:embed=\"$rId\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+            "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"$SIG_W_EMU\" cy=\"$SIG_H_EMU\"/></a:xfrm>" +
+            "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>" +
+            "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+    }
+
+    /** Escape XML dan buang karakter kendali yang tidak sah di XML 1.0 (agar berkas tidak rusak). */
+    internal fun escape(text: String): String {
+        val sb = StringBuilder(text.length + 16)
+        for (ch in text) {
+            when {
+                ch == '&' -> sb.append("&amp;")
+                ch == '<' -> sb.append("&lt;")
+                ch == '>' -> sb.append("&gt;")
+                ch == '"' -> sb.append("&quot;")
+                ch == '\t' || ch == '\n' || ch == '\r' -> sb.append(ch)
+                ch < ' ' || ch == '￾' || ch == '￿' -> Unit
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    // ---------- Paket .docx ----------
+
+    private const val XML_HEADER = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+
+    private fun writePackage(out: OutputStream, documentXml: String, images: List<ByteArray>) {
+        val zip = ZipOutputStream(out)
+        fun put(name: String, data: ByteArray) {
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(data)
+            zip.closeEntry()
+        }
+        fun put(name: String, text: String) = put(name, text.toByteArray(Charsets.UTF_8))
+
+        put(
+            "[Content_Types].xml",
+            XML_HEADER + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+                "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+                "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+                "<Default Extension=\"png\" ContentType=\"image/png\"/>" +
+                "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
+                "<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>" +
+                "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>" +
+                "<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>" +
+                "</Types>"
+        )
+        put(
+            "_rels/.rels",
+            XML_HEADER + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+                "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>" +
+                "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/>" +
+                "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>" +
+                "</Relationships>"
+        )
+        val created = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+        put(
+            "docProps/core.xml",
+            XML_HEADER + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" " +
+                "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" " +
+                "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">" +
+                "<dc:title>Laporan Kerja</dc:title><dc:creator>Penagaya</dc:creator>" +
+                "<dcterms:created xsi:type=\"dcterms:W3CDTF\">$created</dcterms:created></cp:coreProperties>"
+        )
+        put(
+            "docProps/app.xml",
+            XML_HEADER + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">" +
+                "<Application>Penagaya</Application></Properties>"
+        )
+        val rels = StringBuilder(
+            XML_HEADER + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+                "<Relationship Id=\"rIdSettings\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>"
+        )
+        images.forEachIndexed { i, _ ->
+            rels.append("<Relationship Id=\"rIdImg${i + 1}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/image${i + 1}.png\"/>")
+        }
+        rels.append("</Relationships>")
+        put("word/_rels/document.xml.rels", rels.toString())
+        put("word/settings.xml", XML_HEADER + "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>")
+        put("word/document.xml", documentXml)
+        images.forEachIndexed { i, bytes -> put("word/media/image${i + 1}.png", bytes) }
+        zip.finish()
+    }
+}
