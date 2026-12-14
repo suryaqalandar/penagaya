@@ -9,7 +9,7 @@ plugins {
 
 configure<ApplicationExtension> {
     namespace = "com.penagaya"
-    compileSdk = 36
+    compileSdk = 37
 
         defaultConfig {
         applicationId = "com.penagaya"
