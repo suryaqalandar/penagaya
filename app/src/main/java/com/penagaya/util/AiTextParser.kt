@@ -126,46 +126,84 @@ object AiTextParser {
     }
 
     /**
-     * Perbaiki nomor kembar: daftar yang dipecah AI sering bernomor "1." semua (1, 1, 1).
+     * Rapikan nomor daftar dari AI. Gemini sering mengulang nomor setelah ada paragraf di antara
+     * butir (mis. 1, 1, 2 padahal maksudnya 1, 2, 3).
      *
-     * Butir dibedakan dua jenis:
-     * - butir BAGIAN: diikuti paragraf penjelasan (mis. "1. Meluaskan rezeki" lalu uraian, ayat, hadis);
-     * - butir RINGKAS: deretan butir berurutan tanpa paragraf di antaranya (daftar pendek).
-     * Nomor kembar diperbaiki terpisah untuk masing-masing jenis, sehingga daftar pendek di dalam
-     * sebuah bagian tidak mengacaukan nomor bagian. Daftar yang memang dimulai lagi dari 1
-     * (1, 2 setelah 1, 2, 3) dibiarkan.
+     * - Butir BAGIAN (butir berisi uraian, atau berdiri sendiri) dinomori ulang berurutan 1, 2, 3, …
+     *   Hitungan dimulai lagi bila didahului kalimat pengantar yang diakhiri titik dua
+     *   (mis. "Berikut tiga keutamaan silaturahmi:") atau bila daftar sebelumnya sudah bernomor
+     *   benar lalu dimulai lagi dari 1.
+     * - Butir RINGKAS (butir pendek yang berderet) dibiarkan, kecuali nomornya kembar (1, 1 → 1, 2).
      */
     internal fun renumber(lines: List<String>): List<String> {
         val num = Regex("""^(\d{1,3})\. """)
         val numbers = lines.map { num.find(it)?.groupValues?.get(1)?.toInt() }
         val items = numbers.indices.filter { numbers[it] != null }
-        // Butir ringkas = bersebelahan langsung (tanpa baris kosong/uraian) dengan butir lain
+        fun isShort(i: Int): Boolean {
+            val textLen = lines[i].length - (num.find(lines[i])?.range?.last ?: 0)
+            val hasContinuation = lines.getOrNull(i + 1)?.let { it.isNotBlank() && numbers[i + 1] == null } == true
+            return textLen <= 60 && !hasContinuation
+        }
         val compact = items.filter { i ->
-            numbers.getOrNull(i + 1) != null || numbers.getOrNull(i - 1) != null
+            isShort(i) && (numbers.getOrNull(i + 1) != null || numbers.getOrNull(i - 1) != null)
         }.toSet()
         val out = lines.toMutableList()
-        fun fix(group: List<Int>) {
-            var lastOrig = 0
-            var lastFixed = 0
-            for ((k, i) in group.withIndex()) {
+        fun setNumber(i: Int, value: Int) {
+            if (value != numbers[i]) out[i] = "$value. " + lines[i].substring(num.find(lines[i])!!.range.last + 1)
+        }
+        fun previousIndex(i: Int): Int {
+            var j = i - 1
+            while (j >= 0 && lines[j].isBlank()) j--
+            return j
+        }
+
+        // Butir bagian: berurutan
+        var counter = 0
+        var lastOrig = 0
+        for (i in items.filterNot { it in compact }) {
+            val n = numbers[i]!!
+            val p = previousIndex(i)
+            val introducedHere = p >= 0 && numbers[p] == null && lines[p].trimEnd().endsWith(":") &&
+                counter > 0 && !isInsideItem(lines, numbers, i)
+            counter = when {
+                counter == 0 -> n
+                introducedHere -> n
+                n == 1 && lastOrig >= 2 -> 1
+                else -> counter + 1
+            }
+            lastOrig = n
+            setNumber(i, counter)
+        }
+
+        // Butir ringkas: per deretan, hanya nomor kembar yang diperbaiki
+        var run = mutableListOf<Int>()
+        fun fixRun() {
+            var last = 0
+            for (i in run) {
                 val n = numbers[i]!!
-                val nextOrig = group.getOrNull(k + 1)?.let { numbers[it] }
-                val startsRealList = n == 1 && nextOrig == 2 && lastOrig != 1
-                val fixed = if (lastOrig > 0 && n == lastOrig && !startsRealList) lastFixed + 1 else n
-                lastOrig = n
-                lastFixed = fixed
-                if (fixed != n) out[i] = "$fixed. " + lines[i].substring(num.find(lines[i])!!.range.last + 1)
+                val fixed = if (last > 0 && n <= last) last + 1 else n
+                last = fixed
+                setNumber(i, fixed)
             }
         }
-        fix(items.filterNot { it in compact })
-        // Butir ringkas: diperbaiki per deretan
-        var run = mutableListOf<Int>()
         for (i in items.filter { it in compact }) {
-            if (run.isNotEmpty() && run.last() + 1 != i) { fix(run); run = mutableListOf() }
+            if (run.isNotEmpty() && run.last() + 1 != i) { fixRun(); run = mutableListOf() }
             run.add(i)
         }
-        if (run.isNotEmpty()) fix(run)
+        if (run.isNotEmpty()) fixRun()
         return out
+    }
+
+    /** True bila baris [i] masih berada di dalam uraian butir sebelumnya (tanpa baris kosong pemisah paragraf pengantar). */
+    private fun isInsideItem(lines: List<String>, numbers: List<Int?>, i: Int): Boolean {
+        var j = i - 1
+        while (j >= 0 && lines[j].isBlank()) j--
+        // Naik terus selama baris berisi (satu blok); bila blok itu diawali butir bernomor → di dalam butir
+        while (j >= 0 && lines[j].isNotBlank()) {
+            if (numbers[j] != null) return true
+            j--
+        }
+        return false
     }
 
     /** Daftar rapat hanya bila SEMUA butir dalam rangkaian daftar itu satu baris. */

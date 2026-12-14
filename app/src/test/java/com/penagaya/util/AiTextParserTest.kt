@@ -149,4 +149,29 @@ class AiTextParserTest {
         assertTrue(body, body.contains("2. Jalan menuju surga."))
         assertTrue(body, body.contains("3. Ancaman memutus."))
     }
+
+    /** Teks asli dari Gemini (14 Des 2026): nomor 1, 1, 2 harus menjadi 1, 2, 3. */
+    @Test fun teksAsliGeminiSilaturahmi() {
+        val plain = """
+Keutamaan Silaturahmi dan Keberkahan Hidup
+Menjaga hubungan kekerabatan bukan sekadar urusan basa-basi sosial.
+Berikut adalah tiga keutamaan besar silaturahmi yang ditegaskan dalam ajaran Islam:
+
+1. Meluaskan rezeki dan memberkahi sisa umur. Banyak orang mencari jalan pintas. Rasulullah shallallahu 'alaihi wa sallam bersabda: مَنْ أَحَبَّ أَنْ يُبْسَطَ لَهُ فِي رِزْقِهِ، وَيُنْسَأَ لَهُ فِي أَثَرِهِ، فَلْيَصِلْ رَحِمَهُ Barangsiapa yang ingin diluaskan rezekinya, hendaklah ia menyambung tali silaturahmi. (HR. Al-Bukhari no. 5986 dan Muslim no. 2557)
+
+Imam An-Nawawi dalam kitab Syarh Shahih Muslim menjelaskan makna dipanjangkan umur.
+
+1. Menjadi jalan keselamatan menuju surga. Nabi shallallahu 'alaihi wa sallam pernah berpesan kepada umatnya: يَا أَيُّهَا النَّاسُ أَفْشُوا السَّلَامَ، وَأَطْعِمُوا الطَّعَامَ، وَصِلُوا الْأَرْحَامَ Wahai sekalian manusia, sebarkanlah salam. (HR. At-Tirmidzi no. 2485)
+2. Bukti nyata kesempurnaan iman. Kualitas iman seseorang tidak hanya diukur dari lamanya ia sujud di atas sajadah.
+
+Dalam praktiknya, hakikat silaturahmi sejati bukanlah sekadar membalas kunjungan.
+Harta benda bisa habis dan kedudukan pasti berganti.
+""".trim()
+        val body = AiTextParser.split(plain).body
+        val nums = Regex("""(?m)^(\d+)\. """).findAll(body).map { it.groupValues[1] }.toList()
+        assertEquals(body, listOf("1", "2", "3"), nums)
+        assertTrue(body, body.contains("1. Meluaskan rezeki"))
+        assertTrue(body, body.contains("2. Menjadi jalan keselamatan"))
+        assertTrue(body, body.contains("3. Bukti nyata kesempurnaan iman"))
+    }
 }
