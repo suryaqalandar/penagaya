@@ -130,24 +130,21 @@ configure<ApplicationExtension> {
 }
 
 dependencies {
+    // Semua versi diatur di gradle/libs.versions.toml
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation("androidx.compose.runtime:runtime-livedata") // Added for observeAsState
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+
+    // Compose (versi dari BOM)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
-    implementation(libs.material)
-
-    // ViewModel
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-
-    // Navigation
-    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.runtime.livedata) // observeAsState (zoom kamera)
 
     // Room
     implementation(libs.androidx.room.runtime)
@@ -155,39 +152,35 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     // CameraX
-    implementation("androidx.camera:camera-core:1.4.1")
-    implementation("androidx.camera:camera-camera2:1.4.1")
-    implementation("androidx.camera:camera-lifecycle:1.4.1")
-    implementation("androidx.camera:camera-view:1.4.1")
-    implementation("androidx.camera:camera-extensions:1.4.1")
-    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.camera.extensions)
+    implementation(libs.androidx.exifinterface)
 
-    // Location
-    implementation("com.google.android.gms:play-services-location:21.3.0")
+    // Lokasi
+    implementation(libs.play.services.location)
 
+    // Ekspor PDF (iText, modul seperlunya)
+    implementation(libs.itext.kernel)
+    implementation(libs.itext.io)
+    implementation(libs.itext.layout)
 
-    // PDF Export - Use specific modules only
-    implementation("com.itextpdf:kernel:9.2.0")
-    implementation("com.itextpdf:io:9.2.0")
-    implementation("com.itextpdf:layout:9.2.0")
+    // Ekspor Word
+    implementation(libs.apache.poi)
+    implementation(libs.apache.poi.ooxml)
 
-    // Word Export - Use specific modules only
-    implementation("org.apache.poi:poi:5.2.5")
-    implementation("org.apache.poi:poi-ooxml:5.2.5")
+    implementation(libs.gson)
+    implementation(libs.androidx.datastore.preferences)
 
-    // Essential dependencies only
-    implementation("com.google.code.gson:gson:2.13.1")
-    implementation("androidx.datastore:datastore-preferences:1.1.7")
-
-
-    // Test dependencies
+    // Tes unit + tangkapan layar (Robolectric + Compose test)
     testImplementation(libs.junit)
-    // Tes tangkapan layar berbagai ukuran layar / huruf (Robolectric + Compose test)
-    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.ui.test.junit4)
-    testImplementation("androidx.test:core-ktx:1.7.0")
-    testImplementation("androidx.test.ext:junit-ktx:1.3.0")
+    testImplementation(libs.androidx.test.core.ktx)
+    testImplementation(libs.androidx.junit.ktx)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

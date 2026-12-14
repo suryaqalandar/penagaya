@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
 
     private val database by lazy { PenagayaDatabase.getDatabase(this) }
     private val repository by lazy { PenagayaRepository(database.userProfileDao(), database.activityDao(), database.noteDao()) }
-    private val viewModel: MainViewModel by viewModels { MainViewModelFactory(repository, this) }
+    private val viewModel: MainViewModel by viewModels { MainViewModelFactory(repository, applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
