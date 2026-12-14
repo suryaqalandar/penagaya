@@ -27,7 +27,7 @@ jobs:
       - name: Render tangkapan layar
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --tests "com.penagaya.ScreenshotTest" --tests "com.penagaya.CameraWatermarkMatchTest" --tests "com.penagaya.MenuPositionTest" --tests "com.penagaya.util.*" --tests "com.penagaya.RtRwTest" --tests "com.penagaya.NoteArabicScreenshotTest" --stacktrace
+          ./gradlew :app:testDebugUnitTest --tests "com.penagaya.ScreenshotTest" --tests "com.penagaya.CameraWatermarkMatchTest" --tests "com.penagaya.MenuPositionTest" --tests "com.penagaya.util.*" --tests "com.penagaya.RtRwTest" --tests "com.penagaya.NoteArabicScreenshotTest" --tests "com.penagaya.ParagraphProbeTest" --stacktrace
 
       - name: Unggah hasil
         if: always()
