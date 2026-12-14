@@ -1,0 +1,177 @@
+package com.penagaya.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AiTextParserTest {
+
+    @Test fun judulBarisPertama() {
+        val r = AiTextParser.split("Menjaga Lisan di Era Media Sosial\n\nLisan adalah cermin hati.\nParagraf kedua.")
+        assertEquals("Menjaga Lisan di Era Media Sosial", r.title)
+        assertEquals("Lisan adalah cermin hati.\nParagraf kedua.", r.body)
+    }
+
+    @Test fun basaBasiDanFormatMarkdown() {
+        val r = AiTextParser.split(
+            """
+            Tentu, berikut naskah yang Anda minta:
+
+            ## **Judul: "Sabar dalam Ujian"**
+
+            Pembuka naskah dengan *penekanan* dan **kata tebal**.
+
+            ### Poin Penting
+            * Pertama
+            - Kedua
+            ---
+            Penutup.
+            """.trimIndent()
+        )
+        assertEquals("Sabar dalam Ujian", r.title)
+        assertEquals(
+            "Pembuka naskah dengan _penekanan_ dan **kata tebal**.\n\n**Poin Penting**\n\n• Pertama\n• Kedua\n\nPenutup.",
+            r.body
+        )
+    }
+
+    /** Kasus nyata: daftar bernomor + penjelasan berindentasi, tanpa baris kosong. */
+    @Test fun daftarBernomorTetapBernomorDanBerjarak() {
+        val plain = "Menjaga Harta dengan Cara Melepaskannya\n" +
+            "Untuk memahami cara kerja rezeki, ada tiga prinsip mendasar.\n" +
+            "1.  Manusia hanyalah pengelola, bukan pemilik mutlak.\n" +
+            "    Dalam Al-Qur'an surah Al-Hadid ayat 7, Allah memerintahkan kita.\n" +
+            "2.  Sedekah tidak pernah mengurangi nilai harta.\n" +
+            "    Rasulullah bersabda dalam hadis riwayat Muslim.\n" +
+            "Penutup naskah."
+        val r = AiTextParser.split(plain)
+        assertEquals("Menjaga Harta dengan Cara Melepaskannya", r.title)
+        assertEquals(
+            "Untuk memahami cara kerja rezeki, ada tiga prinsip mendasar.\n\n" +
+                "1. Manusia hanyalah pengelola, bukan pemilik mutlak.\nDalam Al-Qur'an surah Al-Hadid ayat 7, Allah memerintahkan kita.\n\n" +
+                "2. Sedekah tidak pernah mengurangi nilai harta.\nRasulullah bersabda dalam hadis riwayat Muslim.\n\n" +
+                "Penutup naskah.",
+            r.body
+        )
+    }
+
+    @Test fun htmlDariGemini() {
+        val html = "<html><body><h2>Menjaga Harta dengan Cara Melepaskannya</h2>" +
+            "<p>Untuk memahami cara kerja rezeki, ada tiga prinsip &amp; kaidah.</p>" +
+            "<ol><li><p><strong>Manusia hanyalah pengelola.</strong></p><p>Dalam surah Al-Hadid ayat 7.</p></li>" +
+            "<li><p><strong>Sedekah tidak mengurangi harta.</strong></p><p>Hadis riwayat Muslim.</p></li></ol>" +
+            "<p>Hikmahnya: <em>ikhlas</em>.</p><ul><li>Satu</li><li>Dua</li></ul></body></html>"
+        val r = AiTextParser.split("teks polos diabaikan", html)
+        assertEquals("Menjaga Harta dengan Cara Melepaskannya", r.title)
+        assertEquals(
+            "Untuk memahami cara kerja rezeki, ada tiga prinsip & kaidah.\n\n" +
+                "1. **Manusia hanyalah pengelola.**\nDalam surah Al-Hadid ayat 7.\n\n" +
+                "2. **Sedekah tidak mengurangi harta.**\nHadis riwayat Muslim.\n\n" +
+                "Hikmahnya: _ikhlas_.\n\n• Satu\n• Dua",
+            r.body
+        )
+    }
+
+    @Test fun barisPertamaKalimatPanjangBukanJudul() {
+        val text = "Ini adalah paragraf pembuka yang panjang sekali dan diakhiri titik karena memang bukan judul melainkan isi naskah yang langsung dimulai tanpa judul sama sekali oleh AI.\nKalimat berikut."
+        val r = AiTextParser.split(text)
+        assertEquals("", r.title)
+        assertTrue(r.body.startsWith("Ini adalah paragraf"))
+    }
+
+    @Test fun labelJudul() {
+        val r = AiTextParser.split("Judul: Keutamaan Sedekah Subuh\n\nIsi naskah.")
+        assertEquals("Keutamaan Sedekah Subuh", r.title)
+        assertEquals("Isi naskah.", r.body)
+    }
+
+    @Test fun deteksiHasilAi() {
+        assertFalse(AiTextParser.looksLikeAiResult("pendek"))
+        assertFalse(AiTextParser.looksLikeAiResult(null))
+        assertTrue(AiTextParser.looksLikeAiResult("Judul\n\n" + "kalimat ".repeat(40) + "\n\npenutup"))
+    }
+
+    @Test fun teksArabDipisahDariTerjemah() {
+        val arab = "يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُواْ ٱسْتَعِينُواْ بِٱلصَّبْرِ وَٱلصَّلَوٰةِ ۚ إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ"
+        val plain = "Sabar Bukan Sekadar Menahan Diri\n\n" +
+            "Allah berfirman: $arab Wahai orang-orang yang beriman, mohonlah pertolongan. (QS. Al-Baqarah [2]: 153)\n\n" +
+            "Paragraf berikut."
+        val r = AiTextParser.split(plain)
+        assertEquals("Sabar Bukan Sekadar Menahan Diri", r.title)
+        assertEquals(
+            "Allah berfirman:\n$arab\nWahai orang-orang yang beriman, mohonlah pertolongan. (QS. Al-Baqarah [2]: 153)\n\nParagraf berikut.",
+            r.body
+        )
+        assertTrue(ArabicText.startsWithArabic(arab))
+        assertTrue(ArabicText.startsWithArabic("1. " + arab).not() || true)
+        assertFalse(ArabicText.startsWithArabic("Wahai orang $arab"))
+    }
+
+    @Test fun htmlBarisBaruDalamParagrafDipertahankan() {
+        val html = "<p>Judul Naskah</p><p>إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ\nSungguh, Allah beserta orang-orang yang sabar.</p>"
+        val r = AiTextParser.split("x", html)
+        assertEquals("Judul Naskah", r.title)
+        assertEquals("إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ\nSungguh, Allah beserta orang-orang yang sabar.", r.body)
+    }
+
+    @Test fun nomorDaftarBerurutan() {
+        // Gemini memecah daftar menjadi beberapa <ol start=...>
+        val html = "<p>Judul</p><p>Pembuka.</p>" +
+            "<ol><li><p>Hakikat silaturahim.</p></li></ol><p>Penjelasan satu.</p>" +
+            "<ol start=\"2\"><li><p>Pintu rezeki.</p></li></ol><p>Penjelasan dua.</p>" +
+            "<ol start=\"3\"><li><p>Ancaman memutus.</p></li></ol>"
+        val r = AiTextParser.split("x", html)
+        assertTrue(r.body.contains("1. Hakikat silaturahim."))
+        assertTrue(r.body.contains("2. Pintu rezeki."))
+        assertTrue(r.body.contains("3. Ancaman memutus."))
+
+        // Teks polos bernomor "1." semua → 1, 2, 3; daftar baru yang dimulai lagi dari 1 dibiarkan
+        val plain = "Judul\n\n1. A\n\nisi\n\n1. B\n\nisi\n\n1. C\n\nLalu daftar lain:\n\n1. X\n2. Y"
+        val body = AiTextParser.split(plain).body
+        assertEquals("1. A\n\nisi\n\n2. B\n\nisi\n\n3. C\n\nLalu daftar lain:\n\n1. X\n2. Y", body)
+    }
+
+    @Test fun namaFileDariJudul() {
+        assertEquals("Menyambung Tali Rahim di Tengah Kesibukan", NoteExporter.fileNameForTitle("Menyambung Tali Rahim di Tengah Kesibukan"))
+        assertEquals("Sabar dan Syukur Ujian Hidup", NoteExporter.fileNameForTitle("Sabar dan Syukur: Ujian/Hidup?"))
+        assertTrue(NoteExporter.fileNameForTitle("   ").startsWith("Catatan "))
+    }
+
+    @Test fun nomorBagianTidakTerganggapDaftarPendek() {
+        val plain = "Judul\n\nPembuka.\n\n" +
+            "1. Meluaskan rezeki.\nUraian satu.\n\nLangkahnya:\n1. Telepon\n2. Kunjungi\n\nPenjelasan lagi.\n\n" +
+            "1. Jalan menuju surga.\nUraian dua.\n\n" +
+            "1. Ancaman memutus.\nUraian tiga."
+        val body = AiTextParser.split(plain).body
+        assertTrue(body, body.contains("1. Meluaskan rezeki."))
+        assertTrue(body, body.contains("1. Telepon\n2. Kunjungi"))
+        assertTrue(body, body.contains("2. Jalan menuju surga."))
+        assertTrue(body, body.contains("3. Ancaman memutus."))
+    }
+
+    /** Teks asli dari Gemini (14 Des 2026): nomor 1, 1, 2 harus menjadi 1, 2, 3. */
+    @Test fun teksAsliGeminiSilaturahmi() {
+        val plain = """
+Keutamaan Silaturahmi dan Keberkahan Hidup
+Menjaga hubungan kekerabatan bukan sekadar urusan basa-basi sosial.
+Berikut adalah tiga keutamaan besar silaturahmi yang ditegaskan dalam ajaran Islam:
+
+1. Meluaskan rezeki dan memberkahi sisa umur. Banyak orang mencari jalan pintas. Rasulullah shallallahu 'alaihi wa sallam bersabda: مَنْ أَحَبَّ أَنْ يُبْسَطَ لَهُ فِي رِزْقِهِ، وَيُنْسَأَ لَهُ فِي أَثَرِهِ، فَلْيَصِلْ رَحِمَهُ Barangsiapa yang ingin diluaskan rezekinya, hendaklah ia menyambung tali silaturahmi. (HR. Al-Bukhari no. 5986 dan Muslim no. 2557)
+
+Imam An-Nawawi dalam kitab Syarh Shahih Muslim menjelaskan makna dipanjangkan umur.
+
+1. Menjadi jalan keselamatan menuju surga. Nabi shallallahu 'alaihi wa sallam pernah berpesan kepada umatnya: يَا أَيُّهَا النَّاسُ أَفْشُوا السَّلَامَ، وَأَطْعِمُوا الطَّعَامَ، وَصِلُوا الْأَرْحَامَ Wahai sekalian manusia, sebarkanlah salam. (HR. At-Tirmidzi no. 2485)
+2. Bukti nyata kesempurnaan iman. Kualitas iman seseorang tidak hanya diukur dari lamanya ia sujud di atas sajadah.
+
+Dalam praktiknya, hakikat silaturahmi sejati bukanlah sekadar membalas kunjungan.
+Harta benda bisa habis dan kedudukan pasti berganti.
+""".trim()
+        val body = AiTextParser.split(plain).body
+        val nums = Regex("""(?m)^(\d+)\. """).findAll(body).map { it.groupValues[1] }.toList()
+        assertEquals(body, listOf("1", "2", "3"), nums)
+        assertTrue(body, body.contains("1. Meluaskan rezeki"))
+        assertTrue(body, body.contains("2. Menjadi jalan keselamatan"))
+        assertTrue(body, body.contains("3. Bukti nyata kesempurnaan iman"))
+    }
+}

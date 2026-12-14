@@ -56,6 +56,21 @@ object NoteExporter {
         object BlankSpace : ContentBlock()
     }
 
+    /**
+     * Nama file ekspor = judul catatan apa adanya (tanpa awalan "Catatan_").
+     * Karakter yang tidak boleh di nama file (/ \\ : * ? " < > |) dibuang, panjang dibatasi.
+     */
+    fun fileNameForTitle(title: String): String {
+        val clean = title
+            .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim().trim('.')
+            .take(100).trim()
+        return clean.ifBlank {
+            "Catatan " + java.text.SimpleDateFormat("d MMM yyyy HH.mm", java.util.Locale("id", "ID")).format(java.util.Date())
+        }
+    }
+
     fun createNotePdfToStream(
         note: Note,
         userProfile: UserProfile?,

@@ -1950,7 +1950,7 @@ val clearBrowserCache = {
                                 }
                             }
 
-                            DropdownMenu(
+                            AnchoredDropdownMenu(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false },
                                 shape = RoundedCornerShape(18.dp),

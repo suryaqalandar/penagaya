@@ -141,6 +141,9 @@ class MarkdownVisualTransformation(private val color: Color) : VisualTransformat
             append(transformedString.toString())
             addStyle(SpanStyle(color = color), 0, length)
             
+            // Teks Arab: paragraf dari kanan & huruf sedikit lebih besar
+            with(ArabicText) { applyArabicStyles(transformedString.toString()) }
+
             // Apply styles
             for (span in styleSpans) {
                 // Map original start/end to transformed start/end

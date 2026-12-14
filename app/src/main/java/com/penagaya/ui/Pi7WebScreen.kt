@@ -809,7 +809,7 @@ fun Pi7WebScreen(
                                 }
 
                                 // Dropdown Menu Modern, Rapi, Terstruktur & Intuitif
-                                DropdownMenu(
+                                AnchoredDropdownMenu(
                                     expanded = showMenu,
                                     onDismissRequest = { showMenu = false },
                                     shape = RoundedCornerShape(20.dp),

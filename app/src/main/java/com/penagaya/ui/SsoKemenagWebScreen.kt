@@ -731,7 +731,7 @@ fun SsoKemenagWebScreen(
                                 )
                             }
 
-                            DropdownMenu(
+                            AnchoredDropdownMenu(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false },
                                 shape = RoundedCornerShape(18.dp),

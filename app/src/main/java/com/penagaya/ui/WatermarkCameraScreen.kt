@@ -93,7 +93,9 @@ import com.penagaya.util.GpsLocationHelper
 import com.penagaya.util.GpsMapHelper
 import com.penagaya.util.GpsTemplateManager
 import com.penagaya.util.GpsWatermarkStyle
+import com.penagaya.util.RtRw
 import com.penagaya.util.Logger
+import com.penagaya.util.PhotoCompressor
 import com.penagaya.util.WatermarkUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -164,7 +166,21 @@ fun WatermarkCameraScreen(
 
     // GPS Engine Instance
     val gpsHelper = remember { GpsLocationHelper(context) }
-    val locationDetails by gpsHelper.locationDetails.collectAsState()
+    val gps by gpsHelper.locationDetails.collectAsState()
+    // RT/RW yang pernah dikoreksi di sekitar titik ini (radius 100 m) dipakai otomatis
+    var rtRwStoreVersion by remember { mutableStateOf(0) }
+    val correction: String? = remember(gps.latitude, gps.longitude, rtRwStoreVersion) {
+        com.penagaya.util.RtRwStore.find(context, gps.latitude, gps.longitude)
+    }
+    val locationDetails = correction?.let { number ->
+        gps.copy(
+            rtRw = number,
+            fullAddress = RtRw.format(
+                listOf(gps.street, gps.village, gps.subDistrict, gps.city, gps.province, gps.postalCode),
+                number, gps.fullAddress
+            )
+        )
+    } ?: gps
 
     DisposableEffect(hasLocationPermission) {
         GpsMapHelper.initDiskCache(context)
@@ -197,9 +213,7 @@ fun WatermarkCameraScreen(
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, "Menerapkan Watermark GPS & Peta...", Toast.LENGTH_SHORT).show()
                         }
-                        val inputStream = context.contentResolver.openInputStream(uri)
-                        val bitmap = BitmapFactory.decodeStream(inputStream)
-                        inputStream?.close()
+                        val bitmap = PhotoCompressor.decodeSampled({ context.contentResolver.openInputStream(uri) })
 
                         if (bitmap != null) {
                             val exifStream = context.contentResolver.openInputStream(uri)
@@ -212,7 +226,9 @@ fun WatermarkCameraScreen(
                                 ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
                                 ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
                             }
-                            val rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                            val rotatedBitmap = PhotoCompressor.scaleToLongEdge(
+                                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                            )
 
                             val watermarked = WatermarkUtils.applyGpsWatermark(
                                 context = context,
@@ -242,7 +258,7 @@ fun WatermarkCameraScreen(
                             val destUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
                             if (destUri != null) {
                                 resolver.openOutputStream(destUri)?.use { outStream ->
-                                    watermarked.compress(Bitmap.CompressFormat.JPEG, 98, outStream)
+                                    outStream.write(PhotoCompressor.encodeWithinLimit(watermarked))
                                 }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                     contentValues.clear()
@@ -945,7 +961,8 @@ fun WatermarkCameraScreen(
                                             isCapturing = false
                                             scope.launch(Dispatchers.IO) {
                                                 try {
-                                                    val bitmap = BitmapFactory.decodeFile(tempFile.absolutePath)
+                                                    // Baca dalam ukuran secukupnya (hemat RAM; foto akhir maks. 500 KB)
+                                                    val bitmap = PhotoCompressor.decodeSampled(tempFile.absolutePath)
                                                     val exif = ExifInterface(tempFile.absolutePath)
                                                     val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
                                                     val matrix = Matrix()
@@ -959,7 +976,9 @@ fun WatermarkCameraScreen(
                                                     }
 
                                                     if (bitmap != null) {
-                                                        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                                                        val rotated = PhotoCompressor.scaleToLongEdge(
+                                                            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                                                        )
 
                                                         val watermarked = WatermarkUtils.applyGpsWatermark(
                                                             context = context,
@@ -978,7 +997,6 @@ fun WatermarkCameraScreen(
                                                         )
 
                                                         val finalBitmap = watermarked
-                                                        val jpegQuality = 95
 
                                                         val filename = "KameraGPS_${System.currentTimeMillis()}.jpg"
                                                         val contentValues = ContentValues().apply {
@@ -993,7 +1011,7 @@ fun WatermarkCameraScreen(
                                                         val destUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
                                                         if (destUri != null) {
                                                             resolver.openOutputStream(destUri)?.use { out ->
-                                                                finalBitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
+                                                                out.write(PhotoCompressor.encodeWithinLimit(finalBitmap))
                                                             }
 
                                                             // Injeksi Metadata EXIF standar industri (koordinat GPS, arah kompas, tanggal, agenda)
@@ -1692,13 +1710,17 @@ fun WatermarkCameraScreen(
                                     )
                                 }
 
-                                // RT / RW jika tersedia
-                                if (locationDetails.rtRw.isNotBlank()) {
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.LocationCity,
-                                        label = "RT / RW",
-                                        value = locationDetails.rtRw
-                                    )
+                                if (isFix) {
+                                    key(gps.addressId) {
+                                        RtRwEditor(locationDetails, correction != null) { number ->
+                                            if (number == null) {
+                                                com.penagaya.util.RtRwStore.remove(context, gps.latitude, gps.longitude)
+                                            } else {
+                                                com.penagaya.util.RtRwStore.save(context, gps.latitude, gps.longitude, number)
+                                            }
+                                            rtRwStoreVersion++
+                                        }
+                                    }
                                 }
 
                                 // Alamat Lengkap
@@ -1920,4 +1942,121 @@ internal fun TimemarkWatermarkOverlay(
             content = content
         )
     }
+}
+
+@Composable
+private fun RtRwEditor(details: GpsLocationDetails, corrected: Boolean, onChange: (String?) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    var rt by remember { mutableStateOf("") }
+    var rw by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+
+    fun fill(number: String) {
+        rt = number.split("/").firstOrNull { it.startsWith("RT ") }?.removePrefix("RT ").orEmpty()
+        rw = number.split("/").firstOrNull { it.startsWith("RW ") }?.removePrefix("RW ").orEmpty()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        GpsDetailMicroCard(
+            icon = Icons.Default.LocationCity,
+            label = if (corrected) "RT / RW · Tersimpan" else "RT / RW · Otomatis",
+            value = details.rtRw.ifBlank { "Belum tersedia" }
+        )
+        if (!editing) {
+            Row {
+                TextButton(onClick = {
+                    fill(details.rtRw)
+                    status = ""
+                    editing = true
+                }) { Text("Cari atau ubah RT/RW") }
+                if (corrected) {
+                    TextButton(onClick = { onChange(null) }) { Text("Hapus simpanan") }
+                }
+            }
+        }
+    }
+    if (!editing) return
+
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val canSearch = details.accuracy > 0f && details.accuracy <= 20f
+    val valid = listOf(rt, rw).all { it.isEmpty() || it.any { ch -> ch in '1'..'9' } }
+    AlertDialog(
+        onDismissRequest = { editing = false },
+        title = { Text("RT dan RW") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("RT" to rt, "RW" to rw).forEach { (label, value) ->
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = { input ->
+                                if (input.matches(Regex("[0-9]{0,4}[a-zA-Z]?"))) {
+                                    if (label == "RT") rt = input else rw = input
+                                }
+                            },
+                            label = { Text(label) },
+                            singleLine = true,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text(
+                    "Disimpan untuk lokasi ini dan dipakai otomatis setiap memotret dalam radius 100 m.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "Cari di peta memakai koordinat untuk mencari alamat sekitar melalui Android dan Photon (© OpenStreetMap contributors).",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                TextButton(
+                    enabled = !busy && canSearch,
+                    onClick = {
+                        busy = true
+                        status = ""
+                        scope.launch {
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    RtRw.lookup(context, details.latitude, details.longitude)
+                                }
+                                val entered = RtRw.parse(listOf("RT $rt", "RW $rw"))
+                                val combined = RtRw.suggest(listOf(entered, result.number))
+                                if (!combined.conflict && result.number.isNotBlank()) fill(combined.number)
+                                status = when {
+                                    combined.conflict -> "Saran ${result.number} berbeda dari isian Anda. Periksa kembali."
+                                    result.conflict -> "Ada nomor berbeda dalam 30 m. Periksa dan isi manual."
+                                    result.number.isBlank() -> "RT/RW belum tercatat dalam 30 m. Isi manual."
+                                    else -> "Saran alamat sekitar: ${result.number}. Periksa sebelum menerapkan."
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: java.net.SocketTimeoutException) {
+                                status = "Pencarian terlalu lama. Coba lagi atau isi manual."
+                            } catch (_: java.net.UnknownHostException) {
+                                status = "Koneksi gagal. Periksa internet atau isi manual."
+                            } catch (_: Exception) {
+                                status = "Layanan alamat sedang bermasalah. Coba lagi atau isi manual."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text(if (busy) "Mencari…" else "Cari di peta") }
+                if (!canSearch) Text("Pencarian perlu akurasi GPS 20 m atau lebih baik.")
+                if (status.isNotEmpty()) Text(status)
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && valid && (rt.isNotEmpty() || rw.isNotEmpty()), onClick = {
+                onChange(RtRw.parse(listOf("RT $rt", "RW $rw")))
+                editing = false
+            }) { Text("Terapkan") }
+        },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text("Batal") } }
+    )
 }

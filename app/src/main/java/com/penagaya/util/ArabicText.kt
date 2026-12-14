@@ -1,0 +1,68 @@
+package com.penagaya.util
+
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.em
+
+/**
+ * Teks Arab di catatan:
+ * - paragraf yang diawali huruf Arab ditulis dari KANAN (rata kanan, arah RTL);
+ * - huruf Arab sedikit diperbesar dan diberi jarak baris lega agar harakat tidak bertumpuk;
+ * - [separateArabicLines]: teks Arab yang menempel dengan terjemah Latin di satu baris dipisah.
+ */
+object ArabicText {
+    private const val AR = "\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF"
+    private val arabicRun = Regex("[$AR][$AR\\s]*[$AR]|[$AR]")
+    // Rangkaian Arab panjang (≥ 12 karakter, termasuk spasi & harakat) yang menempel dengan teks Latin
+    private val arabicThenLatin = Regex("([$AR][$AR\\s]{10,}[$AR])[ \\t]+(?=[A-Za-z(\"“'])")
+    private val latinThenArabic = Regex("(?<=[A-Za-z0-9.,:;!?\"”')\\]])[ \\t]+(?=[$AR][$AR\\s]{10,}[$AR])")
+
+    fun isArabic(c: Char): Boolean =
+        c in '\u0600'..'\u06FF' || c in '\u0750'..'\u077F' || c in '\u08A0'..'\u08FF' ||
+            c in '\uFB50'..'\uFDFF' || c in '\uFE70'..'\uFEFF'
+
+    /** True bila huruf pertama (bukan angka/tanda baca) pada baris adalah huruf Arab. */
+    fun startsWithArabic(line: String): Boolean {
+        for (c in line) {
+            if (isArabic(c) && Character.isLetter(c)) return true
+            if (Character.isLetter(c)) return false
+        }
+        return false
+    }
+
+    /** Pisahkan teks Arab panjang dari teks Latin yang menempel di baris yang sama. */
+    fun separateArabicLines(line: String): String =
+        line.replace(arabicThenLatin, "$1\n").replace(latinThenArabic, "\n")
+
+    /**
+     * Tambahkan gaya Arab pada teks yang sudah final (tanpa penanda format):
+     * paragraf Arab → rata kanan & RTL; huruf Arab → 1,3× lebih besar.
+     */
+    fun AnnotatedString.Builder.applyArabicStyles(text: String) {
+        var start = 0
+        while (start <= text.length) {
+            val nl = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+            val paragraph = text.substring(start, nl)
+            if (paragraph.isNotBlank() && startsWithArabic(paragraph)) {
+                addStyle(
+                    ParagraphStyle(
+                        textAlign = TextAlign.Right,
+                        textDirection = TextDirection.Rtl,
+                        lineHeight = 1.8.em
+                    ),
+                    start, nl
+                )
+            }
+            if (nl >= text.length) break
+            start = nl + 1
+        }
+        arabicRun.findAll(text).forEach { m ->
+            if (m.value.count { isArabic(it) && Character.isLetter(it) } >= 2) {
+                addStyle(SpanStyle(fontSize = 1.3.em), m.range.first, m.range.last + 1)
+            }
+        }
+    }
+}

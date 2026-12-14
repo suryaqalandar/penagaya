@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
 
     private val database by lazy { PenagayaDatabase.getDatabase(this) }
     private val repository by lazy { PenagayaRepository(database.userProfileDao(), database.activityDao(), database.noteDao()) }
-    private val viewModel: MainViewModel by viewModels { MainViewModelFactory(repository, this) }
+    private val viewModel: MainViewModel by viewModels { MainViewModelFactory(repository, applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -170,6 +170,17 @@ class MainActivity : ComponentActivity() {
     private fun handleShortcutIntent(intent: android.content.Intent?) {
         if (intent == null) return
         val action = intent.action
+        if (action == android.content.Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            val text = intent.getStringExtra(android.content.Intent.EXTRA_TEXT)
+            val subject = intent.getStringExtra(android.content.Intent.EXTRA_SUBJECT)
+            if (!text.isNullOrBlank()) {
+                // Subjek (bila ada dan belum ada di teks) dijadikan baris judul
+                val full = if (!subject.isNullOrBlank() && !text.trimStart().startsWith(subject.trim())) "$subject\n\n$text" else text
+                Logger.info("Shared text received (${full.length} chars)", "PenagayaApp-Share")
+                viewModel.receiveSharedText(full)
+            }
+            return
+        }
         val feature = intent.getStringExtra(com.penagaya.util.ShortcutHelper.EXTRA_OPEN_FEATURE)
         val data = intent.dataString
         if (action == com.penagaya.util.ShortcutHelper.ACTION_OPEN_PUSAKA ||
