@@ -51,7 +51,9 @@ object WordExporter {
             val images = mutableListOf<ByteArray>()
             fun signature(file: File?): String {
                 if (file == null || !file.exists()) return ""
-                val bytes = runCatching { file.readBytes() }.getOrNull() ?: return ""
+                val raw = runCatching { file.readBytes() }.getOrNull() ?: return ""
+                // Buang ruang kosong di sekeliling coretan agar tanda tangan pas di atas nama
+                val bytes = trimSignature(raw)
                 images += bytes
                 val n = images.size // 1, 2
                 val (cx, cy) = fitSize(pngSize(bytes))
@@ -195,6 +197,40 @@ object WordExporter {
         if (vCenter) pr.append("<w:vAlign w:val=\"center\"/>")
         val tcPr = if (pr.isEmpty()) "" else "<w:tcPr>$pr</w:tcPr>"
         return "<w:tc>$tcPr$content</w:tc>"
+    }
+
+    /**
+     * Pangkas area transparan/putih di sekitar coretan tanda tangan (gambar dari panel tanda tangan
+     * berukuran selebar layar dengan coretan kecil di tengah). Bila gagal, gambar asli dipakai.
+     */
+    internal fun trimSignature(png: ByteArray): ByteArray = try {
+        val src = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size)
+        if (src == null) png else {
+            val w = src.width; val h = src.height
+            val px = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
+            var left = w; var top = h; var right = -1; var bottom = -1
+            for (y in 0 until h) for (x in 0 until w) {
+                val c = px[y * w + x]
+                val a = c ushr 24
+                val r = (c shr 16) and 0xFF; val g = (c shr 8) and 0xFF; val b = c and 0xFF
+                if (a > 24 && !(r > 235 && g > 235 && b > 235)) {
+                    if (x < left) left = x; if (x > right) right = x
+                    if (y < top) top = y; if (y > bottom) bottom = y
+                }
+            }
+            if (right < 0) png else {
+                val pad = 6
+                val l = (left - pad).coerceAtLeast(0); val t = (top - pad).coerceAtLeast(0)
+                val r = (right + pad).coerceAtMost(w - 1); val b = (bottom + pad).coerceAtMost(h - 1)
+                val cropped = android.graphics.Bitmap.createBitmap(src, l, t, r - l + 1, b - t + 1)
+                java.io.ByteArrayOutputStream().use { out ->
+                    cropped.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    out.toByteArray()
+                }
+            }
+        }
+    } catch (_: Throwable) {
+        png
     }
 
     /** Lebar × tinggi PNG (piksel) dari header IHDR; null bila bukan PNG. */
