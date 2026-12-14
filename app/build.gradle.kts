@@ -9,7 +9,12 @@ plugins {
 
 configure<ApplicationExtension> {
     namespace = "com.penagaya"
-    compileSdk = 37
+    // Compose 2026.12 butuh API 37.1+ untuk kompilasi (targetSdk tetap 36, perilaku aplikasi tidak berubah)
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
         defaultConfig {
         applicationId = "com.penagaya"
