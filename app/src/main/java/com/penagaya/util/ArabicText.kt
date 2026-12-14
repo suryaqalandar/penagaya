@@ -74,7 +74,7 @@ object ArabicText {
                     ParagraphStyle(
                         textAlign = TextAlign.Right,
                         textDirection = TextDirection.Rtl,
-                        lineHeight = 1.8.em
+                        lineHeight = 2.0.em
                     ),
                     start, nl
                 )
