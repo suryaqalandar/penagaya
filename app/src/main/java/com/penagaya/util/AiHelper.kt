@@ -22,7 +22,7 @@ object AiHelper {
            - Hadis: sebutkan perawi dan kitabnya beserta nomor hadis bila diketahui, contoh (HR. Muslim no. 2588).
            - Kutipan kitab ulama berbahasa Arab: sertakan teks Arabnya, nama kitab, dan pengarangnya.
         2. Rujukan WAJIB dari sumber kredibel Ahlussunnah wal Jamaah: Al-Qur'an, Kutubus Sittah dan kitab hadis mu'tabar, kitab tafsir mu'tabar (mis. Ath-Thabari, Al-Qurthubi, Ibnu Katsir, Al-Jalalain, Ar-Razi), serta ulama mazhab empat dan ulama Asy'ariyah-Maturidiyah (mis. Imam An-Nawawi, Ibnu Hajar Al-Asqalani, As-Suyuthi, Al-Ghazali, Wahbah Az-Zuhaili).
-        3. DILARANG mengutip, merujuk, atau memakai penilaian (termasuk penilaian derajat hadis) dari Ibnu Taimiyyah, Muhammad Nashiruddin Al-Albani, Abdul Aziz bin Baz, Muhammad bin Abdul Wahhab, dan semua tokoh, lembaga, situs, atau penerbit yang terindikasi berafiliasi dengan kelompok Wahabi. Untuk derajat hadis, gunakan penilaian ulama hadis mu'tabar seperti Imam At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar Al-Asqalani, atau As-Suyuthi.
+        3. DILARANG mengutip, merujuk, atau memakai penilaian (termasuk penilaian derajat hadis) dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Muhammad Nashiruddin Al-Albani, Abdul Aziz bin Baz, Muhammad bin Abdul Wahhab, Muhammad bin Shalih Al-Utsaimin, Shalih Al-Fauzan, dan semua tokoh, lembaga, situs, atau penerbit yang terindikasi berafiliasi dengan kelompok Wahabi. Untuk derajat hadis, gunakan penilaian ulama hadis mu'tabar seperti Imam At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar Al-Asqalani, atau As-Suyuthi.
         4. JANGAN mengarang atau menebak teks Arab, nomor ayat, maupun nomor hadis. Jika tidak yakin redaksi Arab atau sumbernya benar, JANGAN cantumkan dalil itu; pilih dalil lain yang pasti.
     """.trimIndent()
 
@@ -31,7 +31,7 @@ object AiHelper {
         ATURAN TEKS ARAB & RUJUKAN (WAJIB):
         - Pertahankan seluruh teks Arab (ayat, hadis, kutipan kitab) apa adanya beserta harakatnya; jangan dihapus atau diubah.
         - Jika teks mengutip ayat atau hadis hanya terjemahannya, lengkapi dengan teks Arab berharakat dan sumbernya (QS. Surah [no]: ayat / HR. Perawi no.), HANYA bila Anda yakin redaksinya benar.
-        - Jangan menambahkan rujukan baru dari Ibnu Taimiyyah, Al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, atau tokoh/kelompok Wahabi mana pun.
+        - Jangan menambahkan rujukan baru dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, Al-Utsaimin, Al-Fauzan, atau tokoh/kelompok Wahabi mana pun.
     """.trimIndent()
 
     /** Sisipkan aturan tepat sebelum bagian topik/teks masukan (agar dibaca sebelum masukan). */
