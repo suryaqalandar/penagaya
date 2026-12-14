@@ -360,19 +360,6 @@ val customDatePickerTypography @Composable get() = MaterialTheme.typography.copy
     )
 )
 
-/** Usap ke bawah (≥ 48 dp) pada area ini memanggil [onClose]; panel tidak ikut bergerak saat diusap. */
-private fun Modifier.swipeDownToClose(onClose: () -> Unit): Modifier = pointerInput(Unit) {
-    var total = 0f
-    detectVerticalDragGestures(
-        onDragStart = { total = 0f },
-        onDragEnd = { if (total > 48.dp.toPx()) onClose() },
-        onVerticalDrag = { change, dragAmount ->
-            change.consume()
-            total += dragAmount
-        }
-    )
-}
-
 /** Tinggi panel Menu: minimal 75% layar, bertambah bila isinya lebih panjang (maks. 95%) agar tidak terpotong. */
 private const val MENU_SHEET_MIN_FRACTION = 0.75f
 private const val MENU_SHEET_MAX_FRACTION = 0.95f
@@ -4140,34 +4127,40 @@ fun MainScreen(
     if (showSheet) {
         val isCompactScreen = configuration.screenHeightDp < 860 || configuration.screenWidthDp < 400
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        // Geser-tutup yang mengikuti jari (panel hanya digeser, tinggi tetap → tidak mantul)
+        val menuDrag = rememberSheetDragController { showSheet = false }
         
         ModalBottomSheet(
             onDismissRequest = { showSheet = false },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            containerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFC),
-            scrimColor = Color.Black.copy(alpha = 0.6f),
+            containerColor = Color.Transparent, // latar digambar oleh isi agar ikut tergeser
+            scrimColor = Color.Black.copy(alpha = 0.6f * (1f - menuDrag.progress)),
             dragHandle = null, // Hide default handle to use custom one
-            // Panel tidak ikut bergeser mengikuti jari (penyebab efek mantul); tutup dengan
-            // usap ke bawah di bagian atas panel, ketuk area gelap, atau tombol kembali.
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
             sheetGesturesEnabled = false
         ) {
             // Tinggi panel minimal 75% layar; bila isi lebih panjang (HP kecil/huruf besar) panel ikut
             // meninggi sampai 95% agar semua tampil. Tanpa animasi ubah-ukuran (tidak memantul).
             Column(
-                modifier = Modifier.heightIn(
-                    min = configuration.screenHeightDp.dp * MENU_SHEET_MIN_FRACTION,
-                    max = configuration.screenHeightDp.dp * MENU_SHEET_MAX_FRACTION
-                )
+                modifier = Modifier
+                    .sheetDragContainer(menuDrag)
+                    .background(
+                        if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFC),
+                        RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                    )
+                    .navigationBarsPadding()
+                    .heightIn(
+                        min = configuration.screenHeightDp.dp * MENU_SHEET_MIN_FRACTION,
+                        max = configuration.screenHeightDp.dp * MENU_SHEET_MAX_FRACTION
+                    )
             ) {
-                // Area usap tak terlihat di atas panel: usap ke bawah untuk menutup
+                // Area pegangan di atas panel: geser ke bawah, panel ikut jari
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(28.dp)
-                        .swipeDownToClose {
-                            scope.launch { sheetState.hide() }.invokeOnCompletion { showSheet = false }
-                        }
+                        .height(32.dp)
+                        .sheetDragHandle(menuDrag)
                 )
 
                 val sheetScrollState = rememberScrollState()
@@ -4543,6 +4536,10 @@ fun MainScreen(
         val notesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
         
+        val notesDrag = rememberSheetDragController {
+            showNotesScreen = false
+            showSheet = true
+        }
         ModalBottomSheet(
             onDismissRequest = { 
                 showNotesScreen = false
@@ -4550,14 +4547,21 @@ fun MainScreen(
             },
             sheetState = notesSheetState,
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8F9FA),
-            scrimColor = Color.Black.copy(alpha = 0.6f),
+            containerColor = Color.Transparent, // latar digambar oleh isi agar ikut tergeser
+            scrimColor = Color.Black.copy(alpha = 0.6f * (1f - notesDrag.progress)),
             dragHandle = null, // Custom handle provided below
-            sheetGesturesEnabled = false // tidak ikut bergeser mengikuti jari (tidak mantul)
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+            sheetGesturesEnabled = false
         ) {
-            // Tinggi panel 75% layar (sama dengan Menu); tarik turun memakai gerakan bawaan (tidak memantul)
+            // Tinggi panel 75% layar (sama dengan Menu); geser-tutup mengikuti jari (tidak memantul)
             Column(
                 modifier = Modifier
+                    .sheetDragContainer(notesDrag)
+                    .background(
+                        if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8F9FA),
+                        RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                    )
+                    .navigationBarsPadding()
                     .fillMaxHeight(NOTES_SHEET_FRACTION)
                     .border(
                         width = 1.dp,
@@ -4571,17 +4575,12 @@ fun MainScreen(
                         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
             ) {
-                // Area usap tak terlihat di atas panel: usap ke bawah untuk menutup
+                // Area pegangan di atas panel: geser ke bawah, panel ikut jari
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(28.dp)
-                        .swipeDownToClose {
-                            scope.launch { notesSheetState.hide() }.invokeOnCompletion {
-                                showNotesScreen = false
-                                showSheet = true
-                            }
-                        }
+                        .height(32.dp)
+                        .sheetDragHandle(notesDrag)
                 )
 
                 Column(
