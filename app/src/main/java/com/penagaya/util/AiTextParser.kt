@@ -75,7 +75,11 @@ object AiTextParser {
                 !firstClean.trimEnd().endsWith(".") || lines.getOrNull(1)?.isBlank() == true)
 
         val title = if (isTitle) firstClean else ""
-        val body = formatBlocks((if (isTitle) lines.drop(1) else lines).map(::cleanLine))
+        val bodyLines = if (isTitle) lines.drop(1) else lines
+        val body = formatBlocks(
+            bodyLines.map(::cleanLine),
+            indented = bodyLines.map { it.isNotBlank() && (it.startsWith("  ") || it.startsWith("\t")) }
+        )
         return Result(title, body)
     }
 
@@ -86,16 +90,19 @@ object AiTextParser {
      * - butir yang punya penjelasan dipisah baris kosong; daftar pendek satu baris tetap rapat.
      * Bila teks sumber sama sekali tidak memakai baris kosong, setiap baris dianggap paragraf.
      */
-    internal fun formatBlocks(lines: List<String>): String {
+    internal fun formatBlocks(lines: List<String>, indented: List<Boolean> = emptyList()): String {
         val noBlankLines = lines.none { it.isBlank() }
         val blocks = mutableListOf<MutableList<String>>()
         var current: MutableList<String>? = null
-        for (line in lines) {
+        for ((index, line) in lines.withIndex()) {
             val cur = current
+            val wasIndented = indented.getOrElse(index) { false }
             when {
                 line.isBlank() -> current = null
                 listItem.containsMatchIn(line) -> { current = mutableListOf(line); blocks.add(current!!) }
-                cur != null && (listItem.containsMatchIn(cur.first()) || !noBlankLines) -> cur.add(line)
+                // Tanpa baris kosong sama sekali: baris lanjut milik butir hanya bila berindentasi
+                cur != null && noBlankLines && listItem.containsMatchIn(cur.first()) && wasIndented -> cur.add(line)
+                cur != null && !noBlankLines -> cur.add(line)
                 else -> { current = mutableListOf(line); blocks.add(current!!) }
             }
         }
