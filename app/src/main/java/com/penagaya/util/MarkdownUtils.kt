@@ -223,10 +223,7 @@ object MarkdownUtils {
                 addStyle(SpanStyle(color = baseColor), 0, length)
             }
             // Teks Arab: paragraf dari kanan & huruf sedikit lebih besar
-            with(ArabicText) {
-                applyArabicStyles(formatted.cleanText)
-                applyTranslationItalic(formatted.cleanText)
-            }
+            with(ArabicText) { applyArabicStyles(formatted.cleanText) }
             for (span in formatted.spans) {
                 val spanStyle = when (span.style) {
                     MarkdownStyle.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)

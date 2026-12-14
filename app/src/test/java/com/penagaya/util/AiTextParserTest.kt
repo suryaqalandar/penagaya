@@ -174,20 +174,4 @@ Harta benda bisa habis dan kedudukan pasti berganti.
         assertTrue(body, body.contains("2. Menjadi jalan keselamatan"))
         assertTrue(body, body.contains("3. Bukti nyata kesempurnaan iman"))
     }
-
-    @Test fun terjemahDimiringkanTanpaSumber() {
-        val arab = "إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ"
-        val text = "Pembuka.\n$arab\nSungguh, Allah beserta orang-orang yang sabar. (QS. Al-Baqarah [2]: 153)\nUraian biasa."
-        val ranges = ArabicText.translationRanges(text)
-        assertEquals(1, ranges.size)
-        assertEquals("Sungguh, Allah beserta orang-orang yang sabar.", text.substring(ranges[0].first, ranges[0].last + 1))
-
-        val hadis = "$arab\nBarangsiapa ingin diluaskan rezekinya.\n(HR. Al-Bukhari no. 5986)"
-        val r2 = ArabicText.translationRanges(hadis)
-        assertEquals(listOf("Barangsiapa ingin diluaskan rezekinya."), r2.map { hadis.substring(it.first, it.last + 1) })
-
-        val kitab = "$arab\nKesabaran itu separuh iman. (Imam Al-Ghazali, Ihya' Ulumiddin, juz 4, hlm. 61)"
-        val r3 = ArabicText.translationRanges(kitab)
-        assertEquals(listOf("Kesabaran itu separuh iman."), r3.map { kitab.substring(it.first, it.last + 1) })
-    }
 }
