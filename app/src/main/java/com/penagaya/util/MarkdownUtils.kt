@@ -269,6 +269,8 @@ object MarkdownUtils {
             applyStyleSpan(builder, start, end, Typeface.ITALIC)
         }
 
+        // Teks Arab: font Amiri & sedikit diperbesar (dipasang terakhir agar menimpa gaya lain)
+        ArabicText.applyArabicSpans(builder)
         return builder
     }
 
