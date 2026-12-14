@@ -28,11 +28,10 @@ import java.time.ZoneId
  * - Tidak ada pengingat pada Sabtu, Minggu, libur nasional, dan cuti bersama (data SKB 3 Menteri, [HolidayUtils]).
  *
  * Mengetuk notifikasi langsung membuka Pusaka di Penagaya.
+ * Selalu aktif (bawaan), seperti pengingat mengisi kegiatan harian.
  * Hanya satu alarm yang dipasang (pengingat berikutnya); setelah berbunyi, alarm berikutnya dipasang lagi.
  */
 object PresensiReminder {
-    private const val PREFS = "presensi_reminder"
-    private const val KEY_ENABLED = "enabled"
     const val CHANNEL_ID = "presensi_channel"
     private const val REQUEST_CODE = 20101
     private const val NOTIFICATION_ID = 20102
@@ -44,14 +43,6 @@ object PresensiReminder {
     }
 
     data class Slot(val at: LocalDateTime, val kind: Kind)
-
-    fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
-
-    fun setEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
-        if (enabled) schedule(context) else cancel(context)
-    }
 
     /** Hari kerja = Senin–Jumat dan bukan libur nasional / cuti bersama. */
     fun isWorkday(date: LocalDate): Boolean =
@@ -97,7 +88,6 @@ object PresensiReminder {
 
     /** Pasang alarm untuk pengingat berikutnya (dipanggil saat aplikasi dibuka, setelah HP menyala ulang, dan setelah alarm berbunyi). */
     fun schedule(context: Context) {
-        if (!isEnabled(context)) return
         val slot = nextSlot(LocalDateTime.now()) ?: return
         val triggerAt = slot.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -114,11 +104,6 @@ object PresensiReminder {
         } catch (e: Exception) {
             Logger.error("Gagal menjadwalkan pengingat presensi", e, "PenagayaApp-Presensi")
         }
-    }
-
-    fun cancel(context: Context) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.cancel(alarmIntent(context, null))
     }
 
     fun showNotification(context: Context, kind: Kind) {
@@ -154,7 +139,7 @@ class PresensiReminderReceiver : BroadcastReceiver() {
         val kind = intent.getStringExtra(PresensiReminder.EXTRA_KIND)
             ?.let { runCatching { PresensiReminder.Kind.valueOf(it) }.getOrNull() }
         // Periksa ulang: data libur bisa saja diperbarui setelah alarm dipasang
-        if (kind != null && PresensiReminder.isEnabled(context) && PresensiReminder.isWorkday(LocalDate.now())) {
+        if (kind != null && PresensiReminder.isWorkday(LocalDate.now())) {
             PresensiReminder.showNotification(context, kind)
         }
         PresensiReminder.schedule(context)
