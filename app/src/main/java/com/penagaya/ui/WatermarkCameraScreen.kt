@@ -1932,7 +1932,6 @@ internal fun TimemarkWatermarkOverlay(
 
 @Composable
 private fun RtRwEditor(details: GpsLocationDetails, corrected: Boolean, onChange: (String?) -> Unit) {
-    val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
     var rt by remember { mutableStateOf("") }
     var rw by remember { mutableStateOf("") }
@@ -1961,71 +1960,86 @@ private fun RtRwEditor(details: GpsLocationDetails, corrected: Boolean, onChange
                     TextButton(onClick = { onChange(null) }) { Text("Reset") }
                 }
             }
-        } else {
-            Text(
-                "Cari di peta akan mengirim koordinat ke Overpass API (© OpenStreetMap contributors).",
-                color = Color(0xFF475569), fontSize = 12.sp
-            )
-            TextButton(
-                enabled = !busy && details.accuracy > 0f && details.accuracy <= 20f,
-                onClick = {
-                    busy = true
-                    status = ""
-                    scope.launch {
-                        try {
-                            val result = withContext(Dispatchers.IO) {
-                                RtRw.lookup(details.latitude, details.longitude)
-                            }
-                            if (result.isBlank()) {
-                                status = "Batas RT/RW belum tersedia atau hasilnya ambigu. Isi manual."
-                            } else {
-                                fill(result)
-                                status = "Periksa hasil peta dan lengkapi nomor yang kosong."
-                            }
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            status = "Peta tidak dapat diakses. Coba lagi atau isi manual."
-                        } finally {
-                            busy = false
-                        }
-                    }
-                }
-            ) { Text(if (busy) "Mencari…" else "Cari di peta") }
-            if (details.accuracy <= 0f || details.accuracy > 20f) {
-                Text("Pencarian perlu akurasi GPS 20 m atau lebih baik.", color = Color(0xFF92400E))
-            }
-            if (status.isNotEmpty()) Text(status, color = Color(0xFF334155))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("RT" to rt, "RW" to rw).forEach { (label, value) ->
-                    OutlinedTextField(
-                        value = value,
-                        onValueChange = { input ->
-                            if (input.matches(Regex("[0-9]{0,4}[a-zA-Z]?"))) {
-                                if (label == "RT") rt = input else rw = input
-                            }
-                        },
-                        label = { Text(label) },
-                        singleLine = true,
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color(0xFF0F172A),
-                            unfocusedTextColor = Color(0xFF0F172A),
-                            unfocusedLabelColor = Color(0xFF475569)
-                        )
-                    )
-                }
-            }
-            Text("Berlaku di titik ini. Reset otomatis setelah berpindah 10 m.", color = Color(0xFF475569), fontSize = 12.sp)
-            val valid = listOf(rt, rw).all { it.isEmpty() || it.any { ch -> ch in '1'..'9' } }
-            Row {
-                Button(enabled = !busy && valid && (rt.isNotEmpty() || rw.isNotEmpty()), onClick = {
-                    onChange(RtRw.parse(listOf("RT $rt", "RW $rw")))
-                    editing = false
-                }) { Text("Terapkan") }
-                TextButton(enabled = !busy, onClick = { editing = false }) { Text("Batal") }
-            }
         }
     }
+    if (!editing) return
+
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val canSearch = details.accuracy > 0f && details.accuracy <= 20f
+    val valid = listOf(rt, rw).all { it.isEmpty() || it.any { ch -> ch in '1'..'9' } }
+    AlertDialog(
+        onDismissRequest = { editing = false },
+        title = { Text("RT dan RW") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("RT" to rt, "RW" to rw).forEach { (label, value) ->
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = { input ->
+                                if (input.matches(Regex("[0-9]{0,4}[a-zA-Z]?"))) {
+                                    if (label == "RT") rt = input else rw = input
+                                }
+                            },
+                            label = { Text(label) },
+                            singleLine = true,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text("Nomor direset setelah berpindah 10 m.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Cari di peta memakai koordinat untuk mencari alamat sekitar melalui Android dan Photon (© OpenStreetMap contributors).",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                TextButton(
+                    enabled = !busy && canSearch,
+                    onClick = {
+                        busy = true
+                        status = ""
+                        scope.launch {
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    RtRw.lookup(context, details.latitude, details.longitude)
+                                }
+                                val entered = RtRw.parse(listOf("RT $rt", "RW $rw"))
+                                val combined = RtRw.suggest(listOf(entered, result.number))
+                                if (!combined.conflict && result.number.isNotBlank()) fill(combined.number)
+                                status = when {
+                                    combined.conflict -> "Saran ${result.number} berbeda dari isian Anda. Periksa kembali."
+                                    result.conflict -> "Ada nomor berbeda dalam 30 m. Periksa dan isi manual."
+                                    result.number.isBlank() -> "RT/RW belum tercatat dalam 30 m. Isi manual."
+                                    else -> "Saran alamat sekitar: ${result.number}. Periksa sebelum menerapkan."
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: java.net.SocketTimeoutException) {
+                                status = "Pencarian terlalu lama. Coba lagi atau isi manual."
+                            } catch (_: java.net.UnknownHostException) {
+                                status = "Koneksi gagal. Periksa internet atau isi manual."
+                            } catch (_: Exception) {
+                                status = "Layanan alamat sedang bermasalah. Coba lagi atau isi manual."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text(if (busy) "Mencari…" else "Cari di peta") }
+                if (!canSearch) Text("Pencarian perlu akurasi GPS 20 m atau lebih baik.")
+                if (status.isNotEmpty()) Text(status)
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && valid && (rt.isNotEmpty() || rw.isNotEmpty()), onClick = {
+                onChange(RtRw.parse(listOf("RT $rt", "RW $rw")))
+                editing = false
+            }) { Text("Terapkan") }
+        },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text("Batal") } }
+    )
 }

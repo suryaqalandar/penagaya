@@ -3,7 +3,10 @@ package com.penagaya.util
 import android.location.Address
 import org.json.JSONObject
 import java.net.URL
-import java.net.URLEncoder
+import android.content.Context
+import android.location.Geocoder
+import android.location.Location
+import java.io.IOException
 import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
@@ -55,32 +58,63 @@ internal object RtRw {
         return fields.joinToString(", ")
     }
 
-    // Hanya batas yang memuat titik GPS dan menyebut RT/RW secara eksplisit.
-    fun fromAreas(names: List<String>): String {
-        val numbers = names.map { parse(listOf(it)) }.flatMap { it.split("/") }.filter { it.isNotBlank() }
-        val distinct = numbers.distinctBy { it.replace(Regex(""" 0+"""), " ").uppercase(Locale.ROOT) }
-        if (distinct.count { it.startsWith("RT ") } > 1 || distinct.count { it.startsWith("RW ") } > 1) return ""
-        return parse(distinct)
+    data class Suggestion(val number: String, val conflict: Boolean)
+
+    // Alamat sekitar hanya saran. Nomor RT yang sama di dua RW bisa berbeda wilayah.
+    fun suggest(numbers: List<String>): Suggestion {
+        val labels = numbers.flatMap { it.split("/") }.filter { it.isNotBlank() }
+        val unique = labels.distinctBy { it.replace(Regex(" 0+"), " ").uppercase(Locale.ROOT) }
+        val wards = unique.filter { it.startsWith("RW ") }
+        val blocks = unique.filter { it.startsWith("RT ") }
+        if (wards.size > 1) return Suggestion("", true)
+        if (blocks.size > 1) return Suggestion(wards.singleOrNull().orEmpty(), true)
+        return Suggestion(parse(unique), false)
     }
 
-    fun lookup(lat: Double, lon: Double): String {
-        val point = String.format(Locale.US, "%.6f,%.6f", lat, lon)
-        val query = """[out:json][timeout:8];is_in($point);area._["boundary"="administrative"]["admin_level"~"^(9|10)$"];out tags;"""
-        val connection = URL("https://overpass-api.de/api/interpreter").openConnection() as HttpsURLConnection
+    private fun nearby(context: Context, lat: Double, lon: Double): List<String> {
+        val addresses = try {
+            Geocoder(context, Locale("id", "ID")).getFromLocation(lat, lon, 5).orEmpty()
+        } catch (_: IOException) {
+            return emptyList()
+        }
+        val distance = FloatArray(1)
+        return addresses.filter {
+            if (!it.hasLatitude() || !it.hasLongitude()) return@filter false
+            Location.distanceBetween(lat, lon, it.latitude, it.longitude, distance)
+            distance[0] <= 30f
+        }.map(::extract).filter { it.isNotBlank() }
+    }
+
+    fun photonNumbers(response: JSONObject): List<String> {
+        val features = response.getJSONArray("features")
+        return buildList {
+            for (index in 0 until features.length()) {
+                val fields = features.getJSONObject(index).getJSONObject("properties")
+                if (!fields.optString("countrycode").equals("ID", ignoreCase = true)) continue
+                for (key in listOf("locality", "district", "neighbourhood", "suburb")) {
+                    val number = parse(listOf(fields.optString(key)))
+                    if (number.isNotBlank()) add(number)
+                }
+            }
+        }
+    }
+
+    fun lookup(context: Context, lat: Double, lon: Double): Suggestion {
+        val local = nearby(context, lat, lon)
+        val initial = suggest(local)
+        if (initial.conflict || initial.number.contains("/")) return initial
+        val point = String.format(Locale.US, "lat=%.6f&lon=%.6f", lat, lon)
+        val url = URL("https://photon.komoot.io/reverse?$point&radius=0.03&limit=5")
+        val connection = url.openConnection() as HttpsURLConnection
         try {
             connection.connectTimeout = 5000
-            connection.readTimeout = 12000
-            connection.requestMethod = "POST"
-            connection.doOutput = true
+            connection.readTimeout = 8000
             connection.setRequestProperty("User-Agent", "Penagaya/2.0 (https://github.com/suryaqalandar/penagaya)")
-            connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            connection.outputStream.bufferedWriter().use { it.write("data=" + URLEncoder.encode(query, "UTF-8")) }
             val response = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            check(!response.has("remark"))
-            val areas = response.getJSONArray("elements")
-            return fromAreas((0 until areas.length()).map { index ->
-                areas.getJSONObject(index).getJSONObject("tags").optString("name")
-            })
+            return suggest(local + photonNumbers(response))
+        } catch (error: IOException) {
+            if (local.isNotEmpty()) return initial
+            throw error
         } finally {
             connection.disconnect()
         }
