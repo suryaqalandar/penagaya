@@ -376,8 +376,8 @@ private fun Modifier.swipeDownToClose(onClose: () -> Unit): Modifier = pointerIn
 /** Tinggi panel Menu: minimal 75% layar, bertambah bila isinya lebih panjang (maks. 95%) agar tidak terpotong. */
 private const val MENU_SHEET_MIN_FRACTION = 0.75f
 private const val MENU_SHEET_MAX_FRACTION = 0.95f
-/** Tinggi panel Catatan: lebih tinggi agar daftar catatan lega. */
-private const val NOTES_SHEET_FRACTION = 0.90f
+/** Tinggi panel Catatan: sama dengan panel Menu (75% layar). */
+private const val NOTES_SHEET_FRACTION = MENU_SHEET_MIN_FRACTION
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -4555,7 +4555,7 @@ fun MainScreen(
             dragHandle = null, // Custom handle provided below
             sheetGesturesEnabled = false // tidak ikut bergeser mengikuti jari (tidak mantul)
         ) {
-            // Tinggi panel 90% layar; tarik turun memakai gerakan bawaan (tidak memantul)
+            // Tinggi panel 75% layar (sama dengan Menu); tarik turun memakai gerakan bawaan (tidak memantul)
             Column(
                 modifier = Modifier
                     .fillMaxHeight(NOTES_SHEET_FRACTION)
