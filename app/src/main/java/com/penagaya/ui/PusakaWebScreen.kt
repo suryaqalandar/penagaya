@@ -79,6 +79,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Clear
@@ -147,6 +148,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -1339,6 +1341,55 @@ fun PusakaWebScreen(
                                         onClick = {
                                             showMenu = false
                                             showAccountDialog = true
+                                        }
+                                    )
+
+                                    // Item: Pengingat Presensi (Senin–Jumat, kecuali libur & cuti bersama)
+                                    var presensiReminderOn by remember { mutableStateOf(com.penagaya.util.PresensiReminder.isEnabled(context)) }
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(32.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(Color(0xFF059669).copy(alpha = if (isDarkTheme) 0.2f else 0.12f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Notifications,
+                                                        contentDescription = null,
+                                                        tint = if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF059669),
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        "Pengingat Presensi",
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 13.sp,
+                                                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
+                                                    )
+                                                    Text(
+                                                        "Datang 07.00 · Pulang 16.00 (Jumat 16.30)",
+                                                        fontSize = 11.sp,
+                                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                                    )
+                                                }
+                                                Switch(
+                                                    checked = presensiReminderOn,
+                                                    onCheckedChange = {
+                                                        presensiReminderOn = it
+                                                        com.penagaya.util.PresensiReminder.setEnabled(context, it)
+                                                    },
+                                                    modifier = Modifier.scale(0.8f)
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            presensiReminderOn = !presensiReminderOn
+                                            com.penagaya.util.PresensiReminder.setEnabled(context, presensiReminderOn)
                                         }
                                     )
 
