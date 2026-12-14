@@ -53,4 +53,20 @@ class RtRwTest {
         store.remove(ctx, -8.05000, 111.71000)
         assertEquals(null, store.find(ctx, -8.05000, 111.71000))
     }
+
+    @Test fun cadanganRtRwDigabung() {
+        val store = com.penagaya.util.RtRwStore
+        val P = com.penagaya.util.RtRwStore::Point
+        val ada = listOf(P(-8.05, 111.71, "RT 01/RW 02", 100), P(-8.10, 111.70, "RT 05/RW 01", 300))
+        val json = store.toJson(ada)
+        assertEquals(ada, store.fromJson(json))
+        val cadangan = listOf(
+            P(-8.05001, 111.71001, "RT 03/RW 02", 200), // titik sama, lebih baru → mengganti
+            P(-8.10001, 111.70001, "RT 09/RW 09", 50),  // titik sama, lebih lama → diabaikan
+            P(-8.20, 111.60, "RT 07/RW 04", 150)       // titik baru → ditambahkan
+        )
+        val hasil = store.merge(ada, cadangan).map { it.number }.toSet()
+        assertEquals(setOf("RT 03/RW 02", "RT 05/RW 01", "RT 07/RW 04"), hasil)
+        assertEquals(emptyList<Any>(), store.fromJson("bukan json"))
+    }
 }
