@@ -360,8 +360,11 @@ val customDatePickerTypography @Composable get() = MaterialTheme.typography.copy
     )
 )
 
-/** Tinggi panel Menu & Catatan (bagian dari tinggi layar). */
-private const val SHEET_HEIGHT_FRACTION = 0.75f
+/** Tinggi panel Menu: minimal 75% layar, bertambah bila isinya lebih panjang (maks. 95%) agar tidak terpotong. */
+private const val MENU_SHEET_MIN_FRACTION = 0.75f
+private const val MENU_SHEET_MAX_FRACTION = 0.95f
+/** Tinggi panel Catatan: lebih tinggi agar daftar catatan lega. */
+private const val NOTES_SHEET_FRACTION = 0.90f
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -4133,10 +4136,13 @@ fun MainScreen(
             scrimColor = Color.Black.copy(alpha = 0.6f),
             dragHandle = null // Hide default handle to use custom one
         ) {
-            // Tinggi panel tetap ±75% layar, tanpa animasi ubah-ukuran.
-            // Tarik ke bawah memakai gerakan bawaan panel (halus, tidak memantul).
+            // Tinggi panel minimal 75% layar; bila isi lebih panjang (HP kecil/huruf besar) panel ikut
+            // meninggi sampai 95% agar semua tampil. Tanpa animasi ubah-ukuran (tidak memantul).
             Column(
-                modifier = Modifier.fillMaxHeight(SHEET_HEIGHT_FRACTION)
+                modifier = Modifier.heightIn(
+                    min = configuration.screenHeightDp.dp * MENU_SHEET_MIN_FRACTION,
+                    max = configuration.screenHeightDp.dp * MENU_SHEET_MAX_FRACTION
+                )
             ) {
                 // Area tarik tak terlihat di atas panel
                 Spacer(
@@ -4187,7 +4193,7 @@ fun MainScreen(
 
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .verticalScroll(sheetScrollState)
                 ) {
                     // Bagian 1: Kalender & Penanggalan (Indonesia, Hijriah, Jawa)
@@ -4527,10 +4533,10 @@ fun MainScreen(
             scrimColor = Color.Black.copy(alpha = 0.6f),
             dragHandle = null // Custom handle provided below
         ) {
-            // Tinggi panel tetap ±75% layar; tarik turun memakai gerakan bawaan (tidak memantul)
+            // Tinggi panel 90% layar; tarik turun memakai gerakan bawaan (tidak memantul)
             Column(
                 modifier = Modifier
-                    .fillMaxHeight(SHEET_HEIGHT_FRACTION)
+                    .fillMaxHeight(NOTES_SHEET_FRACTION)
                     .border(
                         width = 1.dp,
                         brush = Brush.verticalGradient(
