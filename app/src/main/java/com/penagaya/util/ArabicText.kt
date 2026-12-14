@@ -64,27 +64,44 @@ object ArabicText {
      * Tambahkan gaya Arab pada teks yang sudah final (tanpa penanda format):
      * paragraf Arab → rata kanan & RTL; huruf Arab → 1,3× lebih besar.
      */
+    /** Ukuran huruf Arab relatif terhadap huruf catatan. */
+    private const val ARABIC_SCALE = 1.15f
+
+    /**
+     * Jarak baris paragraf Arab. Tinggi alami baris Amiri ±1,76× ukuran hurufnya (ascent 1124 +
+     * descent 634 per 1000), jadi 2,3 em (≈ 2× ukuran huruf Arab) menyisakan ruang agar harakat
+     * baris atas dan bawah tidak bertabrakan.
+     */
+    private const val ARABIC_LINE_HEIGHT_EM = 2.3f
+    /** Paragraf Latin yang memuat kata/kalimat Arab: diberi jarak baris lebih lega juga. */
+    private const val MIXED_LINE_HEIGHT_EM = 2.1f
+
     fun AnnotatedString.Builder.applyArabicStyles(text: String) {
         var start = 0
         while (start <= text.length) {
             val nl = text.indexOf('\n', start).let { if (it < 0) text.length else it }
             val paragraph = text.substring(start, nl)
-            if (paragraph.isNotBlank() && startsWithArabic(paragraph)) {
-                addStyle(
-                    ParagraphStyle(
-                        textAlign = TextAlign.Right,
-                        textDirection = TextDirection.Rtl,
-                        lineHeight = 2.0.em
-                    ),
-                    start, nl
-                )
+            if (paragraph.isNotBlank()) {
+                val arabicLetters = paragraph.count { isArabic(it) && Character.isLetter(it) }
+                if (startsWithArabic(paragraph)) {
+                    addStyle(
+                        ParagraphStyle(
+                            textAlign = TextAlign.Right,
+                            textDirection = TextDirection.Rtl,
+                            lineHeight = ARABIC_LINE_HEIGHT_EM.em
+                        ),
+                        start, nl
+                    )
+                } else if (arabicLetters >= 2) {
+                    addStyle(ParagraphStyle(lineHeight = MIXED_LINE_HEIGHT_EM.em), start, nl)
+                }
             }
             if (nl >= text.length) break
             start = nl + 1
         }
         arabicRun.findAll(text).forEach { m ->
             if (m.value.count { isArabic(it) && Character.isLetter(it) } >= 2) {
-                addStyle(SpanStyle(fontSize = 1.3.em, fontFamily = amiri), m.range.first, m.range.last + 1)
+                addStyle(SpanStyle(fontSize = ARABIC_SCALE.em, fontFamily = amiri), m.range.first, m.range.last + 1)
             }
         }
     }
@@ -96,7 +113,7 @@ object ArabicText {
             if (m.value.count { isArabic(it) && Character.isLetter(it) } < 2) return@forEach
             val start = m.range.first
             val end = m.range.last + 1
-            builder.setSpan(android.text.style.RelativeSizeSpan(1.2f), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            builder.setSpan(android.text.style.RelativeSizeSpan(1.1f), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             amiriTypeface?.let { tf ->
                 builder.setSpan(AmiriTypefaceSpan(tf, amiriBoldTypeface), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
