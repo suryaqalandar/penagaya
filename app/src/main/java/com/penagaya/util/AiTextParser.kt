@@ -159,7 +159,6 @@ object AiTextParser {
 
         // Butir bagian: berurutan
         var counter = 0
-        var lastOrig = 0
         for (i in items.filterNot { it in compact }) {
             val n = numbers[i]!!
             val p = previousIndex(i)
@@ -168,10 +167,9 @@ object AiTextParser {
             counter = when {
                 counter == 0 -> n
                 introducedHere -> n
-                n == 1 && lastOrig >= 2 -> 1
+                // Butir bagian yang "mulai lagi dari 1" tanpa kalimat pengantar ":" tetap melanjutkan (…3, 4)
                 else -> counter + 1
             }
-            lastOrig = n
             setNumber(i, counter)
         }
 

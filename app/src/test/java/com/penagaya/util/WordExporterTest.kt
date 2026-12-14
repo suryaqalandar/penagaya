@@ -19,7 +19,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 class WordExporterTest {
 
     private fun sig(): File {
-        val img = BufferedImage(300, 150, BufferedImage.TYPE_INT_ARGB)
+        val img = BufferedImage(600, 220, BufferedImage.TYPE_INT_ARGB)
         img.createGraphics().apply {
             color = Color(0, 0, 128); stroke = BasicStroke(5f)
             drawPolyline(intArrayOf(20, 80, 140, 220, 280), intArrayOf(100, 40, 110, 30, 90), 5); dispose()
@@ -35,10 +35,15 @@ class WordExporterTest {
             Activity(activityName = "Bimbingan Perkawinan & Penyuluhan <KUA>", workDescription = "Memberi materi \"5 Pilar\" kepada 20 catin", date = date(2026, 12, 1)),
             Activity(activityName = "Rutinan ngaji Lapas", workDescription = "Satu Ayat, Satu Kebiasaan\u0001", date = date(2026, 12, 14))
         )
+        val panjang = (3..22).map { i ->
+            Activity(activityName = "Bimbingan Majelis Taklim Jama'ah Yasin Putri RT. 019-020 Ngares",
+                workDescription = "Melaksanakan bimbingan dan penyuluhan agama Islam materi Kajian Kitab Tafsir Yasin Syaikh Hamami dan Moderasi Beragama kepada Majelis Taklim Jama'ah Yasin Putri RT. 019-020 Ngares secara tatap muka.",
+                date = date(2026, 12, i % 28 + 1))
+        }
         val out = File("build/screenshots").apply { mkdirs() }.resolve("laporan-kerja-baru.docx")
         out.outputStream().use {
             WordExporter.createWordDocToStream(
-                userProfile = profile, activities = activities,
+                userProfile = profile, activities = activities + panjang,
                 printedOnText = "Dicetak pada: Senin, 14 Desember 2026",
                 pejabatKuaName = "H. Ahmad", pejabatKuaNip = "197001011990031001", pejabatKuaJabatan = "Kepala KUA",
                 lokasi = "Trenggalek", tanggal = "14 Desember 2026",
@@ -52,7 +57,7 @@ class WordExporterTest {
             while (true) { val e = z.nextEntry ?: break; entries[e.name] = z.readBytes() }
         }
         assertTrue(entries.keys.containsAll(listOf("[Content_Types].xml", "_rels/.rels", "word/document.xml",
-            "word/_rels/document.xml.rels", "word/media/image1.png", "word/media/image2.png")))
+            "word/_rels/document.xml.rels", "word/styles.xml", "word/media/image1.png", "word/media/image2.png")))
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
         entries.filterKeys { it.endsWith(".xml") || it.endsWith(".rels") }.forEach { (name, bytes) ->
             factory.newDocumentBuilder().parse(ByteArrayInputStream(bytes)) // gagal bila XML tidak sah
