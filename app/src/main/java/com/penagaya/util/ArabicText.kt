@@ -130,9 +130,58 @@ object ArabicText {
         }
     }
 
+    private val sourceOnly = Regex("""^\s*[(\[].*[)\]]\s*[.,;]?\s*$""")
+    private val trailingSource = Regex("""\s*\((?:QS|Q\.S|HR|H\.R|HR\.|Muttafaq|Lihat|[A-Z][^()]{0,80}(?:juz|hlm|hal|no\.|halaman)[^()]*)[^()]*\)\s*[.,;]?\s*$""")
+
+    /**
+     * Rentang TERJEMAH yang dicetak miring: baris Latin tepat di bawah paragraf Arab (ayat, hadis,
+     * ibarat kitab). Keterangan sumber di akhir baris, mis. "(QS. Al-Baqarah [2]: 153)" atau
+     * "(HR. Muslim no. 2588)", tidak ikut dimiringkan.
+     */
+    fun translationRanges(text: String): List<IntRange> {
+        val result = mutableListOf<IntRange>()
+        var prevArabic = false
+        var start = 0
+        while (start <= text.length) {
+            val nl = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+            val line = text.substring(start, nl)
+            when {
+                line.isBlank() -> prevArabic = false
+                startsWithArabic(line) -> prevArabic = true
+                else -> {
+                    if (prevArabic && !sourceOnly.matches(line)) {
+                        val src = trailingSource.find(line)
+                        val endExclusive = start + (src?.range?.first ?: line.length)
+                        val first = start + (line.length - line.trimStart().length)
+                        val last = endExclusive - 1
+                        if (last >= first) result.add(first..last)
+                    }
+                    prevArabic = false
+                }
+            }
+            if (nl >= text.length) break
+            start = nl + 1
+        }
+        return result
+    }
+
+    /** Miringkan terjemah (Compose). [text] = teks dengan posisi sama seperti yang di-append. */
+    fun AnnotatedString.Builder.applyTranslationItalic(text: String) {
+        translationRanges(text).forEach { r ->
+            addStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), r.first, r.last + 1)
+        }
+    }
+
     /** Rangkaian huruf Arab (untuk PDF): pasang font Amiri & perbesar sedikit. */
     fun applyArabicSpans(builder: android.text.SpannableStringBuilder) {
         val text = builder.toString()
+        // Terjemah di bawah teks Arab dicetak miring
+        translationRanges(text).forEach { r ->
+            builder.setSpan(
+                android.text.style.StyleSpan(android.graphics.Typeface.ITALIC),
+                r.first, r.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
         arabicRun.findAll(text).forEach { m ->
             if (m.value.count { isArabic(it) && Character.isLetter(it) } < 2) return@forEach
             val start = m.range.first
