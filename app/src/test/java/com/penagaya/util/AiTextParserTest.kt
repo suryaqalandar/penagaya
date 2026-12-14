@@ -114,4 +114,27 @@ class AiTextParserTest {
         assertEquals("Judul Naskah", r.title)
         assertEquals("إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ\nSungguh, Allah beserta orang-orang yang sabar.", r.body)
     }
+
+    @Test fun nomorDaftarBerurutan() {
+        // Gemini memecah daftar menjadi beberapa <ol start=...>
+        val html = "<p>Judul</p><p>Pembuka.</p>" +
+            "<ol><li><p>Hakikat silaturahim.</p></li></ol><p>Penjelasan satu.</p>" +
+            "<ol start=\"2\"><li><p>Pintu rezeki.</p></li></ol><p>Penjelasan dua.</p>" +
+            "<ol start=\"3\"><li><p>Ancaman memutus.</p></li></ol>"
+        val r = AiTextParser.split("x", html)
+        assertTrue(r.body.contains("1. Hakikat silaturahim."))
+        assertTrue(r.body.contains("2. Pintu rezeki."))
+        assertTrue(r.body.contains("3. Ancaman memutus."))
+
+        // Teks polos bernomor "1." semua → 1, 2, 3; daftar baru yang dimulai lagi dari 1 dibiarkan
+        val plain = "Judul\n\n1. A\n\nisi\n\n1. B\n\nisi\n\n1. C\n\nLalu daftar lain:\n\n1. X\n2. Y"
+        val body = AiTextParser.split(plain).body
+        assertEquals("1. A\n\nisi\n\n2. B\n\nisi\n\n3. C\n\nLalu daftar lain:\n\n1. X\n2. Y", body)
+    }
+
+    @Test fun namaFileDariJudul() {
+        assertEquals("Menyambung Tali Rahim di Tengah Kesibukan", NoteExporter.fileNameForTitle("Menyambung Tali Rahim di Tengah Kesibukan"))
+        assertEquals("Sabar dan Syukur Ujian Hidup", NoteExporter.fileNameForTitle("Sabar dan Syukur: Ujian/Hidup?"))
+        assertTrue(NoteExporter.fileNameForTitle("   ").startsWith("Catatan "))
+    }
 }

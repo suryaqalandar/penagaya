@@ -94,7 +94,8 @@ object AiTextParser {
      * - butir yang punya penjelasan dipisah baris kosong; daftar pendek satu baris tetap rapat.
      * Bila teks sumber sama sekali tidak memakai baris kosong, setiap baris dianggap paragraf.
      */
-    internal fun formatBlocks(lines: List<String>, indented: List<Boolean> = emptyList()): String {
+    internal fun formatBlocks(rawLines: List<String>, indented: List<Boolean> = emptyList()): String {
+        val lines = renumber(rawLines)
         val noBlankLines = lines.none { it.isBlank() }
         val blocks = mutableListOf<MutableList<String>>()
         var current: MutableList<String>? = null
@@ -122,6 +123,30 @@ object AiTextParser {
             sb.append(block.joinToString("\n"))
         }
         return sb.toString().trim()
+    }
+
+    /**
+     * Perbaiki nomor kembar: daftar yang dipecah AI sering bernomor "1." semua (1, 1, 1).
+     * Nomor yang SAMA dengan butir bernomor sebelumnya dilanjutkan (1, 2, 3). Daftar baru yang
+     * memang dimulai lagi dari 1 setelah 3 dibiarkan.
+     */
+    internal fun renumber(lines: List<String>): List<String> {
+        val num = Regex("""^(\d{1,3})\. """)
+        val numbers = lines.map { num.find(it)?.groupValues?.get(1)?.toInt() }
+        val itemIdx = numbers.indices.filter { numbers[it] != null }
+        val out = lines.toMutableList()
+        var lastOrig = 0
+        var lastFixed = 0
+        for ((k, i) in itemIdx.withIndex()) {
+            val n = numbers[i]!!
+            val nextOrig = itemIdx.getOrNull(k + 1)?.let { numbers[it] }
+            val startsRealList = nextOrig == n + 1          // mis. "1. X" lalu "2. Y": daftar baru yang benar
+            val fixed = if (lastOrig > 0 && n == lastOrig && !startsRealList) lastFixed + 1 else n
+            lastOrig = n
+            lastFixed = fixed
+            if (fixed != n) out[i] = "$fixed. " + lines[i].substring(num.find(lines[i])!!.range.last + 1)
+        }
+        return out
     }
 
     /** Daftar rapat hanya bila SEMUA butir dalam rangkaian daftar itu satu baris. */
@@ -183,7 +208,10 @@ object AiTextParser {
                 "ul", "ol" -> {
                     if (!closing) {
                         if (lists.isEmpty()) blankLine() else newLine()
-                        lists.addLast(intArrayOf(if (tag == "ol") 1 else 0, 1))
+                        // Gemini sering memecah daftar bernomor menjadi beberapa <ol start="2">, <ol start="3">
+                        val start = Regex("""start\s*=\s*["']?(\d+)""", RegexOption.IGNORE_CASE)
+                            .find(m.value)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+                        lists.addLast(intArrayOf(if (tag == "ol") 1 else 0, start))
                     } else {
                         lists.removeLastOrNull()
                         if (lists.isEmpty()) blankLine()

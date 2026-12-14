@@ -8249,7 +8249,7 @@ fun NoteFullScreenInterface(
                         Surface(
                             onClick = {
                                 val context = innerContext
-                                val tempFile = java.io.File(context.cacheDir, "Catatan_${System.currentTimeMillis()}.pdf")
+                                val tempFile = java.io.File(context.cacheDir, "${com.penagaya.util.NoteExporter.fileNameForTitle(title)}.pdf")
                                 
                                 val currentNote = Note(
                                     id = note?.id ?: 0,
@@ -8315,7 +8315,8 @@ fun NoteFullScreenInterface(
                         // Export Note Button
                         Surface(
                             onClick = {
-                                val fileName = if (title.isNotBlank()) "Catatan_${title}.pdf" else "Catatan_${System.currentTimeMillis()}.pdf"
+                                // Nama file = judul catatan, agar mudah diingat & dicari
+                                val fileName = "${com.penagaya.util.NoteExporter.fileNameForTitle(title)}.pdf"
                                 exportNoteLauncher.launch(fileName)
                             },
                             shape = CircleShape,
