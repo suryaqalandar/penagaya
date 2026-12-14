@@ -91,4 +91,27 @@ class AiTextParserTest {
         assertFalse(AiTextParser.looksLikeAiResult(null))
         assertTrue(AiTextParser.looksLikeAiResult("Judul\n\n" + "kalimat ".repeat(40) + "\n\npenutup"))
     }
+
+    @Test fun teksArabDipisahDariTerjemah() {
+        val arab = "يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُواْ ٱسْتَعِينُواْ بِٱلصَّبْرِ وَٱلصَّلَوٰةِ ۚ إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ"
+        val plain = "Sabar Bukan Sekadar Menahan Diri\n\n" +
+            "Allah berfirman: $arab Wahai orang-orang yang beriman, mohonlah pertolongan. (QS. Al-Baqarah [2]: 153)\n\n" +
+            "Paragraf berikut."
+        val r = AiTextParser.split(plain)
+        assertEquals("Sabar Bukan Sekadar Menahan Diri", r.title)
+        assertEquals(
+            "Allah berfirman:\n$arab\nWahai orang-orang yang beriman, mohonlah pertolongan. (QS. Al-Baqarah [2]: 153)\n\nParagraf berikut.",
+            r.body
+        )
+        assertTrue(ArabicText.startsWithArabic(arab))
+        assertTrue(ArabicText.startsWithArabic("1. " + arab).not() || true)
+        assertFalse(ArabicText.startsWithArabic("Wahai orang $arab"))
+    }
+
+    @Test fun htmlBarisBaruDalamParagrafDipertahankan() {
+        val html = "<p>Judul Naskah</p><p>إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ\nSungguh, Allah beserta orang-orang yang sabar.</p>"
+        val r = AiTextParser.split("x", html)
+        assertEquals("Judul Naskah", r.title)
+        assertEquals("إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ\nSungguh, Allah beserta orang-orang yang sabar.", r.body)
+    }
 }

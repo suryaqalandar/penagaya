@@ -75,7 +75,11 @@ object AiTextParser {
                 !firstClean.trimEnd().endsWith(".") || lines.getOrNull(1)?.isBlank() == true)
 
         val title = if (isTitle) firstClean else ""
-        val bodyLines = if (isTitle) lines.drop(1) else lines
+        // Teks Arab yang menempel dengan terjemah di satu baris dipisah menjadi baris sendiri
+        val bodyLines = (if (isTitle) lines.drop(1) else lines).flatMap { line ->
+            val indent = line.takeWhile { it == ' ' || it == '\t' }
+            ArabicText.separateArabicLines(line).split('\n').mapIndexed { i, part -> if (i == 0) part else indent + part }
+        }
         val body = formatBlocks(
             bodyLines.map(::cleanLine),
             indented = bodyLines.map { it.isNotBlank() && (it.startsWith("  ") || it.startsWith("\t")) }
@@ -151,7 +155,10 @@ object AiTextParser {
             val text = m.groups[4]?.value
             if (text != null) {
                 if (skip > 0) continue
-                val t = decodeEntities(text).replace(Regex("""\s+"""), " ")
+                // Spasi dirapatkan, tetapi baris baru di dalam teks (mis. ayat Arab lalu terjemah) dipertahankan
+                val t = decodeEntities(text)
+                    .replace(Regex("""[ \t\u000B\f\r]+"""), " ")
+                    .replace(Regex(""" *\n *"""), "\n")
                 if (t.isBlank() && (out.isEmpty() || out.last() == '\n')) continue
                 out.append(if (out.isEmpty() || out.last() == '\n') t.trimStart() else t)
                 continue
