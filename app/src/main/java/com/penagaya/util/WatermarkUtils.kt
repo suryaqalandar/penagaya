@@ -1465,20 +1465,14 @@ object WatermarkUtils {
             val addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1)
             if (!addresses.isNullOrEmpty()) {
                 val address = addresses[0]
-                val street = address.thoroughfare
-                val rtRw = GpsLocationHelper.extractRtRw(address)
-                val subLocality = address.subLocality
-                val locality = address.locality?.replace("Kecamatan", "Kec.")
-                val subAdmin = address.subAdminArea?.replace("Kabupaten", "Kab.")
-
-                val parts = mutableListOf<String>()
-                if (!street.isNullOrEmpty()) parts.add(street)
-                if (rtRw.isNotEmpty()) parts.add(rtRw)
-                if (!subLocality.isNullOrEmpty()) parts.add(subLocality)
-                if (!locality.isNullOrEmpty()) parts.add(locality)
-                if (!subAdmin.isNullOrEmpty()) parts.add(subAdmin)
-
-                if (parts.isNotEmpty()) parts.joinToString(", ") else "${location.latitude}, ${location.longitude}"
+                RtRw.format(
+                    listOf(
+                        RtRw.street(address), address.subLocality.orEmpty(),
+                        address.locality?.replace("Kecamatan", "Kec.").orEmpty(),
+                        address.subAdminArea?.replace("Kabupaten", "Kab.").orEmpty()
+                    ),
+                    RtRw.extract(address), address.getAddressLine(0).orEmpty()
+                ).ifEmpty { "${location.latitude}, ${location.longitude}" }
             } else {
                 "${location.latitude}, ${location.longitude}"
             }

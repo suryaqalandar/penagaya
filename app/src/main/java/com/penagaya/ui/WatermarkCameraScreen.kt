@@ -93,6 +93,7 @@ import com.penagaya.util.GpsLocationHelper
 import com.penagaya.util.GpsMapHelper
 import com.penagaya.util.GpsTemplateManager
 import com.penagaya.util.GpsWatermarkStyle
+import com.penagaya.util.RtRw
 import com.penagaya.util.Logger
 import com.penagaya.util.WatermarkUtils
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +165,17 @@ fun WatermarkCameraScreen(
 
     // GPS Engine Instance
     val gpsHelper = remember { GpsLocationHelper(context) }
-    val locationDetails by gpsHelper.locationDetails.collectAsState()
+    val gps by gpsHelper.locationDetails.collectAsState()
+    var correction by remember(gps.addressId) { mutableStateOf<String?>(null) }
+    val locationDetails = correction?.let { number ->
+        gps.copy(
+            rtRw = number,
+            fullAddress = RtRw.format(
+                listOf(gps.street, gps.village, gps.subDistrict, gps.city, gps.province, gps.postalCode),
+                number, gps.fullAddress
+            )
+        )
+    } ?: gps
 
     DisposableEffect(hasLocationPermission) {
         GpsMapHelper.initDiskCache(context)
@@ -1692,13 +1703,10 @@ fun WatermarkCameraScreen(
                                     )
                                 }
 
-                                // RT / RW jika tersedia
-                                if (locationDetails.rtRw.isNotBlank()) {
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.LocationCity,
-                                        label = "RT / RW",
-                                        value = locationDetails.rtRw
-                                    )
+                                if (isFix) {
+                                    key(gps.addressId) {
+                                        RtRwEditor(locationDetails, correction != null) { correction = it }
+                                    }
                                 }
 
                                 // Alamat Lengkap
@@ -1919,5 +1927,105 @@ internal fun TimemarkWatermarkOverlay(
             height = size.height.toInt(),
             content = content
         )
+    }
+}
+
+@Composable
+private fun RtRwEditor(details: GpsLocationDetails, corrected: Boolean, onChange: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf(false) }
+    var rt by remember { mutableStateOf("") }
+    var rw by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+
+    fun fill(number: String) {
+        rt = number.split("/").firstOrNull { it.startsWith("RT ") }?.removePrefix("RT ").orEmpty()
+        rw = number.split("/").firstOrNull { it.startsWith("RW ") }?.removePrefix("RW ").orEmpty()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        GpsDetailMicroCard(
+            icon = Icons.Default.LocationCity,
+            label = if (corrected) "RT / RW · Disesuaikan" else "RT / RW · Otomatis",
+            value = details.rtRw.ifBlank { "Belum tersedia" }
+        )
+        if (!editing) {
+            Row {
+                TextButton(onClick = {
+                    fill(details.rtRw)
+                    status = ""
+                    editing = true
+                }) { Text("Cari atau ubah RT/RW") }
+                if (corrected) {
+                    TextButton(onClick = { onChange(null) }) { Text("Reset") }
+                }
+            }
+        } else {
+            Text(
+                "Cari di peta akan mengirim koordinat ke Overpass API (© OpenStreetMap contributors).",
+                color = Color(0xFF475569), fontSize = 12.sp
+            )
+            TextButton(
+                enabled = !busy && details.accuracy > 0f && details.accuracy <= 20f,
+                onClick = {
+                    busy = true
+                    status = ""
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                RtRw.lookup(details.latitude, details.longitude)
+                            }
+                            if (result.isBlank()) {
+                                status = "Batas RT/RW belum tersedia atau hasilnya ambigu. Isi manual."
+                            } else {
+                                fill(result)
+                                status = "Periksa hasil peta dan lengkapi nomor yang kosong."
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            status = "Peta tidak dapat diakses. Coba lagi atau isi manual."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            ) { Text(if (busy) "Mencari…" else "Cari di peta") }
+            if (details.accuracy <= 0f || details.accuracy > 20f) {
+                Text("Pencarian perlu akurasi GPS 20 m atau lebih baik.", color = Color(0xFF92400E))
+            }
+            if (status.isNotEmpty()) Text(status, color = Color(0xFF334155))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("RT" to rt, "RW" to rw).forEach { (label, value) ->
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { input ->
+                            if (input.matches(Regex("[0-9]{0,4}[a-zA-Z]?"))) {
+                                if (label == "RT") rt = input else rw = input
+                            }
+                        },
+                        label = { Text(label) },
+                        singleLine = true,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color(0xFF0F172A),
+                            unfocusedTextColor = Color(0xFF0F172A),
+                            unfocusedLabelColor = Color(0xFF475569)
+                        )
+                    )
+                }
+            }
+            Text("Berlaku di titik ini. Reset otomatis setelah berpindah 10 m.", color = Color(0xFF475569), fontSize = 12.sp)
+            val valid = listOf(rt, rw).all { it.isEmpty() || it.any { ch -> ch in '1'..'9' } }
+            Row {
+                Button(enabled = !busy && valid && (rt.isNotEmpty() || rw.isNotEmpty()), onClick = {
+                    onChange(RtRw.parse(listOf("RT $rt", "RW $rw")))
+                    editing = false
+                }) { Text("Terapkan") }
+                TextButton(enabled = !busy, onClick = { editing = false }) { Text("Batal") }
+            }
+        }
     }
 }
