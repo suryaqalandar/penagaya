@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
  * Berkas .docx ditulis langsung (zip berisi XML WordprocessingML) tanpa pustaka Apache POI,
  * sehingga APK jauh lebih kecil. Isi dan tata letaknya sama dengan versi POI sebelumnya:
  * kertas A4, margin 2 cm, judul tebal 18 pt, tabel profil (35% | 65%), tanggal cetak,
- * tabel kegiatan (No. 8% | Kegiatan 37% | Pekerjaan 37% | Tanggal 18%) dan blok tanda tangan tanpa garis.
+ * tabel kegiatan (No. | Kegiatan | Pekerjaan | Tanggal) dan blok tanda tangan tanpa garis.
  */
 object WordExporter {
 
@@ -83,7 +83,8 @@ object WordExporter {
             body.append(p(run(printedOnText), jc = "center", after = 200))
 
             // Tabel kegiatan
-            val colW = listOf(0.08, 0.37, 0.37, 0.18).map { (it * CONTENT_W).toInt() }
+            // No. 6% | Kegiatan 30% | Pekerjaan 50% (uraian terpanjang) | Tanggal 14%
+            val colW = listOf(0.06, 0.30, 0.50).map { (it * CONTENT_W).toInt() }.let { it + (CONTENT_W - it.sum()) }
             body.append(tableStart(colW, borders = true))
             body.append(rowStart(header = true)) // judul kolom diulang di tiap halaman
             listOf("No.", "Kegiatan", "Pekerjaan", "Tanggal").forEachIndexed { i, h ->
@@ -95,7 +96,7 @@ object WordExporter {
                 body.append(rowStart()) // baris tidak terpotong ke halaman berikutnya
                 body.append(cell(colW[0], vCenter = true, content = p(run((index + 1).toString()), jc = "center")))
                 body.append(cell(colW[1], vCenter = true, content = p(run(activity.activityName), jc = "left", before = 0, after = 0)))
-                body.append(cell(colW[2], vCenter = true, content = p(run(activity.workDescription), jc = "both", before = 0, after = 0)))
+                body.append(cell(colW[2], vCenter = true, content = p(run(activity.workDescription), jc = "left", before = 0, after = 0)))
                 body.append(cell(colW[3], vCenter = true, content = p(run(dateFormat.format(Date(activity.date))), jc = "center")))
                 body.append("</w:tr>")
             }
