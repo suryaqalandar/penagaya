@@ -35,12 +35,6 @@
 -dontwarn net.sf.saxon.**
 
 # Keep rules for Apache POI and its dependencies
--keep class org.apache.poi.** { *; }
--dontwarn org.apache.poi.**
--keep class org.apache.xmlbeans.** { *; }
--dontwarn org.apache.xmlbeans.**
--keep class org.openxmlformats.** { *; }
--dontwarn org.openxmlformats.**
 
 # Keep rules for Gson and data models
 -keep class com.google.gson.** { *; }
@@ -100,66 +94,36 @@
 # ===== FIX FOR WORD EXPORT CRASH =====
 
 # Keep WordprocessingML schemas
--keep class org.openxmlformats.schemas.wordprocessingml.** { *; }
 
 # Keep XMLBeans schemas used by POI
--keep class schemasMicrosoftComOfficeWord.** { *; }
--keep class schemasOpenxmlformatsOrgWordprocessingml.** { *; }
--keep class org.apache.xmlbeans.** { *; }
--keep interface org.apache.xmlbeans.** { *; }
 
 # Make sure inner classes aren't stripped
 -keepattributes InnerClasses
 
 # Keep all annotations and names (used in reflection)
 -keepattributes *Annotation*
--keepnames class * {
-    @org.apache.xmlbeans.* <methods>;
-    @org.apache.xmlbeans.* <fields>;
-}
 
 # Disable warnings if still unsure
--dontwarn org.openxmlformats.schemas.wordprocessingml.**
--dontwarn org.apache.xmlbeans.**
 
 # ===== FIX FOR LOG4J CRASH IN WORD EXPORT =====
 
 # Keep Log4j classes needed by Apache POI
--keep class org.apache.logging.log4j.** { *; }
--keep class org.apache.logging.log4j.message.** { *; }
--keep class org.apache.logging.log4j.spi.** { *; }
--keep class org.apache.logging.log4j.status.** { *; }
--keep class org.apache.logging.log4j.util.** { *; }
 
 # Keep Log4j factory classes
--keep class org.apache.logging.log4j.message.DefaultFlowMessageFactory { *; }
--keep class org.apache.logging.log4j.message.MessageFactory { *; }
--keep class org.apache.logging.log4j.message.MessageFactory2 { *; }
 
 # Keep Log4j manager and logger classes
--keep class org.apache.logging.log4j.LogManager { *; }
--keep class org.apache.logging.log4j.Logger { *; }
--keep class org.apache.logging.log4j.spi.AbstractLogger { *; }
--keep class org.apache.logging.log4j.status.StatusLogger { *; }
 
 # Disable warnings for Log4j
--dontwarn org.apache.logging.log4j.**
 
 # ===== FIX FOR XMLBEANS QNAME CRASH IN WORD EXPORT =====
 
 # Keep XMLBeans field names and internal structure
--keepclassmembers class org.apache.xmlbeans.** {
-    *;
-}
 
 # Keep QName and related XML classes
 -keep class javax.xml.namespace.QName { *; }
 -keep class javax.xml.** { *; }
 
 # Keep XMLBeans schema and type system
--keep class org.apache.xmlbeans.impl.schema.** { *; }
--keep class org.apache.xmlbeans.metadata.** { *; }
--keep class org.apache.poi.schemas.** { *; }
 
 # Keep XMLBeans TypeSystemHolder classes
 -keep class *TypeSystemHolder { *; }
@@ -170,27 +134,6 @@
 
 # Disable warnings for XMLBeans
 -dontwarn javax.xml.**
-
-# ===== FIX FOR APACHE COMMONS COMPRESS CRASH IN WORD EXPORT =====
-
-# Keep Apache Commons Compress classes needed by POI
--keep class org.apache.commons.compress.** { *; }
--keep class org.apache.commons.compress.archivers.** { *; }
--keep class org.apache.commons.compress.archivers.zip.** { *; }
-
-# Keep specific classes that might be obfuscated
--keep class org.apache.commons.compress.archivers.zip.AsiExtraField { *; }
--keep class org.apache.commons.compress.archivers.zip.ExtraFieldUtils { *; }
--keep class org.apache.commons.compress.archivers.zip.ZipArchiveEntry { *; }
--keep class org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream { *; }
-
-# Keep constructors for Commons Compress classes
--keepclassmembers class org.apache.commons.compress.archivers.zip.** {
-    public <init>(...);
-}
-
-# Disable warnings for Commons Compress
--dontwarn org.apache.commons.compress.**
 
 # ===== FIX FOR ANDROID 15+ COMPATIBILITY =====
 

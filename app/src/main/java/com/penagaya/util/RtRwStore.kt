@@ -2,6 +2,8 @@ package com.penagaya.util
 
 import android.content.Context
 import android.location.Location
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,25 +24,74 @@ object RtRwStore {
 
     @Volatile private var cache: MutableList<Point>? = null
 
+    private val _changes = MutableStateFlow(0)
+    /** Bertambah setiap ada RT/RW disimpan/dihapus; dipakai untuk memicu cadangan otomatis. */
+    val changes: StateFlow<Int> = _changes
+
     private fun load(context: Context): MutableList<Point> {
         cache?.let { return it }
         val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        val list = mutableListOf<Point>()
-        runCatching {
-            val arr = JSONArray(raw ?: "[]")
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(Point(o.getDouble("lat"), o.getDouble("lng"), o.getString("n"), o.optLong("t")))
-            }
-        }
+        val list = fromJson(raw).toMutableList()
         cache = list
         return list
     }
 
-    private fun persist(context: Context, list: List<Point>) {
+    internal fun toJson(list: List<Point>): String {
         val arr = JSONArray()
         list.forEach { p -> arr.put(JSONObject().put("lat", p.latitude).put("lng", p.longitude).put("n", p.number).put("t", p.savedAt)) }
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+        return arr.toString()
+    }
+
+    internal fun fromJson(raw: String?): List<Point> {
+        val list = mutableListOf<Point>()
+        runCatching {
+            val arr = JSONArray(raw ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val n = o.optString("n")
+                if (n.isBlank() || !o.has("lat") || !o.has("lng")) continue
+                list.add(Point(o.getDouble("lat"), o.getDouble("lng"), n, o.optLong("t")))
+            }
+        }
+        return list
+    }
+
+    /**
+     * Gabungkan data cadangan ke data yang ada: titik yang berdekatan (≤ 25 m) memakai yang
+     * paling baru disimpan; titik lain ditambahkan. Data di HP tidak dihapus.
+     */
+    internal fun merge(existing: List<Point>, incoming: List<Point>): MutableList<Point> {
+        val out = existing.toMutableList()
+        for (p in incoming.sortedBy { it.savedAt }) {
+            val near = nearestIn(out, p.latitude, p.longitude, 25f)
+            when {
+                near == null -> out.add(p)
+                p.savedAt > near.savedAt -> { out.remove(near); out.add(p) }
+            }
+        }
+        out.sortBy { it.savedAt }
+        while (out.size > MAX_POINTS) out.removeAt(0)
+        return out
+    }
+
+    private fun persist(context: Context, list: List<Point>) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, toJson(list)).apply()
+        _changes.value = _changes.value + 1
+    }
+
+    /** Semua RT/RW tersimpan, untuk berkas cadangan (Backup). */
+    @Synchronized
+    fun exportJson(context: Context): String = toJson(load(context))
+
+    /** Pulihkan dari berkas cadangan (Restore), digabung dengan data yang sudah ada. Mengembalikan jumlah titik. */
+    @Synchronized
+    fun importJson(context: Context, raw: String?): Int {
+        val incoming = fromJson(raw)
+        if (incoming.isEmpty()) return 0
+        val merged = merge(load(context), incoming)
+        cache = merged
+        persist(context, merged)
+        return incoming.size
     }
 
     internal fun nearestIn(points: List<Point>, lat: Double, lng: Double, radius: Float = RADIUS_M): Point? {

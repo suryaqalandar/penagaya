@@ -218,7 +218,7 @@ object MarkdownUtils {
     fun parseMarkdown(text: String, baseColor: Color): AnnotatedString {
         val formatted = parseMarkdownStructure(text)
         return buildAnnotatedString {
-            append(formatted.cleanText)
+            append(ArabicText.displayText(formatted.cleanText))
             if (length > 0) {
                 addStyle(SpanStyle(color = baseColor), 0, length)
             }
@@ -269,6 +269,8 @@ object MarkdownUtils {
             applyStyleSpan(builder, start, end, Typeface.ITALIC)
         }
 
+        // Teks Arab: font Amiri & sedikit diperbesar (dipasang terakhir agar menimpa gaya lain)
+        ArabicText.applyArabicSpans(builder)
         return builder
     }
 

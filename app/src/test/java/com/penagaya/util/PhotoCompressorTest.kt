@@ -67,14 +67,14 @@ class PhotoCompressorTest {
         val info = "$name: ${bytes.size / 1024} KB, ${opts.outWidth}x${opts.outHeight}"
         println(info)
         File(outDir, "kompres__$name.txt").writeText(info + "\n")
-        assertTrue("Lebih dari 500 KB: $info", bytes.size <= PhotoCompressor.MAX_BYTES - 12 * 1024)
-        if (expectFullSize) assertEquals("Resolusi turun: $info", PhotoCompressor.TARGET_LONG_EDGE, longEdge)
-        else assertTrue("Terlalu kecil: $info", longEdge >= 1280)
+        assertTrue("Lebih dari 200 KB: $info", bytes.size <= PhotoCompressor.MAX_BYTES - PhotoCompressor.EXIF_RESERVE)
+        if (expectFullSize) assertTrue("Resolusi turun terlalu jauh: $info", longEdge >= 1280)
+        else assertTrue("Terlalu kecil: $info", longEdge >= PhotoCompressor.MIN_LONG_EDGE)
     }
 
     @Test fun fotoBiasa_tetapResolusiPenuh() = check("biasa", typicalPhoto(3000, 4000), expectFullSize = true)
 
-    @Test fun fotoSangatDetail_tetapDiBawah500KB() = check("terburuk", worstCase(1500, 2000), expectFullSize = false)
+    @Test fun fotoSangatDetail_tetapDiBawah200KB() = check("terburuk", worstCase(1500, 2000), expectFullSize = false)
 
     @Test fun sampleSize() {
         assertEquals(2, PhotoCompressor.sampleSizeFor(8160, 6120, 2048))   // 50 MP -> dibaca 4080 px

@@ -62,4 +62,22 @@ class NoteArabicScreenshotTest {
         File("build/screenshots").mkdirs()
         File("build/screenshots/catatan-arab.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    /** Tidak boleh ada baris kosong ekstra di sekitar paragraf Arab. */
+    @Test fun tanpaBarisKosongEkstra() {
+        val arab = "إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ"
+        val text = "Satu\n$arab\nDua\n\nTiga"
+        var lines = -1
+        rule.setContent {
+            Text(
+                MarkdownUtils.parseMarkdown(text, Color.Black),
+                style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+                modifier = Modifier.fillMaxWidth(),
+                onTextLayout = { lines = it.lineCount }
+            )
+        }
+        rule.waitForIdle()
+        // Satu / arab / Dua / (kosong) / Tiga = 5 baris
+        org.junit.Assert.assertEquals(5, lines)
+    }
 }

@@ -160,6 +160,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -284,6 +285,7 @@ import com.penagaya.util.ResponsiveUtils
 import com.penagaya.util.ScreenSize
 import com.penagaya.util.ScreenHeight
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import com.penagaya.util.CalendarUtils
@@ -359,6 +361,12 @@ val customDatePickerTypography @Composable get() = MaterialTheme.typography.copy
         fontSize = 16.sp
     )
 )
+
+/** Tinggi panel Menu: minimal 75% layar, bertambah bila isinya lebih panjang (maks. 95%) agar tidak terpotong. */
+private const val MENU_SHEET_MIN_FRACTION = 0.75f
+private const val MENU_SHEET_MAX_FRACTION = 0.95f
+/** Tinggi panel Catatan: sama dengan panel Menu (75% layar). */
+private const val NOTES_SHEET_FRACTION = MENU_SHEET_MIN_FRACTION
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -809,7 +817,9 @@ fun MainScreen(
                     "appPrefs" to appPrefsMap,
                     "signatures" to signaturesMap,
                     "hijriOffset" to hijriOffset,
-                    "aiApiKey" to aiApiKey
+                    "aiApiKey" to aiApiKey,
+                    // RT/RW Kamera GPS yang tersimpan per lokasi
+                    "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" }
                 )
                 val json = gson.toJson(backupData)
                 
@@ -862,7 +872,8 @@ fun MainScreen(
     }
 
     val isInitialBackupCheck = remember { mutableStateOf(true) }
-    LaunchedEffect(notes, activities, userProfile) {
+    val rtRwChanges by com.penagaya.util.RtRwStore.changes.collectAsState()
+    LaunchedEffect(notes, activities, userProfile, rtRwChanges) {
         if (isInitialBackupCheck.value) {
             isInitialBackupCheck.value = false
             return@LaunchedEffect
@@ -893,6 +904,8 @@ fun MainScreen(
     
     // Bottom Sheet Menu state
     var showSheet by remember { mutableStateOf(false) }
+    // Tinggi panel Menu terakhir (px); panel Catatan memakai tinggi yang persis sama
+    var menuSheetHeightPx by remember { mutableIntStateOf(0) }
     val defaultSheetFraction = when {
         configuration.screenHeightDp < 700 -> 0.94f
         configuration.screenHeightDp < 860 -> 0.90f
@@ -1010,7 +1023,8 @@ fun MainScreen(
     val filterDatePickerState = rememberDatePickerState()
     var showFilterDatePicker by remember { mutableStateOf(false) }
 
-    val printDatePickerState = rememberDatePickerState(initialSelectedDateMillis = System.currentTimeMillis())
+    // Tanggal cetak yang dipilih pengguna (dipakai ekspor PDF maupun Word)
+    var selectedPrintDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showPrintDatePicker by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var exportType by remember { mutableStateOf<String?>(null) }
@@ -1047,7 +1061,7 @@ fun MainScreen(
                     Logger.info("Starting Word export via launcher", "PenagayaApp-UI")
                     AppMonitor.trackButtonClick("MainScreen", "ExportWord")
                     context.contentResolver.openOutputStream(it)?.use { outputStream ->
-                        val selectedPrintDate = printDatePickerState.selectedDateMillis ?: System.currentTimeMillis()
+                        val selectedPrintDate = selectedPrintDateMillis
                         val printDateStr = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(selectedPrintDate))
                         val atasanSignatureFile = if (includeAtasanSignature) java.io.File(context.filesDir, "signature_atasan.png") else null
                         val pegawaiSignatureFile = if (includePegawaiSignature) java.io.File(context.filesDir, "signature_pegawai.png") else null
@@ -1101,7 +1115,7 @@ fun MainScreen(
                             // Fallback: regenerate (e.g. if direct export without preview, though we plan to always preview)
                             // Fallback: regenerate (e.g. if direct export without preview, though we plan to always preview)
                             if (userProfile != null) {
-                                val selectedPrintDate = printDatePickerState.selectedDateMillis ?: System.currentTimeMillis()
+                                val selectedPrintDate = selectedPrintDateMillis
                                 val printDateStr = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(selectedPrintDate))
                                 val atasanSignatureFile = if (includeAtasanSignature) java.io.File(context.filesDir, "signature_atasan.png") else null
                                 val pegawaiSignatureFile = if (includePegawaiSignature) java.io.File(context.filesDir, "signature_pegawai.png") else null
@@ -1347,10 +1361,11 @@ fun MainScreen(
 
     if (showPrintDatePicker) {
         ModernDatePickerDialog(
-            initialDateMillis = printDatePickerState.selectedDateMillis ?: System.currentTimeMillis(),
+            initialDateMillis = selectedPrintDateMillis,
             isDarkTheme = isDarkTheme,
             onDateSelected = { selectedPrintDate ->
                 showPrintDatePicker = false
+                selectedPrintDateMillis = selectedPrintDate
                 // Launch export based on type
                 when (exportType) {
                     "PDF" -> {
@@ -1385,7 +1400,7 @@ fun MainScreen(
                                         previewPdfFile = tempFile
                                         tempPdfFileForExport = tempFile
                                         onPreviewSave = {
-                                            exportPdfLauncher.launch("Laporan Kerja.pdf")
+                                            exportPdfLauncher.launch(com.penagaya.util.LapkinName.of(selectedMonth, selectedYear, activities.map { it.date }) + ".pdf")
                                         }
                                         showPdfPreview = true
                                     }
@@ -1402,7 +1417,7 @@ fun MainScreen(
                             }
                         }
                     }
-                    "WORD" -> exportWordLauncher.launch("Laporan Kerja.docx")
+                    "WORD" -> exportWordLauncher.launch(com.penagaya.util.LapkinName.of(selectedMonth, selectedYear, activities.map { it.date }) + ".docx")
                 }
                 exportType = null
             },
@@ -4121,53 +4136,41 @@ fun MainScreen(
     if (showSheet) {
         val isCompactScreen = configuration.screenHeightDp < 860 || configuration.screenWidthDp < 400
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        
-        LaunchedEffect(showSheet, defaultSheetFraction) {
-            if (showSheet) {
-                currentHeightFraction = defaultSheetFraction
-            }
-        }
+        // Geser-tutup yang mengikuti jari (panel hanya digeser, tinggi tetap → tidak mantul)
+        val menuDrag = rememberSheetDragController { showSheet = false }
         
         ModalBottomSheet(
             onDismissRequest = { showSheet = false },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            containerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFC),
-            scrimColor = Color.Black.copy(alpha = 0.6f),
-            dragHandle = null // Hide default handle to use custom one
+            containerColor = Color.Transparent, // latar digambar oleh isi agar ikut tergeser
+            scrimColor = Color.Black.copy(alpha = 0.6f * (1f - menuDrag.progress)),
+            dragHandle = null, // Hide default handle to use custom one
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+            sheetGesturesEnabled = false
         ) {
-            // Custom Drag Handle Logic
-            val draggableModifier = Modifier.pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        val snapThreshold = (defaultSheetFraction + (1f - defaultSheetFraction) * 0.45f).coerceAtMost(0.96f)
-                        if (currentHeightFraction > snapThreshold) {
-                            currentHeightFraction = 1f
-                        } else if (currentHeightFraction < 0.45f) {
-                            showSheet = false
-                        } else {
-                            currentHeightFraction = defaultSheetFraction
-                        }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        val newHeight = currentHeightFraction - (dragAmount / screenHeightPx.toFloat())
-                        currentHeightFraction = newHeight.coerceIn(0.35f, 1f)
-                    }
-                )
-            }
-
+            // Tinggi panel minimal 75% layar; bila isi lebih panjang (HP kecil/huruf besar) panel ikut
+            // meninggi sampai 95% agar semua tampil. Tanpa animasi ubah-ukuran (tidak memantul).
             Column(
                 modifier = Modifier
-                    .fillMaxHeight(currentHeightFraction)
-                    .animateContentSize() // Smooth resize
+                    .sheetDragContainer(menuDrag)
+                    .onSizeChanged { if (it.height > 0) menuSheetHeightPx = it.height }
+                    .background(
+                        if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFC),
+                        RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                    )
+                    .navigationBarsPadding()
+                    .heightIn(
+                        min = configuration.screenHeightDp.dp * MENU_SHEET_MIN_FRACTION,
+                        max = configuration.screenHeightDp.dp * MENU_SHEET_MAX_FRACTION
+                    )
             ) {
-                // Area tarik tak terlihat (indikator panah dihilangkan); panel tetap bisa ditarik
+                // Area pegangan di atas panel: geser ke bawah, panel ikut jari
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(22.dp)
-                        .then(draggableModifier)
+                        .height(32.dp)
+                        .sheetDragHandle(menuDrag)
                 )
 
                 val sheetScrollState = rememberScrollState()
@@ -4212,7 +4215,7 @@ fun MainScreen(
 
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .verticalScroll(sheetScrollState)
                 ) {
                     // Bagian 1: Kalender & Penanggalan (Indonesia, Hijriah, Jawa)
@@ -4484,11 +4487,13 @@ fun MainScreen(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    AutoSizeText(
                                         text = "0813-3213-9015",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                                        color = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        minScale = 0.6f
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Surface(
@@ -4538,10 +4543,13 @@ fun MainScreen(
 
     // Notes Screen - Shows when notes icon is clicked
     if (showNotesScreen) {
-        val heightAnimatable = remember(currentHeightFraction) { Animatable(currentHeightFraction) }
         val notesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
         
+        val notesDrag = rememberSheetDragController {
+            showNotesScreen = false
+            showSheet = true
+        }
         ModalBottomSheet(
             onDismissRequest = { 
                 showNotesScreen = false
@@ -4549,41 +4557,26 @@ fun MainScreen(
             },
             sheetState = notesSheetState,
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8F9FA),
-            scrimColor = Color.Black.copy(alpha = 0.6f),
-            dragHandle = null // Custom handle provided below
+            containerColor = Color.Transparent, // latar digambar oleh isi agar ikut tergeser
+            scrimColor = Color.Black.copy(alpha = 0.6f * (1f - notesDrag.progress)),
+            dragHandle = null, // Custom handle provided below
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+            sheetGesturesEnabled = false
         ) {
-            // Custom Drag Handle Logic
-            val snapThreshold = (defaultSheetFraction + (1f - defaultSheetFraction) * 0.45f).coerceAtMost(0.96f)
-            val draggableModifier = Modifier.pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        scope.launch {
-                            if (heightAnimatable.value > snapThreshold) {
-                                heightAnimatable.animateTo(1f)
-                                currentHeightFraction = 1f
-                            } else if (heightAnimatable.value < 0.45f) {
-                                showNotesScreen = false
-                                showSheet = true
-                            } else {
-                                heightAnimatable.animateTo(defaultSheetFraction)
-                                currentHeightFraction = defaultSheetFraction
-                            }
-                        }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        val newHeight = heightAnimatable.value - (dragAmount / screenHeightPx.toFloat())
-                        scope.launch {
-                            heightAnimatable.snapTo(newHeight.coerceIn(0.35f, 1f))
-                        }
-                    }
-                )
-            }
-
+            // Tinggi panel 75% layar (sama dengan Menu); geser-tutup mengikuti jari (tidak memantul)
             Column(
                 modifier = Modifier
-                    .fillMaxHeight(heightAnimatable.value)
+                    .sheetDragContainer(notesDrag)
+                    // Tinggi persis sama dengan panel Menu (termasuk area tombol navigasi)
+                    .then(
+                        if (menuSheetHeightPx > 0) Modifier.height(with(LocalDensity.current) { menuSheetHeightPx.toDp() })
+                        else Modifier.fillMaxHeight(NOTES_SHEET_FRACTION)
+                    )
+                    .background(
+                        if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8F9FA),
+                        RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                    )
+                    .navigationBarsPadding()
                     .border(
                         width = 1.dp,
                         brush = Brush.verticalGradient(
@@ -4596,12 +4589,12 @@ fun MainScreen(
                         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
             ) {
-                // Area tarik tak terlihat (indikator panah dihilangkan); panel tetap bisa ditarik
+                // Area pegangan di atas panel: geser ke bawah, panel ikut jari
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(22.dp)
-                        .then(draggableModifier)
+                        .height(32.dp)
+                        .sheetDragHandle(notesDrag)
                 )
 
                 Column(
@@ -5317,14 +5310,14 @@ private fun ModernFeatureGridItem(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
+        // Label mengecil otomatis agar tidak terpotong ("ASN Digi…") saat huruf HP diperbesar
+        AutoSizeText(
             text = title,
             fontSize = if (isCompactScreen) 10.5.sp else 11.5.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF334155),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            minScale = 0.55f
         )
     }
 }
@@ -5512,30 +5505,26 @@ private fun CalendarInfoColumn(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
+            AutoSizeText(
                 text = primaryText,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (primaryText.length > 12) 11.5.sp else 12.5.sp,
-                    color = titleColor
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                fontSize = if (primaryText.length > 12) 11.5.sp else 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                minScale = 0.55f
             )
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            Text(
+            AutoSizeText(
                 text = secondaryText,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 10.5.sp,
-                    color = subtitleColor
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = subtitleColor,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                minScale = 0.55f
             )
         }
     }
@@ -8682,8 +8671,11 @@ fun NoteFullScreenInterface(
                             textStyle = TextStyle(
                                 color = textColor,
                                 fontSize = textSize.sp,
+                                // Paragraf berisi teks Arab mendapat jarak baris sendiri (lihat ArabicText)
                                 lineHeight = (textSize * 1.55f).sp,
-                                textAlign = selectedAlignment
+                                textAlign = selectedAlignment,
+                                // Arah per paragraf mengikuti huruf pertama: paragraf Arab otomatis dari kanan
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Content
                             ),
                             colors = TextFieldDefaults.colors(
                                 focusedContainerColor = Color.Transparent,

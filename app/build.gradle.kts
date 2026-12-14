@@ -20,8 +20,8 @@ configure<ApplicationExtension> {
         applicationId = "com.penagaya"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "2.0.2"
+        versionCode = 5
+        versionName = "2.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -173,8 +173,6 @@ dependencies {
     implementation(libs.itext.layout)
 
     // Ekspor Word
-    implementation(libs.apache.poi)
-    implementation(libs.apache.poi.ooxml)
 
     implementation(libs.gson)
     implementation(libs.androidx.datastore.preferences)

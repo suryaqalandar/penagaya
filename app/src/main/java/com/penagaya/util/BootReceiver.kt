@@ -24,6 +24,9 @@ class BootReceiver : BroadcastReceiver() {
             
             // Jadwalkan ulang notifikasi harian
             ReminderNotificationManager.scheduleDailyActivityReminder(context)
+
+            // Jadwalkan ulang pengingat presensi
+            PresensiReminder.schedule(context)
             
             // Jadwalkan ulang semua reminder dari penyimpanan
             try {

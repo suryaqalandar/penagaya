@@ -174,4 +174,49 @@ Harta benda bisa habis dan kedudukan pasti berganti.
         assertTrue(body, body.contains("2. Menjadi jalan keselamatan"))
         assertTrue(body, body.contains("3. Bukti nyata kesempurnaan iman"))
     }
+
+    /** Kasus nyata (14 Des 2026): butir ke-4 setelah hadits ditulis "1." oleh Gemini → harus 4. */
+    @Test fun butirKeempatSetelahDalil() {
+        val plain = """
+Sabar Bukan Sekadar Menahan Amarah
+
+Untuk memahami sabar secara utuh, ada empat perkara pokok yang perlu dipegang.
+
+1. Hakikat sabar sebagai kendali jiwa
+
+Imam Al-Ghazali merumuskan hakikat sabar dalam kitabnya dengan sangat tajam:
+
+اَلصَّبْرُ عِبَارَةٌ عَنْ ثَبَاتِ بَاعِثِ الدِّيْنِ فِيْ مُقَابَلَةِ بَاعِثِ الشَّهْوَةِ
+Sabar adalah keteguhan dorongan agama dalam menghadapi dorongan hawa nafsu.
+(Imam Al-Ghazali, Ihya' Ulumiddin, juz 4)
+
+Rumusan ini menegaskan bahwa orang yang sabar selalu sadar.
+
+2. Tiga medan ujian kesabaran
+
+Para ulama membagi sabar ke dalam tiga ruang nyata.
+
+3. Ujian sejati ada pada detik pertama
+
+Rasulullah shallallahu alaihi wasallam mengingatkan:
+
+إِنَّمَا الصَّبْرُ عِنْدَ الصَّدْمَةِ الْأُولَى
+Sesungguhnya kesabaran itu hanyalah pada hantaman musibah yang pertama.
+(HR. Al-Bukhari dan Muslim)
+
+Saat kabar buruk datang mengejutkan, di situlah kualitas iman seseorang diuji.
+
+1. Balasan tanpa takaran
+
+Hampir semua amal kebaikan memiliki hitungan pahala tertentu, kecuali sabar. Allah Ta'ala berfirman:
+
+إِنَّمَا يُوَفَّى الصَّابِرُوْنَ أَجْرَهُمْ بِغَيْرِ حِسَابٍ
+Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka tanpa batas.
+(QS. Az-Zumar [39]: 10)
+""".trim()
+        val body = AiTextParser.split(plain).body
+        val nums = Regex("""(?m)^(\d+)\. """).findAll(body).map { it.groupValues[1] }.toList()
+        assertEquals(body, listOf("1", "2", "3", "4"), nums)
+        assertTrue(body, body.contains("4. Balasan tanpa takaran"))
+    }
 }

@@ -18,6 +18,7 @@ on:
           - release
           - debug
           - both
+          - release-uji
 
 permissions:
   contents: write
@@ -103,7 +104,8 @@ jobs:
       - name: Publish Signed APK to GitHub Releases
         if: >-
           steps.signing.outputs.configured == 'true' &&
-          (github.event_name == 'push' || inputs.build_type != 'debug')
+          (github.event_name == 'push' || inputs.build_type != 'debug') &&
+          inputs.build_type != 'release-uji'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

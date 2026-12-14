@@ -138,7 +138,7 @@ class MarkdownVisualTransformation(private val color: Color) : VisualTransformat
         transformedToOriginal.add(rawText.length)
 
         val annotatedString = buildAnnotatedString {
-            append(transformedString.toString())
+            append(ArabicText.displayText(transformedString.toString()))
             addStyle(SpanStyle(color = color), 0, length)
             
             // Teks Arab: paragraf dari kanan & huruf sedikit lebih besar

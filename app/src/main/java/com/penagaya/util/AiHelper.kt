@@ -17,10 +17,11 @@ object AiHelper {
     /** Aturan dalil & rujukan untuk naskah keagamaan (Pendek/Sedang/Panjang). */
     private val DALIL_RULES = """
         ATURAN DALIL & RUJUKAN (WAJIB, TIDAK BOLEH DILANGGAR):
-        1. Setiap ayat Al-Qur'an dan hadis yang dikutip WAJIB disertai teks Arab lengkap berharakat, ditulis pada barisnya sendiri, lalu terjemahannya di baris berikutnya, lalu sumbernya.
-           - Ayat: sebutkan nama surah dan nomor ayat, contoh (QS. Al-Hadid [57]: 7). Teks Arab harus sesuai mushaf Rasm Utsmani.
+        1. Setiap teks Arab yang dikutip WAJIB ditulis lengkap berharakat pada barisnya sendiri, lalu terjemahannya di baris berikutnya, lalu sumbernya. Ini berlaku untuk:
+           - Ayat Al-Qur'an: sebutkan nama surah dan nomor ayat, contoh (QS. Al-Hadid [57]: 7). Teks Arab harus sesuai mushaf Rasm Utsmani.
            - Hadis: sebutkan perawi dan kitabnya beserta nomor hadis bila diketahui, contoh (HR. Muslim no. 2588).
-           - Kutipan kitab ulama berbahasa Arab: sertakan teks Arabnya, nama kitab, dan pengarangnya.
+           - Ibarat/kutipan kitab-kitab mu'tabarah Ahlussunnah wal Jamaah (tafsir, syarah hadis, fikih mazhab empat, akidah Asy'ariyah-Maturidiyah, tasawuf, dll.): WAJIB menyertakan teks Arab aslinya (ibarat), bukan hanya terjemahan atau ringkasan. Sebutkan nama kitab, pengarang, serta juz/halaman bila diketahui, contoh (Imam An-Nawawi, Syarh Shahih Muslim, juz 16, hlm. 114).
+           - Setiap kali menyebut pendapat atau penjelasan seorang ulama dari kitabnya, utamakan mengutip ibarat Arabnya, bukan sekadar menceritakan isinya.
         2. Rujukan WAJIB dari sumber kredibel Ahlussunnah wal Jamaah: Al-Qur'an, Kutubus Sittah dan kitab hadis mu'tabar, kitab tafsir mu'tabar (mis. Ath-Thabari, Al-Qurthubi, Ibnu Katsir, Al-Jalalain, Ar-Razi), serta ulama mazhab empat dan ulama Asy'ariyah-Maturidiyah (mis. Imam An-Nawawi, Ibnu Hajar Al-Asqalani, As-Suyuthi, Al-Ghazali, Wahbah Az-Zuhaili).
         3. DILARANG mengutip, merujuk, atau memakai penilaian (termasuk penilaian derajat hadis) dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Muhammad Nashiruddin Al-Albani, Abdul Aziz bin Baz, Muhammad bin Abdul Wahhab, Muhammad bin Shalih Al-Utsaimin, Shalih Al-Fauzan, dan semua tokoh, lembaga, situs, atau penerbit yang terindikasi berafiliasi dengan kelompok Wahabi. Untuk derajat hadis, gunakan penilaian ulama hadis mu'tabar seperti Imam At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar Al-Asqalani, atau As-Suyuthi.
         4. JANGAN mengarang atau menebak teks Arab, nomor ayat, maupun nomor hadis. Jika tidak yakin redaksi Arab atau sumbernya benar, JANGAN cantumkan dalil itu; pilih dalil lain yang pasti.
@@ -30,7 +31,7 @@ object AiHelper {
     private val DALIL_RULES_RAPIKAN = """
         ATURAN TEKS ARAB & RUJUKAN (WAJIB):
         - Pertahankan seluruh teks Arab (ayat, hadis, kutipan kitab) apa adanya beserta harakatnya; jangan dihapus atau diubah.
-        - Jika teks mengutip ayat atau hadis hanya terjemahannya, lengkapi dengan teks Arab berharakat dan sumbernya (QS. Surah [no]: ayat / HR. Perawi no.), HANYA bila Anda yakin redaksinya benar.
+        - Jika teks mengutip ayat, hadis, atau ibarat kitab mu'tabarah Ahlussunnah wal Jamaah hanya terjemahannya, lengkapi dengan teks Arab berharakat dan sumbernya (QS. Surah [no]: ayat / HR. Perawi no. / Nama kitab, pengarang, juz/halaman), HANYA bila Anda yakin redaksinya benar.
         - Jangan menambahkan rujukan baru dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, Al-Utsaimin, Al-Fauzan, atau tokoh/kelompok Wahabi mana pun.
     """.trimIndent()
 

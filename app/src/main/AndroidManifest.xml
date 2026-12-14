@@ -77,6 +77,10 @@
             android:enabled="true"
             android:exported="false" />
         <receiver
+            android:name=".util.PresensiReminderReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
             android:name=".util.BootReceiver"
             android:enabled="true"
             android:exported="true"
