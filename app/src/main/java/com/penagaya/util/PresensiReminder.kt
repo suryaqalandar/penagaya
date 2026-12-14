@@ -112,7 +112,7 @@ object PresensiReminder {
             }
             Logger.info("Pengingat presensi ${slot.kind} dijadwalkan ${slot.at}", "PenagayaApp-Presensi")
         } catch (e: Exception) {
-            Logger.error("Gagal menjadwalkan pengingat presensi: ${e.message}", "PenagayaApp-Presensi")
+            Logger.error("Gagal menjadwalkan pengingat presensi", e, "PenagayaApp-Presensi")
         }
     }
 
