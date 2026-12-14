@@ -173,8 +173,6 @@ dependencies {
     implementation(libs.itext.layout)
 
     // Ekspor Word
-    implementation(libs.apache.poi)
-    implementation(libs.apache.poi.ooxml)
 
     implementation(libs.gson)
     implementation(libs.androidx.datastore.preferences)

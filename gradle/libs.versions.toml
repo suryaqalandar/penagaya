@@ -11,7 +11,6 @@ camerax = "1.7.0"
 exifinterface = "1.4.2"
 playServicesLocation = "21.4.0"
 itext = "9.8.1"
-poi = "5.2.5"
 gson = "2.15.0"
 datastore = "1.3.0"
 # Tes
@@ -55,8 +54,6 @@ play-services-location = { group = "com.google.android.gms", name = "play-servic
 itext-kernel = { group = "com.itextpdf", name = "kernel", version.ref = "itext" }
 itext-io = { group = "com.itextpdf", name = "io", version.ref = "itext" }
 itext-layout = { group = "com.itextpdf", name = "layout", version.ref = "itext" }
-apache-poi = { group = "org.apache.poi", name = "poi", version.ref = "poi" }
-apache-poi-ooxml = { group = "org.apache.poi", name = "poi-ooxml", version.ref = "poi" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 
