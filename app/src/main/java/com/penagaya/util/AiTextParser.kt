@@ -82,9 +82,9 @@ object AiTextParser {
     private fun cleanTitle(line: String): String {
         var t = line.trim()
         t = t.replace(heading, "")
-        t = t.replace(titleLabel, "")
         t = t.replace(bold, "$2").replace("**", "").replace("__", "")
         t = t.replace(italic, "$1")
+        t = t.trim().replace(titleLabel, "")
         t = t.trim().trim('"', '“', '”', '\'', '*', ' ')
         return t
     }
