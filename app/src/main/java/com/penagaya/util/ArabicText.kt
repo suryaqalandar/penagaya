@@ -1,14 +1,10 @@
 package com.penagaya.util
 
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.em
 
 /**
@@ -66,49 +62,36 @@ object ArabicText {
      * paragraf Arab → rata kanan & RTL; huruf Arab → 1,3× lebih besar.
      */
     /** Ukuran huruf Arab relatif terhadap huruf catatan. */
-    private const val ARABIC_SCALE = 1.15f
+    private const val ARABIC_SCALE = 1.1f
 
     /**
-     * Jarak baris paragraf Arab. Tinggi alami baris Amiri ±1,76× ukuran hurufnya (ascent 1124 +
-     * descent 634 per 1000), jadi 2,3 em (≈ 2× ukuran huruf Arab) menyisakan ruang agar harakat
-     * baris atas dan bawah tidak bertabrakan.
+     * Jarak baris (kelipatan ukuran huruf catatan) untuk catatan yang memuat teks Arab.
+     * Tinggi alami baris Amiri ±1,76× ukuran hurufnya (ascent 1124 + descent 634 per 1000);
+     * pada skala 1,1× itu = 1,93× → dipakai 1,95 agar harakat baris atas & bawah tidak bertabrakan.
      */
-    private const val ARABIC_LINE_HEIGHT_EM = 2.3f
-    /** Paragraf Latin yang memuat kata/kalimat Arab: diberi jarak baris lebih lega juga. */
-    private const val MIXED_LINE_HEIGHT_EM = 2.1f
+    const val ARABIC_LINE_HEIGHT = 1.95f
+    /** Jarak baris normal catatan tanpa teks Arab. */
+    const val NORMAL_LINE_HEIGHT = 1.55f
 
+    fun containsArabicText(text: CharSequence): Boolean {
+        var n = 0
+        for (c in text) if (isArabic(c) && Character.isLetter(c) && ++n >= 2) return true
+        return false
+    }
+
+    /** Kelipatan jarak baris yang aman untuk [text]. */
+    fun lineHeightMultiplier(text: CharSequence): Float =
+        if (containsArabicText(text)) ARABIC_LINE_HEIGHT else NORMAL_LINE_HEIGHT
+
+    /**
+     * Gaya huruf Arab (font Amiri, sedikit lebih besar).
+     *
+     * Arah & rata kanan TIDAK memakai ParagraphStyle: Compose menambahkan baris kosong ekstra di
+     * setiap batas ParagraphStyle bila teks memuat '\n'. Sebagai gantinya Android menentukan arah
+     * per paragraf secara otomatis (TextDirection.Content + TextAlign.Start): paragraf yang diawali
+     * huruf Arab otomatis dari kanan dan rata kanan.
+     */
     fun AnnotatedString.Builder.applyArabicStyles(text: String) {
-        var start = 0
-        while (start <= text.length) {
-            val nl = text.indexOf('\n', start).let { if (it < 0) text.length else it }
-            val paragraph = text.substring(start, nl)
-            // Rentang gaya paragraf MENCAKUP '\n' penutupnya. Tanpa itu, '\n' tersisa menjadi
-            // paragraf kosong tersendiri sehingga muncul baris kosong ekstra di bawah teks Arab.
-            val paragraphEnd = if (nl < text.length) nl + 1 else nl
-            if (paragraph.isNotBlank()) {
-                val arabicLetters = paragraph.count { isArabic(it) && Character.isLetter(it) }
-                if (startsWithArabic(paragraph)) {
-                    addStyle(
-                        ParagraphStyle(
-                            textAlign = TextAlign.Right,
-                            textDirection = TextDirection.Rtl,
-                            lineHeight = ARABIC_LINE_HEIGHT_EM.em,
-                            // Ruang ekstra di bawah baris terakhir dibuang agar terjemah di bawahnya
-                            // tidak terlalu jauh; ruang antar-baris Arab tetap lega.
-                            lineHeightStyle = LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.LastLineBottom
-                            )
-                        ),
-                        start, paragraphEnd
-                    )
-                } else if (arabicLetters >= 2) {
-                    addStyle(ParagraphStyle(lineHeight = MIXED_LINE_HEIGHT_EM.em), start, paragraphEnd)
-                }
-            }
-            if (nl >= text.length) break
-            start = nl + 1
-        }
         arabicRun.findAll(text).forEach { m ->
             if (m.value.count { isArabic(it) && Character.isLetter(it) } >= 2) {
                 addStyle(SpanStyle(fontSize = ARABIC_SCALE.em, fontFamily = amiri), m.range.first, m.range.last + 1)
