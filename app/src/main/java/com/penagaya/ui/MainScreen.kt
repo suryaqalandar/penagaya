@@ -4122,12 +4122,6 @@ fun MainScreen(
         val isCompactScreen = configuration.screenHeightDp < 860 || configuration.screenWidthDp < 400
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         
-        LaunchedEffect(showSheet, defaultSheetFraction) {
-            if (showSheet) {
-                currentHeightFraction = defaultSheetFraction
-            }
-        }
-        
         ModalBottomSheet(
             onDismissRequest = { showSheet = false },
             sheetState = sheetState,
@@ -4136,38 +4130,16 @@ fun MainScreen(
             scrimColor = Color.Black.copy(alpha = 0.6f),
             dragHandle = null // Hide default handle to use custom one
         ) {
-            // Custom Drag Handle Logic
-            val draggableModifier = Modifier.pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        val snapThreshold = (defaultSheetFraction + (1f - defaultSheetFraction) * 0.45f).coerceAtMost(0.96f)
-                        if (currentHeightFraction > snapThreshold) {
-                            currentHeightFraction = 1f
-                        } else if (currentHeightFraction < 0.45f) {
-                            showSheet = false
-                        } else {
-                            currentHeightFraction = defaultSheetFraction
-                        }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        val newHeight = currentHeightFraction - (dragAmount / screenHeightPx.toFloat())
-                        currentHeightFraction = newHeight.coerceIn(0.35f, 1f)
-                    }
-                )
-            }
-
+            // Tinggi panel = setinggi isinya (maks. sesuai defaultSheetFraction), tanpa animasi ubah-ukuran.
+            // Tarik ke bawah memakai gerakan bawaan panel (halus, tidak memantul).
             Column(
-                modifier = Modifier
-                    .fillMaxHeight(currentHeightFraction)
-                    .animateContentSize() // Smooth resize
+                modifier = Modifier.heightIn(max = configuration.screenHeightDp.dp * defaultSheetFraction)
             ) {
-                // Area tarik tak terlihat (indikator panah dihilangkan); panel tetap bisa ditarik
-                Box(
+                // Area tarik tak terlihat di atas panel
+                Spacer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(22.dp)
-                        .then(draggableModifier)
                 )
 
                 val sheetScrollState = rememberScrollState()
@@ -4212,7 +4184,7 @@ fun MainScreen(
 
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .verticalScroll(sheetScrollState)
                 ) {
                     // Bagian 1: Kalender & Penanggalan (Indonesia, Hijriah, Jawa)
