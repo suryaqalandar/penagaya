@@ -82,6 +82,9 @@ object ArabicText {
         while (start <= text.length) {
             val nl = text.indexOf('\n', start).let { if (it < 0) text.length else it }
             val paragraph = text.substring(start, nl)
+            // Rentang gaya paragraf MENCAKUP '\n' penutupnya. Tanpa itu, '\n' tersisa menjadi
+            // paragraf kosong tersendiri sehingga muncul baris kosong ekstra di bawah teks Arab.
+            val paragraphEnd = if (nl < text.length) nl + 1 else nl
             if (paragraph.isNotBlank()) {
                 val arabicLetters = paragraph.count { isArabic(it) && Character.isLetter(it) }
                 if (startsWithArabic(paragraph)) {
@@ -97,10 +100,10 @@ object ArabicText {
                                 trim = LineHeightStyle.Trim.LastLineBottom
                             )
                         ),
-                        start, nl
+                        start, paragraphEnd
                     )
                 } else if (arabicLetters >= 2) {
-                    addStyle(ParagraphStyle(lineHeight = MIXED_LINE_HEIGHT_EM.em), start, nl)
+                    addStyle(ParagraphStyle(lineHeight = MIXED_LINE_HEIGHT_EM.em), start, paragraphEnd)
                 }
             }
             if (nl >= text.length) break
