@@ -218,7 +218,7 @@ object MarkdownUtils {
     fun parseMarkdown(text: String, baseColor: Color): AnnotatedString {
         val formatted = parseMarkdownStructure(text)
         return buildAnnotatedString {
-            append(formatted.cleanText)
+            append(ArabicText.displayText(formatted.cleanText))
             if (length > 0) {
                 addStyle(SpanStyle(color = baseColor), 0, length)
             }

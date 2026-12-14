@@ -7620,11 +7620,7 @@ fun NoteCard(
                     val contentTextColor = if (isDarkTheme) Color.White.copy(alpha = 0.90f) else textColor.copy(alpha = 0.80f)
                     Text(
                         text = MarkdownUtils.parseMarkdown(note.content, contentTextColor),
-                        style = MaterialTheme.typography.bodyMedium.let { st ->
-                            if (com.penagaya.util.ArabicText.containsArabicText(note.content))
-                                st.copy(lineHeight = st.fontSize * com.penagaya.util.ArabicText.ARABIC_LINE_HEIGHT)
-                            else st
-                        },
+                        style = MaterialTheme.typography.bodyMedium,
                         color = contentTextColor,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
@@ -8662,8 +8658,8 @@ fun NoteFullScreenInterface(
                             textStyle = TextStyle(
                                 color = textColor,
                                 fontSize = textSize.sp,
-                                // Lebih lega bila ada teks Arab agar harakat tidak bertabrakan
-                                lineHeight = (textSize * com.penagaya.util.ArabicText.lineHeightMultiplier(content.text)).sp,
+                                // Paragraf berisi teks Arab mendapat jarak baris sendiri (lihat ArabicText)
+                                lineHeight = (textSize * 1.55f).sp,
                                 textAlign = selectedAlignment,
                                 // Arah per paragraf mengikuti huruf pertama: paragraf Arab otomatis dari kanan
                                 textDirection = androidx.compose.ui.text.style.TextDirection.Content
