@@ -126,6 +126,7 @@ object AiHelper {
             - JANGAN menggunakan simbol markdown seperti tanda bintang (*) untuk bold/italic, tanda strip (-), atau tanda pagar (#) untuk heading. Gunakan teks biasa saja.
             - Berikan jarak baris kosong (spasi antar paragraf) yang rapi.
             - Langsung berikan HASIL AKHIR naskah saja tanpa sapaan pembuka atau penutup basa-basi dari asisten AI.
+            - Baris PERTAMA jawaban HANYA berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip, tanpa simbol), lalu satu baris kosong, baru kemudian isi naskah.
 
             Topik/Materi:
             $input
@@ -165,6 +166,7 @@ object AiHelper {
             - JANGAN gunakan simbol markdown (*, **, #, -). Gunakan teks biasa saja.
             - Berikan jarak baris kosong (spasi antar paragraf) yang rapi.
             - Langsung berikan HASIL AKHIR naskah saja tanpa sapaan pembuka atau penutup basa-basi dari asisten AI.
+            - Baris PERTAMA jawaban HANYA berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip, tanpa simbol), lalu satu baris kosong, baru kemudian isi naskah.
 
             Topik/Materi:
             $input
@@ -219,6 +221,7 @@ object AiHelper {
             - JANGAN menggunakan simbol markdown seperti tanda bintang (*) untuk bold/italic, tanda strip (-), atau tanda pagar (#) untuk heading. Gunakan teks biasa saja.
             - Berikan jarak baris kosong (spasi antar paragraf) yang jelas agar teks tampak rapi dan nyaman dibaca.
             - Langsung berikan HASIL AKHIR naskah saja. Jangan berikan pengantar atau penutup basa-basi asisten AI.
+            - Baris PERTAMA jawaban HANYA berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip, tanpa simbol), lalu satu baris kosong, baru kemudian isi naskah.
 
             Topik:
             $input
@@ -254,6 +257,7 @@ object AiHelper {
             - JANGAN gunakan simbol markdown seperti tanda bintang (*) untuk bold/italic, tanda strip (-), atau tanda pagar (#) untuk heading. Gunakan teks biasa saja.
             - Berikan jarak berupa baris kosong (spasi antar paragraf) yang rapi dan nyaman dibaca.
             - Langsung berikan HASIL NASKAH BERSIH & RAPI saja. Jangan pernah menambahkan kalimat pengantar ("Berikut hasil teks yang sudah dirapikan:"), catatan editor, atau kalimat penutup basa-basi apapun.
+            - Baris PERTAMA jawaban HANYA berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip, tanpa simbol), lalu satu baris kosong, baru kemudian isi naskah.
 
             Teks mentah yang perlu dirapikan:
             $input

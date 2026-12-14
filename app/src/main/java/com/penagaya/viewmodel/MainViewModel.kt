@@ -64,6 +64,18 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
     private val _navigateToPusaka = MutableStateFlow(false)
     val navigateToPusaka: StateFlow<Boolean> = _navigateToPusaka.asStateFlow()
 
+    // Teks yang dibagikan dari aplikasi lain → dibuka sebagai catatan baru
+    private val _sharedNoteText = MutableStateFlow<String?>(null)
+    val sharedNoteText: StateFlow<String?> = _sharedNoteText.asStateFlow()
+
+    fun receiveSharedText(text: String) {
+        _sharedNoteText.value = text
+    }
+
+    fun onSharedTextConsumed() {
+        _sharedNoteText.value = null
+    }
+
     fun requestNavigateToPusaka() {
         _navigateToPusaka.value = true
     }

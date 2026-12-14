@@ -89,6 +89,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.ContentPaste
 import com.penagaya.util.NoteAiMode
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.SpanStyle
@@ -163,6 +164,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -887,6 +889,7 @@ fun MainScreen(
     var showNotesScreen by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var selectedNote by remember { mutableStateOf<Note?>(null) }
+    var pendingSharedNoteText by remember { mutableStateOf<String?>(null) }
     var noteTitle by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
     var selectedIconName by remember { mutableStateOf("Note") }
@@ -2397,6 +2400,16 @@ fun MainScreen(
     var showPusakaScreen by rememberSaveable { mutableStateOf(false) }
     var showAsnDigitalScreen by rememberSaveable { mutableStateOf(false) }
     var showSsoKemenagScreen by rememberSaveable { mutableStateOf(false) }
+    // Teks dibagikan dari aplikasi lain (Gemini/Chrome/WhatsApp) → buka editor catatan baru
+    val sharedNoteText by viewModel.sharedNoteText.collectAsState()
+    LaunchedEffect(sharedNoteText) {
+        if (sharedNoteText != null) {
+            pendingSharedNoteText = sharedNoteText
+            selectedNote = null
+            showNoteDialog = true
+            viewModel.onSharedTextConsumed()
+        }
+    }
     val navigateToPusaka by viewModel.navigateToPusaka.collectAsState()
     LaunchedEffect(navigateToPusaka) {
         if (navigateToPusaka) {
@@ -4937,6 +4950,7 @@ fun MainScreen(
             isDarkTheme = isDarkTheme,
             onDismiss = { 
                 showNoteDialog = false
+                pendingSharedNoteText = null
                 showNotesScreen = true
             },
             onShowSheet = { showSheet = true },
@@ -4959,10 +4973,12 @@ fun MainScreen(
                 }
                 backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
                 showNoteDialog = false
+                pendingSharedNoteText = null
                 showNotesScreen = true
             },
             textSize = noteTextSize,
-            onTextSizeChange = { noteTextSize = it }
+            onTextSizeChange = { noteTextSize = it },
+            initialSharedText = pendingSharedNoteText
         )
     }
     
@@ -7687,7 +7703,8 @@ fun NoteFullScreenInterface(
     onShowSheet: () -> Unit = {},
     onSave: (String, String, String, String, String, Float) -> Unit,
     textSize: Float,
-    onTextSizeChange: (Float) -> Unit
+    onTextSizeChange: (Float) -> Unit,
+    initialSharedText: String? = null
 ) {
     // Set the default color based on the theme
     val defaultNoteColor = if (isDarkTheme) "#E0E3EB" else "#3F3A3C"
@@ -7697,6 +7714,52 @@ fun NoteFullScreenInterface(
     var showEditedText by rememberSaveable { mutableStateOf(false) }
     var title by rememberSaveable { mutableStateOf(note?.title ?: "") }
     var content by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(note?.content ?: "")) }
+
+    // ── Hasil AI: tempel sekali ketuk, judul & isi terpisah otomatis ──
+    var awaitingAiResult by rememberSaveable { mutableStateOf(false) }
+    var clipboardAtAsk by rememberSaveable { mutableStateOf(0) }
+    var aiClipCandidate by remember { mutableStateOf<String?>(null) }
+    var aiUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val readClipboard: () -> String? = {
+        runCatching {
+            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+        }.getOrNull()
+    }
+    val applyAiText: (String) -> Unit = { raw ->
+        val parsed = com.penagaya.util.AiTextParser.split(raw)
+        aiUndo = title to content.text
+        if (parsed.title.isNotBlank()) title = parsed.title
+        val body = parsed.body.ifBlank { raw.trim() }
+        content = TextFieldValue(body, selection = TextRange(0))
+        aiClipCandidate = null
+        awaitingAiResult = false
+        clipboardAtAsk = raw.hashCode()
+    }
+    // Kembali dari Gemini: tawarkan tempel bila papan klip berisi teks hasil AI yang baru
+    val noteLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(noteLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && awaitingAiResult) {
+                // Android hanya mengizinkan membaca papan klip saat aplikasi sudah fokus
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    val clip = readClipboard()
+                    if (com.penagaya.util.AiTextParser.looksLikeAiResult(clip) && clip.hashCode() != clipboardAtAsk) {
+                        aiClipCandidate = clip
+                    }
+                }, 500)
+            }
+        }
+        noteLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { noteLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // Teks yang dibagikan dari aplikasi lain (Gemini, Chrome, WhatsApp) → langsung jadi catatan
+    LaunchedEffect(initialSharedText) {
+        if (!initialSharedText.isNullOrBlank() && note == null && title.isBlank() && content.text.isBlank()) {
+            applyAiText(initialSharedText)
+            aiUndo = null
+        }
+    }
     var selectedIconName by rememberSaveable { mutableStateOf(note?.iconName ?: "Note") }
     // Track if the user selected the default color (first palette color)
     var isDefaultColorSelected by rememberSaveable { mutableStateOf(note?.color == null || note?.color == "#3F3A3C" || note?.color == "#E0E3EB") }
@@ -7937,6 +8000,9 @@ fun NoteFullScreenInterface(
                                         }
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                     } else {
+                                        clipboardAtAsk = readClipboard()?.hashCode() ?: 0
+                                        awaitingAiResult = true
+                                        aiClipCandidate = null
                                         com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
                                     }
                                 }
@@ -8111,6 +8177,58 @@ fun NoteFullScreenInterface(
                                     onClick = { handleAiAction(NoteAiMode.RAPIKAN_TEKS) },
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
                                 )
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)
+                                )
+
+                                // Option 5: Tempel hasil AI dari papan klip (judul & isi dipisah otomatis)
+                                DropdownMenuItem(
+                                    text = {
+                                        Column(modifier = Modifier.padding(vertical = 2.dp)) {
+                                            Text(
+                                                text = "Tempel Hasil AI",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4F46E5)
+                                            )
+                                            Text(
+                                                text = "Judul & isi dari teks salinan dipisah otomatis",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                                fontSize = 11.5.sp,
+                                                lineHeight = 15.sp
+                                            )
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.18f) else Color(0xFFEEF2FF),
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    Icons.Default.ContentPaste,
+                                                    contentDescription = null,
+                                                    tint = if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4F46E5),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        showAiMenu = false
+                                        val clip = readClipboard()
+                                        if (clip.isNullOrBlank()) {
+                                            Toast.makeText(context, "Papan klip kosong. Salin dulu jawaban dari Gemini.", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            applyAiText(clip)
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                                )
                             }
                         }
 
@@ -8245,6 +8363,55 @@ fun NoteFullScreenInterface(
                         .background(Color.Transparent),
                     verticalArrangement = Arrangement.Top
                 ) {
+                    // Banner hasil AI: tempel sekali ketuk / urungkan
+                    val aiBannerText = when {
+                        aiClipCandidate != null -> "Hasil AI siap ditempel. Judul & isi dipisah otomatis."
+                        aiUndo != null -> "Hasil AI sudah ditempel."
+                        else -> null
+                    }
+                    if (aiBannerText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.55f) else Color(0xFFEEF2FF),
+                            border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.4f) else Color(0xFFC7D2FE)),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoAwesome, contentDescription = null,
+                                    tint = if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4F46E5),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    aiBannerText,
+                                    fontSize = 12.5.sp,
+                                    color = if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (aiClipCandidate != null) {
+                                    TextButton(onClick = { aiClipCandidate?.let(applyAiText) }) {
+                                        Text("Tempel", fontWeight = FontWeight.Bold)
+                                    }
+                                    IconButton(onClick = { aiClipCandidate = null; awaitingAiResult = false }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(18.dp))
+                                    }
+                                } else {
+                                    TextButton(onClick = {
+                                        aiUndo?.let { (t, c) -> title = t; content = TextFieldValue(c) }
+                                        aiUndo = null
+                                    }) { Text("Urungkan") }
+                                    IconButton(onClick = { aiUndo = null }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Formatting Selection Toolbar (when text is highlighted)
                     androidx.compose.animation.AnimatedVisibility(
                         visible = !content.selection.collapsed,
@@ -8480,7 +8647,7 @@ fun NoteFullScreenInterface(
                             },
                             placeholder = {
                                 Text(
-                                    "Mulai mengetik...",
+                                    "Mulai mengetik… atau tulis topik lalu ketuk Tanya AI",
                                     color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
                                     fontSize = textSize.sp
                                 )
