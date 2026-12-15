@@ -1013,7 +1013,7 @@ private fun share(context: Context, text: String) {
 
 /** Kartu "Sumber yang dibaca" di bawah jawaban: teks Arab dan Latin dipisah baris, tautan rapi. */
 @Composable
-private fun SourcesCard(
+internal fun SourcesCard(
     items: List<PenaAi.SourceItem>, isDarkTheme: Boolean, textColor: Color, subColor: Color, border: Color
 ) {
     val context = LocalContext.current
