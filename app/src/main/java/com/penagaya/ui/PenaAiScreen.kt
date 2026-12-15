@@ -927,9 +927,14 @@ private fun KeyRow(
                                 checking = true; status = null
                                 scope.launch {
                                     try {
-                                        PenaAi.testKey(context, provider, key)
+                                        val check = PenaAi.testKey(context, provider, key)
                                         AiPreferences.addKey(context, provider, key)
-                                        Toast.makeText(context, "Kunci ${provider.label} ke-${saved.size + 1} aktif", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            if (check.verified) "Kunci ${provider.label} ke-${saved.size + 1} aktif"
+                                            else "Kunci disimpan. Koneksi sedang lambat, kunci akan diuji saat dipakai.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
                                         key = ""
                                         onSaved()
                                     } catch (e: Exception) {

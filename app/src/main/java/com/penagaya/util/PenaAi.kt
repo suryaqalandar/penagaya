@@ -475,16 +475,41 @@ object PenaAi {
     }
 
     /** Uji satu kunci; kembali nama model yang dipakai. */
-    suspend fun testKey(context: Context, provider: Provider, key: String): String {
-        val model = when (provider) {
-            Provider.GEMINI -> model(context, key, refresh = true)
-            Provider.CLAUDE -> claudeModels(context, key, refresh = true).first()
-            Provider.OPENAI -> openAiModels(context, key, refresh = true).first()
+    /** Hasil uji kunci: [verified] = false bila koneksi terlalu lambat untuk memastikan (kunci tetap boleh disimpan). */
+    data class KeyCheck(val verified: Boolean)
+
+    /**
+     * Uji kunci secara ringan: cukup meminta daftar model (tanpa membuat jawaban, tanpa memakai kuota).
+     * Kunci salah → galat; koneksi lambat → dicoba sekali lagi, lalu [KeyCheck.verified] = false.
+     */
+    suspend fun testKey(context: Context, provider: Provider, key: String): KeyCheck = withContext(Dispatchers.IO) {
+        val k = key.trim()
+        val (url, headers) = when (provider) {
+            Provider.GEMINI -> "$BASE/models?pageSize=1" to mapOf("x-goog-api-key" to k)
+            Provider.CLAUDE -> "https://api.anthropic.com/v1/models?limit=1" to mapOf("x-api-key" to k, "anthropic-version" to "2023-06-01")
+            Provider.OPENAI -> "https://api.openai.com/v1/models" to mapOf("Authorization" to "Bearer $k")
         }
-        val reply = StringBuilder()
-        providerStream(context, provider, key, listOf(Message("user", "Jawab satu kata saja: siap")), null).collect { reply.append(it) }
-        if (reply.isBlank()) throw PenaAiException("Kunci diterima tetapi AI tidak memberi jawaban. Coba lagi.")
-        return model
+        var lastTimeout: Exception? = null
+        repeat(2) { attempt ->
+            try {
+                val c = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 12_000; readTimeout = 15_000
+                    headers.forEach { (h, v) -> setRequestProperty(h, v) }
+                }
+                val code = c.responseCode
+                val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
+                c.disconnect()
+                if (code in 200..299) return@withContext KeyCheck(true)
+                throw httpError(provider, code, body)
+            } catch (e: java.net.SocketTimeoutException) {
+                lastTimeout = e
+            } catch (e: java.net.UnknownHostException) {
+                throw PenaAiException("Tidak ada koneksi internet.")
+            }
+            if (attempt == 0) kotlinx.coroutines.delay(1_000)
+        }
+        Logger.info("Pena AI: uji kunci ${provider.label} lambat (${lastTimeout?.message}), disimpan tanpa verifikasi", "PenaAi")
+        KeyCheck(false)
     }
 
     private fun httpError(p: Provider, code: Int, body: String): PenaAiException {
