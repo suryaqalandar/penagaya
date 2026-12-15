@@ -171,11 +171,32 @@ object PenaAiSources {
     fun refsIn(text: String): List<Ref> = AYAT_TAG.findAll(text).mapNotNull { parseRef(it.groupValues[1]) }.distinctBy { it.key }.toList()
 
     /** Ganti penanda dengan teks Arab + terjemah + rujukan. Ayat yang belum termuat ditampilkan "memuat…". */
-    fun expand(text: String): String = onOwnLines(AYAT_TAG.replace(previewNukil(text)) { m ->
+    fun expand(text: String): String = spaceQuotationParagraphs(onOwnLines(AYAT_TAG.replace(previewNukil(text)) { m ->
         val ref = parseRef(m.groupValues[1]) ?: return@replace "⚠️ (rujukan ayat tidak valid: ${m.groupValues[1].trim()})"
         val v = cachedVerse(ref) ?: return@replace "⏳ Memuat ${ref.label} dari mushaf…"
         "$BLOCK_START${v.arabic}\n${v.translation}\n(${ref.label})$BLOCK_END"
-    })
+    }))
+
+    /** Satu baris kosong pada peralihan aksara di badan jawaban; metadata sumber tetap utuh. */
+    internal fun spaceQuotationParagraphs(text: String): String {
+        val body = text.substringBefore(PenaAi.SOURCES_HEADER)
+        val lines = body.lines()
+        val out = mutableListOf<String>()
+        var previousArabic: Boolean? = null
+        var blanks = 0
+        for (line in lines) {
+            if (line.isBlank()) { blanks++; continue }
+            val first = line.firstOrNull(Char::isLetter)
+            val arabic = first != null && Character.UnicodeScript.of(first.code) == Character.UnicodeScript.ARABIC
+            val gap = if (previousArabic != null && previousArabic != arabic) 1 else blanks
+            repeat(gap) { out.add("") }
+            out.add(line)
+            previousArabic = arabic
+            blanks = 0
+        }
+        repeat(blanks) { out.add("") }
+        return out.joinToString("\n") + text.removePrefix(body)
+    }
 
     private const val BLOCK_START = "\u2063\u2060"
     private const val BLOCK_END = "\u2060\u2063"
@@ -200,6 +221,10 @@ object PenaAiSources {
             i = (e + BLOCK_END.length).coerceAtMost(text.length)
             // sisa kalimat sesudahnya (mis. ", yang mengingatkan …") turun ke baris baru
             while (i < text.length && (text[i] == ' ' || text[i] == ',' )) i++
+            if (i < text.length && text[i] == '.' && (i + 1 == text.length || text[i + 1].isWhitespace())) {
+                i++
+                while (i < text.length && (text[i] == ' ' || text[i] == '\t')) i++
+            }
             if (i < text.length && text[i] != '\n') sb.append('\n')
         }
         return sb.toString()
@@ -292,6 +317,16 @@ object PenaAiSources {
             if (vol.isNotBlank() && vol != "0") append(", juz $vol")
             if (page.isNotBlank() && page != "0") append(", hlm. $page")
         }
+        // Ejaan judul dan pengarang dicocokkan dengan katalog manuskrip Chester Beatty.
+        val readerCitation: String get() {
+            if (book.trim() != "حسن التنبه لما ورد في التشبه" || author.trim() != "نجم الدين الغزي") return arabicCitation
+            return buildString {
+                append("(Najm al-Dīn al-Ghazzī, Ḥusn al-Tanabbuh limā Warada fī al-Tasyabbuh")
+                if (vol.isNotBlank() && vol != "0") append(", juz ").append(vol)
+                if (page.isNotBlank() && page != "0") append(", hlm. ").append(page)
+                append(")")
+            }
+        }
         /** Rujukan seluruhnya berhuruf Arab (satu baris, tanpa campuran Latin). */
         val arabicCitation get() = buildString {
             append("("); append(book); append(" — "); append(author)
@@ -372,6 +407,16 @@ object PenaAiSources {
         return cleanQuote(page.substring(start, stop))
     }
 
+    private val translatedQuote = Regex(NUKIL_TAG.pattern + """(?:[ \t]*\r?\n[ \t]*Artinya:[ \t]*([^\r\n]+))?""")
+    private val manualCitation = Regex("""(?im)^\s*\((?:Tafsir\b[^()\n]*|[^()\n]*\b(?:juz|hlm\.)\s*\d[^()\n]*)\)\s*$""")
+
+    internal fun hasRepeatedCitation(text: String): Boolean = translatedQuote.findAll(text).any { quote ->
+        val after = text.substring(quote.range.last + 1).trimStart().lineSequence()
+        val following = after.take(4).takeWhile { !it.startsWith("{{") }.toList()
+        following.firstOrNull { it.isNotBlank() }?.let { manualCitation.matches(it.trim()) } == true ||
+            (quote.groups[3] == null && following.filter(String::isNotBlank).getOrNull(1)?.let { manualCitation.matches(it.trim()) } == true)
+    }
+
     data class NukilResult(val text: String, val unresolved: List<String>)
 
     /**
@@ -380,12 +425,14 @@ object PenaAiSources {
      */
     fun resolveNukil(text: String, labeled: Map<String, Labeled>): NukilResult {
         val unresolved = mutableListOf<String>()
-        val out = NUKIL_TAG.replace(text) { m ->
+        val out = translatedQuote.replace(text) { m ->
             val label = m.groupValues[1]; val quote = m.groupValues[2].trim()
             val order = listOfNotNull(labeled[label]?.let { label to it }) + labeled.filterKeys { it != label }.toList()
             for ((_, src) in order) {
                 val exact = locate(src.text, quote) ?: continue
-                return@replace "$BLOCK_START$exact\n${src.citation}$BLOCK_END"
+                val translation = m.groups[3]?.value?.trim()
+                val excerpt = if (translation == null) exact else "$exact\nArtinya: $translation"
+                return@replace "$BLOCK_START$excerpt\n${src.citation}$BLOCK_END"
             }
             unresolved += quote
             ""

@@ -178,7 +178,7 @@ class PenaAiTest {
         val r = PenaAiSources.resolveNukil("Beliau berkata {{NUKIL K3|كان لي أخت فقيرة هجرتها وكنت لا أحنو عليها\nArtinya: ...", labeled)
         assertTrue(!r.text.contains("{{"))
         assertTrue(r.text.contains("Beliau berkata\nكَانَ لِي أُخْتٌ"))
-        assertTrue(r.text.contains("(الزواجر — ابن حجر الهيتمي، ج ٢، ص ١٣٠)\nArtinya"))
+        assertTrue(r.text.contains("Artinya: ...\n(الزواجر — ابن حجر الهيتمي، ج ٢، ص ١٣٠)"))
     }
 
     @Test fun nukilPresisiAwalAkhirKalimat() {
@@ -196,5 +196,20 @@ class PenaAiTest {
         assertTrue(got, got.endsWith("على المؤثر"))
         assertTrue(got, !got.contains("حياة القلب"))
         assertTrue(got, !got.contains("(١)"))
+    }
+
+    @Test fun tandaBacaSesudahBlokDanJarakArabLatin() {
+        val src = PenaAiSources
+        val rendered = src.expand("Pengantar\n\n\n{{NUKIL K1|قال أهل العلم}}. Kalimat berikutnya.")
+        assertEquals("Pengantar\n\nقال أهل العلم\n\nKalimat berikutnya.", rendered)
+        val heading = PenaAi.SOURCES_HEADER + "\n• Tajuk — https://example.org"
+        assertEquals("Teks\n\nقال أهل العلم\n\nArtinya.\n\n" + heading,
+            src.spaceQuotationParagraphs("Teks\nقال أهل العلم\n\n\nArtinya.\n\n" + heading))
+    }
+
+    @Test fun mendeteksiPengulanganRujukanSesudahTerjemahan() {
+        val quote = "{{NUKIL T1|قال أهل العلم}}\nArtinya: Para ahli ilmu berkata."
+        assertTrue(PenaAiSources.hasRepeatedCitation(quote + "\n\n(Tafsir Al-Jalalain, QS. 3:190)"))
+        assertTrue(!PenaAiSources.hasRepeatedCitation(quote + "\n\nPembahasan berikutnya."))
     }
 }
