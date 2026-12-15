@@ -641,7 +641,8 @@ object PenaAi {
                         runCatching {
                             val ed = PenaAiSources.TAFSIR.first { it.slug == slug }
                             val t = PenaAiSources.tafsir(context, slug, r.surah, r.from)
-                            "${ed.name} atas ${r.label}" to t.take(1600)
+                            val link = PenaAiSources.tafsirUrl(slug, r.surah, r.from)
+                            "${ed.name} atas ${r.label}" to (t.take(1600) to link)
                         }.getOrNull()
                     }
                 }
@@ -661,7 +662,7 @@ object PenaAi {
                 }
                 if (ts.isNotEmpty()) {
                     appendLine("TAFSIR:")
-                    ts.forEachIndexed { i, (name, t) -> appendLine("[T${i + 1}] $name:\n$t") }
+                    ts.forEachIndexed { i, (name, t) -> appendLine("[T${i + 1}] $name:\n${t.first}") }
                 }
                 if (ks.isNotEmpty()) {
                     appendLine("IBARAT KITAB MU'TABAR (dari perpustakaan turath.io):")
@@ -683,7 +684,7 @@ object PenaAi {
                 }
                 if (ts.isNotEmpty()) {
                     appendLine("TAFSIR:")
-                    ts.forEachIndexed { i, (name, t) -> appendLine("[T${i + 1}] $name:\n$t") }
+                    ts.forEachIndexed { i, (name, t) -> appendLine("[T${i + 1}] $name:\n${t.first}") }
                 }
                 if (ks.isNotEmpty()) {
                     appendLine("IBARAT KITAB (perpustakaan turath.io):")
@@ -700,10 +701,10 @@ object PenaAi {
             Prepared(
                 geminiBlock = geminiBlock,
                 contextBlock = block,
-                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second } + ks.map { it.text } + nu.map { it.text },
+                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.text } + nu.map { it.text },
                 kitab = ks,
                 nu = nu,
-                tafsirUsed = ts.map { it.first }
+                tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name }
             )
         }
 
@@ -734,7 +735,7 @@ object PenaAi {
                 val hlm = Regex(""",\s*hlm\.\s*([^,]+)""").find(cite)?.groupValues?.get(1)?.trim()
                 cite = cite.replace(Regex(""",\s*juz\s*[^,]+"""), "").replace(Regex(""",\s*hlm\.\s*[^,]+"""), "").trim()
                 val detail = listOfNotNull(juz?.let { "Juz $it" }, hlm?.let { "Hlm. $it" }).joinToString(" · ")
-                SourceItem(cite, detail, url, cite.contains(Regex("[\u0600-\u06FF]")))
+                SourceItem(cite, detail, url ?: PenaAiSources.tafsirUrlFromTitle(cite), cite.contains(Regex("[\u0600-\u06FF]")))
             }
     }
 

@@ -175,6 +175,25 @@ object PenaAiSources {
 
     data class TafsirEdition(val slug: String, val name: String, val arabic: Boolean)
 
+    /** Halaman tafsir aslinya di web (tafsir.app; At-Tafsir Al-Wasith di quran.com). */
+    fun tafsirUrl(slug: String, surah: Int, ayah: Int): String? {
+        val app = mapOf(
+            "ar-tafsir-al-jalalayn" to "jalalayn", "ar-tafsir-al-tabari" to "tabari", "ar-tafseer-al-qurtubi" to "qurtubi",
+            "ar-tafsir-ibn-kathir" to "ibn-katheer", "ar-tafsir-al-baghawi" to "baghawi", "tafsir-al-razi" to "alrazi",
+            "tafsir-al-baydawi" to "albaydawee", "tafsir-al-nasafi" to "alnasafi", "tafsir-al-alusi" to "alaloosi"
+        )
+        app[slug]?.let { return "https://tafsir.app/$it/$surah/$ayah" }
+        if (slug == "ar-tafsir-al-wasit") return "https://quran.com/$surah/$ayah/tafsirs/ar-tafsir-al-wasit"
+        return null
+    }
+
+    /** Dari baris sumber lama "Tafsir Ath-Thabari atas QS. Al-Kahf [18]: 66" → tautan tafsirnya. */
+    fun tafsirUrlFromTitle(title: String): String? {
+        val m = Regex("""^(.+?) atas QS\. .*\[(\d+)\]: (\d+)""").find(title.trim()) ?: return null
+        val ed = TAFSIR.firstOrNull { it.name == m.groupValues[1].trim() } ?: return null
+        return tafsirUrl(ed.slug, m.groupValues[2].toInt(), m.groupValues[3].toInt())
+    }
+
     /** Tafsir mu'tabar Ahlussunnah wal Jamaah saja (tafsir dari tokoh yang dilarang tidak disediakan). */
     val TAFSIR = listOf(
         TafsirEdition("ar-tafsir-al-jalalayn", "Tafsir Al-Jalalain", true),

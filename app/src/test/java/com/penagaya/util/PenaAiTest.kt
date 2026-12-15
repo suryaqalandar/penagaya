@@ -73,4 +73,14 @@ class PenaAiTest {
         assertEquals("وقال: دب إليكم داء الأمم", PenaAiSources.cleanIbarat("١٢٦٦ - ٣٩١٧ - وقال: دب إليكم داء الأمم"))
         assertEquals("الحسد والبغضاء", PenaAiSources.cleanIbarat("الحسد والبغضاء"))
     }
+
+    @Test fun tafsirPunyaTautanSumber() {
+        assertEquals("https://tafsir.app/tabari/18/66", PenaAiSources.tafsirUrl("ar-tafsir-al-tabari", 18, 66))
+        assertEquals("https://quran.com/18/66/tafsirs/ar-tafsir-al-wasit", PenaAiSources.tafsirUrl("ar-tafsir-al-wasit", 18, 66))
+        // baris sumber lama (tanpa tautan) tetap mendapat tautan
+        val items = PenaAi.parseSources("x\n\n${PenaAi.SOURCES_HEADER}\n• Tafsir Al-Jalalain atas QS. Al-Kahf [18]: 66")
+        assertEquals("https://tafsir.app/jalalayn/18/66", items[0].url)
+        // semua kitab tafsir di daftar punya tautan
+        PenaAiSources.TAFSIR.forEach { assertTrue(it.name, PenaAiSources.tafsirUrl(it.slug, 1, 1) != null) }
+    }
 }

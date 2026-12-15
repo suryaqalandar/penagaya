@@ -654,6 +654,11 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
                 if (t != null) TextButton(onClick = {
                     copy(context, "${edition.name}, ${S.SURAH[ref.surah - 1]} [${ref.surah}]: $ayah\n\n$t")
                 }) { Text("Salin") }
+                S.tafsirUrl(edition.slug, ref.surah, ayah)?.let { link ->
+                    TextButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }) { Text("Sumber ↗") }
+                }
                 TextButton(onClick = onDismiss) { Text("Tutup") }
             }
         }
@@ -1000,7 +1005,11 @@ private fun SourcesCard(
                     Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
                     it.url?.let { url ->
                         Text(
-                            if (url.contains("nu.or.id")) "Baca di NU Online ↗" else "Buka kitab ↗", fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
+                            when {
+                                url.contains("nu.or.id") -> "Baca di NU Online ↗"
+                                url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
+                                else -> "Buka kitab ↗"
+                            }, fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                             }.padding(horizontal = 6.dp, vertical = 3.dp)
