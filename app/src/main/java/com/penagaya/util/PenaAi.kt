@@ -747,8 +747,8 @@ object PenaAi {
         4. "hukum": true bila permintaan menanyakan hukum fikih atau persoalan ibadah/muamalah/munakahat yang lazim dibahas di bahtsul masail (misalnya "bagaimana hukumnya …", "bolehkah …", "sahkah …"); selain itu false.
         5. "hadis": potongan matan hadis yang relevan (maksimal 3), BERBAHASA ARAB tanpa harakat, 3-6 kata yang pasti tertulis di matan hadisnya, misalnya "إنما الأعمال بالنيات". Hanya hadis yang kamu yakini ada.
         Bila permintaan tidak membutuhkan dalil (misalnya menyusun uraian kegiatan Lapkin, merapikan teks, atau pertanyaan umum), kosongkan semua daftar dan isi "hukum": false.
-        6. "targetQaul": tentukan jumlah nukilan ulama yang dibutuhkan untuk menjawab permintaan. Pilih 0 untuk terjemahan atau pertanyaan yang cukup dijawab langsung, 1 untuk satu pendapat, dan lebih bila pengguna membutuhkan perbandingan atau meminta jumlah tertentu.
-        Jawab HANYA JSON: {"targetQaul": 0, "ayat": [], "tafsir": [], "kitab": [], "hadis": [], "hukum": false, "bidang": "umum"}
+        6. "targetQaul": tentukan jumlah nukilan ulama yang dibutuhkan untuk menjawab permintaan. Untuk permintaan keagamaan MINIMAL 2; pilih lebih bila pengguna membutuhkan perbandingan atau meminta jumlah tertentu. Pilih 0 hanya untuk permintaan yang bukan keagamaan.
+        Jawab HANYA JSON: {"targetQaul": 2, "ayat": [], "tafsir": [], "kitab": [], "hadis": [], "hukum": false, "bidang": "umum"}
 
         Permintaan pengguna:
         ${question.take(4000)}
@@ -902,7 +902,7 @@ object PenaAi {
 
     /** Perintah perbaikan: ganti kutipan Arab yang tidak ditemukan di kitab mana pun. */
     internal fun revisionPrompt(
-        missing: List<String>, needIbarat: Boolean = false, toQuote: List<String> = emptyList(), atLeast: Int = 3,
+        missing: List<String>, needIbarat: Boolean = false, toQuote: List<String> = emptyList(), atLeast: Int = MIN_QAUL,
         ayat: List<Pair<String, String>> = emptyList()
     ): String = buildString {
         if (ayat.isNotEmpty()) {
@@ -997,7 +997,8 @@ object PenaAi {
         }.orEmpty()
         val probes = quotes.map { PenaAiSources.probe(it) }.filter { it.isNotBlank() }
         val quoted = pool.filter { s -> probes.any { s.norm.contains(it) } }
-        val required = minOf(prepared?.targetQaul ?: 0, pool.size)
+        // Jawaban keagamaan (ada tafsir/kitab yang dibaca) wajib menukil minimal MIN_QAUL qaul dari kitab berbeda
+        val required = minOf(maxOf(prepared?.targetQaul ?: 0, MIN_QAUL), pool.size)
         val notQuoted = pool.filter { it !in quoted }.map { it.label }
         val needIbarat = quoted.size < required
         if (quotes.isEmpty() && !needIbarat && ayatQuotes.isEmpty() && r0.unresolved.isEmpty() && !duplicateCitation) return answer to prepared
@@ -1050,7 +1051,11 @@ object PenaAi {
         "lalu sarankan menanyakan persoalan ini kepada kiai, LBM NU, atau KUA setempat."
 
     /** Kewajiban menyertakan teks Arab asli tafsir, ibarat kitab, dan qaul ulama dari sumber terverifikasi. */
-    const val IBARAT_RULE = "Pilih nukilan yang menjawab persoalan. Sesuaikan jumlahnya dengan permintaan; bandingkan pendapat bila perbedaannya penting. " +
+    /** Batas bawah nukilan qaul ulama untuk setiap jawaban keagamaan. */
+    const val MIN_QAUL = 2
+
+    const val IBARAT_RULE = "WAJIB menukil MINIMAL 2 qaul ulama dari kitab yang BERBEDA di SUMBER TERVERIFIKASI untuk setiap jawaban keagamaan (fikih, akidah, akhlak, tafsir, dan lainnya); jawaban tidak boleh hanya berisi Al-Qur'an dan hadis, dan pendapat ulama tidak boleh hanya berupa kesimpulan berbahasa Indonesia. Bila sumber relevan kurang dari 2, nukil yang ada. " +
+        "Pilih nukilan yang menjawab persoalan. Tambah jumlahnya sesuai permintaan; bandingkan pendapat bila perbedaannya penting. " +
         "Bedakan ayat, matan hadis, dan penjelasan ulama. Salin bagian inti qaul persis dari sumber yang dibaca, terjemahkan, lalu jelaskan kaitannya. Cantumkan satu rujukan per nukilan."
 
     const val SOURCES_HEADER = "Sumber yang dibaca Pena AI:"
