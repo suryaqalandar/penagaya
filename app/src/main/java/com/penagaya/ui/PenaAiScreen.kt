@@ -185,6 +185,17 @@ fun PenaAiScreen(
                     messages[idx] = PenaAi.Message("model", sb.toString())
                 }
                 if (sb.isBlank()) error = "Pena AI tidak memberi jawaban. Coba ulangi pertanyaan."
+                else {
+                    // Tahap pemeriksaan: kutipan Arab dicocokkan ke kitab; yang tidak ditemukan diganti
+                    val (checked, p2) = PenaAi.verifyAndRevise(
+                        context, key, apiHistory, sb.toString(), prepared,
+                        onStage = { stage = it },
+                        onText = { t -> messages[idx] = PenaAi.Message("model", t) }
+                    )
+                    sb.setLength(0); sb.append(checked)
+                    messages[idx] = PenaAi.Message("model", checked)
+                    prepared = p2
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // dihentikan pengguna: simpan jawaban sejauh ini
             } catch (e: Exception) {

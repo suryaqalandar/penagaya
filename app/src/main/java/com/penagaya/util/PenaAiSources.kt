@@ -247,7 +247,10 @@ object PenaAiSources {
 
     data class KitabHit(
         val bookId: Int, val pageId: Int, val book: String, val author: String, val authorId: Int,
-        val vol: String, val page: String, val text: String
+        val vol: String, val page: String, val text: String,
+        val catId: Int = 0,
+        /** Teks halaman utuh (untuk pemeriksaan kutipan); [text] hanya potongannya. */
+        val full: String = text
     ) {
         val url get() = "https://turath.io/book/$bookId?page=$pageId"
         val citation get() = buildString {
@@ -259,7 +262,10 @@ object PenaAiSources {
 
     /** Buang nomor urut/nomor hadis di awal baris ibarat (mis. "١٢٦٦ - ٣٩١٧ - وقال:" → "وقال:"). */
     internal fun cleanIbarat(s: String): String =
-        s.lines().joinToString("\n") { line ->
+        s.lines()
+            // Penilaian Al-Albani yang disisipkan di sebagian cetakan kitab hadis (mis. "[حكم الألباني] : صحيح") dibuang
+            .filterNot { it.contains("الألباني") || it.contains("الالباني") }
+            .joinToString("\n") { line ->
             line.replace(Regex("""^\s*(?:[(\[]?[0-9\u0660-\u0669]+[)\]]?\s*[-–—/.:]\s*)+"""), "").trimEnd()
         }.replace(Regex("\n{3,}"), "\n\n").trim()
 
@@ -279,7 +285,8 @@ object PenaAiSources {
             if (text.length < 40) return@mapNotNull null
             KitabHit(
                 o.optInt("book_id"), meta.optInt("page_id"), meta.optString("book_name"), author, o.optInt("author_id"),
-                meta.optString("vol"), meta.optString("page"), text.take(1400)
+                meta.optString("vol"), meta.optString("page"), text.take(1400),
+                catId = o.optInt("cat_id"), full = text
             )
         }
     }
@@ -322,13 +329,102 @@ object PenaAiSources {
         return MODERN_ASWAJA.any { name.contains(it) }
     }
 
-    suspend fun searchKitab(context: Context, query: String): List<KitabHit> = coroutineScope {
+    /** Kategori Turath. */
+    const val CAT_SUNNAH = 6
+    const val CAT_SYAFII = 16
+
+    /** Kitab fikih Syafi'i yang lazim dikaji di pesantren (ID Turath = ID Maktabah Syamilah); diutamakan. */
+    val PESANTREN_BOOKS = setOf(
+        35120, 11327, 963, 6121, 6140, 6146, 9059, 3565, 11444, 12036, 21598, 21599, 21603, 21843, 11468, 30130,
+        2186, 499, 12096, 9973, 26535, 1655, 1142, 9851, 6157, 21848, 37344, 9472, 1956, 10639
+    )
+
+    /** Kitab hadis induk: Kutubus Sittah, Muwaththa', Musnad Ahmad, Mustadrak. */
+    val HADITH_BOOKS = setOf(
+        735, 1284, 1681, 1376, 1727, 711, 1726, 654, 117359, 1435, 1363, 7895, 829, 1339, 1198, 1194, 98138,
+        1699, 28107, 25794, 98139, 2266, 1200, 1424
+    )
+
+    /** Urutan: kitab pesantren, kitab hadis induk, fikih Syafi'i, lainnya. */
+    internal fun rank(hits: List<KitabHit>): List<KitabHit> = hits.sortedBy { h ->
+        when {
+            h.bookId in PESANTREN_BOOKS -> 0
+            h.bookId in HADITH_BOOKS -> 1
+            h.catId == CAT_SYAFII -> 2
+            else -> 3
+        }
+    }
+
+    suspend fun searchKitab(context: Context, query: String, catId: Int? = null): List<KitabHit> = coroutineScope {
         val q = URLEncoder.encode(query, "UTF-8")
-        val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3"), "k_$q".take(120), persist = false)
-        val hits = parseTurath(raw).take(12)
+        val cat = catId?.let { "&cat_id=$it" }.orEmpty()
+        val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3$cat"), "k_${catId ?: 0}_$q".take(120), persist = false)
+        val hits = parseTurath(raw).take(16)
         val deaths = hits.map { it.authorId }.distinct()
             .map { id -> async { id to deathYear(context, id) } }.awaitAll().toMap()
-        hits.filter { h -> deaths[h.authorId]?.let { it >= 0 && authorOk(h.author, it) } ?: false }
+        rank(hits.filter { h -> deaths[h.authorId]?.let { it >= 0 && authorOk(h.author, it) } ?: false })
+    }
+
+    /** Hadis dicari di kitab-kitab sunnah; kitab induk didahulukan. */
+    suspend fun searchHadith(context: Context, matan: String): List<KitabHit> =
+        searchKitab(context, matan, CAT_SUNNAH).sortedBy { if (it.bookId in HADITH_BOOKS) 0 else 1 }
+
+    // ---------- Pemeriksaan kutipan Arab ----------
+
+    /** Huruf Arab tanpa harakat/tatwil, alif/ya/ta marbuthah diseragamkan, tanda baca dibuang. */
+    internal fun normalizeArabic(s: String): String = s
+        .replace(Regex("[\u064B-\u065F\u0670\u0640\u06D6-\u06ED]"), "")
+        .replace(Regex("[أإآٱ]"), "ا").replace('ى', 'ي').replace('ة', 'ه').replace('ؤ', 'و').replace('ئ', 'ي')
+        .replace(Regex("[^\u0621-\u064A\\s]"), " ")
+        .replace(Regex("\\s+"), " ").trim()
+
+    /** Baris teks Arab (hadis/ibarat) yang ditulis AI sendiri, paling banyak [max]. Ayat bertanda tidak ikut. */
+    internal fun arabicQuotes(answer: String, max: Int = 8): List<String> =
+        answer.lines().map { it.trim() }
+            .filter { line ->
+                if (line.contains("{{AYAT")) return@filter false
+                val letters = line.count { it.isLetter() }
+                val arabic = line.count { it in '\u0600'..'\u06FF' }
+                letters > 0 && arabic * 10 >= letters * 7 && normalizeArabic(line).split(' ').count { it.length > 1 } >= 4
+            }
+            .distinctBy { normalizeArabic(it) }
+            .take(max)
+
+    /** Potongan 5 kata dari tengah kutipan (bagian yang paling khas). */
+    internal fun probe(quote: String): String {
+        val w = normalizeArabic(quote).split(' ').filter { it.isNotBlank() }
+        if (w.size <= 5) return w.joinToString(" ")
+        val start = ((w.size - 5) / 2).coerceAtLeast(0)
+        return w.subList(start, start + 5).joinToString(" ")
+    }
+
+    data class QuoteCheck(val found: List<KitabHit>, val missing: List<String>)
+
+    /**
+     * Periksa setiap kutipan Arab di [answer]: sudah ada di sumber yang dibaca ([known]) → aman;
+     * bila belum, cari di Turath (kitab umum dan kitab hadis). Yang ketemu ditambahkan sebagai rujukan,
+     * yang tidak ketemu dikembalikan sebagai [QuoteCheck.missing].
+     */
+    suspend fun verifyQuotes(context: Context, answer: String, known: List<String>): QuoteCheck = coroutineScope {
+        val knownNorm = known.map { normalizeArabic(it) }
+        val quotes = arabicQuotes(answer)
+        val results = quotes.map { q ->
+            async {
+                val pr = probe(q)
+                if (pr.isBlank() || knownNorm.any { it.contains(pr) }) return@async q to (true to null)
+                val hits = runCatching {
+                    val a = async { runCatching { searchKitab(context, pr) }.getOrDefault(emptyList()) }
+                    val b = async { runCatching { searchHadith(context, pr) }.getOrDefault(emptyList()) }
+                    rank(b.await() + a.await())
+                }.getOrDefault(emptyList())
+                val hit = hits.firstOrNull { normalizeArabic(it.full).contains(pr) }
+                q to ((hit != null) to hit)
+            }
+        }.awaitAll()
+        QuoteCheck(
+            found = results.mapNotNull { it.second.second }.distinctBy { it.bookId to it.pageId },
+            missing = results.filter { !it.second.first }.map { it.first }
+        )
     }
 
 

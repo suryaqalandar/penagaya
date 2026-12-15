@@ -102,4 +102,26 @@ class PenaAiTest {
         assertEquals("تكملة حاشية ابن عابدين", PenaAiSources.searchTitle("تكملة حاشية ابن عابدين = قرة عيون الأخيار تكملة رد المحتار - ط الفكر — نجل ابن عابدين"))
         assertTrue(PenaAiSources.mirrors("https://islam.nu.or.id/syariah/x", "y").isEmpty())
     }
+
+    @Test fun pemeriksaanKutipanArab() {
+        assertEquals("انما الاعمال بالنيات", PenaAiSources.normalizeArabic("إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ،"))
+        val answer = "Judul\n\n{{AYAT 2:275}}\n\nإِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى\nArtinya: amal tergantung niat.\n(HR. Bukhari no. 1)"
+        val q = PenaAiSources.arabicQuotes(answer)
+        assertEquals(1, q.size)
+        assertEquals(5, PenaAiSources.probe(q[0]).split(' ').size)
+        // baris Latin campur sedikit Arab tidak dianggap kutipan
+        assertTrue(PenaAiSources.arabicQuotes("Kata الحسد artinya dengki dan iri hati yang tercela").isEmpty())
+    }
+
+    @Test fun penilaianAlbaniDibuang() {
+        val t = PenaAiSources.cleanIbarat("حدثنا قتيبة قال حدثنا الليث\n[حكم الألباني] : صحيح\nعن النبي صلى الله عليه وسلم")
+        assertTrue(!t.contains("الألباني"))
+        assertTrue(t.contains("حدثنا قتيبة"))
+    }
+
+    @Test fun kitabPesantrenDidahulukan() {
+        fun h(id: Int, cat: Int) = PenaAiSources.KitabHit(id, 1, "b", "a", 1, "1", "1", "t", cat)
+        val r = PenaAiSources.rank(listOf(h(1, 17), h(2, 16), h(11327, 16), h(735, 6)))
+        assertEquals(listOf(11327, 735, 2, 1), r.map { it.bookId })
+    }
 }

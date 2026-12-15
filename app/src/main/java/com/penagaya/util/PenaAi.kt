@@ -650,8 +650,9 @@ object PenaAi {
         2. "tafsir": ayat yang perlu dijelaskan dengan tafsir (maksimal 2, format sama). Isi hanya bila permintaan meminta makna/penjelasan ayat atau tafsir.
         3. "kitab": 3 sampai 5 frasa pencarian BERBAHASA ARAB (2-5 kata, tanpa harakat) yang kemungkinan tertulis persis di kitab-kitab turats Ahlussunnah wal Jamaah, misalnya potongan matan hadis, istilah fikih, atau ungkapan ulama tentang topik ini.
         4. "hukum": true bila permintaan menanyakan hukum fikih atau persoalan ibadah/muamalah/munakahat yang lazim dibahas di bahtsul masail (misalnya "bagaimana hukumnya …", "bolehkah …", "sahkah …"); selain itu false.
+        5. "hadis": potongan matan hadis yang relevan (maksimal 3), BERBAHASA ARAB tanpa harakat, 3-6 kata yang pasti tertulis di matan hadisnya, misalnya "إنما الأعمال بالنيات". Hanya hadis yang kamu yakini ada.
         Bila permintaan tidak membutuhkan dalil (misalnya menyusun uraian kegiatan Lapkin, merapikan teks, atau pertanyaan umum), kosongkan semua daftar dan isi "hukum": false.
-        Jawab HANYA JSON: {"ayat": [], "tafsir": [], "kitab": [], "hukum": false}
+        Jawab HANYA JSON: {"ayat": [], "tafsir": [], "kitab": [], "hadis": [], "hukum": false}
 
         Permintaan pengguna:
         ${question.take(4000)}
@@ -672,9 +673,11 @@ object PenaAi {
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
             val tafsirRefs = jsonList(plan, "tafsir").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(2)
             val queries = jsonList(plan, "kitab").take(5)
+            val hadisQueries = jsonList(plan, "hadis").take(3)
+            val fiqh = plan.optBoolean("hukum", false)
             val geminiKey = keys.gemini?.trim()?.takeIf { it.isNotEmpty() }
             val askNu = plan.optBoolean("hukum", false) && geminiKey != null
-            if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && !askNu) {
+            if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && !askNu) {
                 return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
             }
 
@@ -694,11 +697,22 @@ object PenaAi {
                     }
                 }
             }
-            val kitabJobs = queries.map { q -> async { runCatching { PenaAiSources.searchKitab(context, q) }.getOrDefault(emptyList()) } }
+            // Pertanyaan fikih: cari dulu di kitab fikih Syafi'i (kitab pesantren didahulukan), lalu kitab umum sebagai pembanding
+            val kitabJobs = queries.map { q ->
+                async {
+                    val syafii = if (fiqh) async { runCatching { PenaAiSources.searchKitab(context, q, PenaAiSources.CAT_SYAFII) }.getOrDefault(emptyList()) } else null
+                    val umum = runCatching { PenaAiSources.searchKitab(context, q) }.getOrDefault(emptyList())
+                    val s = syafii?.await().orEmpty()
+                    PenaAiSources.rank(s.take(2) + umum.take(2))
+                }
+            }
+            val hadisJobs = hadisQueries.map { q -> async { runCatching { PenaAiSources.searchHadith(context, q) }.getOrDefault(emptyList()) } }
 
             val vs = verses.awaitAll().filterNotNull()
             val ts = tafsirJobs.awaitAll().filterNotNull()
             val ks = kitabJobs.awaitAll().flatMap { it.take(3) }.distinctBy { it.bookId to it.pageId }.take(9)
+            val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
+                .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
             val nu = nuJob?.await().orEmpty()
 
             val block = buildString {
@@ -715,13 +729,17 @@ object PenaAi {
                     appendLine("IBARAT KITAB MU'TABAR (dari perpustakaan turath.io):")
                     ks.forEachIndexed { i, k -> appendLine("[K${i + 1}] ${k.citation}:\n${k.text}") }
                 }
+                if (hs.isNotEmpty()) {
+                    appendLine("HADIS DARI KITAB INDUKNYA (salin matan & sebut perawi/nomor sesuai teks ini):")
+                    hs.forEachIndexed { i, k -> appendLine("[H${i + 1}] ${k.citation}:\n${k.text}") }
+                }
                 if (nu.isNotEmpty()) {
                     appendLine("BAHTSUL MASAIL NU ONLINE:")
                     nu.forEachIndexed { i, a -> appendLine("[N${i + 1}] ${a.title}:\n${a.text.take(3500)}") }
                 }
                 appendLine()
                 if (nu.isNotEmpty()) appendLine(NU_RULE)
-                append("Bila mengutip ibarat dari [T] atau [K], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
+                append("Bila mengutip ibarat atau hadis dari [T], [K], atau [H], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
             }
             val geminiBlock = buildString {
                 appendLine("SUMBER TERVERIFIKASI (gunakan yang relevan; salin teks Arab persis):")
@@ -737,23 +755,73 @@ object PenaAi {
                     appendLine("IBARAT KITAB (perpustakaan turath.io):")
                     ks.forEachIndexed { i, k -> appendLine("[K${i + 1}] ${k.citation} (${k.url}):\n${k.text}") }
                 }
+                if (hs.isNotEmpty()) {
+                    appendLine("HADIS DARI KITAB INDUKNYA:")
+                    hs.forEachIndexed { i, k -> appendLine("[H${i + 1}] ${k.citation} (${k.url}):\n${k.text}") }
+                }
                 if (nu.isNotEmpty()) {
                     appendLine("BAHTSUL MASAIL NU ONLINE:")
                     nu.forEachIndexed { i, a -> appendLine("[N${i + 1}] ${a.title} (${a.url}):\n${a.text.take(3500)}") }
                 }
                 appendLine()
                 if (nu.isNotEmpty()) appendLine(NU_RULE)
-                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. Bila mengutip ibarat dari [T] atau [K], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
+                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. Bila mengutip ibarat atau hadis dari [T], [K], atau [H], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
             }
             Prepared(
                 geminiBlock = geminiBlock,
                 contextBlock = block,
-                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.text } + nu.map { it.text },
-                kitab = ks,
+                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
+                kitab = ks + hs,
                 nu = nu,
                 tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name }
             )
         }
+
+    /** Perintah perbaikan: ganti kutipan Arab yang tidak ditemukan di kitab mana pun. */
+    internal fun revisionPrompt(missing: List<String>): String = buildString {
+        appendLine("Teks Arab berikut di jawabanmu tidak ditemukan di kitab mana pun dalam perpustakaan rujukan:")
+        missing.forEach { appendLine("- ${it.take(300)}") }
+        appendLine()
+        append("Tulis ulang jawabanmu secara utuh dengan susunan yang sama. Ganti setiap kutipan di atas dengan dalil yang ada di SUMBER TERVERIFIKASI ")
+        append("(salin persis), atau dengan hadis/ibarat lain yang kamu yakini redaksinya benar; bila tidak ada penggantinya, hapus kutipan itu beserta terjemahannya. ")
+        append("Jangan menyebut bahwa ada kutipan yang diganti atau dihapus.")
+    }
+
+    /**
+     * Tahap pemeriksaan: setiap teks Arab hadis/ibarat di [answer] dicocokkan dengan sumber yang dibaca dan
+     * dicari di Turath. Yang ketemu ditambahkan ke daftar sumber; bila ada yang tidak ketemu, AI diminta
+     * menulis ulang sekali dengan dalil terverifikasi. Kembali: jawaban akhir + sumber yang diperbarui.
+     */
+    suspend fun verifyAndRevise(
+        context: Context, keys: Keys, history: List<Message>, answer: String, prepared: Prepared?,
+        onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
+    ): Pair<String, Prepared?> {
+        if (PenaAiSources.arabicQuotes(answer).isEmpty()) return answer to prepared
+        onStage("Memeriksa kutipan di kitab…")
+        val known = prepared?.sourceTexts.orEmpty()
+        val check = runCatching { PenaAiSources.verifyQuotes(context, answer, known) }.getOrNull() ?: return answer to prepared
+        var p = prepared.withKitab(check.found)
+        if (check.missing.isEmpty()) return answer to p
+        onStage("Mengganti kutipan yang tidak ditemukan…")
+        val sb = StringBuilder()
+        runCatching {
+            stream(context, keys, history + Message("model", answer) + Message("user", revisionPrompt(check.missing)))
+                .collect { sb.append(it); onText(sb.toString()) }
+        }
+        val revised = sb.toString().trim()
+        if (revised.length < answer.length / 3) return answer to p // perbaikan gagal: pakai jawaban semula
+        // Kutipan di jawaban baru pun dicarikan rujukannya
+        runCatching { PenaAiSources.verifyQuotes(context, revised, known + check.found.map { it.full }) }.getOrNull()
+            ?.let { p = p.withKitab(it.found) }
+        return revised to p
+    }
+
+    private fun Prepared?.withKitab(extra: List<PenaAiSources.KitabHit>): Prepared? {
+        if (extra.isEmpty()) return this
+        val base = this ?: Prepared("", emptyList(), emptyList(), emptyList())
+        val merged = (base.kitab + extra).distinctBy { it.bookId to it.pageId }
+        return base.copy(kitab = merged, sourceTexts = base.sourceTexts + extra.map { it.full })
+    }
 
     const val SOURCES_HEADER = "Sumber yang dibaca Pena AI:"
 
