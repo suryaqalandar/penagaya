@@ -51,7 +51,13 @@ object PenaAi {
             - Kamu tidak dapat mengoperasikan aplikasi: tidak bisa melakukan presensi, mengisi portal, atau mengirim apa pun atas nama pengguna. Jangan berpura-pura melakukannya.
             - Gunakan format rapi: judul di baris pertama bila menulis naskah, poin bernomor bila perlu, dan pisahkan teks Arab dari terjemahannya.
 
+            ${AiHelper.articleStyleRules}
+
             ${AiHelper.dalilRules}
+
+            ATURAN KHUSUS AYAT AL-QUR'AN DI PENA AI (MENGGANTIKAN ATURAN PENULISAN TEKS ARAB AYAT DI ATAS):
+            - Jangan menulis sendiri teks Arab maupun terjemah ayat Al-Qur'an. Tulis penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}} atau {{AYAT 94:5-6}}) pada barisnya sendiri; aplikasi mengisinya dengan teks Rasm Utsmani dan terjemah Kemenag dari mushaf terverifikasi.
+            - Teks Arab hadis dan ibarat kitab utamakan dari SUMBER TERVERIFIKASI yang diberikan aplikasi, disalin persis. Kutipan Arab yang tidak ada di sumber akan ditandai aplikasi agar dicek pengguna.
         """.trimIndent()
 
     fun friendlyError(e: Throwable): String = when {
@@ -190,6 +196,128 @@ object PenaAi {
             break
         }
     }.flowOn(Dispatchers.IO)
+
+    /** Satu jawaban utuh (tanpa mengalir), mis. untuk rencana pencarian berformat JSON. */
+    suspend fun generate(context: Context, apiKey: String, prompt: String, json: Boolean): String = withContext(Dispatchers.IO) {
+        val m = model(context, apiKey)
+        val c = open("$BASE/models/$m:generateContent", apiKey, "POST")
+        c.doOutput = true
+        val root = JSONObject(body(listOf(Message("user", prompt)), null))
+        val gen = root.getJSONObject("generationConfig").put("temperature", 0.2)
+        if (json) gen.put("responseMimeType", "application/json")
+        c.outputStream.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
+        val code = c.responseCode
+        val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
+        c.disconnect()
+        if (code !in 200..299) throw errorFor(code, txt)
+        chunkText(txt)
+    }
+
+    // ---------- Fase 2: dalil terverifikasi ----------
+
+    data class Prepared(
+        val contextBlock: String,
+        val sourceTexts: List<String>,
+        val kitab: List<PenaAiSources.KitabHit>,
+        val tafsirUsed: List<String>
+    ) {
+        val isEmpty get() = contextBlock.isBlank()
+    }
+
+    private fun planPrompt(question: String) = """
+        Kamu perencana riset dalil untuk asisten penyuluh agama Islam (Ahlussunnah wal Jamaah).
+        Dari permintaan pengguna di bawah, tentukan:
+        1. "ayat": ayat Al-Qur'an yang paling relevan sebagai dalil (maksimal 4), format "surah:ayat" atau "surah:ayatAwal-ayatAkhir", contoh "2:153", "94:5-6". Hanya yang benar-benar kamu yakini nomornya.
+        2. "tafsir": ayat yang perlu dijelaskan dengan tafsir (maksimal 2, format sama). Isi hanya bila permintaan meminta makna/penjelasan ayat atau tafsir.
+        3. "kitab": 2 sampai 3 frasa pencarian BERBAHASA ARAB (2-5 kata, tanpa harakat) yang kemungkinan tertulis persis di kitab-kitab turats Ahlussunnah wal Jamaah, misalnya potongan matan hadis, istilah fikih, atau ungkapan ulama tentang topik ini.
+        Bila permintaan tidak membutuhkan dalil (misalnya menyusun uraian kegiatan Lapkin, merapikan teks, atau pertanyaan umum), kosongkan semua daftar.
+        Jawab HANYA JSON: {"ayat": [], "tafsir": [], "kitab": []}
+
+        Permintaan pengguna:
+        ${question.take(4000)}
+    """.trimIndent()
+
+    private fun jsonList(o: JSONObject, key: String): List<String> =
+        o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
+
+    /** Tahap 1–2: rencanakan lalu ambil ayat, tafsir, dan ibarat kitab. Gagal sebagian tidak menggagalkan jawaban. */
+    suspend fun prepare(context: Context, apiKey: String, question: String, onStage: (String) -> Unit = {}): Prepared =
+        kotlinx.coroutines.coroutineScope {
+            onStage("Merencanakan dalil…")
+            val plan = runCatching {
+                val raw = generate(context, apiKey, planPrompt(question), json = true)
+                JSONObject(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1))
+            }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
+
+            val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
+            val tafsirRefs = jsonList(plan, "tafsir").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(2)
+            val queries = jsonList(plan, "kitab").take(3)
+            if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty()) {
+                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
+            }
+
+            onStage("Mengambil ayat dari mushaf dan mencari ibarat kitab…")
+            val verses = ayat.map { r -> async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
+            val tafsirJobs = tafsirRefs.flatMap { r ->
+                listOf("in-tafsir-jalalayn", "ar-tafsir-al-tabari").map { slug ->
+                    async {
+                        runCatching {
+                            val ed = PenaAiSources.TAFSIR.first { it.slug == slug }
+                            val t = PenaAiSources.tafsir(context, slug, r.surah, r.from)
+                            "${ed.name} atas ${r.label}" to t.take(1600)
+                        }.getOrNull()
+                    }
+                }
+            }
+            val kitabJobs = queries.map { q -> async { runCatching { PenaAiSources.searchKitab(context, q) }.getOrDefault(emptyList()) } }
+
+            val vs = verses.awaitAll().filterNotNull()
+            val ts = tafsirJobs.awaitAll().filterNotNull()
+            val ks = kitabJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }.take(5)
+
+            val block = buildString {
+                appendLine("SUMBER TERVERIFIKASI DARI APLIKASI (gunakan yang relevan saja):")
+                if (vs.isNotEmpty()) {
+                    appendLine("AYAT AL-QUR'AN (tulis penandanya saja, teks Arab & terjemah diisi aplikasi):")
+                    vs.forEach { v -> appendLine("- {{AYAT ${v.ref.key}}} = ${v.ref.label}: ${v.translation.take(400)}") }
+                }
+                if (ts.isNotEmpty()) {
+                    appendLine("TAFSIR:")
+                    ts.forEachIndexed { i, (name, t) -> appendLine("[T${i + 1}] $name:\n$t") }
+                }
+                if (ks.isNotEmpty()) {
+                    appendLine("IBARAT KITAB MU'TABAR (dari perpustakaan turath.io):")
+                    ks.forEachIndexed { i, k -> appendLine("[K${i + 1}] ${k.citation}:\n${k.text}") }
+                }
+                appendLine()
+                append("Bila mengutip ibarat dari [T] atau [K], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
+            }
+            Prepared(
+                contextBlock = block,
+                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second } + ks.map { it.text },
+                kitab = ks,
+                tafsirUsed = ts.map { it.first }
+            )
+        }
+
+    /** Pastikan semua ayat bertanda di jawaban sudah dimuat dari mushaf (untuk ditampilkan/diekspor). */
+    suspend fun loadVerses(context: Context, text: String) {
+        PenaAiSources.refsIn(text).forEach { r -> runCatching { PenaAiSources.verse(context, r) } }
+    }
+
+    /** Tahap 3 (setelah jawaban selesai): tandai kutipan Arab yang tak terverifikasi dan tambahkan daftar rujukan. */
+    fun finalize(answer: String, prepared: Prepared?): String {
+        val sources = prepared?.sourceTexts ?: emptyList()
+        val marked = PenaAiSources.markUnverified(answer.trimEnd(), sources)
+        val p = prepared ?: return marked
+        if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty()) return marked
+        return buildString {
+            append(marked)
+            append("\n\nSumber yang dibaca Pena AI:")
+            p.tafsirUsed.forEach { append("\n• ").append(it) }
+            p.kitab.forEach { k -> append("\n• ").append(k.citation).append(" — ").append(k.url) }
+        }
+    }
 
     // ---------- Riwayat obrolan ----------
 

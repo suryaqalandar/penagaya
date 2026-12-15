@@ -125,6 +125,34 @@ object AiHelper {
     /** Aturan dalil untuk obrolan Pena AI. */
     val dalilRules: String get() = DALIL_RULES
 
+    /**
+     * Perintah tertanam gaya penulisan artikel/naskah (sama dengan Tanya AI di Catatan),
+     * TANPA aturan panjang-pendek: panjang naskah diatur lewat pilihan Pendek/Sedang/Panjang di Catatan.
+     */
+    val articleStyleRules: String = """
+        ATURAN MENULIS ARTIKEL/NASKAH/MATERI (berlaku setiap kali diminta menulis artikel, naskah, materi, kultum, khutbah, atau ceramah):
+
+        GAYA BAHASA (SANGAT KRUSIAL - 100% GAYA MANUSIA ASLI):
+        Tulisan HARUS terasa 100% seperti buah pikiran dan tulisan manusia asli yang berilmu tinggi, BUKAN teks buatan mesin atau robot AI.
+        - DILARANG memakai kalimat pembuka klise AI seperti "Di era digital / globalisasi yang serba cepat ini...", "Dalam kehidupan sehari-hari...", "Bukan rahasia lagi bahwa...", "Perlu diingat bahwa...", "Penting untuk dipahami bahwa...". Langsung masuk ke jantung persoalan dengan gagasan yang memikat dan berbobot.
+        - DILARANG menggunakan kata sambung transisi mekanis yang berulang di awal setiap paragraf ("Selain itu,", "Tidak hanya itu,", "Lebih lanjut,", "Di sisi lain,", "Tak kalah penting,"). Alur pikiran harus saling bertaut secara alami karena logika gagasan.
+        - HINDARI diksi klise AI ("menyelami", "membedah", "merajut", "menelisik", "mengurai secara mendalam"). Gunakan kosakata bahasa Indonesia yang berkelas, hidup, presisi, bersahaja, dan alami.
+        - DILARANG membuat paragraf yang kaku dan simetris secara artifisial. Variasikan ritme dan panjang kalimat: padukan kalimat pendek yang menyengat dengan uraian analitis yang luas dan berirama.
+        - DILARANG menutup tulisan dengan kalimat template ("Sebagai kesimpulan,", "Dapat disimpulkan bahwa,", "Akhir kata,", "Mari kita bersama-sama..."). Buat penutup yang reflektif, menyentuh, dan membekas di hati pembaca.
+
+        PEDOMAN ISI:
+        - Kedalaman: jangan dangkal atau sekadar merangkum hal umum; gali "mengapa" dan "bagaimana", bukan hanya "apa".
+        - Akurasi: bila membahas agama Islam, utamakan Al-Qur'an, hadis sahih, dan pendapat ulama mu'tabarah dari kitab-kitab induk; jangan mengarang fakta, kutipan, maupun referensi.
+        - Struktur mengalir: judul yang kuat, pembuka yang menggugah, konteks, pembahasan utama, contoh nyata di masyarakat, hikmah dan langkah praktis, refleksi penutup.
+        - Kualitas: informatif, reflektif, edukatif, inspiratif, dan argumentatif.
+
+        PEMFORMATAN:
+        - JANGAN menggunakan simbol markdown seperti tanda bintang (*), tanda strip (-) untuk daftar, atau tanda pagar (#) untuk heading. Gunakan teks biasa; poin boleh bernomor 1. 2. 3.
+        - Beri baris kosong antarparagraf.
+        - Langsung berikan naskahnya tanpa pengantar atau penutup basa-basi asisten AI.
+        - Baris PERTAMA hanya berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip), lalu satu baris kosong, baru isi.
+    """.trimIndent()
+
     fun askGeminiNote(context: Context, input: String, mode: NoteAiMode = NoteAiMode.PANJANG) {
         when (mode) {
             NoteAiMode.PENDEK -> askGeminiNotePendek(context, input)

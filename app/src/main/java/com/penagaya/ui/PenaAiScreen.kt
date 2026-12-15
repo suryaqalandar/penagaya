@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Refresh
@@ -122,6 +123,9 @@ fun PenaAiScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
+    var stage by remember { mutableStateOf<String?>(null) } // tahap kerja saat menyiapkan dalil
+    var versesTick by remember { mutableStateOf(0) } // naik saat ayat selesai dimuat dari mushaf
+    var tafsirRefs by remember { mutableStateOf<List<com.penagaya.util.PenaAiSources.Ref>?>(null) }
     val listState = rememberLazyListState()
 
     fun persist() {
@@ -140,8 +144,15 @@ fun PenaAiScreen(
         val idx = messages.lastIndex
         streaming = scope.launch {
             val sb = StringBuilder()
+            var prepared: PenaAi.Prepared? = null
             try {
-                PenaAi.stream(context, key, history).collect { part ->
+                // Tahap 1-2: cari ayat (mushaf), tafsir, dan ibarat kitab mu'tabar sebelum menulis
+                val question = history.last().text
+                prepared = runCatching { PenaAi.prepare(context, key, question) { stage = it } }.getOrNull()
+                stage = "Menulis jawaban…"
+                val apiHistory = if (prepared == null || prepared.isEmpty) history
+                else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
+                PenaAi.stream(context, key, apiHistory).collect { part ->
                     sb.append(part)
                     messages[idx] = PenaAi.Message("model", sb.toString())
                 }
@@ -151,7 +162,14 @@ fun PenaAiScreen(
             } catch (e: Exception) {
                 error = PenaAi.friendlyError(e)
             } finally {
+                stage = null
                 if (sb.isBlank()) messages.removeAt(idx)
+                else {
+                    // Tahap 3: tandai kutipan Arab yang tak terverifikasi + daftar sumber, lalu muat ayat
+                    val final = PenaAi.finalize(sb.toString(), prepared)
+                    messages[idx] = PenaAi.Message("model", final)
+                    scope.launch { PenaAi.loadVerses(context, final); versesTick++ }
+                }
                 streaming = null
                 persist()
             }
@@ -306,12 +324,13 @@ fun PenaAiScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = PenaGreen)
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Pena AI sedang menulis…", fontSize = 13.sp, color = subColor)
+                                        Text(stage ?: "Pena AI sedang menulis…", fontSize = 13.sp, color = subColor)
                                     }
                                 } else {
+                                    val shown = remember(m.text, versesTick) { com.penagaya.util.PenaAiSources.expand(m.text) }
                                     SelectionContainer {
                                         Text(
-                                            MarkdownUtils.parseMarkdown(m.text, textColor),
+                                            MarkdownUtils.parseMarkdown(shown, textColor),
                                             fontSize = 14.sp, lineHeight = 21.sp, color = textColor
                                         )
                                     }
@@ -320,9 +339,14 @@ fun PenaAiScreen(
                         }
                         if (!isLive && m.text.isNotEmpty()) {
                             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                SmallAction(Icons.Default.ContentCopy, "Salin", subColor) { copy(context, m.text) }
-                                SmallAction(Icons.Default.NoteAdd, "Jadikan Catatan", subColor) { onSaveAsNote(m.text) }
-                                SmallAction(Icons.Default.Share, "Bagikan", subColor) { share(context, m.text) }
+                                val full = { com.penagaya.util.PenaAiSources.expand(m.text) }
+                                SmallAction(Icons.Default.ContentCopy, "Salin", subColor) { copy(context, full()) }
+                                SmallAction(Icons.Default.NoteAdd, "Catatan", subColor) { onSaveAsNote(full()) }
+                                SmallAction(Icons.Default.Share, "Bagikan", subColor) { share(context, full()) }
+                                val refs = com.penagaya.util.PenaAiSources.refsIn(m.text)
+                                if (refs.isNotEmpty()) {
+                                    SmallAction(Icons.Default.MenuBook, "Tafsir", subColor) { tafsirRefs = refs }
+                                }
                                 if (i == messages.lastIndex) {
                                     SmallAction(Icons.Default.Refresh, "Ulangi", subColor) {
                                         messages.removeAt(i); runReply()
@@ -379,6 +403,16 @@ fun PenaAiScreen(
         }
     }
 
+    // Ayat dari riwayat obrolan: muat ulang dari mushaf (cache) agar tampil utuh
+    LaunchedEffect(conversationId, messages.size) {
+        messages.filter { it.role == "model" }.forEach { PenaAi.loadVerses(context, it.text) }
+        versesTick++
+    }
+
+    tafsirRefs?.let { refs ->
+        TafsirDialog(refs = refs, isDarkTheme = isDarkTheme, onDismiss = { tafsirRefs = null })
+    }
+
     if (showHistory) {
         val all = remember(showHistory) { PenaAi.Store.all(context) }
         AlertDialog(
@@ -431,6 +465,91 @@ fun PenaAiScreen(
             confirmButton = { TextButton(onClick = { showKeyDialog = false }) { Text("Tutup") } }
         )
     }
+}
+
+/** Tafsir ayat dari kitab-kitab tafsir mu'tabar (data quran.com/QUL). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDarkTheme: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val S = com.penagaya.util.PenaAiSources
+    var ref by remember { mutableStateOf(refs.first()) }
+    var ayah by remember(ref) { mutableStateOf(ref.from) }
+    var edition by remember { mutableStateOf(S.TAFSIR.first()) }
+    var text by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(ref, ayah, edition) {
+        text = null; failed = null
+        try { text = S.tafsir(context, edition.slug, ref.surah, ayah).ifBlank { "(Tafsir untuk ayat ini tidak tersedia pada kitab ini.)" } }
+        catch (e: Exception) { failed = "Tafsir gagal dimuat. Periksa internet lalu coba lagi." }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tafsir ${S.SURAH[ref.surah - 1]} [${ref.surah}]: $ayah", fontSize = 17.sp) },
+        text = {
+            Column {
+                if (refs.size > 1 || ref.from != ref.to) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        refs.forEach { r ->
+                            (r.from..r.to).forEach { a ->
+                                val sel = r == ref && a == ayah
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (sel) PenaGreen else Color.Transparent,
+                                    modifier = Modifier.border(1.dp, PenaGreen, RoundedCornerShape(12.dp)).clickable { ref = r; ayah = a }
+                                ) { Text("${r.surah}:$a", fontSize = 12.sp, color = if (sel) Color.White else PenaGreen, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    S.TAFSIR.forEach { e ->
+                        val sel = e == edition
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (sel) PenaGreen else Color.Transparent,
+                            modifier = Modifier.border(1.dp, PenaGreen.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).clickable { edition = e }
+                        ) { Text(e.name, fontSize = 11.sp, color = if (sel) Color.White else PenaGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.heightIn(min = 120.dp, max = 380.dp).fillMaxWidth()) {
+                    when {
+                        failed != null -> Text(failed!!, color = Color(0xFFDC2626), fontSize = 13.sp)
+                        text == null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.Center), color = PenaGreen)
+                        else -> androidx.compose.foundation.lazy.LazyColumn {
+                            item {
+                                SelectionContainer {
+                                    if (edition.arabic) {
+                                        androidx.compose.runtime.CompositionLocalProvider(
+                                            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+                                        ) {
+                                            Text(
+                                                text!!, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 17.sp, lineHeight = 32.sp,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Start, modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    } else Text(text!!, fontSize = 14.sp, lineHeight = 21.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Sumber: ${edition.name}, data quran.com/QUL", fontSize = 10.sp, color = Color.Gray)
+            }
+        },
+        confirmButton = {
+            Row {
+                val t = text
+                if (t != null) TextButton(onClick = {
+                    copy(context, "${edition.name}, ${S.SURAH[ref.surah - 1]} [${ref.surah}]: $ayah\n\n$t")
+                }) { Text("Salin") }
+                TextButton(onClick = onDismiss) { Text("Tutup") }
+            }
+        }
+    )
 }
 
 /** Logo resmi Pena AI. */

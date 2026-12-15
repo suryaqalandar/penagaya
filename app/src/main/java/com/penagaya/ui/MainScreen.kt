@@ -7773,18 +7773,19 @@ fun NoteFullScreenInterface(
     var penaPreview by remember { mutableStateOf<String?>(null) }
     var penaError by remember { mutableStateOf<String?>(null) }
     var penaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var penaStage by remember { mutableStateOf<String?>(null) }
     if (penaPreview != null || penaError != null) {
         AlertDialog(
             onDismissRequest = { },
             icon = { PenaLogo(Modifier.size(40.dp)) },
-            title = { Text(if (penaError != null) "Pena AI gagal" else "Pena AI sedang menulis…") },
+            title = { Text(if (penaError != null) "Pena AI gagal" else (penaStage ?: "Pena AI sedang menulis…")) },
             text = {
                 if (penaError != null) Text(penaError!!)
                 else Column {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Color(0xFF06706C))
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        penaPreview.orEmpty().takeLast(600).ifBlank { "Menyiapkan jawaban…" },
+                        com.penagaya.util.PenaAiSources.expand(penaPreview.orEmpty()).takeLast(600).ifBlank { "Menyiapkan dalil dan rujukan…" },
                         fontSize = 13.sp, maxLines = 12
                     )
                 }
@@ -8080,17 +8081,25 @@ fun NoteFullScreenInterface(
                                             penaJob = coroutineScope.launch {
                                                 val sb = StringBuilder()
                                                 try {
-                                                    com.penagaya.util.PenaAi.stream(
-                                                        context, key,
-                                                        listOf(com.penagaya.util.PenaAi.Message("user", com.penagaya.util.AiHelper.notePrompt(inputPrompt, mode)))
-                                                    ).collect { part -> sb.append(part); penaPreview = sb.toString() }
-                                                    if (sb.isNotBlank()) { applyAiText(sb.toString()); penaPreview = null }
-                                                    else penaError = "Pena AI tidak memberi jawaban. Coba lagi."
+                                                    val P = com.penagaya.util.PenaAi
+                                                    // Dalil dari mushaf & kitab mu'tabar (kecuali Rapikan Teks)
+                                                    val prepared = if (mode == NoteAiMode.RAPIKAN_TEKS) null
+                                                    else runCatching { P.prepare(context, key, inputPrompt) { penaStage = it } }.getOrNull()
+                                                    penaStage = "Menulis naskah…"
+                                                    val prompt = com.penagaya.util.AiHelper.notePrompt(inputPrompt, mode) +
+                                                        (if (prepared == null || prepared.isEmpty) "" else "\n\n" + prepared.contextBlock)
+                                                    P.stream(context, key, listOf(P.Message("user", prompt)))
+                                                        .collect { part -> sb.append(part); penaPreview = sb.toString() }
+                                                    if (sb.isNotBlank()) {
+                                                        val final = P.finalize(sb.toString(), prepared ?: P.Prepared("", listOf(inputPrompt), emptyList(), emptyList()))
+                                                        P.loadVerses(context, final)
+                                                        applyAiText(com.penagaya.util.PenaAiSources.expand(final)); penaPreview = null
+                                                    } else penaError = "Pena AI tidak memberi jawaban. Coba lagi."
                                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                                     penaPreview = null
                                                 } catch (e: Exception) {
                                                     penaError = com.penagaya.util.PenaAi.friendlyError(e)
-                                                } finally { penaJob = null }
+                                                } finally { penaJob = null; penaStage = null }
                                             }
                                         } else {
                                             clipboardAtAsk = readClipboard()?.hashCode() ?: 0
