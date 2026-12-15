@@ -189,4 +189,12 @@ class PenaAiTest {
         // spasi keliru tanwin–alif di data mushaf
         assertEquals("قِيَٰمࣰا وَقُعُودࣰا", PenaAiSources.fixUthmani("قِيَٰمࣰ ا وَقُعُودࣰ ا"))
     }
+
+    @Test fun nukilTidakMenyeretKalimatYangTakDiterjemahkan() {
+        val page = "﴿إِنْ تُسْمِعُ﴾ أي (١): ما تسمع مواعظ القرآن ولا نصائحه ﴿إِلَّا مَنْ يُؤْمِنُ بِآيَاتِنَا﴾ التنزيلية والتكوينية، فإن إيمانهم يدعوهم إلى التدبر فيها وتلقيها بالقبول، أي: ما تسمع إلا هؤلاء، لكونهم أهل التفكر والتدبر والاستدلال بالآثار على المؤثر، يعني أن الإيمان حياة القلب، فإذا كان القلب حياً ."
+        val got = PenaAiSources.locate(page, "ما تسمع مواعظ القرآن ولا نصائحه إلا من يؤمن بآياتنا التنزيلية والتكوينية فإن إيمانهم يدعوهم إلى التدبر فيها وتلقيها بالقبول أي ما تسمع إلا هؤلاء لكونهم أهل التفكر والتدبر والاستدلال بالآثار على المؤثر")!!
+        assertTrue(got, got.endsWith("على المؤثر"))
+        assertTrue(got, !got.contains("حياة القلب"))
+        assertTrue(got, !got.contains("(١)"))
+    }
 }

@@ -313,6 +313,13 @@ object PenaAiSources {
      * Cari [quote] di halaman [page] (abaikan harakat/ejaan) dan kembalikan potongan ASLI halaman itu,
      * dari kata pertama sampai kata terakhir kutipan. Null bila tidak ditemukan.
      */
+    /** Buang nomor catatan kaki "(١)" / "[2]" dan tanda baca yatim di tepi nukilan. */
+    internal fun cleanQuote(t: String): String = t
+        .replace(Regex("""\s*[(\[][٠-٩0-9]{1,3}[)\]]"""), "")
+        .replace(Regex("""\s+([.،؛:؟!])"""), "$1")
+        .replace(Regex("""[ \t]{2,}"""), " ")
+        .trim().trim(':', '،', '؛', ',', ';', '-', ' ').trim()
+
     internal fun locate(page: String, quote: String): String? {
         val q = normalizeArabic(quote).split(' ').filter { it.isNotBlank() }
         if (q.size < 3) return null
@@ -350,17 +357,19 @@ object PenaAiSources {
         val (i, j) = span
         var start = toks[i].first.range.first
         var stop = toks[j].first.range.last + 1
-        // 3) Rapikan ke batas kalimat: mulai sesudah tanda akhir kalimat sebelumnya, berakhir di tanda akhir kalimat
-        val ends = ".؟!\n"
-        val back = page.lastIndexOfAny(charArrayOf('.', '؟', '!', '\n', ':'), (start - 1).coerceAtLeast(0))
-        if (back >= 0 && start - back <= 300) start = back + 1
-        else if (back < 0 && start <= 300) start = 0
-        if (stop > 0 && page[stop - 1] !in ends) {
-            val fwd = page.indexOfAny(charArrayOf('.', '؟', '!', '\n'), stop)
-            if (fwd >= 0 && fwd - stop <= 400) stop = if (page[fwd] == '\n') fwd else fwd + 1
-            else if (fwd < 0 && page.length - stop <= 400) stop = page.length
+        // 3) Rapikan ke batas klausa TERDEKAT saja (paling jauh 4 kata), agar nukilan tetap sepadan
+        //    dengan bagian yang diterjemahkan AI — tidak menyeret kalimat lain yang tak diterjemahkan.
+        val marks = charArrayOf('.', '؟', '!', '،', '؛', ':', ',', ';', '\n')
+        fun words(t: String) = t.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
+        val back = page.lastIndexOfAny(marks, (start - 1).coerceAtLeast(0))
+        val before = if (back >= 0) page.substring(back + 1, start) else page.substring(0, start)
+        if (words(before) in 1..4) start = if (back >= 0) back + 1 else 0
+        if (stop > 0 && page[stop - 1] !in marks) {
+            val fwd = page.indexOfAny(marks, stop)
+            val after = if (fwd >= 0) page.substring(stop, fwd) else page.substring(stop)
+            if (words(after) <= 4) stop = if (fwd < 0) page.length else if (page[fwd] in ".؟!") fwd + 1 else fwd
         }
-        return page.substring(start, stop).trim().trimStart(':', '،', ',', '-', ' ').trim()
+        return cleanQuote(page.substring(start, stop))
     }
 
     data class NukilResult(val text: String, val unresolved: List<String>)
