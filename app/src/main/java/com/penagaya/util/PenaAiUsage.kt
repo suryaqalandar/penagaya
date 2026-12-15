@@ -44,10 +44,21 @@ object PenaAiUsage {
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Sidik kunci (bukan kuncinya) agar pemakaian tiap kunci dicatat terpisah. */
+    internal fun fingerprint(key: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(key.trim().toByteArray())
+            .take(6).joinToString("") { "%02x".format(it) }
+
+    private fun slot(p: PenaAi.Provider, key: String?) = if (key.isNullOrBlank()) p.name else "${p.name}_${fingerprint(key)}"
+
+    /** Kunci sedang tidak bisa dipakai (kuota harian/saldo habis, atau batas per menit penuh). */
+    fun isBlocked(context: Context, p: PenaAi.Provider, key: String, now: Long = System.currentTimeMillis()): Boolean =
+        get(context, p, now, key).state != State.OK
+
     /** Catat satu jawaban yang berhasil; sekaligus menghapus status "habis/penuh". */
-    fun record(context: Context, p: PenaAi.Provider, tokens: Long, now: Long = System.currentTimeMillis()) {
+    fun record(context: Context, p: PenaAi.Provider, tokens: Long, now: Long = System.currentTimeMillis(), key: String? = null) {
         val sp = prefs(context)
-        val n = p.name
+        val n = slot(p, key)
         val day = dayKey(p, now)
         val sameDay = sp.getString("${n}_day", null) == day
         sp.edit()
@@ -60,19 +71,20 @@ object PenaAiUsage {
     }
 
     /** Catat penolakan karena kuota/batas. */
-    fun block(context: Context, p: PenaAi.Provider, state: State, now: Long = System.currentTimeMillis()) {
+    fun block(context: Context, p: PenaAi.Provider, state: State, now: Long = System.currentTimeMillis(), key: String? = null) {
+        val n = slot(p, key)
         val until = when (state) {
             State.PER_MINUTE -> now + 60_000L
             State.DAILY -> nextReset(p, now)
             else -> 0L
         }
-        prefs(context).edit().putString("${p.name}_state", state.name).putLong("${p.name}_until", until).apply()
+        prefs(context).edit().putString("${n}_state", state.name).putLong("${n}_until", until).apply()
         _changes.value++
     }
 
-    fun get(context: Context, p: PenaAi.Provider, now: Long = System.currentTimeMillis()): Snapshot {
+    fun get(context: Context, p: PenaAi.Provider, now: Long = System.currentTimeMillis(), key: String? = null): Snapshot {
         val sp = prefs(context)
-        val n = p.name
+        val n = slot(p, key)
         val sameDay = sp.getString("${n}_day", null) == dayKey(p, now)
         var state = runCatching { State.valueOf(sp.getString("${n}_state", null) ?: "OK") }.getOrDefault(State.OK)
         val until = sp.getLong("${n}_until", 0)

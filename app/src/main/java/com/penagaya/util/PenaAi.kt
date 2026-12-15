@@ -295,7 +295,7 @@ object PenaAi {
                     break
                 } finally {
                     c.disconnect()
-                    if (emitted) PenaAiUsage.record(context, Provider.GEMINI, tokens)
+                    if (emitted) PenaAiUsage.record(context, Provider.GEMINI, tokens, key = apiKey)
                 }
                 if (emitted) {
                     if (mi > 0) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -313,10 +313,14 @@ object PenaAi {
      * Cari artikel NU Online yang menjawab [question] lewat Google Search bawaan Gemini, lalu baca artikelnya.
      * Gagal/lambat → daftar kosong (jawaban tetap ditulis dari sumber lain).
      */
-    suspend fun searchNuOnline(context: Context, apiKey: String, question: String): List<PenaAiNuOnline.Article> =
+    suspend fun searchNuOnline(context: Context, geminiKeys: List<String>, question: String): List<PenaAiNuOnline.Article> =
         kotlinx.coroutines.withTimeoutOrNull(20_000) {
             withContext(Dispatchers.IO) {
                 val links = mutableListOf<String>()
+                val order = geminiKeys.sortedBy { if (PenaAiUsage.isBlocked(context, Provider.GEMINI, it)) 1 else 0 }
+                var done = false
+                for (apiKey in order) {
+                if (done) break
                 for (m in models(context, apiKey).take(2)) {
                     val ok = runCatching {
                         val c = open("$BASE/models/$m:generateContent", apiKey, "POST")
@@ -330,9 +334,11 @@ object PenaAi {
                         val code = c.responseCode
                         val raw = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
                         c.disconnect()
+                        if (code == 429) PenaAiUsage.block(context, Provider.GEMINI,
+                            if (raw.contains("PerDay")) PenaAiUsage.State.DAILY else PenaAiUsage.State.PER_MINUTE, key = apiKey)
                         if (code !in 200..299) return@runCatching false
                         val o = JSONObject(raw)
-                        PenaAiUsage.record(context, Provider.GEMINI, o.optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L)
+                        PenaAiUsage.record(context, Provider.GEMINI, o.optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L, key = apiKey)
                         val cand = o.optJSONArray("candidates")?.optJSONObject(0)
                         cand?.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")?.let { a ->
                             for (i in 0 until a.length()) a.optJSONObject(i)?.optJSONObject("web")?.optString("uri")?.takeIf { it.isNotBlank() }?.let(links::add)
@@ -343,7 +349,8 @@ object PenaAi {
                         Regex("""https?://[\w.-]*nu\.or\.id/[^\s)\]"'<>]+""").findAll(text).forEach { links.add(it.value) }
                         true
                     }.getOrDefault(false)
-                    if (ok) break
+                    if (ok) { done = true; break }
+                }
                 }
                 val urls = links.asSequence().map { PenaAiNuOnline.resolveRedirect(it) }
                     .mapNotNull { PenaAiNuOnline.normalize(it) }.distinct().take(2).toList()
@@ -359,15 +366,26 @@ object PenaAi {
         OPENAI("ChatGPT", "https://platform.openai.com/api-keys")
     }
 
-    /** Kunci API per penyedia. Urutan pemakaian: Claude, lalu Gemini, lalu ChatGPT; yang kosong dilewati. */
+    /**
+     * Kunci per penyedia. Tiap kolom boleh berisi beberapa kunci (satu per baris), mis. dari beberapa akun Google;
+     * semuanya dipakai bergiliran: bila satu kunci limit/gagal, otomatis pindah ke kunci berikutnya.
+     */
     data class Keys(val claude: String? = null, val gemini: String? = null, val openai: String? = null) {
-        fun ordered(): List<Pair<Provider, String>> = listOfNotNull(
-            claude?.trim()?.takeIf { it.isNotEmpty() }?.let { Provider.CLAUDE to it },
-            gemini?.trim()?.takeIf { it.isNotEmpty() }?.let { Provider.GEMINI to it },
-            openai?.trim()?.takeIf { it.isNotEmpty() }?.let { Provider.OPENAI to it }
+        fun list(p: Provider): List<String> = splitKeys(
+            when (p) { Provider.CLAUDE -> claude; Provider.GEMINI -> gemini; Provider.OPENAI -> openai }
         )
+        fun ordered(): List<Pair<Provider, String>> =
+            listOf(Provider.CLAUDE, Provider.GEMINI, Provider.OPENAI).flatMap { p -> list(p).map { p to it } }
         val any get() = ordered().isNotEmpty()
     }
+
+    /** "k1\nk2" → [k1, k2] (spasi/koma/titik koma juga diterima sebagai pemisah). */
+    fun splitKeys(raw: String?): List<String> =
+        raw.orEmpty().split(Regex("[\\s,;]+")).map { it.trim() }.filter { it.length > 10 }.distinct()
+
+    /** Urutan pakai: kunci yang sedang tidak limit didahulukan; urutan penyedia tetap Claude → Gemini → ChatGPT. */
+    internal fun usableOrder(context: Context, keys: Keys): List<Pair<Provider, String>> =
+        keys.ordered().sortedBy { (p, k) -> if (PenaAiUsage.isBlocked(context, p, k)) 1 else 0 }
 
     private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?, finish: Finish = Finish()): Flow<String> =
         when (p) {
@@ -376,7 +394,7 @@ object PenaAi {
             Provider.OPENAI -> streamOpenAi(context, key, history, system, finish)
         }.catch { e ->
             // Catat status kuota agar tampil di bawah kolom kunci
-            if (e is PenaAiException && e.usageState != null) PenaAiUsage.block(context, p, e.usageState)
+            if (e is PenaAiException && e.usageState != null) PenaAiUsage.block(context, p, e.usageState, key = key)
             throw e
         }
 
@@ -388,7 +406,7 @@ object PenaAi {
         context: Context, keys: Keys, history: List<Message>, system: String? = systemInstruction,
         onProvider: (Provider) -> Unit = {}
     ): Flow<String> = flow {
-        val list = keys.ordered()
+        val list = usableOrder(context, keys)
         if (list.isEmpty()) throw PenaAiException("Kunci API belum diisi.")
         var last: Throwable? = null
         for ((p, k) in list) {
@@ -421,7 +439,7 @@ object PenaAi {
                 throw e
             } catch (e: Exception) {
                 if (emitted) return@flow // sudah ada sebagian jawaban: simpan yang ada
-                Logger.info("Pena AI: ${p.label} gagal, pindah ke penyedia berikutnya: ${e.message}", "PenaAi")
+                Logger.info("Pena AI: ${p.label} gagal, pindah ke kunci/penyedia berikutnya: ${e.message}", "PenaAi")
                 last = e
             }
         }
@@ -527,7 +545,7 @@ object PenaAi {
     )
 
     private fun streamSse(
-        context: Context, p: Provider, models: suspend () -> List<String>, open: (String) -> HttpURLConnection,
+        context: Context, p: Provider, apiKey: String, models: suspend () -> List<String>, open: (String) -> HttpURLConnection,
         bodyFor: (String) -> String, textOf: (JSONObject) -> String,
         /** Isi hitungan token: [0] = token masuk, [1] = token keluar. */
         usageOf: (JSONObject, LongArray) -> Unit,
@@ -572,7 +590,7 @@ object PenaAi {
                 finish.reason = "CUT"
             } finally {
                 c.disconnect()
-                if (emitted) PenaAiUsage.record(context, p, usage[0] + usage[1])
+                if (emitted) PenaAiUsage.record(context, p, usage[0] + usage[1], key = apiKey)
             }
             if (emitted) return@flow
             last = PenaAiException("${p.label} tidak memberi jawaban.")
@@ -587,7 +605,7 @@ object PenaAi {
     }
 
     private fun streamClaude(context: Context, key: String, history: List<Message>, system: String?, finish: Finish = Finish()): Flow<String> = streamSse(
-        context, Provider.CLAUDE,
+        context, Provider.CLAUDE, key,
         models = { claudeModels(context, key) },
         open = { postConn("https://api.anthropic.com/v1/messages", mapOf("x-api-key" to key.trim(), "anthropic-version" to "2023-06-01")) },
         bodyFor = { m ->
@@ -610,7 +628,7 @@ object PenaAi {
     )
 
     private fun streamOpenAi(context: Context, key: String, history: List<Message>, system: String?, finish: Finish = Finish()): Flow<String> = streamSse(
-        context, Provider.OPENAI,
+        context, Provider.OPENAI, key,
         models = { openAiModels(context, key) },
         open = { postConn("https://api.openai.com/v1/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")) },
         bodyFor = { m ->
@@ -675,15 +693,15 @@ object PenaAi {
             val queries = jsonList(plan, "kitab").take(5)
             val hadisQueries = jsonList(plan, "hadis").take(3)
             val fiqh = plan.optBoolean("hukum", false)
-            val geminiKey = keys.gemini?.trim()?.takeIf { it.isNotEmpty() }
-            val askNu = plan.optBoolean("hukum", false) && geminiKey != null
+            val geminiKeys = keys.list(Provider.GEMINI)
+            val askNu = plan.optBoolean("hukum", false) && geminiKeys.isNotEmpty()
             if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && !askNu) {
                 return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
             }
 
             onStage(if (askNu) "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…" else "Mengambil ayat dari mushaf dan mencari ibarat kitab…")
             val nuJob: kotlinx.coroutines.Deferred<List<PenaAiNuOnline.Article>>? =
-                if (askNu) async { runCatching { searchNuOnline(context, geminiKey!!, question) }.getOrDefault(emptyList()) } else null
+                if (askNu) async { runCatching { searchNuOnline(context, geminiKeys, question) }.getOrDefault(emptyList()) } else null
             val verses = ayat.map { r -> async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
             val tafsirJobs = tafsirRefs.flatMap { r ->
                 listOf("ar-tafsir-al-jalalayn", "ar-tafsir-al-tabari").map { slug ->

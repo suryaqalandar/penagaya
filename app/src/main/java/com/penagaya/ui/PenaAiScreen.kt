@@ -754,18 +754,19 @@ private fun KeySetupCard(
                 Text("Aktifkan Pena AI", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = textColor)
                 Spacer(Modifier.height(4.dp))
             }
-            Text("Isi minimal satu. Dipakai berurutan; bila satu gagal atau kuotanya habis, pindah otomatis.", fontSize = 13.sp, color = subColor)
+            Text("Isi minimal satu. Tiap penyedia boleh lebih dari satu kunci (mis. dari beberapa akun Google). Dipakai bergiliran: bila satu kunci limit atau gagal, otomatis pindah ke kunci berikutnya.", fontSize = 13.sp, color = subColor, lineHeight = 18.sp)
             Spacer(Modifier.height(12.dp))
             listOf(
-                Triple(PenaAi.Provider.CLAUDE, k.claude, "Berbayar"),
-                Triple(PenaAi.Provider.GEMINI, k.gemini, "Gratis harian"),
-                Triple(PenaAi.Provider.OPENAI, k.openai, "Berbayar")
+                Triple(PenaAi.Provider.CLAUDE, k.list(PenaAi.Provider.CLAUDE), "Berbayar"),
+                Triple(PenaAi.Provider.GEMINI, k.list(PenaAi.Provider.GEMINI), "Gratis harian · per akun Google"),
+                Triple(PenaAi.Provider.OPENAI, k.list(PenaAi.Provider.OPENAI), "Berbayar")
             ).forEachIndexed { i, (provider, saved, price) ->
                 KeyRow(
                     no = i + 1, provider = provider, saved = saved, price = price,
                     expanded = open == provider, isDarkTheme = isDarkTheme, textColor = textColor, subColor = subColor,
                     onToggle = { open = if (open == provider) null else provider },
-                    onSaved = { open = null; onSaved() }
+                    // Kunci pertama → langsung ke obrolan; kunci tambahan → tetap di sini agar bisa menambah lagi
+                    onSaved = { if (!k.any) { open = null; onSaved() } }
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -779,17 +780,19 @@ private fun KeySetupCard(
 
 @Composable
 private fun KeyRow(
-    no: Int, provider: PenaAi.Provider, saved: String?, price: String, expanded: Boolean, isDarkTheme: Boolean,
+    no: Int, provider: PenaAi.Provider, saved: List<String>, price: String, expanded: Boolean, isDarkTheme: Boolean,
     textColor: Color, subColor: Color, onToggle: () -> Unit, onSaved: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val active = !saved.isNullOrBlank()
-    var key by remember(saved, expanded) { mutableStateOf(saved.orEmpty()) }
+    val active = saved.isNotEmpty()
+    var key by remember(expanded) { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var status by remember(expanded) { mutableStateOf<String?>(null) }
-    val rowBorder = if (expanded) PenaGreen else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
+    var toRemove by remember { mutableStateOf<String?>(null) }
+    val line = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+    val rowBorder = if (expanded) PenaGreen else line
     val rowBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
 
     Surface(shape = RoundedCornerShape(16.dp), color = rowBg, modifier = Modifier.fillMaxWidth().border(1.dp, rowBorder, RoundedCornerShape(16.dp))) {
@@ -812,17 +815,39 @@ private fun KeyRow(
                     color = if (active) PenaGreen.copy(alpha = 0.14f) else subColor.copy(alpha = 0.12f)
                 ) {
                     Text(
-                        if (active) "Aktif" else "Kosong", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        when { !active -> "Kosong"; saved.size == 1 -> "Aktif"; else -> "${saved.size} kunci" },
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         color = if (active) PenaGreen else subColor, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
-            if (active) UsageStrip(provider, isDarkTheme, textColor, subColor)
+            // Setiap kunci tersimpan: nama, akhir kunci, pemakaian & status kuotanya sendiri
+            saved.forEachIndexed { i, k ->
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Kunci ${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = textColor
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("••••" + k.takeLast(4), fontSize = 12.sp, color = subColor, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        modifier = Modifier.weight(1f))
+                    if (expanded) IconButton(onClick = { toRemove = k }) {
+                        Icon(Icons.Default.DeleteOutline, "Hapus kunci ${i + 1}", tint = Color(0xFFDC2626), modifier = Modifier.size(19.dp))
+                    }
+                }
+                UsageStrip(provider, isDarkTheme, textColor, subColor, key = k)
+            }
             if (expanded) {
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    if (active) Text(
+                        "Tambah kunci lain (mis. dari akun Google lain) agar bisa bergantian saat satu kunci limit.",
+                        fontSize = 12.sp, color = subColor, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 6.dp)
+                    )
                     OutlinedTextField(
                         value = key, onValueChange = { key = it.trim(); status = null },
-                        placeholder = { Text("Tempel kunci API ${provider.label}", fontSize = 13.sp) },
+                        placeholder = { Text(if (active) "Tempel kunci ${provider.label} berikutnya" else "Tempel kunci API ${provider.label}", fontSize = 13.sp) },
                         singleLine = true,
                         visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
@@ -849,20 +874,17 @@ private fun KeyRow(
                             }.padding(vertical = 8.dp)
                         )
                         Spacer(Modifier.weight(1f))
-                        if (active) {
-                            TextButton(onClick = {
-                                scope.launch { AiPreferences.saveKey(context, provider, ""); key = ""; status = "Kunci dihapus." }
-                            }) { Text("Hapus", fontSize = 13.sp, color = Color(0xFFDC2626), maxLines = 1) }
-                        }
                         Button(
                             enabled = key.length > 10 && !checking,
                             onClick = {
+                                if (key in saved) { status = "Kunci ini sudah tersimpan."; return@Button }
                                 checking = true; status = null
                                 scope.launch {
                                     try {
                                         PenaAi.testKey(context, provider, key)
-                                        AiPreferences.saveKey(context, provider, key)
-                                        Toast.makeText(context, "${provider.label} aktif", Toast.LENGTH_SHORT).show()
+                                        AiPreferences.addKey(context, provider, key)
+                                        Toast.makeText(context, "Kunci ${provider.label} ke-${saved.size + 1} aktif", Toast.LENGTH_SHORT).show()
+                                        key = ""
                                         onSaved()
                                     } catch (e: Exception) {
                                         status = PenaAi.friendlyError(e)
@@ -874,13 +896,29 @@ private fun KeyRow(
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 8.dp)
                         ) {
                             if (checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                            else Text("Simpan", fontSize = 13.sp, maxLines = 1)
+                            else Text(if (active) "Tambah" else "Simpan", fontSize = 13.sp, maxLines = 1)
                         }
                     }
                     status?.let { Text(it, fontSize = 12.sp, color = Color(0xFFDC2626), lineHeight = 16.sp) }
                 }
             }
         }
+    }
+
+    toRemove?.let { k ->
+        AlertDialog(
+            onDismissRequest = { toRemove = null },
+            title = { Text("Hapus kunci ini?", fontWeight = FontWeight.SemiBold) },
+            text = { Text("Kunci ${provider.label} ••••${k.takeLast(4)} akan dihapus dari HP ini. Kunci lain tetap dipakai.", lineHeight = 20.sp) },
+            confirmButton = {
+                Button(
+                    onClick = { scope.launch { AiPreferences.removeKey(context, provider, k) }; toRemove = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)), shape = RoundedCornerShape(12.dp)
+                ) { Text("Hapus") }
+            },
+            dismissButton = { TextButton(onClick = { toRemove = null }) { Text("Batal") } },
+            shape = RoundedCornerShape(24.dp)
+        )
     }
 }
 
@@ -923,12 +961,12 @@ private fun MenuRow(
 
 /** Indikator pemakaian di bawah kolom kunci: status kuota, pemakaian hari ini, tautan cek sisa kuota. */
 @Composable
-private fun UsageStrip(provider: PenaAi.Provider, isDarkTheme: Boolean, textColor: Color, subColor: Color) {
+private fun UsageStrip(provider: PenaAi.Provider, isDarkTheme: Boolean, textColor: Color, subColor: Color, key: String? = null) {
     val context = LocalContext.current
     val tick by PenaAiUsage.changes.collectAsState()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = System.currentTimeMillis() } }
-    val u = remember(tick, now) { PenaAiUsage.get(context, provider, now) }
+    val u = remember(tick, now, key) { PenaAiUsage.get(context, provider, now, key) }
 
     val amber = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFB45309)
     val red = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)

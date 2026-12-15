@@ -42,4 +42,18 @@ class PenaAiUsageTest {
         assertTrue(PenaAiUsage.formatTokens(1_250_000).endsWith("jt"))
         assertEquals(3200L, PenaAi.usageTokens("""{"usageMetadata":{"promptTokenCount":3000,"totalTokenCount":3200}}"""))
     }
+
+    @Test fun pemakaianTiapKunciTerpisah() {
+        val p = PenaAi.Provider.GEMINI
+        PenaAiUsage.record(ctx, p, 100, key = "AIzaKunciSatu123456")
+        PenaAiUsage.block(ctx, p, PenaAiUsage.State.DAILY, key = "AIzaKunciSatu123456")
+        PenaAiUsage.record(ctx, p, 50, key = "AIzaKunciDua1234567")
+        assertEquals(PenaAiUsage.State.DAILY, PenaAiUsage.get(ctx, p, key = "AIzaKunciSatu123456").state)
+        assertEquals(PenaAiUsage.State.OK, PenaAiUsage.get(ctx, p, key = "AIzaKunciDua1234567").state)
+        assertEquals(50L, PenaAiUsage.get(ctx, p, key = "AIzaKunciDua1234567").tokens)
+        assertTrue(PenaAiUsage.isBlocked(ctx, p, "AIzaKunciSatu123456"))
+        // kunci yang limit dipakai paling akhir
+        val order = PenaAi.usableOrder(ctx, PenaAi.Keys(gemini = "AIzaKunciSatu123456\nAIzaKunciDua1234567"))
+        assertEquals("AIzaKunciDua1234567", order.first().second)
+    }
 }

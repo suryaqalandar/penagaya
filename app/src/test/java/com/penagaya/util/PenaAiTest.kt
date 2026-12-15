@@ -126,4 +126,15 @@ class PenaAiTest {
         val r = PenaAiSources.rank(listOf(h(1, 17), h(2, 16), h(11327, 16), h(735, 6)))
         assertEquals(listOf(11327, 735, 2, 1), r.map { it.bookId })
     }
+
+    @Test fun banyakKunciDipakaiBergiliran() {
+        val k = PenaAi.Keys(claude = null, gemini = "AIzaKunciSatu123456\nAIzaKunciDua1234567\n\nAIzaKunciSatu123456", openai = "sk-openaiKunci12345")
+        assertEquals(listOf("AIzaKunciSatu123456", "AIzaKunciDua1234567"), k.list(PenaAi.Provider.GEMINI))
+        assertEquals(
+            listOf(PenaAi.Provider.GEMINI to "AIzaKunciSatu123456", PenaAi.Provider.GEMINI to "AIzaKunciDua1234567", PenaAi.Provider.OPENAI to "sk-openaiKunci12345"),
+            k.ordered()
+        )
+        // kunci lama (satu baris) tetap terbaca
+        assertEquals(listOf("AIzaLamaSatuSaja999"), PenaAi.Keys(gemini = "AIzaLamaSatuSaja999").list(PenaAi.Provider.GEMINI))
+    }
 }

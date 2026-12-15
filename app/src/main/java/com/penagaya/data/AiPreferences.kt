@@ -44,4 +44,16 @@ object AiPreferences {
         }
         context.aiDataStore.edit { p -> if (key.isBlank()) p.remove(k) else p[k] = key.trim() }
     }
+
+    /** Tambah satu kunci ke penyedia (kunci lama tetap; dipakai bergiliran). */
+    suspend fun addKey(context: Context, provider: com.penagaya.util.PenaAi.Provider, key: String) {
+        val now = currentKeys(context).list(provider)
+        saveKey(context, provider, (now + key.trim()).distinct().joinToString("\n"))
+    }
+
+    /** Hapus satu kunci dari penyedia. */
+    suspend fun removeKey(context: Context, provider: com.penagaya.util.PenaAi.Provider, key: String) {
+        val now = currentKeys(context).list(provider)
+        saveKey(context, provider, now.filter { it != key.trim() }.joinToString("\n"))
+    }
 }
