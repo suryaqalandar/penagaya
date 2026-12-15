@@ -42,7 +42,9 @@ object AiHelper {
         return prompt.substring(0, headerAt) + "\n\n" + rules + prompt.substring(headerAt)
     }
 
-    private fun launchGemini(context: Context, prompt: String, featureName: String) {
+    private fun launchGemini(context: Context, rawPrompt: String, featureName: String) {
+        // Aturan sama persis dengan Pena AI (jati diri, gaya, dalil Aswaja, larangan sumber Wahabi)
+        val prompt = if (rawPrompt.contains("Bertindaklah sebagai Pena AI")) rawPrompt else PenaAi.forGeminiApp(rawPrompt, null)
         try {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -152,6 +154,10 @@ object AiHelper {
         - Langsung berikan naskahnya tanpa pengantar atau penutup basa-basi asisten AI.
         - Baris PERTAMA hanya berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip), lalu satu baris kosong, baru isi.
     """.trimIndent()
+
+    /** Kirim ke aplikasi Gemini dengan aturan Pena AI + sumber terverifikasi yang sudah disiapkan. */
+    fun askGeminiNoteWithSources(context: Context, input: String, mode: NoteAiMode, prepared: PenaAi.Prepared?) =
+        launchGemini(context, PenaAi.forGeminiApp(notePrompt(input, mode), prepared), "askGeminiNote")
 
     fun askGeminiNote(context: Context, input: String, mode: NoteAiMode = NoteAiMode.PANJANG) {
         when (mode) {

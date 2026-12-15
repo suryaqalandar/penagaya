@@ -8119,9 +8119,28 @@ fun NoteFullScreenInterface(
                                             }
                                         } else {
                                             clipboardAtAsk = readClipboard()?.hashCode() ?: 0
-                                            awaitingAiResult = true
                                             aiClipCandidate = null
-                                            com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
+                                            val keysForSources = penaKeys?.takeIf { it.any }
+                                            if (keysForSources != null && mode != NoteAiMode.RAPIKAN_TEKS) {
+                                                // Ada kunci Pena AI: siapkan ayat & ibarat terverifikasi untuk dikirim ke Gemini
+                                                penaPreview = ""
+                                                penaError = null
+                                                penaJob = coroutineScope.launch {
+                                                    try {
+                                                        val prepared = runCatching {
+                                                            com.penagaya.util.PenaAi.prepare(context, keysForSources, inputPrompt) { penaStage = "$it (untuk Gemini)" }
+                                                        }.getOrNull()
+                                                        penaPreview = null
+                                                        awaitingAiResult = true
+                                                        com.penagaya.util.AiHelper.askGeminiNoteWithSources(context, inputPrompt, mode, prepared)
+                                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                                        penaPreview = null
+                                                    } finally { penaJob = null; penaStage = null }
+                                                }
+                                            } else {
+                                                awaitingAiResult = true
+                                                com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
+                                            }
                                         }
                                     }
                                 }

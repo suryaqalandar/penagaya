@@ -35,7 +35,8 @@ object PenaAi {
 
     class PenaAiException(message: String, val code: Int = 0) : Exception(message)
 
-    val systemInstruction: String
+    /** Jati diri, gaya, dan batasan Pena AI (dipakai juga untuk perintah ke aplikasi Gemini). */
+    val personaRules: String
         get() = """
             Kamu adalah Pena AI, asisten cerdas di aplikasi Penagaya yang membantu Penyuluh Agama Islam Kementerian Agama dalam tugas sehari-hari.
 
@@ -52,15 +53,30 @@ object PenaAi {
             BATASAN:
             - Kamu tidak dapat mengoperasikan aplikasi: tidak bisa melakukan presensi, mengisi portal, atau mengirim apa pun atas nama pengguna. Jangan berpura-pura melakukannya.
             - Gunakan format rapi: judul di baris pertama bila menulis naskah, poin bernomor bila perlu, dan pisahkan teks Arab dari terjemahannya.
+        """.trimIndent()
 
-            ${AiHelper.articleStyleRules}
+    /** Aturan sumber kitab: semua kitab mu'tabar boleh, kecuali yang terafiliasi Wahabi. */
+    const val KITAB_RULE = "Teks Arab hadis dan ibarat kitab utamakan dari SUMBER TERVERIFIKASI yang diberikan (bila ada), disalin persis. Boleh memakai kitab mu'tabar lain, asalkan bukan dari tokoh, lembaga, situs, atau penerbit yang terafiliasi Wahabi."
 
-            ${AiHelper.dalilRules}
-
+    val systemInstruction: String
+        get() = personaRules + "\n\n" + AiHelper.articleStyleRules + "\n\n" + AiHelper.dalilRules + "\n\n" + """
             ATURAN KHUSUS AYAT AL-QUR'AN DI PENA AI (MENGGANTIKAN ATURAN PENULISAN TEKS ARAB AYAT DI ATAS):
             - Jangan menulis sendiri teks Arab maupun terjemah ayat Al-Qur'an. Tulis penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}} atau {{AYAT 94:5-6}}) pada barisnya sendiri; aplikasi mengisinya dengan teks Rasm Utsmani dan terjemah Kemenag dari mushaf terverifikasi.
-            - Teks Arab hadis dan ibarat kitab utamakan dari SUMBER TERVERIFIKASI yang diberikan aplikasi, disalin persis. Boleh memakai kitab mu'tabar lain, asalkan bukan dari tokoh, lembaga, situs, atau penerbit yang terafiliasi Wahabi.
+            - $KITAB_RULE
         """.trimIndent()
+
+    /**
+     * Perintah lengkap untuk aplikasi Gemini: aturan yang sama dengan Pena AI (jati diri, gaya, dalil Aswaja,
+     * larangan sumber Wahabi) + [prompt] + sumber terverifikasi (bila ada; teks Arab ayat ditulis lengkap).
+     */
+    fun forGeminiApp(prompt: String, prepared: Prepared?): String = buildString {
+        append(personaRules.replace("Kamu adalah Pena AI, asisten cerdas di aplikasi Penagaya", "Bertindaklah sebagai Pena AI, asisten cerdas aplikasi Penagaya,"))
+        append("\n\n")
+        append(prompt)
+        if (!prompt.contains("ATURAN DALIL")) append("\n\n").append(AiHelper.dalilRules)
+        append("\n\nATURAN SUMBER KITAB: ").append(KITAB_RULE)
+        prepared?.geminiBlock?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it) }
+    }
 
     fun friendlyError(e: Throwable): String = when {
         e is PenaAiException -> e.message ?: "Terjadi kesalahan."
@@ -459,7 +475,9 @@ object PenaAi {
         val contextBlock: String,
         val sourceTexts: List<String>,
         val kitab: List<PenaAiSources.KitabHit>,
-        val tafsirUsed: List<String>
+        val tafsirUsed: List<String>,
+        /** Sumber yang sama untuk aplikasi Gemini: teks Arab ayat ditulis lengkap (tanpa penanda). */
+        val geminiBlock: String = ""
     ) {
         val isEmpty get() = contextBlock.isBlank()
     }
@@ -532,7 +550,25 @@ object PenaAi {
                 appendLine()
                 append("Bila mengutip ibarat dari [T] atau [K], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
             }
+            val geminiBlock = buildString {
+                appendLine("SUMBER TERVERIFIKASI (gunakan yang relevan; salin teks Arab persis):")
+                if (vs.isNotEmpty()) {
+                    appendLine("AYAT AL-QUR'AN (Rasm Utsmani, terjemah Kemenag RI):")
+                    vs.forEach { v -> appendLine("${v.ref.label}\n${v.arabic}\n${v.translation}\n") }
+                }
+                if (ts.isNotEmpty()) {
+                    appendLine("TAFSIR:")
+                    ts.forEachIndexed { i, (name, t) -> appendLine("[T${i + 1}] $name:\n$t") }
+                }
+                if (ks.isNotEmpty()) {
+                    appendLine("IBARAT KITAB (perpustakaan turath.io):")
+                    ks.forEachIndexed { i, k -> appendLine("[K${i + 1}] ${k.citation} (${k.url}):\n${k.text}") }
+                }
+                appendLine()
+                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. Bila mengutip ibarat dari [T] atau [K], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
+            }
             Prepared(
+                geminiBlock = geminiBlock,
                 contextBlock = block,
                 sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second } + ks.map { it.text },
                 kitab = ks,
