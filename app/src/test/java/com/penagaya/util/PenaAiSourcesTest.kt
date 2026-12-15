@@ -33,7 +33,8 @@ class PenaAiSourcesTest {
         assertFalse(S.authorAllowed("ابن عثيمين"))
         assertFalse(S.authorAllowed("الألباني"))
         assertFalse(S.authorAllowed("عبد الرحمن السعدي"))
-        assertFalse(S.authorAllowed("مؤلف مجهول"))  // tidak di daftar mu'tabar → tidak dipakai
+        assertTrue(S.authorAllowed("مؤلف آخر"))  // pengarang lain boleh, selama bukan Wahabi
+        assertFalse(S.authorAllowed("صالح الفوزان"))
     }
 
     @Test fun hasilTurathHanyaPengarangMutabar() {
@@ -46,16 +47,6 @@ class PenaAiSourcesTest {
         assertEquals("فتح الباري — ابن حجر العسقلاني, juz 3, hlm. 149", hits[0].citation)
         assertFalse(hits[0].text.contains("<"))
         assertEquals("https://app.turath.io/book/1711?page=2000", hits[0].url)
-    }
-
-    @Test fun kutipanArabDicocokkan() {
-        val src = listOf("قوله إنما الصبر عند الصدمة الأولى أي إذا وقع الثبات أول شيء يهجم على القلب")
-        assertTrue(S.quoteFound("إِنَّمَا الصَّبْرُ عِنْدَ الصَّدْمَةِ الْأُولَى", src))
-        assertFalse(S.quoteFound("الصبر مفتاح الفرج وهو من أعظم العبادات", src))
-        val answer = "Judul\n\nإِنَّمَا الصَّبْرُ عِنْدَ الصَّدْمَةِ الْأُولَى\nTerjemah\n\nالصبر مفتاح الفرج وهو من أعظم العبادات\nTerjemah lain"
-        val marked = S.markUnverified(answer, src)
-        assertEquals(1, Regex(Regex.escape(S.UNVERIFIED_NOTE)).findAll(marked).count())
-        assertTrue(marked.contains("العبادات\n" + S.UNVERIFIED_NOTE))
     }
 
     @Test fun terjemahBersih() {

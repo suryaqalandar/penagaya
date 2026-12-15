@@ -25,4 +25,20 @@ object AiPreferences {
             preferences[API_KEY] = key
         }
     }
+
+    private val CLAUDE_KEY = stringPreferencesKey("claude_api_key")
+    private val OPENAI_KEY = stringPreferencesKey("openai_api_key")
+
+    /** Semua kunci Pena AI (urutan pakai: Claude → Gemini → ChatGPT). */
+    fun getKeys(context: Context): Flow<com.penagaya.util.PenaAi.Keys> =
+        context.aiDataStore.data.map { p -> com.penagaya.util.PenaAi.Keys(p[CLAUDE_KEY], p[API_KEY], p[OPENAI_KEY]) }
+
+    suspend fun saveKey(context: Context, provider: com.penagaya.util.PenaAi.Provider, key: String) {
+        val k = when (provider) {
+            com.penagaya.util.PenaAi.Provider.CLAUDE -> CLAUDE_KEY
+            com.penagaya.util.PenaAi.Provider.GEMINI -> API_KEY
+            com.penagaya.util.PenaAi.Provider.OPENAI -> OPENAI_KEY
+        }
+        context.aiDataStore.edit { p -> if (key.isBlank()) p.remove(k) else p[k] = key.trim() }
+    }
 }

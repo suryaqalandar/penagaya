@@ -765,9 +765,11 @@ fun MainScreen(
                 } catch (_: Exception) { 0 }
 
                 // AI API Key
-                val aiApiKey = try {
-                    penagayaPrefs.getString("gemini_api_key", null) ?: ""
-                } catch (_: Exception) { "" }
+                // Kunci Pena AI tersimpan di DataStore (sebelumnya keliru dibaca dari SharedPreferences sehingga kosong)
+                val penaKeys = try {
+                    kotlinx.coroutines.flow.first(com.penagaya.data.AiPreferences.getKeys(context))
+                } catch (_: Exception) { com.penagaya.util.PenaAi.Keys() }
+                val aiApiKey = penaKeys.gemini.orEmpty()
 
                 // Konversi data ke format yang konsisten untuk backup
                 val backupData = mapOf(
@@ -820,6 +822,8 @@ fun MainScreen(
                     "signatures" to signaturesMap,
                     "hijriOffset" to hijriOffset,
                     "aiApiKey" to aiApiKey,
+                    "claudeApiKey" to penaKeys.claude.orEmpty(),
+                    "openaiApiKey" to penaKeys.openai.orEmpty(),
                     // RT/RW Kamera GPS yang tersimpan per lokasi
                     "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" }
                 )
@@ -7770,7 +7774,7 @@ fun NoteFullScreenInterface(
     }
     var aiClipHtml by remember { mutableStateOf<String?>(null) }
     // Pena AI di editor catatan: kunci API, pratinjau tulisan yang sedang mengalir, galat
-    val penaKey by com.penagaya.data.AiPreferences.getApiKey(context).collectAsState(initial = null)
+    val penaKeys by com.penagaya.data.AiPreferences.getKeys(context).collectAsState(initial = null)
     var penaPreview by remember { mutableStateOf<String?>(null) }
     var penaError by remember { mutableStateOf<String?>(null) }
     var penaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -7781,8 +7785,8 @@ fun NoteFullScreenInterface(
             context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).getString("note_engine", null) ?: "auto"
         )
     }
-    LaunchedEffect(penaKey) {
-        if (aiEngine == "auto" && penaKey != null) aiEngine = if (penaKey.isNullOrBlank()) "gemini" else "pena"
+    LaunchedEffect(penaKeys) {
+        if (aiEngine == "auto" && penaKeys != null) aiEngine = if (penaKeys?.any == true) "pena" else "gemini"
     }
     if (penaPreview != null || penaError != null) {
         AlertDialog(
@@ -8083,10 +8087,10 @@ fun NoteFullScreenInterface(
                                         }
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                     } else {
-                                        val key = penaKey
-                                        if (aiEngine == "pena" && key.isNullOrBlank()) {
+                                        val key = penaKeys?.takeIf { it.any }
+                                        if (aiEngine == "pena" && key == null) {
                                             Toast.makeText(context, "Aktifkan Pena AI dulu: buka Pena AI di menu, lalu isi kunci API Gemini.", Toast.LENGTH_LONG).show()
-                                        } else if (aiEngine == "pena" && !key.isNullOrBlank()) {
+                                        } else if (aiEngine == "pena" && key != null) {
                                             // Pena AI: langsung ditulis di sini, tanpa salin-tempel dari Gemini
                                             penaPreview = ""
                                             penaError = null
@@ -8097,10 +8101,10 @@ fun NoteFullScreenInterface(
                                                     // Dalil dari mushaf & kitab mu'tabar (kecuali Rapikan Teks)
                                                     val prepared = if (mode == NoteAiMode.RAPIKAN_TEKS) null
                                                     else runCatching { P.prepare(context, key, inputPrompt) { penaStage = it } }.getOrNull()
-                                                    penaStage = "Menulis naskah…"
                                                     val prompt = com.penagaya.util.AiHelper.notePrompt(inputPrompt, mode) +
                                                         (if (prepared == null || prepared.isEmpty) "" else "\n\n" + prepared.contextBlock)
-                                                    P.stream(context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)))
+                                                    P.stream(context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)),
+                                                        onProvider = { pv -> penaStage = "Menulis naskah (${pv.label})…" })
                                                         .collect { part -> sb.append(part); penaPreview = sb.toString() }
                                                     if (sb.isNotBlank()) {
                                                         val final = P.finalize(sb.toString(), prepared ?: com.penagaya.util.PenaAi.Prepared("", listOf(inputPrompt), emptyList(), emptyList()))

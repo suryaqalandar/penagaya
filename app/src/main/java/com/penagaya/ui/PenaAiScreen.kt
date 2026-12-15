@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -108,7 +110,7 @@ fun PenaAiScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val apiKey by AiPreferences.getApiKey(context).collectAsState(initial = null)
+    val keys by AiPreferences.getKeys(context).collectAsState(initial = null)
     val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
     val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
     val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
@@ -137,7 +139,7 @@ fun PenaAiScreen(
     }
 
     fun runReply() {
-        val key = apiKey ?: return
+        val key = keys?.takeIf { it.any } ?: return
         error = null
         val history = messages.toList()
         messages.add(PenaAi.Message("model", ""))
@@ -152,7 +154,7 @@ fun PenaAiScreen(
                 stage = "Menulis jawaban…"
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
-                PenaAi.stream(context, key, apiHistory).collect { part ->
+                PenaAi.stream(context, key, apiHistory, onProvider = { p -> stage = "Menulis jawaban (${p.label})…" }).collect { part ->
                     sb.append(part)
                     messages[idx] = PenaAi.Message("model", sb.toString())
                 }
@@ -242,7 +244,7 @@ fun PenaAiScreen(
                 IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = textColor) }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Kunci API Gemini") },
+                        text = { Text("Kunci API (Claude, Gemini, ChatGPT)") },
                         leadingIcon = { Icon(Icons.Default.Key, null) },
                         onClick = { showMenu = false; showKeyDialog = true }
                     )
@@ -259,7 +261,11 @@ fun PenaAiScreen(
             }
         }
 
-        if (apiKey == null || apiKey.isNullOrBlank()) {
+        if (keys == null) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = PenaGreen) }
+            return@Column
+        }
+        if (keys?.any != true) {
             // Belum ada kunci: panduan singkat
             KeySetupCard(
                 modifier = Modifier.weight(1f).padding(16.dp),
@@ -454,7 +460,7 @@ fun PenaAiScreen(
     if (showKeyDialog) {
         AlertDialog(
             onDismissRequest = { showKeyDialog = false },
-            title = { Text("Kunci API Gemini") },
+            title = { Text("Kunci API Pena AI") },
             text = {
                 KeySetupCard(
                     modifier = Modifier, isDarkTheme = isDarkTheme, card = Color.Transparent,
@@ -574,7 +580,7 @@ private fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
     }
 }
 
-/** Panduan + isian kunci API (gratis dari Google AI Studio), lengkap dengan uji kunci. */
+/** Isian tiga kunci API. Pena AI memakai Claude dulu, lalu Gemini, lalu ChatGPT; bila satu gagal/kuota habis, pindah otomatis. */
 @Composable
 private fun KeySetupCard(
     modifier: Modifier,
@@ -587,12 +593,7 @@ private fun KeySetupCard(
     compact: Boolean = false
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val current by AiPreferences.getApiKey(context).collectAsState(initial = null)
-    var key by remember(current) { mutableStateOf(current.orEmpty()) }
-    var checking by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-
+    val keys by AiPreferences.getKeys(context).collectAsState(initial = null)
     // Di dalam dialog (compact) tanpa sudut membulat: sudut bulat ikut memotong huruf pertama/terakhir
     val shape = if (compact) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(20.dp)
     Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = card) {
@@ -600,60 +601,82 @@ private fun KeySetupCard(
             Modifier
                 .then(if (compact) Modifier else Modifier.border(1.dp, border, shape))
                 .padding(if (compact) 2.dp else 18.dp)
+                .verticalScroll(rememberScrollState())
         ) {
             if (!compact) {
                 PenaLogo(Modifier.size(44.dp))
                 Spacer(Modifier.height(8.dp))
                 Text("Aktifkan Pena AI", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = textColor)
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    "Pena AI memakai kunci API Gemini milik Anda sendiri. Gratis dan dibuat sekali saja (±5 menit).",
-                    fontSize = 13.sp, color = subColor
-                )
-                Spacer(Modifier.height(12.dp))
             }
-            Text("1. Buka Google AI Studio dan masuk dengan akun Google.", fontSize = 13.sp, color = textColor)
-            Text("2. Ketuk \"Create API key\" lalu salin kuncinya.", fontSize = 13.sp, color = textColor)
-            Text("3. Tempel di bawah, lalu ketuk Simpan & Uji.", fontSize = 13.sp, color = textColor)
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }) { Text("Buka Google AI Studio") }
-            OutlinedTextField(
-                value = key, onValueChange = { key = it.trim(); status = null },
-                label = { Text("Kunci API") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth()
+            Text(
+                "Isi minimal satu kunci. Pena AI memakai urutan 1 → 2 → 3: bila kunci pertama gagal atau kuotanya habis, otomatis pindah ke kunci berikutnya.",
+                fontSize = 13.sp, color = subColor
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            KeyField(1, PenaAi.Provider.CLAUDE, keys?.claude, "Berbayar (beli kredit di Anthropic Console).", textColor, subColor, onSaved)
+            KeyField(2, PenaAi.Provider.GEMINI, keys?.gemini, "Ada kuota gratis harian dari Google AI Studio.", textColor, subColor, onSaved)
+            KeyField(3, PenaAi.Provider.OPENAI, keys?.openai, "Berbayar (kredit OpenAI).", textColor, subColor, onSaved)
+            Text(
+                "Catatan: pada kunci gratis Gemini, Google dapat memakai isi pertanyaan untuk meningkatkan layanannya. Jangan menulis data pribadi atau rahasia dinas.",
+                fontSize = 11.sp, color = subColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun KeyField(
+    no: Int, provider: PenaAi.Provider, current: String?, note: String,
+    textColor: Color, subColor: Color, onSaved: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var key by remember(current) { mutableStateOf(current.orEmpty()) }
+    var checking by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("$no. ${provider.label}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = textColor, modifier = Modifier.weight(1f))
+            if (!current.isNullOrBlank()) Text("Tersimpan", fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold)
+        }
+        Text(note, fontSize = 11.sp, color = subColor)
+        OutlinedTextField(
+            value = key, onValueChange = { key = it.trim(); status = null },
+            label = { Text("Kunci API ${provider.label}") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(provider.keyUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) { Text("Ambil kunci", fontSize = 12.sp) }
+            Spacer(Modifier.weight(1f))
+            if (!current.isNullOrBlank()) TextButton(onClick = {
+                scope.launch { AiPreferences.saveKey(context, provider, ""); key = ""; status = "Kunci ${provider.label} dihapus." }
+            }) { Text("Hapus", fontSize = 12.sp, color = Color(0xFFDC2626)) }
             Button(
                 enabled = key.length > 10 && !checking,
                 onClick = {
                     checking = true; status = null
                     scope.launch {
                         try {
-                            val model = PenaAi.testKey(context, key)
-                            AiPreferences.saveApiKey(context, key)
-                            status = "✅ Berhasil. Pena AI siap dipakai ($model)."
+                            val model = PenaAi.testKey(context, provider, key)
+                            AiPreferences.saveKey(context, provider, key)
+                            status = "✅ Berhasil ($model)."
                             onSaved()
                         } catch (e: Exception) {
                             status = "❌ " + PenaAi.friendlyError(e)
                         } finally { checking = false }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = PenaGreen),
-                modifier = Modifier.fillMaxWidth()
+                colors = ButtonDefaults.buttonColors(containerColor = PenaGreen)
             ) {
-                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text("Simpan & Uji")
+                if (checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text("Uji & Simpan", fontSize = 12.sp)
             }
-            status?.let { Spacer(Modifier.height(8.dp)); Text(it, fontSize = 12.sp, color = textColor) }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Catatan: pada kunci gratis, Google dapat memakai isi pertanyaan untuk meningkatkan layanannya. Jangan menulis data pribadi atau rahasia dinas.",
-                fontSize = 11.sp, color = subColor
-            )
         }
+        status?.let { Text(it, fontSize = 12.sp, color = textColor) }
     }
 }
 

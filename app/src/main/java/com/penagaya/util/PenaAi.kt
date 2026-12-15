@@ -59,7 +59,7 @@ object PenaAi {
 
             ATURAN KHUSUS AYAT AL-QUR'AN DI PENA AI (MENGGANTIKAN ATURAN PENULISAN TEKS ARAB AYAT DI ATAS):
             - Jangan menulis sendiri teks Arab maupun terjemah ayat Al-Qur'an. Tulis penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}} atau {{AYAT 94:5-6}}) pada barisnya sendiri; aplikasi mengisinya dengan teks Rasm Utsmani dan terjemah Kemenag dari mushaf terverifikasi.
-            - Teks Arab hadis dan ibarat kitab utamakan dari SUMBER TERVERIFIKASI yang diberikan aplikasi, disalin persis. Kutipan Arab yang tidak ada di sumber akan ditandai aplikasi agar dicek pengguna.
+            - Teks Arab hadis dan ibarat kitab utamakan dari SUMBER TERVERIFIKASI yang diberikan aplikasi, disalin persis. Boleh memakai kitab mu'tabar lain, asalkan bukan dari tokoh, lembaga, situs, atau penerbit yang terafiliasi Wahabi.
         """.trimIndent()
 
     fun friendlyError(e: Throwable): String = when {
@@ -148,15 +148,6 @@ object PenaAi {
         chosen
     }
 
-    /** Uji kunci: kembali nama model bila kunci bisa dipakai. */
-    suspend fun testKey(context: Context, apiKey: String): String {
-        val m = model(context, apiKey, refresh = true)
-        val reply = StringBuilder()
-        stream(context, apiKey, listOf(Message("user", "Jawab satu kata saja: siap")), system = null).collect { reply.append(it) }
-        if (reply.isBlank()) throw PenaAiException("Kunci diterima tetapi AI tidak memberi jawaban. Coba lagi.")
-        return m
-    }
-
     private fun body(history: List<Message>, system: String?): String {
         val contents = JSONArray()
         history.filter { it.text.isNotBlank() }.forEach { m ->
@@ -184,7 +175,7 @@ object PenaAi {
     }
 
     /** Jawaban mengalir (per potongan teks). Dibatalkan otomatis bila coroutine dibatalkan (tombol Berhenti). */
-    fun stream(context: Context, apiKey: String, history: List<Message>, system: String? = systemInstruction): Flow<String> = flow {
+    private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?): Flow<String> = flow {
         if (apiKey.isBlank()) throw PenaAiException("Kunci API belum diisi.")
         val candidates = models(context, apiKey)
         var lastError: PenaAiException? = null
@@ -239,25 +230,228 @@ object PenaAi {
         throw lastError ?: PenaAiException("Server AI tidak dapat dihubungi. Coba lagi.")
     }.flowOn(Dispatchers.IO)
 
-    /** Satu jawaban utuh (tanpa mengalir), mis. untuk rencana pencarian berformat JSON. */
-    suspend fun generate(context: Context, apiKey: String, prompt: String, json: Boolean): String = withContext(Dispatchers.IO) {
-        var last: Exception? = null
-        for (m in models(context, apiKey)) {
-            val c = open("$BASE/models/$m:generateContent", apiKey, "POST")
-            c.doOutput = true
-            val root = JSONObject(body(listOf(Message("user", prompt)), null))
-            val gen = root.getJSONObject("generationConfig").put("temperature", 0.2)
-            if (json) gen.put("responseMimeType", "application/json")
-            c.outputStream.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
-            val code = c.responseCode
-            val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
-            c.disconnect()
-            if (code in 200..299) return@withContext chunkText(txt)
-            last = errorFor(code, txt)
-            if (code in listOf(400, 401, 403)) break
-        }
-        throw last ?: PenaAiException("Server AI tidak dapat dihubungi.")
+    // ---------- Banyak penyedia: Claude → Gemini → ChatGPT ----------
+
+    enum class Provider(val label: String, val keyUrl: String) {
+        CLAUDE("Claude", "https://console.anthropic.com/settings/keys"),
+        GEMINI("Gemini", "https://aistudio.google.com/apikey"),
+        OPENAI("ChatGPT", "https://platform.openai.com/api-keys")
     }
+
+    /** Kunci API per penyedia. Urutan pemakaian: Claude, lalu Gemini, lalu ChatGPT; yang kosong dilewati. */
+    data class Keys(val claude: String? = null, val gemini: String? = null, val openai: String? = null) {
+        fun ordered(): List<Pair<Provider, String>> = listOfNotNull(
+            claude?.trim()?.takeIf { it.isNotEmpty() }?.let { Provider.CLAUDE to it },
+            gemini?.trim()?.takeIf { it.isNotEmpty() }?.let { Provider.GEMINI to it },
+            openai?.trim()?.takeIf { it.isNotEmpty() }?.let { Provider.OPENAI to it }
+        )
+        val any get() = ordered().isNotEmpty()
+    }
+
+    private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?): Flow<String> =
+        when (p) {
+            Provider.GEMINI -> streamGemini(context, key, history, system)
+            Provider.CLAUDE -> streamClaude(context, key, history, system)
+            Provider.OPENAI -> streamOpenAi(context, key, history, system)
+        }
+
+    /**
+     * Jawaban mengalir. Bila penyedia pertama gagal sebelum menjawab (kuota habis, kunci salah, server sibuk),
+     * otomatis pindah ke penyedia berikutnya. [onProvider] memberi tahu penyedia yang sedang dipakai.
+     */
+    fun stream(
+        context: Context, keys: Keys, history: List<Message>, system: String? = systemInstruction,
+        onProvider: (Provider) -> Unit = {}
+    ): Flow<String> = flow {
+        val list = keys.ordered()
+        if (list.isEmpty()) throw PenaAiException("Kunci API belum diisi.")
+        var last: Throwable? = null
+        for ((p, k) in list) {
+            onProvider(p)
+            var emitted = false
+            try {
+                providerStream(context, p, k, history, system).collect { emit(it); emitted = true }
+                if (emitted) return@flow
+                last = PenaAiException("${p.label} tidak memberi jawaban.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (emitted) return@flow // sudah ada sebagian jawaban: simpan yang ada
+                Logger.info("Pena AI: ${p.label} gagal, pindah ke penyedia berikutnya: ${e.message}", "PenaAi")
+                last = e
+            }
+        }
+        val msg = friendlyError(last ?: PenaAiException("Server AI tidak dapat dihubungi."))
+        throw PenaAiException(if (list.size > 1) "Semua AI gagal. Terakhir: $msg" else msg)
+    }
+
+    /** Satu jawaban utuh (mis. rencana pencarian JSON), memakai urutan penyedia yang sama. */
+    suspend fun generate(context: Context, keys: Keys, prompt: String): String {
+        val sb = StringBuilder()
+        stream(context, keys, listOf(Message("user", prompt)), system = null).collect { sb.append(it) }
+        return sb.toString()
+    }
+
+    /** Uji satu kunci; kembali nama model yang dipakai. */
+    suspend fun testKey(context: Context, provider: Provider, key: String): String {
+        val model = when (provider) {
+            Provider.GEMINI -> model(context, key, refresh = true)
+            Provider.CLAUDE -> claudeModels(context, key, refresh = true).first()
+            Provider.OPENAI -> openAiModels(context, key, refresh = true).first()
+        }
+        val reply = StringBuilder()
+        providerStream(context, provider, key, listOf(Message("user", "Jawab satu kata saja: siap")), null).collect { reply.append(it) }
+        if (reply.isBlank()) throw PenaAiException("Kunci diterima tetapi AI tidak memberi jawaban. Coba lagi.")
+        return model
+    }
+
+    private fun httpError(p: Provider, code: Int, body: String): PenaAiException {
+        val msg = runCatching { JSONObject(body).getJSONObject("error").optString("message") }.getOrDefault("")
+        val quota = body.contains("insufficient_quota") || body.contains("credit balance") || body.contains("billing")
+        val text = when {
+            code == 401 || (code == 400 && msg.contains("key", true) && p != Provider.CLAUDE) -> "Kunci API ${p.label} tidak valid."
+            quota || code == 402 -> "Saldo/kuota ${p.label} habis."
+            code == 429 -> "Batas pemakaian ${p.label} sedang penuh."
+            code == 403 -> "Kunci API ${p.label} ditolak (izin tidak cukup)."
+            code == 529 || code == 503 -> "Server ${p.label} sedang penuh."
+            code >= 500 -> "Server ${p.label} sedang gangguan (kode $code)."
+            else -> "${p.label}: permintaan gagal ($code). ${msg.take(140)}"
+        }
+        return PenaAiException(text, code)
+    }
+
+    private fun versionOf(id: String, rx: Regex): Double =
+        rx.find(id)?.let { m -> "${m.groupValues[1]}.${m.groupValues.getOrNull(2)?.takeIf { it.length in 1..2 } ?: "0"}".toDoubleOrNull() } ?: 0.0
+
+    /** Claude: Sonnet terbaru lalu Haiku terbaru (Opus dilewati karena mahal). */
+    internal fun rankClaude(ids: List<String>): List<String> {
+        val rx = Regex("""claude-(?:sonnet|haiku|opus)-(\d+)(?:-(\d+))?""")
+        val sonnet = ids.filter { it.contains("sonnet") }.sortedByDescending { versionOf(it, rx) * 1000 - it.length }
+        val haiku = ids.filter { it.contains("haiku") }.sortedByDescending { versionOf(it, rx) * 1000 - it.length }
+        return (sonnet.take(1) + haiku.take(1)).distinct()
+    }
+
+    /** ChatGPT: model GPT terbaru untuk percakapan (tanpa varian audio/gambar/pro/codex dsb.). */
+    internal fun rankOpenAi(ids: List<String>): List<String> {
+        val bad = Regex("audio|realtime|transcribe|tts|image|search|codex|cyber|embedding|moderation|instruct|chat-latest|daybreak|oss|-pro|nano|preview|\\d{4}-\\d{2}-\\d{2}")
+        val rx = Regex("""gpt-(\d+)(?:\.(\d+))?""")
+        fun pref(id: String) = when {
+            id.contains("sol") -> 0; Regex("""^gpt-[\d.]+$""").matches(id) -> 1; id.contains("mini") -> 2
+            id.contains("luna") -> 3; id.contains("terra") -> 4; else -> 5
+        }
+        val c = ids.filter { it.startsWith("gpt-") && !bad.containsMatchIn(it) }
+        return c.sortedWith(compareByDescending<String> { versionOf(it, rx) }.thenBy { pref(it) }).take(2)
+    }
+
+    private suspend fun listIds(url: String, headers: Map<String, String>): List<String> = withContext(Dispatchers.IO) {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000; readTimeout = 30_000
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        val code = c.responseCode
+        val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
+        c.disconnect()
+        if (code !in 200..299) throw PenaAiException("HTTP $code", code)
+        val arr = JSONObject(body).optJSONArray("data") ?: JSONArray()
+        (0 until arr.length()).map { arr.getJSONObject(it).optString("id") }.filter { it.isNotBlank() }
+    }
+
+    private suspend fun cachedModels(context: Context, prefKey: String, refresh: Boolean, fetch: suspend () -> List<String>, fallback: List<String>): List<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cached = prefs.getString(prefKey, null)?.split(',')?.filter { it.isNotBlank() }
+        if (!refresh && !cached.isNullOrEmpty() && System.currentTimeMillis() - prefs.getLong("${prefKey}_at", 0) < 86_400_000L) return cached
+        val fresh = runCatching { fetch() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return cached ?: fallback
+        prefs.edit().putString(prefKey, fresh.joinToString(",")).putLong("${prefKey}_at", System.currentTimeMillis()).apply()
+        return fresh
+    }
+
+    private suspend fun claudeModels(context: Context, key: String, refresh: Boolean = false) = cachedModels(
+        context, "claude_models", refresh,
+        { rankClaude(listIds("https://api.anthropic.com/v1/models?limit=100", mapOf("x-api-key" to key.trim(), "anthropic-version" to "2023-06-01"))) },
+        listOf("claude-sonnet-5-5", "claude-haiku-5-5")
+    )
+
+    private suspend fun openAiModels(context: Context, key: String, refresh: Boolean = false) = cachedModels(
+        context, "openai_models", refresh,
+        { rankOpenAi(listIds("https://api.openai.com/v1/models", mapOf("Authorization" to "Bearer ${key.trim()}"))) },
+        listOf("gpt-5.5", "gpt-5.4-mini")
+    )
+
+    private fun streamSse(
+        p: Provider, models: suspend () -> List<String>, open: (String) -> HttpURLConnection,
+        bodyFor: (String) -> String, textOf: (JSONObject) -> String
+    ): Flow<String> = flow {
+        var last: PenaAiException? = null
+        for (m in models()) {
+            currentCoroutineContext().ensureActive()
+            val c = open(m)
+            c.doOutput = true
+            c.outputStream.use { it.write(bodyFor(m).toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            if (code !in 200..299) {
+                val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
+                c.disconnect()
+                val e = httpError(p, code, err)
+                if (code == 401 || code == 402 || e.message?.contains("habis") == true) throw e
+                last = e
+                continue // model lain dari penyedia yang sama
+            }
+            var emitted = false
+            try {
+                c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val line = r.readLine() ?: break
+                        if (!line.startsWith("data:")) continue
+                        val data = line.removePrefix("data:").trim()
+                        if (data == "[DONE]") break
+                        val o = runCatching { JSONObject(data) }.getOrNull() ?: continue
+                        if (o.optString("type") == "error") throw PenaAiException("${p.label}: " + o.optJSONObject("error")?.optString("message").orEmpty())
+                        val t = textOf(o)
+                        if (t.isNotEmpty()) { emit(t); emitted = true }
+                    }
+                }
+            } finally { c.disconnect() }
+            if (emitted) return@flow
+            last = PenaAiException("${p.label} tidak memberi jawaban.")
+        }
+        throw last ?: PenaAiException("${p.label} tidak dapat dihubungi.")
+    }.flowOn(Dispatchers.IO)
+
+    private fun postConn(url: String, headers: Map<String, String>) = (URL(url).openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"; connectTimeout = 15_000; readTimeout = 120_000
+        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        headers.forEach { (k, v) -> setRequestProperty(k, v) }
+    }
+
+    private fun streamClaude(context: Context, key: String, history: List<Message>, system: String?): Flow<String> = streamSse(
+        Provider.CLAUDE,
+        models = { claudeModels(context, key) },
+        open = { postConn("https://api.anthropic.com/v1/messages", mapOf("x-api-key" to key.trim(), "anthropic-version" to "2023-06-01")) },
+        bodyFor = { m ->
+            val msgs = JSONArray()
+            history.filter { it.text.isNotBlank() }.forEach { msgs.put(JSONObject().put("role", if (it.role == "model") "assistant" else "user").put("content", it.text)) }
+            JSONObject().put("model", m).put("max_tokens", 8000).put("stream", true).put("messages", msgs)
+                .apply { if (system != null) put("system", system) }.toString()
+        },
+        textOf = { o -> if (o.optString("type") == "content_block_delta") o.optJSONObject("delta")?.optString("text").orEmpty() else "" }
+    )
+
+    private fun streamOpenAi(context: Context, key: String, history: List<Message>, system: String?): Flow<String> = streamSse(
+        Provider.OPENAI,
+        models = { openAiModels(context, key) },
+        open = { postConn("https://api.openai.com/v1/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")) },
+        bodyFor = { m ->
+            val msgs = JSONArray()
+            if (system != null) msgs.put(JSONObject().put("role", "system").put("content", system))
+            history.filter { it.text.isNotBlank() }.forEach { msgs.put(JSONObject().put("role", if (it.role == "model") "assistant" else "user").put("content", it.text)) }
+            JSONObject().put("model", m).put("stream", true).put("messages", msgs).toString()
+        },
+        textOf = { o ->
+            o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
+                .let { if (it == "null") "" else it }
+        }
+    )
 
     // ---------- Fase 2: dalil terverifikasi ----------
 
@@ -287,11 +481,11 @@ object PenaAi {
         o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
 
     /** Tahap 1–2: rencanakan lalu ambil ayat, tafsir, dan ibarat kitab. Gagal sebagian tidak menggagalkan jawaban. */
-    suspend fun prepare(context: Context, apiKey: String, question: String, onStage: (String) -> Unit = {}): Prepared =
+    suspend fun prepare(context: Context, keys: Keys, question: String, onStage: (String) -> Unit = {}): Prepared =
         kotlinx.coroutines.coroutineScope {
             onStage("Merencanakan dalil…")
             val plan = runCatching {
-                val raw = generate(context, apiKey, planPrompt(question), json = true)
+                val raw = generate(context, keys, planPrompt(question))
                 JSONObject(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1))
             }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
 
@@ -351,10 +545,9 @@ object PenaAi {
         PenaAiSources.refsIn(text).forEach { r -> runCatching { PenaAiSources.verse(context, r) } }
     }
 
-    /** Tahap 3 (setelah jawaban selesai): tandai kutipan Arab yang tak terverifikasi dan tambahkan daftar rujukan. */
+    /** Tahap 3 (setelah jawaban selesai): tambahkan daftar sumber yang dibaca. */
     fun finalize(answer: String, prepared: Prepared?): String {
-        val sources = prepared?.sourceTexts ?: emptyList()
-        val marked = PenaAiSources.markUnverified(answer.trimEnd(), sources)
+        val marked = answer.trimEnd()
         val p = prepared ?: return marked
         if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty()) return marked
         return buildString {

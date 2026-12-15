@@ -36,4 +36,13 @@ class PenaAiTest {
             "models/gemini-3.0-flash-lite", "models/gemini-3.0-pro", "models/gemini-2.0-flash")
         assertEquals(listOf("gemini-3.0-flash", "gemini-2.5-flash", "gemini-3.5-flash-preview-09", "gemini-3.0-flash-lite"), PenaAi.rankModels(names))
     }
+
+    @Test fun urutanClaudeDanChatGpt() {
+        assertEquals(listOf("claude-sonnet-5-5", "claude-haiku-5-5"),
+            PenaAi.rankClaude(listOf("claude-opus-5-5", "claude-sonnet-4-5-20250929", "claude-sonnet-5-5", "claude-haiku-4-5", "claude-haiku-5-5")))
+        assertEquals(listOf("gpt-6.2-sol", "gpt-6.2-astra"),
+            PenaAi.rankOpenAi(listOf("gpt-6.2-astra", "gpt-6.2-sol", "gpt-5.5", "gpt-5.5-pro", "gpt-realtime-2.1", "gpt-image-2", "gpt-5.4-mini-2026-03-17")))
+        val k = PenaAi.Keys(claude = " ", gemini = "g", openai = "o")
+        assertEquals(listOf(PenaAi.Provider.GEMINI, PenaAi.Provider.OPENAI), k.ordered().map { it.first })
+    }
 }

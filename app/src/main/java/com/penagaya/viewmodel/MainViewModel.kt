@@ -771,6 +771,15 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
                     }
                 }
                 
+                // Restore kunci Claude & ChatGPT untuk Pena AI
+                listOf(
+                    "claudeApiKey" to com.penagaya.util.PenaAi.Provider.CLAUDE,
+                    "openaiApiKey" to com.penagaya.util.PenaAi.Provider.OPENAI
+                ).forEach { (field, provider) ->
+                    val k = backupData[field]?.toString()
+                    if (!k.isNullOrEmpty()) runCatching { AiPreferences.saveKey(context, provider, k) }
+                }
+
                 Logger.info("Restore completed successfully", "PenagayaApp-ViewModel")
             } catch (e: Exception) {
                 Logger.error("Restore failed", e, "PenagayaApp-ViewModel")

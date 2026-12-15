@@ -22,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap
  *   AI hanya menulis penanda {{AYAT surah:ayat}}; teks Arab dan terjemahnya diisi aplikasi dari sini,
  *   sehingga ayat tidak mungkin dikarang.
  * - Tafsir: kitab-kitab tafsir mu'tabar (data quran.com/QUL lewat spa5k/tafsir_api).
- * - Kitab: pencarian ibarat di perpustakaan turath.io, HANYA dari pengarang yang ada di daftar ulama
- *   mu'tabar Ahlussunnah wal Jamaah; pengarang yang dilarang pengguna selalu dibuang.
+ * - Kitab: pencarian ibarat di perpustakaan turath.io; kitab dari pengarang yang terafiliasi Wahabi
+ *   (termasuk yang dilarang pengguna) selalu dibuang.
  */
 object PenaAiSources {
 
@@ -201,35 +201,30 @@ object PenaAiSources {
 
     // ---------- Kitab (turath.io) ----------
 
-    /** Pengarang mu'tabar Aswaja (cocok sebagian nama Arab). Hanya hasil dari pengarang ini yang dipakai. */
-    private val ALLOWED_AUTHORS = listOf(
-        "البخاري", "مسلم بن الحجاج", "أبو داود", "الترمذي", "النسائي", "ابن ماجه", "مالك بن أنس", "الشافعي", "أحمد بن حنبل",
-        "الدارمي", "الطبراني", "البيهقي", "الحاكم", "ابن حبان", "ابن خزيمة", "الدارقطني", "الهيثمي", "عبد الرزاق", "ابن أبي شيبة",
-        "النووي", "ابن حجر", "السيوطي", "الغزالي", "القرطبي", "الطبري", "ابن كثير", "الرازي", "البغوي", "البيضاوي", "النسفي",
-        "الآلوسي", "أبو السعود", "الثعالبي", "السمرقندي", "الماوردي", "ابن عطية", "ابن جزي", "المحلي", "الواحدي", "ابن الجوزي",
-        "القشيري", "السلمي", "أبو نعيم", "ابن أبي الدنيا", "الخطيب البغدادي", "ابن عبد البر", "القاضي عياض", "ابن بطال", "العيني",
-        "القسطلاني", "المناوي", "الزبيدي", "السبكي", "زكريا الأنصاري", "الشربيني", "الرملي", "الهيتمي", "البجيرمي", "البيجوري",
-        "الباجوري", "الدسوقي", "الدردير", "الصاوي", "الخرشي", "الحطاب", "ابن عابدين", "الكاساني", "السرخسي", "ابن نجيم", "الزيلعي",
-        "ابن الهمام", "المرغيناني", "ابن قدامة", "البهوتي", "المرداوي", "الشاطبي", "القرافي", "ابن رشد", "الجويني", "الآمدي",
-        "الباقلاني", "الأشعري", "الماتريدي", "التفتازاني", "الإيجي", "الجرجاني", "السنوسي", "اللقاني", "ابن عطاء الله", "الشعراني",
-        "الجيلاني", "زروق", "الحداد", "نووي الجاوي", "نووي بن عمر", "الترمسي", "هاشم أشعري", "الفاداني", "النبهاني", "علوي المالكي",
-        "الكوثري", "الشنواني", "الدمياطي", "البكري", "ابن هشام", "القاري", "ملا علي", "ابن الملقن", "الزركشي", "العراقي", "السخاوي"
-    )
-
-    /** Pengarang yang dilarang pengguna (dan tokoh/lembaga Wahabi). Selalu dibuang, walau cocok daftar di atas. */
+    /**
+     * Pengarang yang terafiliasi Wahabi (termasuk yang dilarang pengguna). Hasil dari mereka selalu dibuang;
+     * kitab dari pengarang lain boleh dipakai.
+     */
     private val BANNED_AUTHORS = listOf(
         "ابن تيمية", "ابن تيميه", "ابن القيم", "ابن قيم", "قيم الجوزية", "الألباني", "الالباني", "ابن باز", "عبد العزيز بن باز",
         "محمد بن عبد الوهاب", "ابن عبد الوهاب", "عبد الوهاب النجدي", "ابن عثيمين", "العثيمين", "الفوزان", "السعدي", "ابن جبرين",
         "الوادعي", "مقبل بن هادي", "المدخلي", "آل الشيخ", "بكر أبو زيد", "اللجنة الدائمة", "ابن حميد", "محمد الأمين الشنقيطي",
         "الراجحي", "عبد المحسن العباد", "صالح آل", "المنجد", "ابن بدران", "عبد الرحمن بن حسن", "سليمان بن عبد الله", "حمود التويجري",
-        "ابن سحمان", "ابن عتيق", "أبا بطين", "ابن غنام", "مشهور حسن", "سليم الهلالي", "علي الحلبي", "عبد الله الغنيمان"
+        "ابن سحمان", "ابن عتيق", "أبا بطين", "ابن غنام", "مشهور حسن", "سليم الهلالي", "علي الحلبي", "عبد الله الغنيمان",
+        "عبد اللطيف آل الشيخ", "محمد بن إبراهيم آل الشيخ", "حمد بن ناصر", "ابن معمر", "عبد الله بن قعود", "عبد الرزاق عفيفي",
+        "هيئة كبار العلماء", "الحويني", "أبو إسحاق الحويني", "مصطفى العدوي", "محمد إسماعيل المقدم", "سفر الحوالي", "سلمان العودة",
+        "ناصر العقل", "البراك", "عبد الكريم الخضير", "الخضير", "سليمان العلوان", "عبد الله بن عقيل", "محمد حامد الفقي",
+        "عبد الرزاق البدر", "عبد المحسن البدر", "عبد السلام بن برجس", "محمد بن هادي", "عبيد الجابري", "صالح السحيمي",
+        "زيد المدخلي", "أحمد النجمي", "صالح اللحيدان", "عبد الله بن جبرين", "عبد العزيز الراجحي", "عبد الله الجبرين",
+        "ابن عبد الهادي", "صديق حسن خان", "القنوجي", "المباركفوري", "شمس الحق العظيم", "محمد رشيد رضا", "محمد خليل هراس",
+        "عبد الرحمن الدوسري", "أبو بكر الجزائري", "عبد الرحمن بن ناصر", "ابن سعدي", "عبد الله البسام", "عطية سالم",
+        "ابن ضويان", "محمد بن عبد اللطيف", "عبد الله بن حميد", "دار الإفتاء السعودية", "ابن منيع", "الشثري", "ابن غديان"
     )
 
     internal fun authorAllowed(name: String): Boolean {
         val n = name.trim()
         if (n.isEmpty()) return false
-        if (BANNED_AUTHORS.any { n.contains(it) }) return false
-        return ALLOWED_AUTHORS.any { n.contains(it) }
+        return BANNED_AUTHORS.none { n.contains(it) }
     }
 
     data class KitabHit(
@@ -271,52 +266,4 @@ object PenaAiSources {
         return parseTurath(raw)
     }
 
-    // ---------- Pencocokan kutipan Arab ----------
-
-    /** Huruf Arab dasar saja: tanpa harakat/tanda Al-Qur'an/tatwil, alif & ya disamakan. */
-    internal fun normalizeArabic(s: String): String = buildString {
-        for (ch in s) {
-            when {
-                ch in 'ً'..'ٟ' || ch == 'ٰ' || ch in 'ۖ'..'ۭ' || ch == 'ـ' || ch in 'ؐ'..'ؚ' -> Unit
-                ch == 'أ' || ch == 'إ' || ch == 'آ' || ch == 'ٱ' -> append('ا')
-                ch == 'ى' || ch == 'ئ' -> append('ي')
-                ch == 'ؤ' -> append('و')
-                ch == 'ة' -> append('ه')
-                ch in 'ء'..'ي' -> append(ch)
-                ch.isWhitespace() -> if (isNotEmpty() && last() != ' ') append(' ')
-            }
-        }
-    }.trim()
-
-    /** Apakah kutipan Arab [quote] (≥ 3 kata) benar-benar ada di salah satu [sources]. */
-    internal fun quoteFound(quote: String, sources: List<String>): Boolean {
-        val q = normalizeArabic(quote)
-        val words = q.split(' ').filter { it.isNotBlank() }
-        if (words.size < 3) return true
-        val norm = sources.map { normalizeArabic(it) }
-        if (norm.any { it.contains(q) }) return true
-        // izinkan sedikit perbedaan: 80% potongan 4 kata berurutan harus ada di sumber yang sama
-        val grams = words.windowed(4, 1, partialWindows = false).map { it.joinToString(" ") }
-        if (grams.isEmpty()) return norm.any { src -> words.all { src.contains(it) } }
-        return norm.any { src -> grams.count { src.contains(it) } >= (grams.size * 0.8).toInt().coerceAtLeast(1) }
-    }
-
-    /** Baris yang sebagian besar berisi huruf Arab. */
-    internal fun isArabicLine(line: String): Boolean {
-        val letters = line.count { it.isLetter() }
-        if (letters < 8) return false
-        return line.count { it in '؀'..'ۿ' || it in 'ݐ'..'ݿ' || it in 'ﭐ'..'﻿' } >= letters * 0.6
-    }
-
-    const val UNVERIFIED_NOTE = "⚠️ Teks Arab di atas tidak ditemukan pada sumber yang dirujuk Pena AI. Mohon dicek ke kitab aslinya."
-
-    /**
-     * Tandai kutipan Arab yang tidak ditemukan di sumber terverifikasi (ayat dari mushaf, tafsir, ibarat kitab).
-     * Penanda {{AYAT}} tidak diperiksa karena teksnya memang diisi dari mushaf.
-     */
-    fun markUnverified(answer: String, sources: List<String>): String =
-        answer.lines().joinToString("\n") { line ->
-            if (!AYAT_TAG.containsMatchIn(line) && isArabicLine(line) && !quoteFound(line, sources)) "$line\n$UNVERIFIED_NOTE"
-            else line
-        }
 }
