@@ -165,7 +165,7 @@ object PenaAiSources {
     fun refsIn(text: String): List<Ref> = AYAT_TAG.findAll(text).mapNotNull { parseRef(it.groupValues[1]) }.distinctBy { it.key }.toList()
 
     /** Ganti penanda dengan teks Arab + terjemah + rujukan. Ayat yang belum termuat ditampilkan "memuat…". */
-    fun expand(text: String): String = AYAT_TAG.replace(text) { m ->
+    fun expand(text: String): String = AYAT_TAG.replace(previewNukil(text)) { m ->
         val ref = parseRef(m.groupValues[1]) ?: return@replace "⚠️ (rujukan ayat tidak valid: ${m.groupValues[1].trim()})"
         val v = cachedVerse(ref) ?: return@replace "⏳ Memuat ${ref.label} dari mushaf…"
         "${v.arabic}\n${v.translation}\n(${ref.label})"
@@ -258,7 +258,69 @@ object PenaAiSources {
             if (vol.isNotBlank() && vol != "0") append(", juz $vol")
             if (page.isNotBlank() && page != "0") append(", hlm. $page")
         }
+        /** Rujukan seluruhnya berhuruf Arab (satu baris, tanpa campuran Latin). */
+        val arabicCitation get() = buildString {
+            append("("); append(book); append(" — "); append(author)
+            if (vol.isNotBlank() && vol != "0") append("، ج ").append(toArabicDigits(vol))
+            if (page.isNotBlank() && page != "0") append("، ص ").append(toArabicDigits(page))
+            append(")")
+        }
     }
+
+    internal fun toArabicDigits(s: String) = s.map { if (it in '0'..'9') '٠' + (it - '0') else it }.joinToString("")
+
+    /** Sumber berlabel untuk penanda {{NUKIL}}. */
+    data class Labeled(val citation: String, val text: String, val url: String?)
+
+    private val NUKIL_TAG = Regex("""\{\{\s*NUKIL\s+([KTH]\d+)\s*\|([^}]*)\}\}""")
+
+    /**
+     * Cari [quote] di halaman [page] (abaikan harakat/ejaan) dan kembalikan potongan ASLI halaman itu,
+     * dari kata pertama sampai kata terakhir kutipan. Null bila tidak ditemukan.
+     */
+    internal fun locate(page: String, quote: String): String? {
+        val q = normalizeArabic(quote).split(' ').filter { it.isNotBlank() }
+        if (q.size < 3) return null
+        val toks = Regex("""\S+""").findAll(page).map { it to normalizeArabic(it.value) }.filter { it.second.isNotBlank() }.toList()
+        val w = toks.map { it.second.replace(" ", "") }
+        val head = q.take(3); val tail = q.takeLast(3)
+        for (i in 0..(w.size - 3)) {
+            if (w[i] != head[0] || w[i + 1] != head[1] || w[i + 2] != head[2]) continue
+            val maxEnd = minOf(w.size - 1, i + (q.size * 3) / 2 + 6)
+            for (j in (i + 2)..maxEnd) {
+                if (j >= 2 && w[j] == tail[2] && w[j - 1] == tail[1] && w[j - 2] == tail[0]) {
+                    return page.substring(toks[i].first.range.first, toks[j].first.range.last + 1).trim()
+                }
+            }
+        }
+        // Awal/akhir sedikit berbeda: terima bila potongan tengahnya ada (teks AI dipakai apa adanya)
+        val pr = probe(quote)
+        return if (pr.isNotBlank() && normalizeArabic(page).contains(pr)) quote.trim() else null
+    }
+
+    data class NukilResult(val text: String, val unresolved: List<String>)
+
+    /**
+     * Pasang setiap {{NUKIL K3|…}}: teks Arab persis dari halaman sumbernya + rujukan. Bila teks ternyata
+     * ada di sumber lain, rujukannya ikut dipindah ke sumber itu. Yang tidak ditemukan di sumber mana pun dibuang.
+     */
+    fun resolveNukil(text: String, labeled: Map<String, Labeled>): NukilResult {
+        val unresolved = mutableListOf<String>()
+        val out = NUKIL_TAG.replace(text) { m ->
+            val label = m.groupValues[1]; val quote = m.groupValues[2].trim()
+            val order = listOfNotNull(labeled[label]?.let { label to it }) + labeled.filterKeys { it != label }.toList()
+            for ((_, src) in order) {
+                val exact = locate(src.text, quote) ?: continue
+                return@replace exact + "\n" + src.citation
+            }
+            unresolved += quote
+            ""
+        }
+        return NukilResult(out.replace(Regex("\n{3,}"), "\n\n"), unresolved)
+    }
+
+    /** Tampilan sementara saat jawaban masih mengalir: penanda {{NUKIL}} ditampilkan sebagai teks Arabnya. */
+    fun previewNukil(text: String): String = NUKIL_TAG.replace(text) { it.groupValues[2].trim() }
 
     /** Buang nomor urut/nomor hadis di awal baris ibarat (mis. "١٢٦٦ - ٣٩١٧ - وقال:" → "وقال:"). */
     internal fun cleanIbarat(s: String): String =
@@ -427,6 +489,7 @@ object PenaAiSources {
         answer.lines().map { it.trim() }
             .filter { line ->
                 if (line.contains("{{AYAT")) return@filter false
+                if (line.startsWith("(") && line.endsWith(")")) return@filter false // baris rujukan
                 val letters = line.count { it.isLetter() }
                 val arabic = line.count { it in '\u0600'..'\u06FF' }
                 letters > 0 && arabic * 10 >= letters * 7 && normalizeArabic(line).split(' ').count { it.length > 1 } >= 4

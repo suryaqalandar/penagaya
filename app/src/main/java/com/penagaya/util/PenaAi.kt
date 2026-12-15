@@ -702,6 +702,10 @@ object PenaAi {
         val nu: List<PenaAiNuOnline.Article> = emptyList(),
         /** Teks Arab tafsir yang dibaca (untuk memastikan jawaban mengutipnya). */
         val tafsirTexts: List<String> = emptyList(),
+        /** Sumber berlabel [K1], [T1], [H1] … untuk penanda {{NUKIL}} (teks & rujukan dipasang aplikasi). */
+        val labeled: Map<String, PenaAiSources.Labeled> = emptyMap(),
+        /** Pertanyaan hukum yang rujukan kitabnya belum memadai. */
+        val thin: Boolean = false,
         /** Sumber yang sama untuk aplikasi Gemini: teks Arab ayat ditulis lengkap (tanpa penanda). */
         val geminiBlock: String = ""
     ) {
@@ -793,6 +797,15 @@ object PenaAi {
             val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
             val nu = nuJob?.await().orEmpty()
+            // Pertanyaan hukum dengan rujukan kitab (non-hadis) yang terlalu sedikit → jawab jujur, jangan dipaksakan
+            val thin = fiqh && ks.count { it.bookId !in PenaAiSources.HADITH_BOOKS && it.catId != PenaAiSources.CAT_SUNNAH } < 2 && nu.isEmpty()
+            val labeled = buildMap {
+                ts.forEachIndexed { i, (name, v) ->
+                    put("T${i + 1}", PenaAiSources.Labeled("($name)", v.first, v.second))
+                }
+                ks.forEachIndexed { i, k -> put("K${i + 1}", PenaAiSources.Labeled(k.arabicCitation, k.full, k.url)) }
+                hs.forEachIndexed { i, k -> put("H${i + 1}", PenaAiSources.Labeled(k.arabicCitation, k.full, k.url)) }
+            }
 
             val block = buildString {
                 appendLine("SUMBER TERVERIFIKASI DARI APLIKASI (gunakan yang relevan saja):")
@@ -818,7 +831,8 @@ object PenaAi {
                 }
                 appendLine()
                 if (nu.isNotEmpty()) appendLine(NU_RULE)
-                append(IBARAT_RULE)
+                append(IBARAT_RULE); append(" "); append(NUKIL_RULE)
+                if (thin) { appendLine(); append(THIN_RULE) }
             }
             val geminiBlock = buildString {
                 appendLine("SUMBER TERVERIFIKASI (gunakan yang relevan; salin teks Arab persis):")
@@ -852,6 +866,8 @@ object PenaAi {
                 sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
                 kitab = ks + hs,
                 tafsirTexts = ts.map { it.second.first },
+                labeled = labeled,
+                thin = thin,
                 nu = nu,
                 tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name }
             )
@@ -893,9 +909,13 @@ object PenaAi {
      * menulis ulang sekali dengan dalil terverifikasi. Kembali: jawaban akhir + sumber yang diperbarui.
      */
     suspend fun verifyAndRevise(
-        context: Context, keys: Keys, history: List<Message>, answer: String, prepared: Prepared?,
+        context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
     ): Pair<String, Prepared?> {
+        // Penanda {{NUKIL}} → teks persis dari halaman kitab + rujukannya (dikerjakan aplikasi, bukan AI)
+        val labeled = prepared?.labeled.orEmpty()
+        val r0 = PenaAiSources.resolveNukil(rawAnswer, labeled)
+        val answer = r0.text
         val allQuotes = PenaAiSources.arabicQuotes(answer, max = 16)
         // Ayat Al-Qur'an yang ditulis sebagai kutipan biasa (bukan penanda {{AYAT}}) tidak boleh dihitung sebagai qaul ulama
         val ayatQuotes: List<Pair<String, String>> = allQuotes.mapNotNull { q -> PenaAiSources.ayahOf(context, q)?.let { q to it } }
@@ -912,9 +932,9 @@ object PenaAi {
         val required = minOf(3, pool.size)
         val notQuoted = pool.filter { it !in quoted }.map { it.label }
         val needIbarat = quoted.size < required
-        if (quotes.isEmpty() && !needIbarat && ayatQuotes.isEmpty()) return answer to prepared
+        if (quotes.isEmpty() && !needIbarat && ayatQuotes.isEmpty() && r0.unresolved.isEmpty()) return answer to prepared
         var p = prepared
-        val missing = if (quotes.isEmpty()) emptyList() else {
+        val missing: List<String> = (if (quotes.isEmpty()) emptyList() else {
             onStage("Memeriksa kutipan di kitab…")
             val known = prepared?.sourceTexts.orEmpty()
             // Baris ayat tidak ikut dicari sebagai ibarat kitab
@@ -922,7 +942,7 @@ object PenaAi {
             val check = runCatching { PenaAiSources.verifyQuotes(context, answerNoAyat, known) }.getOrNull()
             if (check != null) p = p.withKitab(check.found)
             check?.missing.orEmpty()
-        }
+        }) + r0.unresolved
         if (missing.isEmpty() && !needIbarat && ayatQuotes.isEmpty()) return answer to p
         onStage(when {
             ayatQuotes.isNotEmpty() -> "Membetulkan nukilan yang ternyata ayat…"
@@ -934,7 +954,7 @@ object PenaAi {
             stream(context, keys, history + Message("model", answer) + Message("user", revisionPrompt(missing, needIbarat, notQuoted.take(6), required - quoted.size, ayatQuotes)))
                 .collect { sb.append(it); onText(sb.toString()) }
         }
-        val revised = sb.toString().trim()
+        val revised = PenaAiSources.resolveNukil(sb.toString().trim(), labeled).text
         if (revised.length < answer.length / 3) return answer to p // perbaikan gagal: pakai jawaban semula
         runCatching { PenaAiSources.verifyQuotes(context, revised, prepared?.sourceTexts.orEmpty() + p?.kitab.orEmpty().map { it.full }) }.getOrNull()
             ?.let { p = p.withKitab(it.found) }
@@ -947,6 +967,16 @@ object PenaAi {
         val merged = (base.kitab + extra).distinctBy { it.bookId to it.pageId }
         return base.copy(kitab = merged, sourceTexts = base.sourceTexts + extra.map { it.full })
     }
+
+    /** Nukilan ditulis sebagai penanda; aplikasi memasang teks persis dari halaman kitab beserta rujukannya. */
+    const val NUKIL_RULE = "CARA MENULIS NUKILAN (WAJIB): tulis setiap nukilan dari [T], [K], atau [H] sebagai SATU BARIS penanda: {{NUKIL K3|teks Arab yang disalin dari [K3]}} " +
+        "(ganti K3 dengan label sumbernya). Aplikasi akan memasang teks Arab persis dari halaman kitab beserta rujukannya (nama kitab, pengarang, juz, halaman), " +
+        "jadi JANGAN menulis rujukan sendiri untuk nukilan itu dan jangan menulis teks Arabnya di luar penanda. Baris sesudah penanda: terjemahannya. " +
+        "Di kalimat pengantar boleh menyebut nama ulama/kitabnya dalam huruf Latin, sesuai label sumber yang dinukil."
+
+    const val THIN_RULE = "PERHATIAN: rujukan kitab yang ditemukan untuk persoalan hukum ini BELUM MEMADAI. Jangan memastikan hukum dan jangan menukil kitab dari ingatan. " +
+        "Sampaikan terus terang di awal jawaban bahwa rujukan yang memadai belum ditemukan, berikan penjelasan umum yang hati-hati berdasarkan sumber yang ada saja, " +
+        "lalu sarankan menanyakan persoalan ini kepada kiai, LBM NU, atau KUA setempat."
 
     /** Kewajiban menyertakan teks Arab asli tafsir, ibarat kitab, dan qaul ulama dari sumber terverifikasi. */
     const val IBARAT_RULE = "WAJIB NUKIL QAUL ULAMA: jawaban keagamaan (fikih, akidah, akhlak/tasawuf, tafsir, dan lainnya) TIDAK BOLEH hanya berisi Al-Qur'an dan hadis. " +

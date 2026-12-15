@@ -153,4 +153,21 @@ class PenaAiTest {
         assertTrue(t.contains("AYAT AL-QUR'AN"))
         assertTrue(t.contains("QS 2:216"))
     }
+
+    @Test fun nukilDipasangAplikasiDariHalamanAsli() {
+        val page = "١٢ - وقال الإمام: الْحَسَدُ هُوَ تَمَنِّي زَوَالِ النِّعْمَةِ عَنِ الْمُنْعَمِ عَلَيْهِ، وَهُوَ حَرَامٌ بِالْإِجْمَاعِ. ثم قال غيره"
+        val labeled = mapOf(
+            "K1" to PenaAiSources.Labeled("(كتاب ب — مؤلف ب)", "نص آخر لا علاقة له بالموضوع هنا أبدا", null),
+            "K2" to PenaAiSources.Labeled("(إحياء علوم الدين — الغزالي، ج ٣، ص ١٨٦)", page, null)
+        )
+        // AI salah menyebut K1 dan menulis tanpa harakat: aplikasi memasang teks asli + rujukan K2
+        val r = PenaAiSources.resolveNukil("Pengantar.\n{{NUKIL K1|الحسد هو تمني زوال النعمة عن المنعم عليه وهو حرام بالإجماع}}\nTerjemah.", labeled)
+        assertTrue(r.text.contains("الْحَسَدُ هُوَ تَمَنِّي زَوَالِ النِّعْمَةِ عَنِ الْمُنْعَمِ عَلَيْهِ، وَهُوَ حَرَامٌ بِالْإِجْمَاعِ"))
+        assertTrue(r.text.contains("(إحياء علوم الدين — الغزالي، ج ٣، ص ١٨٦)"))
+        assertTrue(r.unresolved.isEmpty())
+        // teks karangan yang tidak ada di sumber mana pun dibuang
+        val bad = PenaAiSources.resolveNukil("{{NUKIL K2|هذا كلام مخترع لا يوجد في أي كتاب من الكتب}}", labeled)
+        assertEquals(1, bad.unresolved.size)
+        assertTrue(!bad.text.contains("مخترع"))
+    }
 }
