@@ -8109,7 +8109,7 @@ fun NoteFullScreenInterface(
                                                     if (sb.isNotBlank()) {
                                                         val final = P.finalize(sb.toString(), prepared ?: com.penagaya.util.PenaAi.Prepared("", listOf(inputPrompt), emptyList(), emptyList()))
                                                         P.loadVerses(context, final)
-                                                        applyAiText(com.penagaya.util.PenaAiSources.expand(final)); penaPreview = null
+                                                        applyAiText(com.penagaya.util.PenaAi.withoutSources(com.penagaya.util.PenaAiSources.expand(final))); penaPreview = null
                                                     } else penaError = "Pena AI tidak memberi jawaban. Coba lagi."
                                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                                     penaPreview = null

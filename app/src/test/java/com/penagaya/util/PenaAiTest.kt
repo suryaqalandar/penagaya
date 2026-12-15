@@ -45,4 +45,10 @@ class PenaAiTest {
         val k = PenaAi.Keys(claude = " ", gemini = "g", openai = "o")
         assertEquals(listOf(PenaAi.Provider.GEMINI, PenaAi.Provider.OPENAI), k.ordered().map { it.first })
     }
+
+    @Test fun sumberTidakIkutKeCatatan() {
+        val t = "Judul\n\nIsi.\n\n" + PenaAi.SOURCES_HEADER + "\n• Kitab — https://app.turath.io/book/1?page=2"
+        assertEquals("Judul\n\nIsi.", PenaAi.withoutSources(t))
+        assertEquals("Tanpa sumber", PenaAi.withoutSources("Tanpa sumber"))
+    }
 }

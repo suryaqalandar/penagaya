@@ -52,4 +52,15 @@ class PenaAiSourcesTest {
     @Test fun terjemahBersih() {
         assertEquals("Mohonlah pertolongan dengan sabar dan salat.", S.cleanTranslation("Mohonlah pertolongan dengan sabar dan salat.39)"))
     }
+
+    @Test fun penulisKontemporerHanyaYangAswaja() {
+        assertTrue(S.authorOk("ابن أبي شيبة", 235))
+        assertTrue(S.authorOk("الحارث المحاسبي", 243))
+        assertFalse(S.authorOk("سعيد بن مسفر", 0))        // kontemporer, bukan daftar Aswaja
+        assertFalse(S.authorOk("حسن أبو الأشبال الزهيري", 0))
+        assertFalse(S.authorOk("ابن عثيمين", 1421))
+        assertTrue(S.authorOk("وهبة الزحيلي", 1436))
+        assertTrue(S.authorOk("محمد بن علوي المالكي", 1425))
+        assertFalse(S.authorOk("ابن تيمية", 728))          // terdahulu tetapi dilarang
+    }
 }

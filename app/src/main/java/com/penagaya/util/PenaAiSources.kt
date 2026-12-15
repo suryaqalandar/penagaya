@@ -228,7 +228,7 @@ object PenaAiSources {
     }
 
     data class KitabHit(
-        val bookId: Int, val pageId: Int, val book: String, val author: String,
+        val bookId: Int, val pageId: Int, val book: String, val author: String, val authorId: Int,
         val vol: String, val page: String, val text: String
     ) {
         val url get() = "https://app.turath.io/book/$bookId?page=$pageId"
@@ -254,16 +254,57 @@ object PenaAiSources {
             val text = stripHtml(o.optString("text").ifBlank { o.optString("snip") })
             if (text.length < 40) return@mapNotNull null
             KitabHit(
-                o.optInt("book_id"), meta.optInt("page_id"), meta.optString("book_name"), author,
+                o.optInt("book_id"), meta.optInt("page_id"), meta.optString("book_name"), author, o.optInt("author_id"),
                 meta.optString("vol"), meta.optString("page"), text.take(1400)
             )
         }
     }
 
-    suspend fun searchKitab(context: Context, query: String): List<KitabHit> {
+    /**
+     * Ulama kontemporer (wafat setelah 1350 H atau masih hidup) yang jelas Aswaja. Penulis modern lain
+     * tidak dipakai, karena sebagian besar penulis kontemporer di katalog Turath berhaluan Wahabi/Salafi
+     * dan namanya tidak mungkin didaftar satu per satu.
+     */
+    private val MODERN_ASWAJA = listOf(
+        "هاشم أشعري", "ياسين الفاداني", "الفاداني", "علوي المالكي", "محمد بن علوي", "الكوثري", "الغماري", "البوطي",
+        "الزحيلي", "علي جمعة", "الهرري", "حسن السقاف", "حسن بن علي السقاف", "النبهاني", "عبد الحليم محمود", "الشعراوي",
+        "ابن عاشور", "محمد الخضر حسين", "محمود خطاب السبكي", "الجزيري", "الصابوني", "عمر بن حفيظ", "الجفري",
+        "عبد الله بن بيه", "ابن بيه", "أحمد الطيب", "أبو غدة", "محمد عوامة", "نور الدين عتر", "مصطفى الخن", "مصطفى البغا",
+        "البغا", "محمود سعيد ممدوح", "عبد الله سراج الدين", "محمد زكي إبراهيم", "يوسف خطار", "محمد هشام البرهاني",
+        "الحبيب علي", "محمد الحامد", "أبو زهرة", "عبد الوهاب خلاف", "محمد بخيت المطيعي", "المطيعي", "سلامة القضاعي",
+        "يوسف الدجوي", "الدجوي", "محمد زاهد", "إحسان جمفس", "إحسان دحلان", "محفوظ الترمسي", "نووي الجاوي", "محمد مختار"
+    )
+
+    private val authorDeath = ConcurrentHashMap<Int, Int>()
+
+    private fun arabicDigits(s: String): Int? =
+        s.map { c -> if (c in '٠'..'٩') ('0' + (c - '٠')) else c }.joinToString("").filter { it.isDigit() }.toIntOrNull()
+
+    /** Tahun wafat (Hijriah) pengarang dari Turath; 0 bila tidak tercatat/masih hidup. */
+    private suspend fun deathYear(context: Context, authorId: Int): Int {
+        authorDeath[authorId]?.let { return it }
+        val y = runCatching {
+            val raw = get(context, listOf("https://api.turath.io/author?id=$authorId&ver=3"), "a_$authorId.json")
+            arabicDigits(JSONObject(raw).optString("death")) ?: 0
+        }.getOrDefault(-1)
+        if (y >= 0) authorDeath[authorId] = y
+        return y
+    }
+
+    /** Ulama terdahulu (wafat ≤ 1350 H) boleh, kecuali daftar terlarang; penulis kontemporer hanya yang jelas Aswaja. */
+    internal fun authorOk(name: String, death: Int): Boolean {
+        if (!authorAllowed(name)) return false
+        if (death in 1..1350) return true
+        return MODERN_ASWAJA.any { name.contains(it) }
+    }
+
+    suspend fun searchKitab(context: Context, query: String): List<KitabHit> = coroutineScope {
         val q = URLEncoder.encode(query, "UTF-8")
         val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3"), "k_$q".take(120), persist = false)
-        return parseTurath(raw)
+        val hits = parseTurath(raw).take(12)
+        val deaths = hits.map { it.authorId }.distinct()
+            .map { id -> async { id to deathYear(context, id) } }.awaitAll().toMap()
+        hits.filter { h -> deaths[h.authorId]?.let { it >= 0 && authorOk(h.author, it) } ?: false }
     }
 
 }

@@ -576,6 +576,14 @@ object PenaAi {
             )
         }
 
+    const val SOURCES_HEADER = "Sumber yang dibaca Pena AI:"
+
+    /** Tanpa daftar sumber (untuk Catatan): daftar sumber hanya tampil di obrolan Pena AI. */
+    fun withoutSources(text: String): String {
+        val i = text.indexOf(SOURCES_HEADER)
+        return if (i < 0) text else text.substring(0, i).trimEnd()
+    }
+
     /** Pastikan semua ayat bertanda di jawaban sudah dimuat dari mushaf (untuk ditampilkan/diekspor). */
     suspend fun loadVerses(context: Context, text: String) {
         PenaAiSources.refsIn(text).forEach { r -> runCatching { PenaAiSources.verse(context, r) } }
@@ -588,7 +596,7 @@ object PenaAi {
         if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty()) return marked
         return buildString {
             append(marked)
-            append("\n\nSumber yang dibaca Pena AI:")
+            append("\n\n").append(SOURCES_HEADER)
             p.tafsirUsed.forEach { append("\n• ").append(it) }
             p.kitab.forEach { k -> append("\n• ").append(k.citation).append(" — ").append(k.url) }
         }
