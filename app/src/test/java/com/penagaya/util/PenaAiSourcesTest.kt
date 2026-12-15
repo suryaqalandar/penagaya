@@ -46,7 +46,7 @@ class PenaAiSourcesTest {
         assertEquals(1, hits.size)
         assertEquals("فتح الباري — ابن حجر العسقلاني, juz 3, hlm. 149", hits[0].citation)
         assertFalse(hits[0].text.contains("<"))
-        assertEquals("https://turath.io/book/1711?page=2000", hits[0].url)
+        assertEquals("https://app.turath.io/book/1711?page=2000", hits[0].url)
     }
 
     @Test fun terjemahBersih() {
