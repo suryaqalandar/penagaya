@@ -141,6 +141,7 @@ fun PenaAiScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var kitabPage by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var showHistory by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf<String?>(null) } // tahap kerja saat menyiapkan dalil
@@ -444,7 +445,7 @@ fun PenaAiScreen(
                                                 fontSize = 14.sp, lineHeight = 21.sp, color = textColor
                                             )
                                         }
-                                        if (sources.isNotEmpty()) SourcesCard(sources, isDarkTheme, textColor, subColor, border)
+                                        if (sources.isNotEmpty()) SourcesCard(sources, isDarkTheme, textColor, subColor, border) { kitabPage = it }
                                     }
                                 }
                             }
@@ -523,6 +524,10 @@ fun PenaAiScreen(
     LaunchedEffect(conversationId, messages.size) {
         messages.filter { it.role == "model" }.forEach { PenaAi.loadVerses(context, it.text) }
         versesTick++
+    }
+
+    kitabPage?.let { (book, page) ->
+        KitabPageDialog(book, page, isDarkTheme, textColor, subColor, onDismiss = { kitabPage = null })
     }
 
     tafsirRefs?.let { refs ->
@@ -967,10 +972,10 @@ private fun share(context: Context, text: String) {
 /** Kartu "Sumber yang dibaca" di bawah jawaban: teks Arab dan Latin dipisah baris, tautan rapi. */
 @Composable
 internal fun SourcesCard(
-    items: List<PenaAi.SourceItem>, isDarkTheme: Boolean, textColor: Color, subColor: Color, border: Color
+    items: List<PenaAi.SourceItem>, isDarkTheme: Boolean, textColor: Color, subColor: Color, border: Color,
+    onOpenKitab: (Pair<Int, Int>) -> Unit
 ) {
     val context = LocalContext.current
-    var openPage by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     Spacer(Modifier.height(12.dp))
     Column(
         Modifier
@@ -987,6 +992,20 @@ internal fun SourcesCard(
         items.forEachIndexed { i, it ->
             if (i > 0) Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(border.copy(alpha = 0.6f)))
             else Spacer(Modifier.height(8.dp))
+            val turath = it.url?.let { u -> com.penagaya.util.PenaAiSources.turathRef(u) }
+            val open: (() -> Unit)? = it.url?.let { url ->
+                {
+                    if (turath != null) {
+                        Toast.makeText(context, "Membuka halaman kitab…", Toast.LENGTH_SHORT).show()
+                        onOpenKitab(turath)
+                    } else openUrl(context, url)
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
+                    .padding(vertical = 2.dp)
+            ) {
             if (it.arabic) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -1001,22 +1020,19 @@ internal fun SourcesCard(
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
                     it.url?.let { url ->
-                        val turath = com.penagaya.util.PenaAiSources.turathRef(url)
                         Text(
                             if (url.contains("nu.or.id")) "Baca di NU Online ↗" else "Buka kitab",
                             fontSize = 12.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp))
                                 .background(PenaGreen.copy(alpha = 0.10f))
-                                .clickable { if (turath != null) openPage = turath else openUrl(context, url) }
+                                .clickable { open?.invoke() }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
             }
+            }
         }
-    }
-    openPage?.let { (book, page) ->
-        KitabPageDialog(book, page, isDarkTheme, textColor, subColor, onDismiss = { openPage = null })
     }
 }
 
@@ -1035,7 +1051,7 @@ private fun openUrl(context: Context, url: String) {
 
 /** Halaman kitab Turath dibaca langsung di aplikasi, bisa maju-mundur halaman. */
 @Composable
-private fun KitabPageDialog(bookId: Int, startPage: Int, isDarkTheme: Boolean, textColor: Color, subColor: Color, onDismiss: () -> Unit) {
+internal fun KitabPageDialog(bookId: Int, startPage: Int, isDarkTheme: Boolean, textColor: Color, subColor: Color, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var pageId by remember { mutableStateOf(startPage) }
     var page by remember { mutableStateOf<com.penagaya.util.PenaAiSources.KitabPage?>(null) }
