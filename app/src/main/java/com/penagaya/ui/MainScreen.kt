@@ -4425,8 +4425,8 @@ fun MainScreen(
                             contentDescription = "Pena AI",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.3f) else Color(0xFFECFDF5),
-                            containerBorder = if (isDarkTheme) Color(0xFF34D399).copy(alpha = 0.35f) else Color(0xFFA7F3D0),
+                            containerBg = if (isDarkTheme) Color(0xFF134E4A).copy(alpha = 0.35f) else Color(0xFFF0FDFA),
+                            containerBorder = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF99F6E4),
                             onClick = {
                                 showPenaAiScreen = true
                                 showSheet = false
@@ -7776,12 +7776,12 @@ fun NoteFullScreenInterface(
     if (penaPreview != null || penaError != null) {
         AlertDialog(
             onDismissRequest = { },
-            icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF059669)) },
+            icon = { PenaLogo(Modifier.size(40.dp)) },
             title = { Text(if (penaError != null) "Pena AI gagal" else "Pena AI sedang menulis…") },
             text = {
                 if (penaError != null) Text(penaError!!)
                 else Column {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Color(0xFF059669))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Color(0xFF06706C))
                     Spacer(Modifier.height(10.dp))
                     Text(
                         penaPreview.orEmpty().takeLast(600).ifBlank { "Menyiapkan jawaban…" },

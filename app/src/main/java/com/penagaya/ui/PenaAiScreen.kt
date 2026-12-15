@@ -84,7 +84,7 @@ import com.penagaya.util.PenaAi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private val PenaGreen = Color(0xFF059669)
+private val PenaGreen = Color(0xFF06706C) // hijau toska logo Pena AI
 private val PenaBlue = Color(0xFF0284C7)
 
 private val SARAN = listOf(
@@ -193,10 +193,7 @@ fun PenaAiScreen(
             IconButton(onClick = { streaming?.cancel(); onNavigateBack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = textColor)
             }
-            Box(
-                modifier = Modifier.size(34.dp).background(PenaGreen.copy(alpha = 0.15f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = PenaGreen, modifier = Modifier.size(18.dp)) }
+            PenaLogo(Modifier.size(34.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("Pena AI", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = textColor)
@@ -247,10 +244,7 @@ fun PenaAiScreen(
             if (messages.isEmpty()) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.size(64.dp).background(PenaGreen.copy(alpha = 0.12f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.AutoAwesome, null, tint = PenaGreen, modifier = Modifier.size(30.dp)) }
+                        PenaLogo(Modifier.size(72.dp))
                         Spacer(Modifier.height(12.dp))
                         Text("Assalamu'alaikum, ada yang bisa dibantu?", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = textColor)
                         Spacer(Modifier.height(4.dp))
@@ -423,6 +417,16 @@ fun PenaAiScreen(
     }
 }
 
+/** Logo resmi Pena AI. */
+@Composable
+fun PenaLogo(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.penagaya.R.drawable.ic_pena_ai_3d),
+        contentDescription = "Pena AI",
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Row(
@@ -457,7 +461,7 @@ private fun KeySetupCard(
     Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = card) {
         Column(Modifier.border(1.dp, border, RoundedCornerShape(20.dp)).padding(if (compact) 0.dp else 18.dp)) {
             if (!compact) {
-                Icon(Icons.Default.AutoAwesome, null, tint = PenaGreen, modifier = Modifier.size(32.dp))
+                PenaLogo(Modifier.size(44.dp))
                 Spacer(Modifier.height(8.dp))
                 Text("Aktifkan Pena AI", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = textColor)
                 Spacer(Modifier.height(4.dp))
