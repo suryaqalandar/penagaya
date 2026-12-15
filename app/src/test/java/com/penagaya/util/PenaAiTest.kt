@@ -73,4 +73,10 @@ class PenaAiTest {
         assertEquals("وقال: دب إليكم داء الأمم", PenaAiSources.cleanIbarat("١٢٦٦ - ٣٩١٧ - وقال: دب إليكم داء الأمم"))
         assertEquals("الحسد والبغضاء", PenaAiSources.cleanIbarat("الحسد والبغضاء"))
     }
+
+    @Test fun tautanTurathLamaDanBaru() {
+        assertEquals(13614 to 1374, PenaAiSources.turathRef("https://app.turath.io/book/13614?page=1374"))
+        assertEquals(1719 to 1909, PenaAiSources.turathRef("https://turath.io/book/1719?page=1909"))
+        assertEquals(null, PenaAiSources.turathRef("https://islam.nu.or.id/syariah/abc"))
+    }
 }
