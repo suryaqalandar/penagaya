@@ -930,6 +930,46 @@ object PenaAi {
         append("Jangan menyebut bahwa jawaban ini diperbaiki.")
     }
 
+    /** Satu permintaan untuk judul yang benar-benar dinukil; nomor halaman selalu dari katalog. */
+    private suspend fun citationLabels(
+        context: Context, keys: Keys, answer: String, prepared: Prepared?, onStage: (String) -> Unit
+    ): Map<String, PenaAiSources.Labeled> {
+        val labels = prepared?.labeled ?: return emptyMap()
+        val books = prepared.kitab.associateBy { it.url }
+        val used = Regex("""\{\{\s*NUKIL\s+([KH]\d+)""").findAll(answer).map { it.groupValues[1] }.toSet()
+        val requests = JSONObject()
+        for (id in used) {
+            val hit = books[labels[id]?.url] ?: continue
+            if (hit.readerCitation == hit.arabicCitation) requests.put(id, JSONObject()
+                .put("kitab", hit.book).put("pengarang", hit.author))
+        }
+        if (requests.length() == 0) return labels
+        onStage("Memeriksa ejaan judul kitab dan nama pengarang…")
+        val prompt = """
+            Alihaksarakan metadata Arab berikut ke Latin ilmiah Indonesia. Pertahankan semua kata,
+            tasydid, vokal panjang ā ī ū, sy, kh, gh, ḥ ṣ ḍ ṭ ẓ, ʿ dan ʾ. Jangan terjemahkan judul.
+            Periksa bacaan judul serta nama secara terpisah. Jika ragu, lewatkan ID tersebut.
+            Kembalikan objek JSON per ID berisi kitab dan pengarang Arab persis dari masukan,
+            serta kitabLatin dan pengarangLatin. Jangan menambah jilid, halaman atau keterangan.
+            Metadata: $requests
+        """.trimIndent()
+        val result = try {
+            kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                val raw = generate(context, keys, prompt)
+                val start = raw.indexOf('{')
+                val end = raw.lastIndexOf('}')
+                if (start < 0 || end <= start) null else JSONObject(raw.substring(start, end + 1))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { null } ?: return labels
+        return labels.mapValues { (id, source) ->
+            val row = result.optJSONObject(id)
+            val hit = books[source.url]
+            if (row == null || hit == null || !requests.has(id)) source
+            else source.copy(citation = hit.checkedLatinCitation(row) ?: source.citation)
+        }
+    }
+
     /**
      * Tahap pemeriksaan: setiap teks Arab hadis/ibarat di [answer] dicocokkan dengan sumber yang dibaca dan
      * dicari di Turath. Yang ketemu ditambahkan ke daftar sumber; bila ada yang tidak ketemu, AI diminta
@@ -940,7 +980,7 @@ object PenaAi {
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
     ): Pair<String, Prepared?> {
         // Penanda {{NUKIL}} → teks persis dari halaman kitab + rujukannya (dikerjakan aplikasi, bukan AI)
-        val labeled = prepared?.labeled.orEmpty()
+        val labeled = citationLabels(context, keys, rawAnswer, prepared, onStage)
         val duplicateCitation = PenaAiSources.hasRepeatedCitation(rawAnswer)
         val r0 = PenaAiSources.resolveNukil(rawAnswer, labeled)
         val answer = r0.text

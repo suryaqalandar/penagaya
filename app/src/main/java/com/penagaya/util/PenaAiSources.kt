@@ -304,6 +304,8 @@ object PenaAiSources {
         return BANNED_AUTHORS.none { n.contains(it) }
     }
 
+    private val LATIN_READING = Regex("""[\p{IsLatin}\p{M} ʿʾ'’.-]+""")
+
     data class KitabHit(
         val bookId: Int, val pageId: Int, val book: String, val author: String, val authorId: Int,
         val vol: String, val page: String, val text: String,
@@ -320,12 +322,26 @@ object PenaAiSources {
         // Ejaan judul dan pengarang dicocokkan dengan katalog manuskrip Chester Beatty.
         val readerCitation: String get() {
             if (book.trim() != "حسن التنبه لما ورد في التشبه" || author.trim() != "نجم الدين الغزي") return arabicCitation
-            return buildString {
-                append("(Najm al-Dīn al-Ghazzī, Ḥusn al-Tanabbuh limā Warada fī al-Tasyabbuh")
-                if (vol.isNotBlank() && vol != "0") append(", juz ").append(vol)
-                if (page.isNotBlank() && page != "0") append(", hlm. ").append(page)
-                append(")")
+            return latinCitation("Najm al-Dīn al-Ghazzī", "Ḥusn al-Tanabbuh limā Warada fī al-Tasyabbuh")
+        }
+
+        internal fun checkedLatinCitation(row: JSONObject): String? {
+            if (row.optString("kitab") != book || row.optString("pengarang") != author) return null
+            fun reading(key: String, original: String): String? {
+                val value = row.optString(key).trim()
+                if (value.length !in 2..(original.length * 4 + 10)) return null
+                return value.takeIf { LATIN_READING.matches(it) && it.any(Char::isLetter) }
             }
+            val title = reading("kitabLatin", book) ?: return null
+            val name = reading("pengarangLatin", author) ?: return null
+            return latinCitation(name, title)
+        }
+
+        private fun latinCitation(name: String, title: String) = buildString {
+            append("(").append(name).append(", ").append(title)
+            if (vol.isNotBlank() && vol != "0") append(", juz ").append(vol)
+            if (page.isNotBlank() && page != "0") append(", hlm. ").append(page)
+            append(")")
         }
         /** Rujukan seluruhnya berhuruf Arab (satu baris, tanpa campuran Latin). */
         val arabicCitation get() = buildString {
