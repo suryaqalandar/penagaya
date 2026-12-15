@@ -77,7 +77,8 @@ object PenaAi {
                 "Kunci API tidak valid. Periksa kembali kunci dari Google AI Studio."
             code == 403 -> "Kunci API ditolak (izin tidak cukup atau layanan belum aktif)."
             code == 429 -> "Batas pemakaian gratis sedang penuh. Tunggu sekitar 1 menit lalu coba lagi."
-            code >= 500 -> "Server AI Google sedang gangguan. Coba lagi beberapa saat."
+            code == 503 -> "Server AI Google sedang penuh (semua model sibuk). Coba lagi 1–2 menit lagi."
+            code >= 500 -> "Server AI Google sedang gangguan (kode $code). Coba lagi beberapa saat."
             else -> "Permintaan gagal ($code). ${msg.take(160)}"
         }
         return PenaAiException(text, code)
@@ -93,14 +94,32 @@ object PenaAi {
         }
 
     /** Pilih model "Flash" terbaru yang tersedia untuk kunci ini (disimpan 1 hari). */
-    internal fun pickModel(names: List<String>): String? {
+    internal fun pickModel(names: List<String>): String? = rankModels(names).firstOrNull()
+
+    /**
+     * Urutan model cadangan: Flash stabil terbaru → Flash pratinjau → Flash-Lite. Bila model pertama sedang
+     * penuh/gangguan (5xx/429), Pena AI otomatis mencoba model berikutnya.
+     */
+    internal fun rankModels(names: List<String>): List<String> {
         fun version(n: String) = Regex("""gemini-(\d+(?:\.\d+)?)""").find(n)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
-        val bad = Regex("lite|image|tts|audio|live|embedding|vision|thinking|exp|learnlm|robotics|computer|nano|aqa")
+        val bad = Regex("image|tts|audio|live|embedding|vision|thinking|exp|learnlm|robotics|computer|nano|aqa")
         val flash = names.map { it.removePrefix("models/") }
             .filter { it.startsWith("gemini-") && it.contains("flash") && !bad.containsMatchIn(it) }
-        val stable = flash.filterNot { it.contains("preview") }
-        val pool = stable.ifEmpty { flash }
-        return pool.sortedWith(compareByDescending<String> { version(it) }.thenBy { it.length }).firstOrNull()
+        val order = compareByDescending<String> { version(it) }.thenBy { it.length }
+        val stable = flash.filter { !it.contains("preview") && !it.contains("lite") }.sortedWith(order)
+        val preview = flash.filter { it.contains("preview") && !it.contains("lite") }.sortedWith(order)
+        val lite = flash.filter { it.contains("lite") && !it.contains("preview") }.sortedWith(order)
+        return (stable.take(2) + preview.take(1) + lite.take(1)).distinct()
+    }
+
+    private const val KEY_MODELS = "models"
+
+    /** Daftar model yang dicoba berurutan (disimpan 1 hari). */
+    private suspend fun models(context: Context, apiKey: String): List<String> {
+        val first = model(context, apiKey)
+        val rest = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODELS, null)
+            ?.split(',')?.filter { it.isNotBlank() }.orEmpty()
+        return (listOf(first) + rest + FALLBACK_MODELS).distinct().take(4)
     }
 
     private suspend fun model(context: Context, apiKey: String, refresh: Boolean = false): String = withContext(Dispatchers.IO) {
@@ -120,7 +139,9 @@ object PenaAi {
                     methods != null && (0 until methods.length()).any { methods.getString(it) == "generateContent" }
                 }
                 .map { it.getString("name") }
-            pickModel(names)
+            val ranked = rankModels(names)
+            prefs.edit().putString(KEY_MODELS, ranked.joinToString(",")).apply()
+            ranked.firstOrNull()
         }.getOrElse { if (it is PenaAiException && it.code in listOf(400, 403)) throw it else null }
             ?: FALLBACK_MODELS.first()
         prefs.edit().putString(KEY_MODEL, chosen).putLong(KEY_MODEL_AT, System.currentTimeMillis()).apply()
@@ -165,54 +186,77 @@ object PenaAi {
     /** Jawaban mengalir (per potongan teks). Dibatalkan otomatis bila coroutine dibatalkan (tombol Berhenti). */
     fun stream(context: Context, apiKey: String, history: List<Message>, system: String? = systemInstruction): Flow<String> = flow {
         if (apiKey.isBlank()) throw PenaAiException("Kunci API belum diisi.")
-        var m = model(context, apiKey)
-        var attempt = 0
-        while (true) {
-            val c = open("$BASE/models/$m:streamGenerateContent?alt=sse", apiKey, "POST")
-            c.doOutput = true
-            c.outputStream.use { it.write(body(history, system).toByteArray(Charsets.UTF_8)) }
-            val code = c.responseCode
-            if (code == 404 && attempt == 0) { // model lama sudah dihentikan Google → pilih ulang
-                c.disconnect(); attempt++
-                m = model(context, apiKey, refresh = true)
-                continue
-            }
-            if (code !in 200..299) {
-                val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
-                c.disconnect()
-                throw errorFor(code, err)
-            }
-            try {
-                c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val line = r.readLine() ?: break
-                        if (!line.startsWith("data:")) continue
-                        val t = chunkText(line.removePrefix("data:").trim())
-                        if (t.isNotEmpty()) emit(t)
-                    }
+        val candidates = models(context, apiKey)
+        var lastError: PenaAiException? = null
+        for ((mi, m) in candidates.withIndex()) {
+            var attempt = 0
+            while (attempt < 2) {
+                currentCoroutineContext().ensureActive()
+                val c = open("$BASE/models/$m:streamGenerateContent?alt=sse", apiKey, "POST")
+                c.doOutput = true
+                c.outputStream.use { it.write(body(history, system).toByteArray(Charsets.UTF_8)) }
+                val code = c.responseCode
+                if (code !in 200..299) {
+                    val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
+                    c.disconnect()
+                    val e = errorFor(code, err)
+                    // Kunci salah / izin: tidak ada gunanya mencoba model lain
+                    if (code == 400 || code == 401 || code == 403) throw e
+                    lastError = e
+                    Logger.info("Pena AI: model $m gagal ($code), percobaan ${attempt + 1}", "PenaAi")
+                    // 404 (model dihentikan) / 429 (kuota model) → langsung model berikutnya; 5xx → coba sekali lagi
+                    if (code >= 500 && attempt == 0) { attempt++; kotlinx.coroutines.delay(1500); continue }
+                    break
                 }
-            } finally {
-                c.disconnect()
+                var emitted = false
+                try {
+                    c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val line = r.readLine() ?: break
+                            if (!line.startsWith("data:")) continue
+                            val t = chunkText(line.removePrefix("data:").trim())
+                            if (t.isNotEmpty()) { emit(t); emitted = true }
+                        }
+                    }
+                } catch (e: java.io.IOException) {
+                    // Putus di tengah jalan: bila belum ada teks, coba model lain; bila sudah, simpan yang ada
+                    if (emitted) return@flow
+                    lastError = PenaAiException("Koneksi ke server AI terputus. Coba lagi.")
+                    break
+                } finally {
+                    c.disconnect()
+                }
+                if (emitted) {
+                    if (mi > 0) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .putString(KEY_MODEL, m).putLong(KEY_MODEL_AT, System.currentTimeMillis()).apply()
+                    return@flow
+                }
+                lastError = PenaAiException("Pena AI tidak memberi jawaban. Coba lagi.")
+                break
             }
-            break
         }
+        throw lastError ?: PenaAiException("Server AI tidak dapat dihubungi. Coba lagi.")
     }.flowOn(Dispatchers.IO)
 
     /** Satu jawaban utuh (tanpa mengalir), mis. untuk rencana pencarian berformat JSON. */
     suspend fun generate(context: Context, apiKey: String, prompt: String, json: Boolean): String = withContext(Dispatchers.IO) {
-        val m = model(context, apiKey)
-        val c = open("$BASE/models/$m:generateContent", apiKey, "POST")
-        c.doOutput = true
-        val root = JSONObject(body(listOf(Message("user", prompt)), null))
-        val gen = root.getJSONObject("generationConfig").put("temperature", 0.2)
-        if (json) gen.put("responseMimeType", "application/json")
-        c.outputStream.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
-        val code = c.responseCode
-        val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
-        c.disconnect()
-        if (code !in 200..299) throw errorFor(code, txt)
-        chunkText(txt)
+        var last: Exception? = null
+        for (m in models(context, apiKey)) {
+            val c = open("$BASE/models/$m:generateContent", apiKey, "POST")
+            c.doOutput = true
+            val root = JSONObject(body(listOf(Message("user", prompt)), null))
+            val gen = root.getJSONObject("generationConfig").put("temperature", 0.2)
+            if (json) gen.put("responseMimeType", "application/json")
+            c.outputStream.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
+            c.disconnect()
+            if (code in 200..299) return@withContext chunkText(txt)
+            last = errorFor(code, txt)
+            if (code in listOf(400, 401, 403)) break
+        }
+        throw last ?: PenaAiException("Server AI tidak dapat dihubungi.")
     }
 
     // ---------- Fase 2: dalil terverifikasi ----------

@@ -30,4 +30,10 @@ class PenaAiTest {
         assertTrue(PenaAi.Store.titleFor("x".repeat(100)).endsWith("…"))
         assertEquals("Obrolan baru", PenaAi.Store.titleFor("  "))
     }
+
+    @Test fun urutanModelCadangan() {
+        val names = listOf("models/gemini-3.0-flash", "models/gemini-2.5-flash", "models/gemini-3.5-flash-preview-09",
+            "models/gemini-3.0-flash-lite", "models/gemini-3.0-pro", "models/gemini-2.0-flash")
+        assertEquals(listOf("gemini-3.0-flash", "gemini-2.5-flash", "gemini-3.5-flash-preview-09", "gemini-3.0-flash-lite"), PenaAi.rankModels(names))
+    }
 }
