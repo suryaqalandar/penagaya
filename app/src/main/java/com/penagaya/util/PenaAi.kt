@@ -700,7 +700,8 @@ object PenaAi {
             // Pertanyaan fikih: cari dulu di kitab fikih Syafi'i (kitab pesantren didahulukan), lalu kitab umum sebagai pembanding
             val kitabJobs = queries.map { q ->
                 async {
-                    val syafii = if (fiqh) async { runCatching { PenaAiSources.searchKitab(context, q, PenaAiSources.CAT_SYAFII) }.getOrDefault(emptyList()) } else null
+                    val syafii: kotlinx.coroutines.Deferred<List<PenaAiSources.KitabHit>>? =
+                        if (fiqh) async { runCatching { PenaAiSources.searchKitab(context, q, PenaAiSources.CAT_SYAFII) }.getOrDefault(emptyList()) } else null
                     val umum = runCatching { PenaAiSources.searchKitab(context, q) }.getOrDefault(emptyList())
                     val s = syafii?.await().orEmpty()
                     PenaAiSources.rank(s.take(2) + umum.take(2))
