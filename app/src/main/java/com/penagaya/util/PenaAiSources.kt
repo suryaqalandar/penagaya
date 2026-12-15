@@ -130,6 +130,12 @@ object PenaAiSources {
     private val verseCache = ConcurrentHashMap<String, Verse>()
     fun cachedVerse(ref: Ref): Verse? = verseCache[ref.key]
 
+    /**
+     * Data mushaf memuat spasi keliru antara tanwin fathah terbuka (U+08F0) dan alif sesudahnya
+     * ("قِيَٰمࣰ ا"), sehingga alif tampil terpisah. Spasi itu dibuang: "قِيَٰمࣰا".
+     */
+    internal fun fixUthmani(t: String): String = t.replace(Regex("\u08F0\\s+ا"), "\u08F0ا")
+
     suspend fun verse(context: Context, ref: Ref): Verse {
         verseCache[ref.key]?.let { return it }
         val (ar, id, simple) = coroutineScope {
@@ -142,7 +148,7 @@ object PenaAiSources {
         }
         val v = Verse(
             ref,
-            arabic = join(ar, " ", number = true),
+            arabic = fixUthmani(join(ar, " ", number = true)),
             translation = range.joinToString(" ") { n -> (if (ref.from != ref.to) "($n) " else "") + cleanTranslation(id[n].orEmpty()) },
             simple = join(simple, " ", number = false)
         )
@@ -310,21 +316,51 @@ object PenaAiSources {
     internal fun locate(page: String, quote: String): String? {
         val q = normalizeArabic(quote).split(' ').filter { it.isNotBlank() }
         if (q.size < 3) return null
-        val toks = Regex("""\S+""").findAll(page).map { it to normalizeArabic(it.value) }.filter { it.second.isNotBlank() }.toList()
-        val w = toks.map { it.second.replace(" ", "") }
+        val toks = Regex("""\S+""").findAll(page).map { it to normalizeArabic(it.value).replace(" ", "") }
+            .filter { it.second.isNotBlank() }.toList()
+        if (toks.size < 3) return null
+        val w = toks.map { it.second }
+        var span: Pair<Int, Int>? = null
+        // 1) Awal & akhir kutipan cocok persis
         val head = q.take(3); val tail = q.takeLast(3)
-        for (i in 0..(w.size - 3)) {
+        loop@ for (i in 0..(w.size - 3)) {
             if (w[i] != head[0] || w[i + 1] != head[1] || w[i + 2] != head[2]) continue
             val maxEnd = minOf(w.size - 1, i + (q.size * 3) / 2 + 6)
             for (j in (i + 2)..maxEnd) {
-                if (j >= 2 && w[j] == tail[2] && w[j - 1] == tail[1] && w[j - 2] == tail[0]) {
-                    return page.substring(toks[i].first.range.first, toks[j].first.range.last + 1).trim()
-                }
+                if (w[j] == tail[2] && w[j - 1] == tail[1] && w[j - 2] == tail[0]) { span = i to j; break@loop }
             }
         }
-        // Awal/akhir sedikit berbeda: terima bila potongan tengahnya ada (teks AI dipakai apa adanya)
-        val pr = probe(quote)
-        return if (pr.isNotBlank() && normalizeArabic(page).contains(pr)) quote.trim() else null
+        // 2) Tidak persis (AI melompati/mengubah kata): cari jendela halaman yang paling mirip (≥ 70% kata sama)
+        if (span == null) {
+            val win = q.size + 4
+            var best = -1; var bestScore = 0
+            for (i in 0..maxOf(0, w.size - q.size)) {
+                val bag = w.subList(i, minOf(w.size, i + win)).groupingBy { it }.eachCount().toMutableMap()
+                var score = 0
+                for (x in q) { val c = bag[x] ?: 0; if (c > 0) { score++; bag[x] = c - 1 } }
+                if (score > bestScore) { bestScore = score; best = i }
+            }
+            if (best < 0 || bestScore * 10 < q.size * 7) return null
+            val end = minOf(w.size, best + win)
+            val firstSet = q.take(3).toSet(); val lastSet = q.takeLast(3).toSet()
+            val a = (best until end).firstOrNull { w[it] in firstSet } ?: best
+            val b = (end - 1 downTo a).firstOrNull { w[it] in lastSet } ?: (end - 1)
+            span = a to b
+        }
+        val (i, j) = span
+        var start = toks[i].first.range.first
+        var stop = toks[j].first.range.last + 1
+        // 3) Rapikan ke batas kalimat: mulai sesudah tanda akhir kalimat sebelumnya, berakhir di tanda akhir kalimat
+        val ends = ".؟!\n"
+        val back = page.lastIndexOfAny(charArrayOf('.', '؟', '!', '\n', ':'), (start - 1).coerceAtLeast(0))
+        if (back >= 0 && start - back <= 300) start = back + 1
+        else if (back < 0 && start <= 300) start = 0
+        if (stop > 0 && page[stop - 1] !in ends) {
+            val fwd = page.indexOfAny(charArrayOf('.', '؟', '!', '\n'), stop)
+            if (fwd >= 0 && fwd - stop <= 400) stop = if (page[fwd] == '\n') fwd else fwd + 1
+            else if (fwd < 0 && page.length - stop <= 400) stop = page.length
+        }
+        return page.substring(start, stop).trim().trimStart(':', '،', ',', '-', ' ').trim()
     }
 
     data class NukilResult(val text: String, val unresolved: List<String>)

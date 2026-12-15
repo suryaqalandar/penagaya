@@ -180,4 +180,13 @@ class PenaAiTest {
         assertTrue(r.text.contains("Beliau berkata\nكَانَ لِي أُخْتٌ"))
         assertTrue(r.text.contains("(الزواجر — ابن حجر الهيتمي، ج ٢، ص ١٣٠)\nArtinya"))
     }
+
+    @Test fun nukilPresisiAwalAkhirKalimat() {
+        val page = "بابٌ في الحسد. قال الإمام: الْحَسَدُ هُوَ تَمَنِّي زَوَالِ النِّعْمَةِ عَنِ الْمُنْعَمِ عَلَيْهِ، وَهُوَ حَرَامٌ بِالْإِجْمَاعِ. ثم ذكر الأدلة."
+        // AI memotong di tengah kalimat dan melompati kata → aplikasi mengambil kalimat utuh dari halaman
+        val got = PenaAiSources.locate(page, "تمني زوال النعمة عن المنعم وهو حرام")
+        assertEquals("الْحَسَدُ هُوَ تَمَنِّي زَوَالِ النِّعْمَةِ عَنِ الْمُنْعَمِ عَلَيْهِ، وَهُوَ حَرَامٌ بِالْإِجْمَاعِ.", got)
+        // spasi keliru tanwin–alif di data mushaf
+        assertEquals("قِيَٰمࣰا وَقُعُودࣰا", PenaAiSources.fixUthmani("قِيَٰمࣰ ا وَقُعُودࣰ ا"))
+    }
 }
