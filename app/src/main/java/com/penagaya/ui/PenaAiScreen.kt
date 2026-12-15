@@ -128,6 +128,7 @@ fun PenaAiScreen(
     var streaming by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf<String?>(null) } // tahap kerja saat menyiapkan dalil
@@ -266,23 +267,68 @@ fun PenaAiScreen(
             IconButton(onClick = { showHistory = true }) { Icon(Icons.Default.History, contentDescription = "Riwayat", tint = textColor) }
             Box {
                 IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = textColor) }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Kunci API (Claude, Gemini, ChatGPT)") },
-                        leadingIcon = { Icon(Icons.Default.Key, null) },
+                val activeKeys = keys?.ordered()?.size ?: 0
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    offset = androidx.compose.ui.unit.DpOffset(x = (-6).dp, y = 2.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = card,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 10.dp,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, border),
+                    modifier = Modifier.width(272.dp)
+                ) {
+                    Text(
+                        "PENGATURAN", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                        color = subColor, modifier = Modifier.padding(start = 18.dp, top = 6.dp, bottom = 6.dp)
+                    )
+                    MenuRow(
+                        icon = Icons.Default.Key, tint = PenaGreen,
+                        title = "Kunci API",
+                        subtitle = "Claude · Gemini · ChatGPT",
+                        badge = if (activeKeys > 0) "$activeKeys aktif" else "Belum diisi",
+                        badgeOn = activeKeys > 0,
+                        textColor = textColor, subColor = subColor,
                         onClick = { showMenu = false; showKeyDialog = true }
                     )
-                    DropdownMenuItem(
-                        text = { Text("Hapus semua riwayat") },
-                        leadingIcon = { Icon(Icons.Default.Delete, null) },
-                        onClick = {
-                            showMenu = false
-                            PenaAi.Store.clear(context)
-                            Toast.makeText(context, "Riwayat Pena AI dihapus", Toast.LENGTH_SHORT).show()
-                        }
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(border))
+                    MenuRow(
+                        icon = Icons.Default.Delete, tint = Color(0xFFDC2626),
+                        title = "Hapus semua riwayat",
+                        subtitle = "Seluruh obrolan Pena AI di HP ini",
+                        titleColor = Color(0xFFDC2626),
+                        textColor = textColor, subColor = subColor,
+                        onClick = { showMenu = false; confirmClear = true }
                     )
+                    Spacer(Modifier.height(4.dp))
                 }
             }
+        }
+
+        if (confirmClear) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                icon = { Icon(Icons.Default.Delete, null, tint = Color(0xFFDC2626)) },
+                title = { Text("Hapus semua riwayat?", fontWeight = FontWeight.SemiBold) },
+                text = { Text("Seluruh obrolan Pena AI di HP ini akan dihapus dan tidak bisa dikembalikan. Kunci API tetap tersimpan.", lineHeight = 20.sp) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            confirmClear = false
+                            streaming?.cancel()
+                            PenaAi.Store.clear(context)
+                            conversationId = PenaAi.Store.newId(); messages.clear(); error = null
+                            Toast.makeText(context, "Riwayat Pena AI dihapus", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Hapus") }
+                },
+                dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Batal", color = textColor) } },
+                containerColor = card,
+                shape = RoundedCornerShape(24.dp)
+            )
         }
 
         if (keys == null) {
@@ -759,6 +805,43 @@ private fun KeyRow(
                     }
                     status?.let { Text(it, fontSize = 12.sp, color = Color(0xFFDC2626), lineHeight = 16.sp) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, title: String, subtitle: String,
+    textColor: Color, subColor: Color, onClick: () -> Unit,
+    titleColor: Color = textColor, badge: String? = null, badgeOn: Boolean = false
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(38.dp).background(tint.copy(alpha = 0.12f), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = titleColor, maxLines = 1)
+            Text(subtitle, fontSize = 12.sp, color = subColor, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (badge != null) {
+            Spacer(Modifier.width(8.dp))
+            Surface(shape = RoundedCornerShape(8.dp), color = if (badgeOn) PenaGreen.copy(alpha = 0.14f) else subColor.copy(alpha = 0.12f)) {
+                Text(
+                    badge, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    color = if (badgeOn) PenaGreen else subColor,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
         }
     }
