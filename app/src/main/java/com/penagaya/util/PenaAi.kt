@@ -58,7 +58,8 @@ object PenaAi {
         """.trimIndent()
 
     /** Aturan sumber kitab: semua kitab mu'tabar boleh, kecuali yang terafiliasi Wahabi. */
-    const val KITAB_RULE = "Teks Arab hadis dan ibarat kitab utamakan dari SUMBER TERVERIFIKASI yang diberikan (bila ada), disalin persis. Boleh memakai kitab mu'tabar lain, asalkan bukan dari tokoh, lembaga, situs, atau penerbit yang terafiliasi Wahabi."
+    const val KITAB_RULE = "Teks Arab hadis dan ibarat kitab utamakan dari SUMBER TERVERIFIKASI yang diberikan (bila ada), disalin persis tanpa nomor urut/nomor hadis di awalnya. Boleh memakai kitab mu'tabar lain, asalkan bukan dari tokoh, lembaga, situs, atau penerbit yang terafiliasi Wahabi. " +
+        "TATA LETAK: jangan mencampur huruf Arab dan huruf Latin dalam satu baris. Teks Arab selalu di barisnya sendiri; terjemahan di baris berikutnya; rujukan ditulis di baris terakhir dalam huruf Latin (transliterasi), di dalam kurung, misalnya (Al-Baidhawi, Tuhfat al-Abrar Syarh Mashabih as-Sunnah, juz 3, hlm. 265). Jangan menulis nama kitab atau pengarang dengan huruf Arab di tengah kalimat berbahasa Indonesia."
 
     val systemInstruction: String
         get() = personaRules + "\n\n" + AiHelper.articleStyleRules + "\n\n" + AiHelper.dalilRules + "\n\n" + """
@@ -587,7 +588,7 @@ object PenaAi {
             onStage("Mengambil ayat dari mushaf dan mencari ibarat kitab…")
             val verses = ayat.map { r -> async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
             val tafsirJobs = tafsirRefs.flatMap { r ->
-                listOf("in-tafsir-jalalayn", "ar-tafsir-al-tabari").map { slug ->
+                listOf("ar-tafsir-al-jalalayn", "ar-tafsir-al-tabari").map { slug ->
                     async {
                         runCatching {
                             val ed = PenaAiSources.TAFSIR.first { it.slug == slug }
@@ -652,6 +653,27 @@ object PenaAi {
     fun withoutSources(text: String): String {
         val i = text.indexOf(SOURCES_HEADER)
         return if (i < 0) text else text.substring(0, i).trimEnd()
+    }
+
+    data class SourceItem(val title: String, val detail: String, val url: String?, val arabic: Boolean)
+
+    /** Daftar sumber di akhir jawaban → butir terpisah (judul Arab/Latin, juz & halaman, tautan). */
+    fun parseSources(text: String): List<SourceItem> {
+        val i = text.indexOf(SOURCES_HEADER)
+        if (i < 0) return emptyList()
+        return text.substring(i + SOURCES_HEADER.length).lines().map { it.trim() }
+            .filter { it.startsWith("•") }.map { it.removePrefix("•").trim() }
+            .mapNotNull { line ->
+                if (line.isBlank()) return@mapNotNull null
+                val cut = line.lastIndexOf(" — http")
+                val url = if (cut >= 0) line.substring(cut + 3).trim() else null
+                var cite = if (cut >= 0) line.substring(0, cut) else line
+                val juz = Regex(""",\s*juz\s*([^,]+)""").find(cite)?.groupValues?.get(1)?.trim()
+                val hlm = Regex(""",\s*hlm\.\s*([^,]+)""").find(cite)?.groupValues?.get(1)?.trim()
+                cite = cite.replace(Regex(""",\s*juz\s*[^,]+"""), "").replace(Regex(""",\s*hlm\.\s*[^,]+"""), "").trim()
+                val detail = listOfNotNull(juz?.let { "Juz $it" }, hlm?.let { "Hlm. $it" }).joinToString(" · ")
+                SourceItem(cite, detail, url, cite.contains(Regex("[\u0600-\u06FF]")))
+            }
     }
 
     /** Pastikan semua ayat bertanda di jawaban sudah dimuat dari mushaf (untuk ditampilkan/diekspor). */

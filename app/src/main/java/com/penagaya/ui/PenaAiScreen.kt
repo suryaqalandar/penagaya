@@ -54,6 +54,17 @@ import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -222,6 +233,11 @@ fun PenaAiScreen(
         }
     }
 
+    val newChat = {
+        streaming?.cancel()
+        conversationId = PenaAi.Store.newId(); messages.clear(); error = null; input = ""
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -232,14 +248,17 @@ fun PenaAiScreen(
     ) {
         // Bilah atas
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { streaming?.cancel(); onNavigateBack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = textColor)
             }
-            PenaLogo(Modifier.size(34.dp))
-            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.size(42.dp).background(PenaGreen.copy(alpha = if (isDarkTheme) 0.22f else 0.10f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) { PenaLogo(Modifier.size(28.dp)) }
+            Spacer(Modifier.width(12.dp))
             // Judul dua baris: selalu satu baris masing-masing, mengecil sendiri bila huruf HP besar
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 AutoSizeText(
@@ -247,26 +266,28 @@ fun PenaAiScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor,
+                    letterSpacing = (-0.2).sp,
                     style = androidx.compose.ui.text.TextStyle(lineHeight = 22.sp),
                     minScale = 0.7f
                 )
-                AutoSizeText(
-                    text = "Asisten Penyuluh Agama",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = subColor,
-                    letterSpacing = 0.1.sp,
-                    style = androidx.compose.ui.text.TextStyle(lineHeight = 15.sp),
-                    minScale = 0.6f
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).background(if (streaming != null) Color(0xFFF59E0B) else Color(0xFF10B981), CircleShape))
+                    Spacer(Modifier.width(5.dp))
+                    AutoSizeText(
+                        text = if (streaming != null) "Sedang menulis…" else "Asisten Penyuluh Agama",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = subColor,
+                        letterSpacing = 0.1.sp,
+                        style = androidx.compose.ui.text.TextStyle(lineHeight = 15.sp),
+                        minScale = 0.6f
+                    )
+                }
             }
-            IconButton(onClick = {
-                streaming?.cancel()
-                conversationId = PenaAi.Store.newId(); messages.clear(); error = null
-            }) { Icon(Icons.Default.Add, contentDescription = "Obrolan baru", tint = textColor) }
-            IconButton(onClick = { showHistory = true }) { Icon(Icons.Default.History, contentDescription = "Riwayat", tint = textColor) }
+            HeaderButton(Icons.Default.History, "Riwayat", isDarkTheme, textColor) { showHistory = true }
+            Spacer(Modifier.width(8.dp))
             Box {
-                IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = textColor) }
+                HeaderButton(Icons.Default.MoreVert, "Menu", isDarkTheme, textColor) { showMenu = true }
                 val activeKeys = keys?.ordered()?.size ?: 0
                 DropdownMenu(
                     expanded = showMenu,
@@ -282,6 +303,13 @@ fun PenaAiScreen(
                     Text(
                         "PENGATURAN", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
                         color = subColor, modifier = Modifier.padding(start = 18.dp, top = 6.dp, bottom = 6.dp)
+                    )
+                    MenuRow(
+                        icon = Icons.Default.Add, tint = PenaBlue,
+                        title = "Obrolan baru",
+                        subtitle = "Mulai percakapan dari awal",
+                        textColor = textColor, subColor = subColor,
+                        onClick = { showMenu = false; newChat() }
                     )
                     MenuRow(
                         icon = Icons.Default.Key, tint = PenaGreen,
@@ -305,6 +333,8 @@ fun PenaAiScreen(
                 }
             }
         }
+
+        Box(Modifier.fillMaxWidth().height(1.dp).background(border.copy(alpha = 0.7f)))
 
         if (confirmClear) {
             androidx.compose.material3.AlertDialog(
@@ -404,17 +434,26 @@ fun PenaAiScreen(
                                     }
                                 } else {
                                     val shown = remember(m.text, versesTick) { com.penagaya.util.PenaAiSources.expand(m.text) }
-                                    SelectionContainer {
-                                        Text(
-                                            MarkdownUtils.parseMarkdown(shown, textColor),
-                                            fontSize = 14.sp, lineHeight = 21.sp, color = textColor
-                                        )
+                                    val body = remember(shown) { PenaAi.withoutSources(shown) }
+                                    val sources = remember(shown) { PenaAi.parseSources(shown) }
+                                    Column {
+                                        SelectionContainer {
+                                            Text(
+                                                MarkdownUtils.parseMarkdown(body, textColor),
+                                                fontSize = 14.sp, lineHeight = 21.sp, color = textColor
+                                            )
+                                        }
+                                        if (sources.isNotEmpty()) SourcesCard(sources, isDarkTheme, textColor, subColor, border)
                                     }
                                 }
                             }
                         }
                         if (!isLive && m.text.isNotEmpty()) {
-                            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.padding(top = 4.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 val full = { com.penagaya.util.PenaAiSources.expand(m.text) }
                                 SmallAction(Icons.Default.ContentCopy, "Salin", subColor) { copy(context, full()) }
                                 SmallAction(Icons.Default.NoteAdd, "Catatan", subColor) { onSaveAsNote(PenaAi.withoutSources(full())) }
@@ -490,40 +529,18 @@ fun PenaAiScreen(
     }
 
     if (showHistory) {
-        val all = remember(showHistory) { PenaAi.Store.all(context) }
-        AlertDialog(
-            onDismissRequest = { showHistory = false },
-            title = { Text("Riwayat Pena AI") },
-            text = {
-                if (all.isEmpty()) Text("Belum ada obrolan tersimpan.")
-                else LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    itemsIndexed(all) { _, c ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                streaming?.cancel()
-                                conversationId = c.id
-                                messages.clear(); messages.addAll(c.messages); error = null
-                                showHistory = false
-                            }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(c.title, fontWeight = FontWeight.Medium, maxLines = 2)
-                                Text(
-                                    java.text.SimpleDateFormat("d MMM yyyy, HH.mm", java.util.Locale("id", "ID")).format(java.util.Date(c.updatedAt)),
-                                    fontSize = 11.sp, color = subColor
-                                )
-                            }
-                            IconButton(onClick = {
-                                PenaAi.Store.delete(context, c.id)
-                                if (c.id == conversationId) { messages.clear(); conversationId = PenaAi.Store.newId() }
-                                showHistory = false
-                            }) { Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = subColor) }
-                        }
-                    }
-                }
+        HistorySheet(
+            isDarkTheme = isDarkTheme, card = card, bg = bg, textColor = textColor, subColor = subColor, border = border,
+            currentId = conversationId,
+            onOpen = { c ->
+                streaming?.cancel()
+                conversationId = c.id
+                messages.clear(); messages.addAll(c.messages); error = null
+                showHistory = false
             },
-            confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Tutup") } }
+            onDeleted = { id -> if (id == conversationId) { messages.clear(); conversationId = PenaAi.Store.newId() } },
+            onNew = { newChat(); showHistory = false },
+            onDismiss = { showHistory = false }
         )
     }
 
@@ -561,11 +578,20 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tafsir ${S.SURAH[ref.surah - 1]} [${ref.surah}]: $ayah", fontSize = 17.sp) },
+        containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
+        shape = RoundedCornerShape(26.dp),
+        title = {
+            Column {
+                Text("Tafsir", fontSize = 12.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold)
+                Text("QS. ${S.SURAH[ref.surah - 1]} [${ref.surah}]: $ayah", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        },
         text = {
             Column {
                 if (refs.size > 1 || ref.from != ref.to) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Ayat", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         refs.forEach { r ->
                             (r.from..r.to).forEach { a ->
                                 val sel = r == ref && a == ayah
@@ -577,20 +603,26 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Kitab tafsir", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     S.TAFSIR.forEach { e ->
                         val sel = e == edition
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (sel) PenaGreen else Color.Transparent,
                             modifier = Modifier.border(1.dp, PenaGreen.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).clickable { edition = e }
-                        ) { Text(e.name, fontSize = 11.sp, color = if (sel) Color.White else PenaGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+                        ) { Text(e.name.removePrefix("Tafsir "), fontSize = 12.sp, maxLines = 1, softWrap = false, color = if (sel) Color.White else PenaGreen, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Box(Modifier.heightIn(min = 120.dp, max = 380.dp).fillMaxWidth()) {
+                Box(
+                    Modifier.heightIn(min = 160.dp, max = 420.dp).fillMaxWidth()
+                        .background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC), RoundedCornerShape(14.dp))
+                        .padding(12.dp)
+                ) {
                     when {
                         failed != null -> Text(failed!!, color = Color(0xFFDC2626), fontSize = 13.sp)
                         text == null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.Center), color = PenaGreen)
@@ -613,7 +645,7 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("Sumber: ${edition.name}, data quran.com/QUL", fontSize = 10.sp, color = Color.Gray)
+                Text("Sumber: ${edition.name}", fontSize = 11.sp, color = Color.Gray)
             }
         },
         confirmButton = {
@@ -641,13 +673,30 @@ fun PenaLogo(modifier: Modifier = Modifier) {
 @Composable
 private fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Row(
-        Modifier.clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 11.sp, color = tint)
+        Spacer(Modifier.width(5.dp))
+        Text(label, fontSize = 12.sp, color = tint, maxLines = 1, softWrap = false)
     }
+}
+
+/** Tombol bulat lembut di bilah atas. */
+@Composable
+private fun HeaderButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, isDarkTheme: Boolean, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp)) }
 }
 
 /** Pengaturan kunci API: tiga baris ringkas (Claude → Gemini → ChatGPT); ketuk baris untuk mengisi. */
@@ -912,4 +961,366 @@ private fun copy(context: Context, text: String) {
 private fun share(context: Context, text: String) {
     val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
     context.startActivity(Intent.createChooser(i, "Bagikan jawaban").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+/** Kartu "Sumber yang dibaca" di bawah jawaban: teks Arab dan Latin dipisah baris, tautan rapi. */
+@Composable
+private fun SourcesCard(
+    items: List<PenaAi.SourceItem>, isDarkTheme: Boolean, textColor: Color, subColor: Color, border: Color
+) {
+    val context = LocalContext.current
+    Spacer(Modifier.height(12.dp))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFF8FAFC), RoundedCornerShape(14.dp))
+            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.MenuBook, null, tint = PenaGreen, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Sumber yang dibaca Pena AI", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+        }
+        items.forEachIndexed { i, it ->
+            if (i > 0) Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(border.copy(alpha = 0.6f)))
+            else Spacer(Modifier.height(8.dp))
+            if (it.arabic) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+                ) {
+                    Text(
+                        it.title, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 15.sp, lineHeight = 26.sp,
+                        color = textColor, modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else Text(it.title, fontSize = 13.sp, color = textColor, lineHeight = 18.sp)
+            if (it.detail.isNotBlank() || it.url != null) {
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
+                    it.url?.let { url ->
+                        Text(
+                            "Buka kitab ↗", fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            }.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Riwayat obrolan: lembar bawah dengan pencarian, pengelompokan tanggal, dan cuplikan jawaban. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HistorySheet(
+    isDarkTheme: Boolean, card: Color, bg: Color, textColor: Color, subColor: Color, border: Color,
+    currentId: String,
+    onOpen: (PenaAi.Conversation) -> Unit,
+    onDeleted: (String) -> Unit,
+    onNew: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var all by remember { mutableStateOf(PenaAi.Store.all(context)) }
+    var query by remember { mutableStateOf("") }
+    var toDelete by remember { mutableStateOf<PenaAi.Conversation?>(null) }
+    val filtered = remember(all, query) {
+        val q = query.trim()
+        if (q.isEmpty()) all else all.filter { c -> c.title.contains(q, true) || c.messages.any { it.text.contains(q, true) } }
+    }
+    val zone = java.time.ZoneId.systemDefault()
+    val today = java.time.LocalDate.now(zone)
+    fun dateOf(c: PenaAi.Conversation) = java.time.Instant.ofEpochMilli(c.updatedAt).atZone(zone).toLocalDate()
+    fun group(c: PenaAi.Conversation): String {
+        val d = dateOf(c)
+        return when {
+            d == today -> "Hari ini"
+            d == today.minusDays(1) -> "Kemarin"
+            d.isAfter(today.minusDays(7)) -> "7 hari terakhir"
+            d.isAfter(today.minusDays(30)) -> "30 hari terakhir"
+            else -> "Lebih lama"
+        }
+    }
+    fun timeLabel(c: PenaAi.Conversation): String {
+        val z = java.time.Instant.ofEpochMilli(c.updatedAt).atZone(zone)
+        val d = z.toLocalDate()
+        val id = java.util.Locale("id", "ID")
+        return when {
+            d == today -> z.format(java.time.format.DateTimeFormatter.ofPattern("HH.mm"))
+            d == today.minusDays(1) -> "Kemarin"
+            d.year == today.year -> z.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", id))
+            else -> z.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", id))
+        }
+    }
+    fun preview(c: PenaAi.Conversation): String =
+        PenaAi.withoutSources(c.messages.firstOrNull { it.role == "model" }?.text.orEmpty())
+            .replace(Regex("""\{\{AYAT[^}]*\}\}"""), "")
+            .replace(Regex("""[*#_>`]"""), "")
+            .lines().map { it.trim() }.firstOrNull { it.length > 3 && !it.contains(Regex("[\\u0600-\\u06FF]")) }
+            ?: "${c.messages.size} pesan"
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = bg,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Riwayat obrolan", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = textColor)
+                    Text(
+                        if (all.isEmpty()) "Belum ada obrolan" else "${all.size} obrolan tersimpan di HP ini",
+                        fontSize = 12.sp, color = subColor
+                    )
+                }
+                Button(
+                    onClick = onNew, shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PenaGreen),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Obrolan baru", fontSize = 13.sp, maxLines = 1)
+                }
+            }
+            if (all.size > 3) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    placeholder = { Text("Cari obrolan…", fontSize = 14.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, tint = subColor) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Hapus pencarian", tint = subColor) }
+                    },
+                    singleLine = true, shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = card, unfocusedContainerColor = card,
+                        focusedBorderColor = PenaGreen, unfocusedBorderColor = border,
+                        focusedTextColor = textColor, unfocusedTextColor = textColor
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            if (filtered.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(56.dp).background(PenaGreen.copy(alpha = 0.10f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(if (all.isEmpty()) Icons.Default.Forum else Icons.Default.Search, null, tint = PenaGreen) }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (all.isEmpty()) "Obrolan Anda akan tersimpan di sini" else "Tidak ada obrolan yang cocok",
+                        fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textColor
+                    )
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
+                    filtered.groupBy { group(it) }.forEach { (label, list) ->
+                        item(key = "h_$label") {
+                            Text(
+                                label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = subColor,
+                                modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp)
+                            )
+                        }
+                        itemsIndexed(list, key = { _, c -> c.id }) { _, c ->
+                            val current = c.id == currentId
+                            Row(
+                                Modifier
+                                    .padding(vertical = 4.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(card)
+                                    .border(1.dp, if (current) PenaGreen else border, RoundedCornerShape(16.dp))
+                                    .clickable { onOpen(c) }
+                                    .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(38.dp).background(PenaGreen.copy(alpha = 0.10f), RoundedCornerShape(11.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(Icons.Default.Forum, null, tint = PenaGreen, modifier = Modifier.size(19.dp)) }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            c.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = textColor, maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(timeLabel(c), fontSize = 11.sp, color = subColor, maxLines = 1)
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        if (current) "Sedang dibuka" else preview(c),
+                                        fontSize = 12.sp, color = if (current) PenaGreen else subColor, maxLines = 1,
+                                        fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(onClick = { toDelete = c }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus obrolan", tint = subColor, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    toDelete?.let { c ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text("Hapus obrolan ini?", fontWeight = FontWeight.SemiBold) },
+            text = { Text("“${c.title}” akan dihapus dari HP ini.", lineHeight = 20.sp) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        PenaAi.Store.delete(context, c.id); onDeleted(c.id)
+                        all = PenaAi.Store.all(context); toDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)), shape = RoundedCornerShape(12.dp)
+                ) { Text("Hapus") }
+            },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Batal", color = textColor) } },
+            containerColor = card, shape = RoundedCornerShape(24.dp)
+        )
+    }
+}
+
+/**
+ * Dialog "Pena AI sedang menulis" (dipakai di editor Catatan): tahapan kerja, pratinjau yang ikut
+ * bergulir, jumlah kata, tombol Berhenti. Bila [error] terisi, tampil sebagai pesan gagal.
+ */
+@Composable
+fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, error: String?, onStop: () -> Unit, onClose: () -> Unit) {
+    val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
+    val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val border = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+    val red = Color(0xFFDC2626)
+    val provider = stage?.let { Regex("""\(([^)]+)\)""").find(it)?.groupValues?.get(1) }?.removePrefix("untuk ")
+    val step = when {
+        stage == null -> if (preview.isBlank()) 0 else 2
+        stage.contains("Merencanakan") -> 0
+        stage.contains("Mengambil") || stage.contains("mencari") -> 1
+        else -> 2
+    }
+    val shown = remember(preview) { com.penagaya.util.PenaAiSources.expand(preview).let { PenaAi.withoutSources(it) } }
+    val words = remember(shown) { shown.split(Regex("\\s+")).count { it.isNotBlank() } }
+    val scroll = rememberScrollState()
+    LaunchedEffect(shown.length) { scroll.animateScrollTo(scroll.maxValue) }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { if (error != null) onClose() },
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = error != null, dismissOnClickOutside = false, usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp), color = card, shadowElevation = 12.dp,
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().widthIn(max = 440.dp)
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(44.dp).background((if (error != null) red else PenaGreen).copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (error != null) Icon(Icons.Default.ErrorOutline, null, tint = red)
+                        else PenaLogo(Modifier.size(28.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (error != null) "Pena AI gagal menulis" else "Pena AI sedang menulis",
+                            fontSize = 17.sp, fontWeight = FontWeight.Bold, color = textColor, maxLines = 1
+                        )
+                        Text(
+                            if (error != null) "Naskah belum ditempel ke catatan"
+                            else listOfNotNull(provider, "Naskah ditempel otomatis setelah selesai").joinToString(" · "),
+                            fontSize = 12.sp, color = subColor, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                if (error != null) {
+                    Text(error, fontSize = 14.sp, color = textColor, lineHeight = 20.sp)
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = onClose, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PenaGreen)
+                    ) { Text("Tutup") }
+                    return@Column
+                }
+                // Tahapan
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("Rencana dalil", "Ambil sumber", "Menulis").forEachIndexed { i, label ->
+                        val done = i < step; val now = i == step
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(20.dp).background(
+                                    when { done -> PenaGreen; now -> PenaGreen.copy(alpha = 0.15f); else -> border }, CircleShape
+                                ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when {
+                                    done -> Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                    now -> CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.6.dp, color = PenaGreen)
+                                    else -> Text("${i + 1}", fontSize = 10.sp, color = subColor, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                label, fontSize = 11.sp, maxLines = 1, softWrap = false,
+                                color = if (done || now) textColor else subColor,
+                                fontWeight = if (now) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(230.dp)
+                        .background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC), RoundedCornerShape(16.dp))
+                        .border(1.dp, border, RoundedCornerShape(16.dp))
+                ) {
+                    if (shown.isBlank()) {
+                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                when (step) { 0 -> "Merencanakan ayat, hadis, dan kitab…"; 1 -> "Mengambil ayat dari mushaf dan ibarat kitab…"; else -> "Menyiapkan naskah…" },
+                                fontSize = 13.sp, color = subColor, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                        }
+                    } else {
+                        Text(
+                            MarkdownUtils.parseMarkdown(shown, textColor),
+                            fontSize = 13.sp, lineHeight = 20.sp, color = textColor,
+                            modifier = Modifier.verticalScroll(scroll).padding(14.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (words > 0) "$words kata" else " ", fontSize = 11.sp, color = subColor,
+                    modifier = Modifier.align(Alignment.End)
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onStop, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, red.copy(alpha = 0.5f))
+                ) {
+                    Icon(Icons.Default.Stop, null, tint = red, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Berhenti", color = red)
+                }
+            }
+        }
+    }
 }

@@ -177,7 +177,6 @@ object PenaAiSources {
 
     /** Tafsir mu'tabar Ahlussunnah wal Jamaah saja (tafsir dari tokoh yang dilarang tidak disediakan). */
     val TAFSIR = listOf(
-        TafsirEdition("in-tafsir-jalalayn", "Tafsir Jalalain (Indonesia)", false),
         TafsirEdition("ar-tafsir-al-jalalayn", "Tafsir Al-Jalalain", true),
         TafsirEdition("ar-tafsir-al-tabari", "Tafsir Ath-Thabari", true),
         TafsirEdition("ar-tafseer-al-qurtubi", "Tafsir Al-Qurthubi", true),
@@ -239,6 +238,12 @@ object PenaAiSources {
         }
     }
 
+    /** Buang nomor urut/nomor hadis di awal baris ibarat (mis. "١٢٦٦ - ٣٩١٧ - وقال:" → "وقال:"). */
+    internal fun cleanIbarat(s: String): String =
+        s.lines().joinToString("\n") { line ->
+            line.replace(Regex("""^\s*(?:[(\[]?[0-9\u0660-\u0669]+[)\]]?\s*[-–—/.:]\s*)+"""), "").trimEnd()
+        }.replace(Regex("\n{3,}"), "\n\n").trim()
+
     internal fun stripHtml(s: String): String =
         s.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]+>"), "")
             .replace("&nbsp;", " ").replace("&quot;", "\"").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
@@ -251,7 +256,7 @@ object PenaAiSources {
             val meta = runCatching { JSONObject(o.optString("meta")) }.getOrNull() ?: return@mapNotNull null
             val author = meta.optString("author_name")
             if (!authorAllowed(author)) return@mapNotNull null
-            val text = stripHtml(o.optString("text").ifBlank { o.optString("snip") })
+            val text = cleanIbarat(stripHtml(o.optString("text").ifBlank { o.optString("snip") }))
             if (text.length < 40) return@mapNotNull null
             KitabHit(
                 o.optInt("book_id"), meta.optInt("page_id"), meta.optString("book_name"), author, o.optInt("author_id"),

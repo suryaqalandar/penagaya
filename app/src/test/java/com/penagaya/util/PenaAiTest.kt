@@ -57,4 +57,20 @@ class PenaAiTest {
         assertEquals("Judul\n\nIsi.", PenaAi.withoutSources(t))
         assertEquals("Tanpa sumber", PenaAi.withoutSources("Tanpa sumber"))
     }
+
+    @Test fun daftarSumberDipisahRapi() {
+        val t = "Jawaban.\n\n${PenaAi.SOURCES_HEADER}\n• Tafsir Ath-Thabari atas QS. Al-Falaq [113]: 5\n• التمهيد - ابن عبد البر — ابن عبد البر, juz 6, hlm. 124 — https://app.turath.io/book/1719?page=1909"
+        val items = PenaAi.parseSources(t)
+        assertEquals(2, items.size)
+        assertEquals(false, items[0].arabic)
+        assertEquals("التمهيد - ابن عبد البر — ابن عبد البر", items[1].title)
+        assertEquals("Juz 6 · Hlm. 124", items[1].detail)
+        assertEquals("https://app.turath.io/book/1719?page=1909", items[1].url)
+        assertTrue(items[1].arabic)
+    }
+
+    @Test fun nomorDiAwalIbaratDibuang() {
+        assertEquals("وقال: دب إليكم داء الأمم", PenaAiSources.cleanIbarat("١٢٦٦ - ٣٩١٧ - وقال: دب إليكم داء الأمم"))
+        assertEquals("الحسد والبغضاء", PenaAiSources.cleanIbarat("الحسد والبغضاء"))
+    }
 }

@@ -7789,26 +7789,13 @@ fun NoteFullScreenInterface(
         if (aiEngine == "auto" && penaKeys != null) aiEngine = if (penaKeys?.any == true) "pena" else "gemini"
     }
     if (penaPreview != null || penaError != null) {
-        AlertDialog(
-            onDismissRequest = { },
-            icon = { PenaLogo(Modifier.size(40.dp)) },
-            title = { Text(if (penaError != null) "Pena AI gagal" else (penaStage ?: "Pena AI sedang menulis…")) },
-            text = {
-                if (penaError != null) Text(penaError!!)
-                else Column {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Color(0xFF06706C))
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        com.penagaya.util.PenaAiSources.expand(penaPreview.orEmpty()).takeLast(600).ifBlank { "Menyiapkan dalil dan rujukan…" },
-                        fontSize = 13.sp, maxLines = 12
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (penaError != null) penaError = null else { penaJob?.cancel(); penaPreview = null }
-                }) { Text(if (penaError != null) "Tutup" else "Berhenti") }
-            }
+        PenaWritingDialog(
+            isDarkTheme = isDarkTheme,
+            stage = penaStage,
+            preview = penaPreview.orEmpty(),
+            error = penaError,
+            onStop = { penaJob?.cancel(); penaPreview = null },
+            onClose = { penaError = null }
         )
     }
     val applyAiText: (String) -> Unit = { raw ->
