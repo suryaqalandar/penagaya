@@ -174,6 +174,8 @@ fun AsnDigitalWebScreen(
     var progress by remember { mutableFloatStateOf(0f) }
     var isLoading by remember { mutableStateOf(true) }
     var hasError by remember { mutableStateOf(false) }
+    var webErrorCode by remember { mutableStateOf<Int?>(null) } // kode galat halaman utama
+    var webKey by remember { mutableStateOf(0) } // naik → WebView dibuat ulang (mesin web mati)
     var isDesktopMode by rememberSaveable { mutableStateOf(false) }
     // Mode Default: Incognito = TRUE
     var isIncognitoMode by rememberSaveable { mutableStateOf(true) }
@@ -1130,9 +1132,17 @@ fun AsnDigitalWebScreen(
 
         // WebView Container
         Box(modifier = Modifier.fillMaxSize()) {
+            // Muat ulang otomatis begitu internet tersambung kembali
+            LaunchedEffect(isOnline) {
+                if (isOnline && hasError) {
+                    kotlinx.coroutines.delay(1200)
+                    if (hasError) { hasError = false; webErrorCode = null; webView?.reload() }
+                }
+            }
+            androidx.compose.runtime.key(webKey) {
             AndroidView(
                 factory = { ctx ->
-                    WebView(ctx).apply {
+                    com.penagaya.util.WebReliability.wrapPull(WebView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -1241,6 +1251,9 @@ fun AsnDigitalWebScreen(
                                         startDownload(url, userAgent, contentDisposition, mimetype)
                                     }
                                     webViewClient = object : WebViewClient() {
+                                        override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean =
+                                            com.penagaya.util.WebReliability.discard(view) // jangan ikut menutup aplikasi
+
                                         override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                                             val targetUrl = request.url.toString()
                                             if (WebDownloadHelper.isDownloadableUrl(targetUrl) || targetUrl.startsWith("blob:") || targetUrl.startsWith("data:")) {
@@ -1265,6 +1278,13 @@ fun AsnDigitalWebScreen(
                         }
 
                         webViewClient = object : WebViewClient() {
+                            // Mesin web Android mati (mis. memori penuh): buang WebView ini, buat yang baru, aplikasi tidak tertutup
+                            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                                webView = null
+                                webKey++
+                                return com.penagaya.util.WebReliability.discard(view)
+                            }
+
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
                                 url?.let { currentUrl = it }
@@ -1319,6 +1339,7 @@ fun AsnDigitalWebScreen(
                                 super.onReceivedError(view, request, error)
                                 if (request?.isForMainFrame == true) {
                                     hasError = true
+                                    webErrorCode = error?.errorCode
                                 }
                             }
 
@@ -1337,10 +1358,11 @@ fun AsnDigitalWebScreen(
 
                         loadUrl(ASN_DIGITAL_DEFAULT_URL)
                         webView = this
-                    }
+                    })
                 },
                 modifier = Modifier.fillMaxSize()
             )
+            }
 
             // Layar Error Offline
             if (hasError || !isOnline) {
@@ -1369,7 +1391,7 @@ fun AsnDigitalWebScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Pastikan koneksi internet ponsel Anda aktif atau coba beberapa saat lagi.",
+                            text = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
                             color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)

@@ -422,6 +422,8 @@ fun PusakaWebScreen(
     var loadingProgress by remember { mutableFloatStateOf(0f) }
     var canGoBack by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
+    var webErrorCode by remember { mutableStateOf<Int?>(null) } // kode galat halaman utama
+    var webKey by remember { mutableStateOf(0) } // naik → WebView dibuat ulang (mesin web mati)
     var showMenu by remember { mutableStateOf(false) }
 
     // Mode Default: Incognito = TRUE
@@ -1785,10 +1787,18 @@ fun PusakaWebScreen(
 
         // Area WebView
         Box(modifier = Modifier.fillMaxSize()) {
+            // Muat ulang otomatis begitu internet tersambung kembali
+            LaunchedEffect(isConnected) {
+                if (isConnected && hasError) {
+                    kotlinx.coroutines.delay(1200)
+                    if (hasError) { hasError = false; webErrorCode = null; webView?.reload() }
+                }
+            }
+            androidx.compose.runtime.key(webKey) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    WebView(ctx).apply {
+                    com.penagaya.util.WebReliability.wrapPull(WebView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -1942,6 +1952,9 @@ fun PusakaWebScreen(
                                         startDownload(url, userAgent, contentDisposition, mimetype)
                                     }
                                     webViewClient = object : WebViewClient() {
+                                        override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean =
+                                            com.penagaya.util.WebReliability.discard(view) // jangan ikut menutup aplikasi
+
                                         override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                                             val targetUrl = request.url.toString()
                                             if (WebDownloadHelper.isDownloadableUrl(targetUrl) || targetUrl.startsWith("blob:") || targetUrl.startsWith("data:")) {
@@ -1966,6 +1979,13 @@ fun PusakaWebScreen(
                         }
 
                         webViewClient = object : WebViewClient() {
+                            // Mesin web Android mati (mis. memori penuh): buang WebView ini, buat yang baru, aplikasi tidak tertutup
+                            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                                webView = null
+                                webKey++
+                                return com.penagaya.util.WebReliability.discard(view)
+                            }
+
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
                                 isLoading = true
@@ -2010,6 +2030,7 @@ fun PusakaWebScreen(
                                 if (request?.isForMainFrame == true) {
                                     isLoading = false
                                     hasError = true
+                                    webErrorCode = error?.errorCode
                                 }
                             }
 
@@ -2061,10 +2082,10 @@ fun PusakaWebScreen(
 
                         loadUrl(PUSAKA_DEFAULT_URL)
                         webView = this
-                    }
-                },
-                update = { wv -> webView = wv }
+                    })
+                }
             )
+            }
 
             if (hasError) {
                 Surface(
@@ -2101,7 +2122,7 @@ fun PusakaWebScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            "Pastikan perangkat terhubung ke internet atau periksa kembali koneksi jaringan.",
+                            com.penagaya.util.WebReliability.errorMessage(webErrorCode, isConnected),
                             fontSize = 13.sp,
                             color = Color.Gray,
                             textAlign = TextAlign.Center
@@ -3676,6 +3697,8 @@ fun PusakaWebScreen(
                                     }
 
                                     webViewClient = object : WebViewClient() {
+                                        override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean =
+                                            com.penagaya.util.WebReliability.discard(view)
                                         override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                                             handler?.proceed()
                                         }

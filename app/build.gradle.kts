@@ -137,6 +137,8 @@ configure<ApplicationExtension> {
 dependencies {
     // Semua versi diatur di gradle/libs.versions.toml
 
+    implementation(libs.androidx.webkit)
+    implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

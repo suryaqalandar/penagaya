@@ -161,6 +161,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        // Simpan sesi login semua portal (Pusaka, e-PA, ASN Digital, SSO, Pi7) ke penyimpanan,
+        // agar tidak perlu login ulang bila aplikasi ditutup paksa atau dibersihkan dari memori
+        runCatching { android.webkit.CookieManager.getInstance().flush() }
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

@@ -1131,6 +1131,8 @@ fun SimpenaisWebScreen(
     var wasOnLoginPage by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
+    var webErrorCode by remember { mutableStateOf<Int?>(null) } // kode galat halaman utama
+    var webKey by remember { mutableStateOf(0) } // naik → WebView dibuat ulang (mesin web mati)
     var isOnline by remember { mutableStateOf(true) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
@@ -2481,10 +2483,18 @@ val clearBrowserCache = {
 
         // ── WebView ──
         Box(modifier = Modifier.fillMaxSize()) {
+            // Muat ulang otomatis begitu internet tersambung kembali
+            LaunchedEffect(isOnline) {
+                if (isOnline && hasError) {
+                    kotlinx.coroutines.delay(1200)
+                    if (hasError) { hasError = false; webErrorCode = null; webView?.reload() }
+                }
+            }
+            androidx.compose.runtime.key(webKey) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    WebView(ctx).apply {
+                    com.penagaya.util.WebReliability.wrapPull(WebView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -2605,6 +2615,13 @@ val clearBrowserCache = {
                         cookieManager.flush()
 
                         webViewClient = object : WebViewClient() {
+                            // Mesin web Android mati (mis. memori penuh): buang WebView ini, buat yang baru, aplikasi tidak tertutup
+                            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                                webView = null
+                                webKey++
+                                return com.penagaya.util.WebReliability.discard(view)
+                            }
+
                             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
                                 isLoading = true
@@ -2707,6 +2724,7 @@ val clearBrowserCache = {
                                 super.onReceivedError(view, request, error)
                                 if (request?.isForMainFrame == true) {
                                     hasError = true
+                                    webErrorCode = error?.errorCode
                                     isLoading = false
                                 }
                             }
@@ -2783,6 +2801,9 @@ val clearBrowserCache = {
                                         startUserDestinationDownload(url, userAgent, contentDisposition, mimetype)
                                     }
                                     webViewClient = object : WebViewClient() {
+                                        override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean =
+                                            com.penagaya.util.WebReliability.discard(view) // jangan ikut menutup aplikasi
+
                                         override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                                             val targetUrl = request.url.toString()
                                             if (WebDownloadHelper.isDownloadableUrl(targetUrl) || targetUrl.startsWith("blob:") || targetUrl.startsWith("data:")) {
@@ -2856,12 +2877,10 @@ val clearBrowserCache = {
 
                         webView = this
                         loadUrl(SIMPENAIS_URL)
-                    }
-                },
-                update = { view ->
-                    webView = view
+                    })
                 }
             )
+            }
 
             // ── Splash / Loading overlay: menutupi WebView saat halaman belum siap ──
             // Catatan: Box tidak butuh ColumnScope, gunakan if biasa
@@ -2946,7 +2965,7 @@ val clearBrowserCache = {
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Terjadi kendala saat menghubungkan ke server SIMPENAIS Kemenag. Periksa koneksi internet Anda atau coba bersihkan cache.",
+                            text = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
                             fontSize = 13.sp,
                             color = if (isDarkTheme) Color.LightGray else Color.Gray,
                             textAlign = TextAlign.Center

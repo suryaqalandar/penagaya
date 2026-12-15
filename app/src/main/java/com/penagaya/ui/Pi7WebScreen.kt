@@ -491,6 +491,8 @@ fun Pi7WebScreen(
     var blockedAdsCount by remember { mutableIntStateOf(0) }
     var showMenu by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
+    var webErrorCode by remember { mutableStateOf<Int?>(null) } // kode galat halaman utama
+    var webKey by remember { mutableStateOf(0) } // naik → WebView dibuat ulang (mesin web mati)
     var isOnline by remember { mutableStateOf(true) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pageTitle by remember { mutableStateOf("Pi7 Image Tool") }
@@ -1267,9 +1269,17 @@ fun Pi7WebScreen(
 
             // Konten Utama: WebView atau Layar Error
             Box(modifier = Modifier.fillMaxSize()) {
+                // Muat ulang otomatis begitu internet tersambung kembali
+                LaunchedEffect(isOnline) {
+                    if (isOnline && hasError) {
+                        kotlinx.coroutines.delay(1200)
+                        if (hasError) { hasError = false; webErrorCode = null; webView?.reload() }
+                    }
+                }
+                androidx.compose.runtime.key(webKey) {
                 AndroidView(
                     factory = { ctx ->
-                        WebView(ctx).apply {
+                        com.penagaya.util.WebReliability.wrapPull(WebView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -1373,6 +1383,9 @@ fun Pi7WebScreen(
                                             startDownload(url, userAgent, contentDisposition, mimetype)
                                         }
                                         webViewClient = object : WebViewClient() {
+                                            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean =
+                                                com.penagaya.util.WebReliability.discard(view) // jangan ikut menutup aplikasi
+
                                             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                                                 val targetUrl = request.url.toString()
                                                 if (WebDownloadHelper.isDownloadableUrl(targetUrl) || targetUrl.startsWith("blob:") || targetUrl.startsWith("data:")) {
@@ -1393,6 +1406,13 @@ fun Pi7WebScreen(
 
                             // WebViewClient dengan AdBlock Interception & CSS Injection
                             webViewClient = object : WebViewClient() {
+                                // Mesin web Android mati (mis. memori penuh): buang WebView ini, buat yang baru, aplikasi tidak tertutup
+                                override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                                    webView = null
+                                    webKey++
+                                    return com.penagaya.util.WebReliability.discard(view)
+                                }
+
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                     super.onPageStarted(view, url, favicon)
                                     isLoading = true
@@ -1426,6 +1446,7 @@ fun Pi7WebScreen(
                                     super.onReceivedError(view, request, error)
                                     if (request?.isForMainFrame == true) {
                                         hasError = true
+                                        webErrorCode = error?.errorCode
                                         isLoading = false
                                     }
                                 }
@@ -1493,10 +1514,11 @@ fun Pi7WebScreen(
 
                             loadUrl(PI7_URL)
                             webView = this
-                        }
+                        })
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+                }
 
                 // Layar Error jika gagal memuat
                 if (hasError || !isOnline) {
@@ -1525,7 +1547,7 @@ fun Pi7WebScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Pastikan perangkat Anda terhubung ke internet untuk mengakses Pi7 Image Tool.",
+                                text = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
                                 fontSize = 13.sp,
                                 color = subtitleColor,
                                 textAlign = TextAlign.Center
