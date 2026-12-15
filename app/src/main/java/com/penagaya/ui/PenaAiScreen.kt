@@ -195,9 +195,25 @@ fun PenaAiScreen(
             }
             PenaLogo(Modifier.size(34.dp))
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Pena AI", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = textColor)
-                Text("Asisten penyuluh · Aswaja", fontSize = 11.sp, color = subColor)
+            // Judul dua baris: selalu satu baris masing-masing, mengecil sendiri bila huruf HP besar
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                AutoSizeText(
+                    text = "Pena AI",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    style = androidx.compose.ui.text.TextStyle(lineHeight = 22.sp),
+                    minScale = 0.7f
+                )
+                AutoSizeText(
+                    text = "Asisten Penyuluh Agama",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = subColor,
+                    letterSpacing = 0.1.sp,
+                    style = androidx.compose.ui.text.TextStyle(lineHeight = 15.sp),
+                    minScale = 0.6f
+                )
             }
             IconButton(onClick = {
                 streaming?.cancel()
