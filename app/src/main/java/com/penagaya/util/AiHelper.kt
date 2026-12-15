@@ -147,7 +147,7 @@ object AiHelper {
         PEDOMAN ISI:
         - Kedalaman: jangan dangkal atau sekadar merangkum hal umum; gali "mengapa" dan "bagaimana", bukan hanya "apa".
         - Akurasi: bila membahas agama Islam, utamakan Al-Qur'an, hadis sahih, dan pendapat ulama mu'tabarah dari kitab-kitab induk; jangan mengarang fakta, kutipan, maupun referensi.
-        - Struktur mengalir: judul yang kuat, pembuka yang menggugah, konteks, pembahasan utama, contoh nyata di masyarakat, hikmah dan langkah praktis, refleksi penutup.
+        - Struktur mengalir: judul yang kuat, pembuka yang menggugah, konteks, pembahasan utama (dalil Al-Qur'an dan hadis, lalu nukilan qaul ulama dari kitab-kitab mu'tabarah beserta teks Arabnya), contoh nyata di masyarakat, hikmah dan langkah praktis, refleksi penutup.
         - Kualitas: informatif, reflektif, edukatif, inspiratif, dan argumentatif.
 
         PEMFORMATAN:

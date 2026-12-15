@@ -713,11 +713,12 @@ object PenaAi {
         Dari permintaan pengguna di bawah, tentukan:
         1. "ayat": ayat Al-Qur'an yang paling relevan sebagai dalil (maksimal 4), format "surah:ayat" atau "surah:ayatAwal-ayatAkhir", contoh "2:153", "94:5-6". Hanya yang benar-benar kamu yakini nomornya.
         2. "tafsir": ayat yang perlu dijelaskan dengan tafsir (maksimal 2, format sama). Isi hanya bila permintaan meminta makna/penjelasan ayat atau tafsir.
-        3. "kitab": 3 sampai 5 frasa pencarian BERBAHASA ARAB (2-5 kata, tanpa harakat) yang kemungkinan tertulis persis di kitab-kitab turats Ahlussunnah wal Jamaah, misalnya potongan matan hadis, istilah fikih, atau ungkapan ulama tentang topik ini.
+        3. "kitab": WAJIB 4 sampai 6 frasa pencarian BERBAHASA ARAB (2-5 kata, tanpa harakat) untuk menemukan QAUL/IBARAT ULAMA tentang topik ini di kitab-kitab turats Ahlussunnah wal Jamaah: definisi istilah (mis. "الحسد هو تمني زوال النعمة"), ungkapan khas fuqaha/mutakallimin/sufi, nama bab, atau istilah teknis. Jangan berisi potongan ayat atau hadis. Wajib diisi untuk setiap pertanyaan keagamaan.
+        3b. "bidang": satu dari "fikih", "akidah", "akhlak" (tasawuf, adab, penyakit hati, zikir), "tafsir", "hadis", "sejarah", atau "umum".
         4. "hukum": true bila permintaan menanyakan hukum fikih atau persoalan ibadah/muamalah/munakahat yang lazim dibahas di bahtsul masail (misalnya "bagaimana hukumnya …", "bolehkah …", "sahkah …"); selain itu false.
         5. "hadis": potongan matan hadis yang relevan (maksimal 3), BERBAHASA ARAB tanpa harakat, 3-6 kata yang pasti tertulis di matan hadisnya, misalnya "إنما الأعمال بالنيات". Hanya hadis yang kamu yakini ada.
         Bila permintaan tidak membutuhkan dalil (misalnya menyusun uraian kegiatan Lapkin, merapikan teks, atau pertanyaan umum), kosongkan semua daftar dan isi "hukum": false.
-        Jawab HANYA JSON: {"ayat": [], "tafsir": [], "kitab": [], "hadis": [], "hukum": false}
+        Jawab HANYA JSON: {"ayat": [], "tafsir": [], "kitab": [], "hadis": [], "hukum": false, "bidang": "umum"}
 
         Permintaan pengguna:
         ${question.take(4000)}
@@ -736,8 +737,20 @@ object PenaAi {
             }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
 
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
+            // Tafsir selalu disertakan untuk ayat utama, walau tidak diminta secara khusus
             val tafsirRefs = jsonList(plan, "tafsir").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(2)
-            val queries = jsonList(plan, "kitab").take(5)
+                .ifEmpty { ayat.take(1) }
+            val queries = jsonList(plan, "kitab").take(6)
+            val bidang = plan.optString("bidang", "umum")
+            // Kategori kitab sesuai bidang (dicari bersama kitab umum)
+            val bidangCats: List<Int> = when (bidang) {
+                "fikih" -> listOf(PenaAiSources.CAT_SYAFII, 18)
+                "akidah" -> listOf(1)
+                "akhlak" -> listOf(23)
+                "tafsir" -> listOf(3)
+                "hadis" -> listOf(7)
+                else -> emptyList()
+            }
             val hadisQueries = jsonList(plan, "hadis").take(3)
             val fiqh = plan.optBoolean("hukum", false)
             val geminiKeys = keys.list(Provider.GEMINI)
@@ -763,20 +776,20 @@ object PenaAi {
                 }
             }
             // Pertanyaan fikih: cari dulu di kitab fikih Syafi'i (kitab pesantren didahulukan), lalu kitab umum sebagai pembanding
+            val cats = (if (fiqh) listOf(PenaAiSources.CAT_SYAFII) else emptyList<Int>()) + bidangCats
             val kitabJobs = queries.map { q ->
                 async {
-                    val syafii: kotlinx.coroutines.Deferred<List<PenaAiSources.KitabHit>>? =
-                        if (fiqh) async { runCatching { PenaAiSources.searchKitab(context, q, PenaAiSources.CAT_SYAFII) }.getOrDefault(emptyList()) } else null
+                    val khusus = cats.distinct().map { c -> async { runCatching { PenaAiSources.searchKitab(context, q, c) }.getOrDefault(emptyList()) } }
                     val umum = runCatching { PenaAiSources.searchKitab(context, q) }.getOrDefault(emptyList())
-                    val s = syafii?.await().orEmpty()
-                    PenaAiSources.rank(s.take(2) + umum.take(2))
+                    PenaAiSources.rank(khusus.awaitAll().flatMap { it.take(2) } + umum.take(2))
                 }
             }
             val hadisJobs = hadisQueries.map { q -> async { runCatching { PenaAiSources.searchHadith(context, q) }.getOrDefault(emptyList()) } }
 
             val vs = verses.awaitAll().filterNotNull()
             val ts = tafsirJobs.awaitAll().filterNotNull()
-            val ks = kitabJobs.awaitAll().flatMap { it.take(3) }.distinctBy { it.bookId to it.pageId }.take(9)
+            // Satu kitab cukup satu halaman, agar qaul berasal dari banyak kitab/ulama
+            val ks = kitabJobs.awaitAll().flatMap { it.take(3) }.distinctBy { it.bookId to it.pageId }.distinctBy { it.bookId }.take(10)
             val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
             val nu = nuJob?.await().orEmpty()
@@ -845,14 +858,18 @@ object PenaAi {
         }
 
     /** Perintah perbaikan: ganti kutipan Arab yang tidak ditemukan di kitab mana pun. */
-    internal fun revisionPrompt(missing: List<String>, needIbarat: Boolean = false): String = buildString {
+    internal fun revisionPrompt(missing: List<String>, needIbarat: Boolean = false, toQuote: List<String> = emptyList(), atLeast: Int = 3): String = buildString {
         if (missing.isNotEmpty()) {
             appendLine("Teks Arab berikut di jawabanmu tidak ditemukan di kitab mana pun dalam perpustakaan rujukan:")
             missing.forEach { appendLine("- ${it.take(300)}") }
             appendLine()
         }
         if (needIbarat) {
-            appendLine("Jawabanmu belum mengutip teks Arab asli dari tafsir dan kitab di SUMBER TERVERIFIKASI. Pendapat ulama dan penafsiran tidak boleh hanya berupa kesimpulan berbahasa Indonesia.")
+            appendLine("Jawabanmu belum menukil qaul ulama dengan teks Arab aslinya (baru Al-Qur'an/hadis atau kesimpulan berbahasa Indonesia). Itu tidak boleh.")
+            if (toQuote.isNotEmpty()) {
+                appendLine("Nukil minimal $atLeast lagi dari sumber berikut (pilih yang relevan), salin teks Arabnya persis dari SUMBER TERVERIFIKASI:")
+                toQuote.forEach { appendLine("- $it") }
+            }
             appendLine()
         }
         append("Tulis ulang jawabanmu secara utuh dengan susunan yang sama. ")
@@ -870,15 +887,19 @@ object PenaAi {
         context: Context, keys: Keys, history: List<Message>, answer: String, prepared: Prepared?,
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
     ): Pair<String, Prepared?> {
-        val quotes = PenaAiSources.arabicQuotes(answer, max = 12)
-        // Ada tafsir/kitab relevan yang dibaca, tetapi jawaban tidak mengutip satu pun teks Arabnya
-        val sourcePool = prepared?.let { p ->
-            p.kitab.filter { it.bookId !in PenaAiSources.HADITH_BOOKS && it.catId != PenaAiSources.CAT_SUNNAH }.map { it.full } + p.tafsirTexts
+        val quotes = PenaAiSources.arabicQuotes(answer, max = 16)
+        // Sumber qaul ulama yang dibaca (kitab non-hadis + tafsir) dan berapa yang sudah dinukil jawaban
+        data class Src(val label: String, val norm: String)
+        val pool: List<Src> = prepared?.let { p ->
+            p.kitab.filter { it.bookId !in PenaAiSources.HADITH_BOOKS && it.catId != PenaAiSources.CAT_SUNNAH }
+                .map { Src(it.citation, PenaAiSources.normalizeArabic(it.full)) } +
+                p.tafsirTexts.mapIndexed { i, t -> Src(p.tafsirUsed.getOrNull(i)?.substringBefore(" — ") ?: "Tafsir", PenaAiSources.normalizeArabic(t)) }
         }.orEmpty()
-        val needIbarat = sourcePool.isNotEmpty() && run {
-            val pool = sourcePool.map { PenaAiSources.normalizeArabic(it) }
-            quotes.none { q -> PenaAiSources.probe(q).let { pr -> pr.isNotBlank() && pool.any { it.contains(pr) } } }
-        }
+        val probes = quotes.map { PenaAiSources.probe(it) }.filter { it.isNotBlank() }
+        val quoted = pool.filter { s -> probes.any { s.norm.contains(it) } }
+        val required = minOf(3, pool.size)
+        val notQuoted = pool.filter { it !in quoted }.map { it.label }
+        val needIbarat = quoted.size < required
         if (quotes.isEmpty() && !needIbarat) return answer to prepared
         var p = prepared
         val missing = if (quotes.isEmpty()) emptyList() else {
@@ -889,10 +910,10 @@ object PenaAi {
             check?.missing.orEmpty()
         }
         if (missing.isEmpty() && !needIbarat) return answer to p
-        onStage(if (missing.isNotEmpty()) "Mengganti kutipan yang tidak ditemukan…" else "Melengkapi teks Arab tafsir & kitab…")
+        onStage(if (missing.isNotEmpty()) "Mengganti kutipan yang tidak ditemukan…" else "Melengkapi nukilan qaul ulama…")
         val sb = StringBuilder()
         runCatching {
-            stream(context, keys, history + Message("model", answer) + Message("user", revisionPrompt(missing, needIbarat)))
+            stream(context, keys, history + Message("model", answer) + Message("user", revisionPrompt(missing, needIbarat, notQuoted.take(6), required - quoted.size)))
                 .collect { sb.append(it); onText(sb.toString()) }
         }
         val revised = sb.toString().trim()
@@ -910,9 +931,10 @@ object PenaAi {
     }
 
     /** Kewajiban menyertakan teks Arab asli tafsir, ibarat kitab, dan qaul ulama dari sumber terverifikasi. */
-    const val IBARAT_RULE = "WAJIB: setiap sumber [T] (tafsir), [K] (kitab), [H] (hadis), dan ibarat kitab di [N] yang relevan dengan pertanyaan HARUS dikutip teks Arab aslinya: " +
-        "salin persis bagian intinya (1-4 kalimat, tanpa nomor urut), di barisnya sendiri; baris berikutnya terjemahan; lalu rujukan dalam huruf Latin (nama kitab, pengarang, juz, halaman). " +
-        "Pendapat ulama dan penafsiran TIDAK BOLEH hanya ditulis sebagai kesimpulan berbahasa Indonesia bila teks Arabnya ada di sumber. Sumber yang tidak relevan boleh diabaikan."
+    const val IBARAT_RULE = "WAJIB NUKIL QAUL ULAMA: jawaban keagamaan (fikih, akidah, akhlak/tasawuf, tafsir, dan lainnya) TIDAK BOLEH hanya berisi Al-Qur'an dan hadis. " +
+        "Sertakan bagian berjudul \"Pendapat Para Ulama\" yang menukil MINIMAL 3 qaul ulama dari kitab yang BERBEDA di SUMBER TERVERIFIKASI [K] dan [T] (ditambah ibarat kitab di [N] bila ada), dipilih yang paling relevan. " +
+        "Tiap nukilan: teks Arab asli disalin persis (bagian inti 1-4 kalimat, tanpa nomor urut) di barisnya sendiri; baris berikutnya terjemahan; lalu rujukan dalam huruf Latin (nama kitab, pengarang, juz, halaman). " +
+        "Pendapat ulama dan penafsiran TIDAK BOLEH hanya ditulis sebagai kesimpulan berbahasa Indonesia. Bila sumber relevan kurang dari 3, nukil semua yang relevan."
 
     const val SOURCES_HEADER = "Sumber yang dibaca Pena AI:"
 
