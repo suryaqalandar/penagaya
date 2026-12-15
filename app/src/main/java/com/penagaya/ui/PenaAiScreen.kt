@@ -978,18 +978,26 @@ private fun UsageStrip(provider: PenaAi.Provider, isDarkTheme: Boolean, textColo
     }
 }
 
-/**
- * Buka laman sumber (Turath, tafsir, NU Online) SELALU di peramban, bukan di aplikasi lain
- * (mis. aplikasi Turath yang belum tentu memuat kitab itu). Tautan lama app.turath.io diganti turath.io.
- */
+/** Alamat utama referensi, termasuk tautan dari riwayat lama. */
 internal fun sourceWebUrl(url: String): String = com.penagaya.util.PenaAiSources.primaryUrl(url)
 
 private fun openSourceInBrowser(context: Context, raw: String) {
-    val uri = Uri.parse(sourceWebUrl(raw))
-    val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    val browser = Intent(view).apply { selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER) }
-    try { context.startActivity(browser); return } catch (_: Exception) { }
-    try { context.startActivity(view); return } catch (_: Exception) { }
+    val uri = Uri.parse(raw.trim())
+    if (uri.host.isNullOrBlank() || uri.scheme !in listOf("https", "http")) {
+        Toast.makeText(context, "Alamat sumber tidak valid", Toast.LENGTH_LONG).show()
+        return
+    }
+    val view = Intent(Intent.ACTION_VIEW, uri)
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(view)
+        return
+    } catch (_: android.content.ActivityNotFoundException) {
+        // Perangkat tidak memiliki aplikasi untuk tautan web.
+    } catch (_: SecurityException) {
+        // Pembukaan tautan dibatasi oleh perangkat.
+    }
     Toast.makeText(context, "Tidak ada peramban untuk membuka sumber ini", Toast.LENGTH_LONG).show()
 }
 
@@ -1025,55 +1033,59 @@ private fun SourcesCard(
         items.forEachIndexed { i, it ->
             if (i > 0) Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(border.copy(alpha = 0.6f)))
             else Spacer(Modifier.height(8.dp))
-            if (it.arabic) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-                ) {
-                    Text(
-                        it.title, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 15.sp, lineHeight = 26.sp,
-                        color = textColor, modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            } else Text(it.title, fontSize = 13.sp, color = textColor, lineHeight = 18.sp)
-            if (it.detail.isNotBlank() || it.url != null) {
-                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
-                    it.url?.let { url ->
+            val target = it.url?.takeIf(String::isNotBlank)?.let(::sourceWebUrl)
+            val openSource = if (target == null) Modifier else Modifier.clickable(
+                onClickLabel = "Buka sumber asli"
+            ) { openSourceInBrowser(context, target) }
+            Column(Modifier.fillMaxWidth().then(openSource)) {
+                if (it.arabic) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+                    ) {
                         Text(
-                            when {
-                                url.contains("nu.or.id") -> "Baca di NU Online ↗"
-                                url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
-                                else -> "Buka kitab ↗"
-                            }, fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                openSourceInBrowser(context, url)
-                            }.padding(horizontal = 6.dp, vertical = 3.dp)
+                            it.title, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 15.sp, lineHeight = 26.sp,
+                            color = textColor, modifier = Modifier.fillMaxWidth()
                         )
-                        val mirrors = remember(url, it.title) { com.penagaya.util.PenaAiSources.mirrors(url, it.title) }
-                        if (mirrors.isNotEmpty()) {
-                            var menu by remember { mutableStateOf(false) }
-                            Box {
-                                Text(
-                                    "Lainnya ▾", fontSize = 11.sp, color = subColor, fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }
-                                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                                )
-                                DropdownMenu(
-                                    expanded = menu, onDismissRequest = { menu = false },
-                                    shape = RoundedCornerShape(16.dp),
-                                    containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, border)
-                                ) {
-                                    mirrors.forEach { m ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column {
-                                                    Text(m.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor)
-                                                    Text(m.note, fontSize = 11.sp, color = subColor)
-                                                }
-                                            },
-                                            onClick = { menu = false; openSourceInBrowser(context, m.url) }
-                                        )
+                    }
+                } else Text(it.title, fontSize = 13.sp, color = textColor, lineHeight = 18.sp)
+                if (it.detail.isNotBlank() || it.url != null) {
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
+                        it.url?.let { url ->
+                            Text(
+                                when {
+                                    url.contains("nu.or.id") -> "Baca di NU Online ↗"
+                                    url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
+                                    else -> "Buka kitab ↗"
+                                }, fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            )
+                            val mirrors = remember(url, it.title) { com.penagaya.util.PenaAiSources.mirrors(url, it.title) }
+                            if (mirrors.isNotEmpty()) {
+                                var menu by remember { mutableStateOf(false) }
+                                Box {
+                                    Text(
+                                        "Lainnya ▾", fontSize = 11.sp, color = subColor, fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }
+                                            .padding(horizontal = 8.dp, vertical = 14.dp)
+                                    )
+                                    DropdownMenu(
+                                        expanded = menu, onDismissRequest = { menu = false },
+                                        shape = RoundedCornerShape(16.dp),
+                                        containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, border)
+                                    ) {
+                                        mirrors.forEach { m ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Column {
+                                                        Text(m.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                                                        Text(m.note, fontSize = 11.sp, color = subColor)
+                                                    }
+                                                },
+                                                onClick = { menu = false; openSourceInBrowser(context, m.url) }
+                                            )
+                                        }
                                     }
                                 }
                             }
