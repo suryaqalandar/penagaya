@@ -331,4 +331,26 @@ object PenaAiSources {
         hits.filter { h -> deaths[h.authorId]?.let { it >= 0 && authorOk(h.author, it) } ?: false }
     }
 
+
+    data class Mirror(val name: String, val note: String, val url: String)
+
+    /** Judul kitab untuk pencarian: tanpa nama pengarang, keterangan cetakan ("- ط ..."), dan judul kedua ("= ..."). */
+    internal fun searchTitle(title: String): String =
+        title.substringBefore(" — ").substringBefore(" = ").substringBefore(" - ط").substringBefore(" ط ").trim()
+
+    /**
+     * Portal lain untuk memeriksa rujukan Turath yang sama. ID buku dan halaman Turath sama dengan Maktabah
+     * Syamilah, jadi Syamilah dibuka tepat di halaman yang sama; portal lain dicari menurut judul kitab.
+     */
+    fun mirrors(url: String, title: String): List<Mirror> {
+        val m = Regex("""turath\.io/book/(\d+)\?page=(\d+)""").find(url) ?: return emptyList()
+        val (book, page) = m.groupValues[1] to m.groupValues[2]
+        val q = URLEncoder.encode(searchTitle(title), "UTF-8").replace("+", "%20")
+        return listOf(
+            Mirror("Maktabah Syamilah", "Halaman yang sama", "https://shamela.ws/book/$book/$page"),
+            Mirror("Maktabah Waqfiyyah", "Cari naskah PDF (cetakan asli)", "https://waqfeya.net/search?q=$q&type=book"),
+            Mirror("Jāmiʿ al-Kutub al-Islāmiyyah", "Cari kitab di KetabOnline", "https://ketabonline.com/ar/books?q=$q"),
+            Mirror("Arabic Collections Online (NYU)", "Cari cetakan lama yang dipindai", "https://aco.dlib.nyu.edu/search?q=$q")
+        )
+    }
 }

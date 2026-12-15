@@ -1038,6 +1038,35 @@ private fun SourcesCard(
                                 openSourceInBrowser(context, url)
                             }.padding(horizontal = 6.dp, vertical = 3.dp)
                         )
+                        val mirrors = remember(url, it.title) { com.penagaya.util.PenaAiSources.mirrors(url, it.title) }
+                        if (mirrors.isNotEmpty()) {
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                Text(
+                                    "Lainnya ▾", fontSize = 11.sp, color = subColor, fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                                DropdownMenu(
+                                    expanded = menu, onDismissRequest = { menu = false },
+                                    shape = RoundedCornerShape(16.dp),
+                                    containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, border)
+                                ) {
+                                    mirrors.forEach { m ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(m.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                                                    Text(m.note, fontSize = 11.sp, color = subColor)
+                                                }
+                                            },
+                                            onClick = { menu = false; openSourceInBrowser(context, m.url) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
