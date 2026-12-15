@@ -87,6 +87,8 @@ import androidx.compose.ui.unit.sp
 import com.penagaya.data.AiPreferences
 import com.penagaya.util.MarkdownUtils
 import com.penagaya.util.PenaAi
+import com.penagaya.util.PenaAiUsage
+import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -695,6 +697,7 @@ private fun KeyRow(
                     )
                 }
             }
+            if (active) UsageStrip(provider, isDarkTheme, textColor, subColor)
             if (expanded) {
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                     OutlinedTextField(
@@ -758,6 +761,63 @@ private fun KeyRow(
                 }
             }
         }
+    }
+}
+
+/** Indikator pemakaian di bawah kolom kunci: status kuota, pemakaian hari ini, tautan cek sisa kuota. */
+@Composable
+private fun UsageStrip(provider: PenaAi.Provider, isDarkTheme: Boolean, textColor: Color, subColor: Color) {
+    val context = LocalContext.current
+    val tick by PenaAiUsage.changes.collectAsState()
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = System.currentTimeMillis() } }
+    val u = remember(tick, now) { PenaAiUsage.get(context, provider, now) }
+
+    val amber = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val red = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
+    val (dot, label) = when (u.state) {
+        PenaAiUsage.State.OK -> PenaGreen to "Lancar"
+        PenaAiUsage.State.PER_MINUTE -> amber to "Sedang penuh · tunggu ±1 menit"
+        PenaAiUsage.State.DAILY -> red to "Kuota habis · pulih ±${PenaAiUsage.clock(u.until)}"
+        PenaAiUsage.State.EMPTY -> red to "Saldo/kuota habis"
+    }
+    val usageText = if (u.requests == 0) "Belum dipakai hari ini"
+        else "Hari ini: ${u.requests} permintaan · ${PenaAiUsage.formatTokens(u.tokens)} token"
+    val stripBg = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.55f) else Color(0xFFF1F5F9)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            .background(stripBg, RoundedCornerShape(12.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = if (u.state == PenaAiUsage.State.OK) textColor else dot,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "Cek sisa ↗", fontSize = 12.sp, color = PenaGreen, fontWeight = FontWeight.Medium, maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PenaAiUsage.usageUrl(provider))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            usageText + if (provider == PenaAi.Provider.GEMINI) " · diulang ±${PenaAiUsage.clock(PenaAiUsage.nextReset(provider, now))}" else "",
+            fontSize = 11.sp, color = subColor, lineHeight = 14.sp, modifier = Modifier.padding(start = 16.dp, end = 8.dp)
+        )
     }
 }
 

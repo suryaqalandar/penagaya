@@ -8,6 +8,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -34,7 +35,7 @@ object PenaAi {
 
     data class Message(val role: String, val text: String) // role: "user" | "model"
 
-    class PenaAiException(message: String, val code: Int = 0) : Exception(message)
+    class PenaAiException(message: String, val code: Int = 0, val usageState: PenaAiUsage.State? = null) : Exception(message)
 
     /** Jati diri, gaya, dan batasan Pena AI (dipakai juga untuk perintah ke aplikasi Gemini). */
     val personaRules: String
@@ -93,12 +94,19 @@ object PenaAi {
             code == 400 && (msg.contains("API key", true) || body.contains("API_KEY_INVALID")) ->
                 "Kunci API tidak valid. Periksa kembali kunci dari Google AI Studio."
             code == 403 -> "Kunci API ditolak (izin tidak cukup atau layanan belum aktif)."
+            code == 429 && body.contains("PerDay") -> "Kuota harian gratis Gemini habis. Pulih sekitar pukul " +
+                PenaAiUsage.clock(PenaAiUsage.nextReset(Provider.GEMINI, System.currentTimeMillis())) + "."
             code == 429 -> "Batas pemakaian gratis sedang penuh. Tunggu sekitar 1 menit lalu coba lagi."
             code == 503 -> "Server AI Google sedang penuh (semua model sibuk). Coba lagi 1–2 menit lagi."
             code >= 500 -> "Server AI Google sedang gangguan (kode $code). Coba lagi beberapa saat."
             else -> "Permintaan gagal ($code). ${msg.take(160)}"
         }
-        return PenaAiException(text, code)
+        val usage = when {
+            code == 429 && body.contains("PerDay") -> PenaAiUsage.State.DAILY
+            code == 429 -> PenaAiUsage.State.PER_MINUTE
+            else -> null
+        }
+        return PenaAiException(text, code, usage)
     }
 
     private fun open(url: String, apiKey: String, method: String): HttpURLConnection =
@@ -209,6 +217,10 @@ object PenaAi {
         return sb.toString()
     }
 
+    /** Jumlah token (masuk + keluar) dari potongan Gemini yang memuat usageMetadata. */
+    internal fun usageTokens(json: String): Long =
+        runCatching { JSONObject(json).optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L }.getOrDefault(0L)
+
     /** Jawaban mengalir (per potongan teks). Dibatalkan otomatis bila coroutine dibatalkan (tombol Berhenti). */
     private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?): Flow<String> = flow {
         if (apiKey.isBlank()) throw PenaAiException("Kunci API belum diisi.")
@@ -244,13 +256,16 @@ object PenaAi {
                     break
                 }
                 var emitted = false
+                var tokens = 0L
                 try {
                     c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val line = r.readLine() ?: break
                             if (!line.startsWith("data:")) continue
-                            val t = chunkText(line.removePrefix("data:").trim())
+                            val data = line.removePrefix("data:").trim()
+                            tokens = maxOf(tokens, usageTokens(data))
+                            val t = chunkText(data)
                             if (t.isNotEmpty()) { emit(t); emitted = true }
                         }
                     }
@@ -261,6 +276,7 @@ object PenaAi {
                     break
                 } finally {
                     c.disconnect()
+                    if (emitted) PenaAiUsage.record(context, Provider.GEMINI, tokens)
                 }
                 if (emitted) {
                     if (mi > 0) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -297,6 +313,10 @@ object PenaAi {
             Provider.GEMINI -> streamGemini(context, key, history, system)
             Provider.CLAUDE -> streamClaude(context, key, history, system)
             Provider.OPENAI -> streamOpenAi(context, key, history, system)
+        }.catch { e ->
+            // Catat status kuota agar tampil di bawah kolom kunci
+            if (e is PenaAiException && e.usageState != null) PenaAiUsage.block(context, p, e.usageState)
+            throw e
         }
 
     /**
@@ -354,14 +374,19 @@ object PenaAi {
         val quota = body.contains("insufficient_quota") || body.contains("credit balance") || body.contains("billing")
         val text = when {
             code == 401 || (code == 400 && msg.contains("key", true) && p != Provider.CLAUDE) -> "Kunci API ${p.label} tidak valid."
-            quota || code == 402 -> "Saldo/kuota ${p.label} habis."
+            quota || code == 402 -> "Saldo/kuota ${p.label} habis. Isi ulang di dasbor ${p.label}."
             code == 429 -> "Batas pemakaian ${p.label} sedang penuh."
             code == 403 -> "Kunci API ${p.label} ditolak (izin tidak cukup)."
             code == 529 || code == 503 -> "Server ${p.label} sedang penuh."
             code >= 500 -> "Server ${p.label} sedang gangguan (kode $code)."
             else -> "${p.label}: permintaan gagal ($code). ${msg.take(140)}"
         }
-        return PenaAiException(text, code)
+        val usage = when {
+            quota || code == 402 -> PenaAiUsage.State.EMPTY
+            code == 429 -> PenaAiUsage.State.PER_MINUTE
+            else -> null
+        }
+        return PenaAiException(text, code, usage)
     }
 
     private fun versionOf(id: String, rx: Regex): Double =
@@ -422,8 +447,10 @@ object PenaAi {
     )
 
     private fun streamSse(
-        p: Provider, models: suspend () -> List<String>, open: (String) -> HttpURLConnection,
-        bodyFor: (String) -> String, textOf: (JSONObject) -> String
+        context: Context, p: Provider, models: suspend () -> List<String>, open: (String) -> HttpURLConnection,
+        bodyFor: (String) -> String, textOf: (JSONObject) -> String,
+        /** Isi hitungan token: [0] = token masuk, [1] = token keluar. */
+        usageOf: (JSONObject, LongArray) -> Unit
     ): Flow<String> = flow {
         var last: PenaAiException? = null
         for (m in models()) {
@@ -441,6 +468,7 @@ object PenaAi {
                 continue // model lain dari penyedia yang sama
             }
             var emitted = false
+            val usage = LongArray(2)
             try {
                 c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
                     while (true) {
@@ -450,12 +478,16 @@ object PenaAi {
                         val data = line.removePrefix("data:").trim()
                         if (data == "[DONE]") break
                         val o = runCatching { JSONObject(data) }.getOrNull() ?: continue
+                        runCatching { usageOf(o, usage) }
                         if (o.optString("type") == "error") throw PenaAiException("${p.label}: " + o.optJSONObject("error")?.optString("message").orEmpty())
                         val t = textOf(o)
                         if (t.isNotEmpty()) { emit(t); emitted = true }
                     }
                 }
-            } finally { c.disconnect() }
+            } finally {
+                c.disconnect()
+                if (emitted) PenaAiUsage.record(context, p, usage[0] + usage[1])
+            }
             if (emitted) return@flow
             last = PenaAiException("${p.label} tidak memberi jawaban.")
         }
@@ -469,7 +501,7 @@ object PenaAi {
     }
 
     private fun streamClaude(context: Context, key: String, history: List<Message>, system: String?): Flow<String> = streamSse(
-        Provider.CLAUDE,
+        context, Provider.CLAUDE,
         models = { claudeModels(context, key) },
         open = { postConn("https://api.anthropic.com/v1/messages", mapOf("x-api-key" to key.trim(), "anthropic-version" to "2023-06-01")) },
         bodyFor = { m ->
@@ -478,23 +510,33 @@ object PenaAi {
             JSONObject().put("model", m).put("max_tokens", 8000).put("stream", true).put("messages", msgs)
                 .apply { if (system != null) put("system", system) }.toString()
         },
-        textOf = { o -> if (o.optString("type") == "content_block_delta") o.optJSONObject("delta")?.optString("text").orEmpty() else "" }
+        textOf = { o -> if (o.optString("type") == "content_block_delta") o.optJSONObject("delta")?.optString("text").orEmpty() else "" },
+        usageOf = { o, u ->
+            when (o.optString("type")) {
+                "message_start" -> o.optJSONObject("message")?.optJSONObject("usage")?.let {
+                    u[0] = it.optLong("input_tokens") + it.optLong("cache_read_input_tokens") + it.optLong("cache_creation_input_tokens")
+                }
+                "message_delta" -> o.optJSONObject("usage")?.let { u[1] = it.optLong("output_tokens") }
+            }
+        }
     )
 
     private fun streamOpenAi(context: Context, key: String, history: List<Message>, system: String?): Flow<String> = streamSse(
-        Provider.OPENAI,
+        context, Provider.OPENAI,
         models = { openAiModels(context, key) },
         open = { postConn("https://api.openai.com/v1/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")) },
         bodyFor = { m ->
             val msgs = JSONArray()
             if (system != null) msgs.put(JSONObject().put("role", "system").put("content", system))
             history.filter { it.text.isNotBlank() }.forEach { msgs.put(JSONObject().put("role", if (it.role == "model") "assistant" else "user").put("content", it.text)) }
-            JSONObject().put("model", m).put("stream", true).put("messages", msgs).toString()
+            JSONObject().put("model", m).put("stream", true).put("messages", msgs)
+                .put("stream_options", JSONObject().put("include_usage", true)).toString()
         },
         textOf = { o ->
             o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
                 .let { if (it == "null") "" else it }
-        }
+        },
+        usageOf = { o, u -> o.optJSONObject("usage")?.let { u[0] = it.optLong("prompt_tokens"); u[1] = it.optLong("completion_tokens") } }
     )
 
     // ---------- Fase 2: dalil terverifikasi ----------
