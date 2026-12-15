@@ -474,8 +474,14 @@ private fun KeySetupCard(
     var checking by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
 
-    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = card) {
-        Column(Modifier.border(1.dp, border, RoundedCornerShape(20.dp)).padding(if (compact) 0.dp else 18.dp)) {
+    // Di dalam dialog (compact) tanpa sudut membulat: sudut bulat ikut memotong huruf pertama/terakhir
+    val shape = if (compact) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(20.dp)
+    Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = card) {
+        Column(
+            Modifier
+                .then(if (compact) Modifier else Modifier.border(1.dp, border, shape))
+                .padding(if (compact) 2.dp else 18.dp)
+        ) {
             if (!compact) {
                 PenaLogo(Modifier.size(44.dp))
                 Spacer(Modifier.height(8.dp))
