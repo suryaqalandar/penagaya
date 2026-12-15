@@ -54,7 +54,22 @@ object PenaAiNuOnline {
         return Article(title, url, t.trim())
     }
 
-    private fun decode(s: String) = android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+    /** Ubah entitas HTML tanpa menggabungkan baris (Html.fromHtml meratakan baris baru). */
+    internal fun decode(s: String): String {
+        val named = mapOf(
+            "nbsp" to " ", "amp" to "&", "quot" to "\"", "apos" to "'", "lt" to "<", "gt" to ">",
+            "rsquo" to "\u2019", "lsquo" to "\u2018", "rdquo" to "\u201D", "ldquo" to "\u201C",
+            "hellip" to "\u2026", "ndash" to "\u2013", "mdash" to "\u2014"
+        )
+        return Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);").replace(s) { m ->
+            val k = m.groupValues[1]
+            when {
+                k.startsWith("#x") -> k.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) } ?: m.value
+                k.startsWith("#") -> k.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) } ?: m.value
+                else -> named[k] ?: m.value
+            }
+        }
+    }
 
     internal fun fetch(url: String): Article? = runCatching {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
