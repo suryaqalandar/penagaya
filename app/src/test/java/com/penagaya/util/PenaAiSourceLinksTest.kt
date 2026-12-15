@@ -41,7 +41,7 @@ class PenaAiSourceLinksTest {
             compose.onNodeWithText(url).assertIsDisplayed()
             compose.runOnIdle {
                 val dialog = ShadowDialog.getLatestDialog()
-                val webView = dialog.window!!.decorView.descendants.filterIsInstance<WebView>().single()
+                val webView = (dialog.window!!.decorView as android.view.ViewGroup).descendants.filterIsInstance<WebView>().single()
                 assertEquals(url, shadowOf(webView).lastLoadedUrl)
             }
             compose.onNodeWithContentDescription("Kembali ke daftar sumber").performTouchInput { click() }
