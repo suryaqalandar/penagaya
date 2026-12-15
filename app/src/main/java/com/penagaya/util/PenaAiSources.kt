@@ -165,10 +165,38 @@ object PenaAiSources {
     fun refsIn(text: String): List<Ref> = AYAT_TAG.findAll(text).mapNotNull { parseRef(it.groupValues[1]) }.distinctBy { it.key }.toList()
 
     /** Ganti penanda dengan teks Arab + terjemah + rujukan. Ayat yang belum termuat ditampilkan "memuat…". */
-    fun expand(text: String): String = AYAT_TAG.replace(previewNukil(text)) { m ->
+    fun expand(text: String): String = onOwnLines(AYAT_TAG.replace(previewNukil(text)) { m ->
         val ref = parseRef(m.groupValues[1]) ?: return@replace "⚠️ (rujukan ayat tidak valid: ${m.groupValues[1].trim()})"
         val v = cachedVerse(ref) ?: return@replace "⏳ Memuat ${ref.label} dari mushaf…"
-        "${v.arabic}\n${v.translation}\n(${ref.label})"
+        "$BLOCK_START${v.arabic}\n${v.translation}\n(${ref.label})$BLOCK_END"
+    })
+
+    private const val BLOCK_START = "\u2063\u2060"
+    private const val BLOCK_END = "\u2060\u2063"
+
+    /**
+     * Ayat/nukilan yang ditulis AI di tengah kalimat ("firman Allah {{AYAT 4:1}}, yang …") dipindah ke barisnya
+     * sendiri, agar huruf Arab tidak bercampur dengan huruf Latin dalam satu baris.
+     */
+    internal fun onOwnLines(text: String): String {
+        if (!text.contains(BLOCK_START)) return text
+        val sb = StringBuilder()
+        var i = 0
+        while (i < text.length) {
+            val s = text.indexOf(BLOCK_START, i)
+            if (s < 0) { sb.append(text, i, text.length); break }
+            val e = text.indexOf(BLOCK_END, s).let { if (it < 0) text.length else it }
+            sb.append(text, i, s)
+            val before = sb.trimEnd(' ', '\t')
+            sb.setLength(before.length)
+            if (sb.isNotEmpty() && sb.last() != '\n') sb.append('\n')
+            sb.append(text, s + BLOCK_START.length, e)
+            i = (e + BLOCK_END.length).coerceAtMost(text.length)
+            // sisa kalimat sesudahnya (mis. ", yang mengingatkan …") turun ke baris baru
+            while (i < text.length && (text[i] == ' ' || text[i] == ',' )) i++
+            if (i < text.length && text[i] != '\n') sb.append('\n')
+        }
+        return sb.toString()
     }
 
     // ---------- Tafsir ----------
@@ -272,7 +300,8 @@ object PenaAiSources {
     /** Sumber berlabel untuk penanda {{NUKIL}}. */
     data class Labeled(val citation: String, val text: String, val url: String?)
 
-    private val NUKIL_TAG = Regex("""\{\{\s*NUKIL\s+([KTH]\d+)\s*\|([^}]*)\}\}""")
+    // Penanda lengkap "{{NUKIL K3|…}}", juga yang lupa ditutup (berakhir di ujung baris/tanda "}")
+    private val NUKIL_TAG = Regex("""\{\{\s*NUKIL\s+([KTH]\d+)\s*[|:]\s*([^\n}]*?)\s*(?:\}\}|\}|(?=\n)|$)""")
 
     /**
      * Cari [quote] di halaman [page] (abaikan harakat/ejaan) dan kembalikan potongan ASLI halaman itu,
@@ -311,16 +340,16 @@ object PenaAiSources {
             val order = listOfNotNull(labeled[label]?.let { label to it }) + labeled.filterKeys { it != label }.toList()
             for ((_, src) in order) {
                 val exact = locate(src.text, quote) ?: continue
-                return@replace exact + "\n" + src.citation
+                return@replace "$BLOCK_START$exact\n${src.citation}$BLOCK_END"
             }
             unresolved += quote
             ""
         }
-        return NukilResult(out.replace(Regex("\n{3,}"), "\n\n"), unresolved)
+        return NukilResult(onOwnLines(out).replace(Regex("\n{3,}"), "\n\n"), unresolved)
     }
 
     /** Tampilan sementara saat jawaban masih mengalir: penanda {{NUKIL}} ditampilkan sebagai teks Arabnya. */
-    fun previewNukil(text: String): String = NUKIL_TAG.replace(text) { it.groupValues[2].trim() }
+    fun previewNukil(text: String): String = NUKIL_TAG.replace(text) { "$BLOCK_START${it.groupValues[2].trim()}$BLOCK_END" }
 
     /** Buang nomor urut/nomor hadis di awal baris ibarat (mis. "١٢٦٦ - ٣٩١٧ - وقال:" → "وقال:"). */
     internal fun cleanIbarat(s: String): String =

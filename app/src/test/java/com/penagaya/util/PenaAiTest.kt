@@ -170,4 +170,14 @@ class PenaAiTest {
         assertEquals(1, bad.unresolved.size)
         assertTrue(!bad.text.contains("مخترع"))
     }
+
+    @Test fun nukilTanpaPenutupDanTidakSebaris() {
+        val page = "قال رحمه الله: كَانَ لِي أُخْتٌ فَقِيرَةٌ هَجَرْتُهَا وَكُنْتُ لَا أَحْنُو عَلَيْهَا فَعَاقَبَنِي اللَّهُ بِسَبَبِهَا. انتهى"
+        val labeled = mapOf("K3" to PenaAiSources.Labeled("(الزواجر — ابن حجر الهيتمي، ج ٢، ص ١٣٠)", page, null))
+        // penanda lupa ditutup "}}" dan ditulis di tengah kalimat
+        val r = PenaAiSources.resolveNukil("Beliau berkata {{NUKIL K3|كان لي أخت فقيرة هجرتها وكنت لا أحنو عليها\nArtinya: ...", labeled)
+        assertTrue(!r.text.contains("{{"))
+        assertTrue(r.text.contains("Beliau berkata\nكَانَ لِي أُخْتٌ"))
+        assertTrue(r.text.contains("(الزواجر — ابن حجر الهيتمي، ج ٢، ص ١٣٠)\nArtinya"))
+    }
 }
