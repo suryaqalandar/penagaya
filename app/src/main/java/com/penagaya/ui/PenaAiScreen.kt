@@ -982,7 +982,7 @@ private fun UsageStrip(provider: PenaAi.Provider, isDarkTheme: Boolean, textColo
  * Buka laman sumber (Turath, tafsir, NU Online) SELALU di peramban, bukan di aplikasi lain
  * (mis. aplikasi Turath yang belum tentu memuat kitab itu). Tautan lama app.turath.io diganti turath.io.
  */
-internal fun sourceWebUrl(url: String): String = url.replace("://app.turath.io/book/", "://turath.io/book/")
+internal fun sourceWebUrl(url: String): String = com.penagaya.util.PenaAiSources.primaryUrl(url)
 
 private fun openSourceInBrowser(context: Context, raw: String) {
     val uri = Uri.parse(sourceWebUrl(raw))

@@ -727,7 +727,7 @@ object PenaAi {
                     ts.forEachIndexed { i, (name, t) -> appendLine("[T${i + 1}] $name:\n${t.first}") }
                 }
                 if (ks.isNotEmpty()) {
-                    appendLine("IBARAT KITAB MU'TABAR (dari perpustakaan turath.io):")
+                    appendLine("IBARAT KITAB MU'TABAR (Maktabah Syamilah):")
                     ks.forEachIndexed { i, k -> appendLine("[K${i + 1}] ${k.citation}:\n${k.text}") }
                 }
                 if (hs.isNotEmpty()) {
@@ -753,7 +753,7 @@ object PenaAi {
                     ts.forEachIndexed { i, (name, t) -> appendLine("[T${i + 1}] $name:\n${t.first}") }
                 }
                 if (ks.isNotEmpty()) {
-                    appendLine("IBARAT KITAB (perpustakaan turath.io):")
+                    appendLine("IBARAT KITAB (Maktabah Syamilah):")
                     ks.forEachIndexed { i, k -> appendLine("[K${i + 1}] ${k.citation} (${k.url}):\n${k.text}") }
                 }
                 if (hs.isNotEmpty()) {

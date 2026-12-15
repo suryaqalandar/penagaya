@@ -97,7 +97,9 @@ class PenaAiTest {
 
     @Test fun portalLainUntukRujukanTurath() {
         val ms = PenaAiSources.mirrors("https://turath.io/book/12036?page=408", "فتح الوهاب بشرح منهج الطلاب — زكريا الأنصاري")
-        assertEquals("https://shamela.ws/book/12036/408", ms[0].url)
+        assertEquals("https://turath.io/book/12036?page=408", ms[0].url)
+        assertEquals("https://shamela.ws/book/12036/408", PenaAiSources.primaryUrl("https://app.turath.io/book/12036?page=408"))
+        assertEquals(4, PenaAiSources.mirrors("https://shamela.ws/book/12036/408", "x").size)
         assertTrue(ms.size == 4)
         assertEquals("تكملة حاشية ابن عابدين", PenaAiSources.searchTitle("تكملة حاشية ابن عابدين = قرة عيون الأخيار تكملة رد المحتار - ط الفكر — نجل ابن عابدين"))
         assertTrue(PenaAiSources.mirrors("https://islam.nu.or.id/syariah/x", "y").isEmpty())
