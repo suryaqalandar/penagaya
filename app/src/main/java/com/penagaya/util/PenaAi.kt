@@ -29,7 +29,8 @@ object PenaAi {
     private const val PREFS = "pena_ai"
     private const val KEY_MODEL = "model"
     private const val KEY_MODEL_AT = "model_at"
-    private val FALLBACK_MODELS = listOf("gemini-flash-latest", "gemini-2.5-flash")
+    private val FALLBACK_MODELS = listOf("gemini-flash-latest", "gemini-flash-lite-latest")
+    private const val KEY_DEAD = "dead_models"
 
     data class Message(val role: String, val text: String) // role: "user" | "model"
 
@@ -121,11 +122,11 @@ object PenaAi {
         val bad = Regex("image|tts|audio|live|embedding|vision|thinking|exp|learnlm|robotics|computer|nano|aqa")
         val flash = names.map { it.removePrefix("models/") }
             .filter { it.startsWith("gemini-") && it.contains("flash") && !bad.containsMatchIn(it) }
-        val order = compareByDescending<String> { version(it) }.thenBy { it.length }
-        val stable = flash.filter { !it.contains("preview") && !it.contains("lite") }.sortedWith(order)
-        val preview = flash.filter { it.contains("preview") && !it.contains("lite") }.sortedWith(order)
-        val lite = flash.filter { it.contains("lite") && !it.contains("preview") }.sortedWith(order)
-        return (stable.take(2) + preview.take(1) + lite.take(1)).distinct()
+        // Versi terbaru dulu (model lama cepat dihentikan Google); dalam satu versi: Flash stabil,
+        // Flash pratinjau, Flash-Lite, Flash-Lite pratinjau.
+        fun kind(n: String) = (if (n.contains("lite")) 2 else 0) + (if (n.contains("preview")) 1 else 0)
+        val order = compareByDescending<String> { version(it) }.thenBy { kind(it) }.thenBy { it.length }
+        return flash.distinct().sortedWith(order).take(6)
     }
 
     private const val KEY_MODELS = "models"
@@ -135,12 +136,30 @@ object PenaAi {
         val first = model(context, apiKey)
         val rest = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODELS, null)
             ?.split(',')?.filter { it.isNotBlank() }.orEmpty()
-        return (listOf(first) + rest + FALLBACK_MODELS).distinct().take(4)
+        val dead = deadModels(context)
+        return (listOf(first) + rest + FALLBACK_MODELS).distinct().filter { it !in dead }.take(6)
+            .ifEmpty { FALLBACK_MODELS }
     }
+
+    /** Model yang dijawab 404 ("sudah tidak tersedia") diingat agar tidak dicoba lagi. */
+    private fun deadModels(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_DEAD, emptySet()).orEmpty()
+
+    private fun markDead(context: Context, model: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val e = prefs.edit().putStringSet(KEY_DEAD, deadModels(context) + model)
+        if (prefs.getString(KEY_MODEL, null) == model) e.remove(KEY_MODEL)
+        e.apply()
+    }
+
+    /** Model pengganti yang disarankan Google di pesan 404, mis. "use models/gemini-3.5-flash-lite". */
+    internal fun suggestedModel(message: String, current: String): String? =
+        Regex("""models/(gemini-[\w.\-]+)""").findAll(message).map { it.groupValues[1].trimEnd('.', '-') }
+            .firstOrNull { it != current }
 
     private suspend fun model(context: Context, apiKey: String, refresh: Boolean = false): String = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val cached = prefs.getString(KEY_MODEL, null)
+        val cached = prefs.getString(KEY_MODEL, null)?.takeIf { it !in deadModels(context) }
         if (!refresh && cached != null && System.currentTimeMillis() - prefs.getLong(KEY_MODEL_AT, 0) < 86_400_000L) return@withContext cached
         val chosen = runCatching {
             val c = open("$BASE/models?pageSize=200", apiKey, "GET")
@@ -155,7 +174,7 @@ object PenaAi {
                     methods != null && (0 until methods.length()).any { methods.getString(it) == "generateContent" }
                 }
                 .map { it.getString("name") }
-            val ranked = rankModels(names)
+            val ranked = rankModels(names).filter { it !in deadModels(context) }
             prefs.edit().putString(KEY_MODELS, ranked.joinToString(",")).apply()
             ranked.firstOrNull()
         }.getOrElse { if (it is PenaAiException && it.code in listOf(400, 403)) throw it else null }
@@ -193,9 +212,11 @@ object PenaAi {
     /** Jawaban mengalir (per potongan teks). Dibatalkan otomatis bila coroutine dibatalkan (tombol Berhenti). */
     private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?): Flow<String> = flow {
         if (apiKey.isBlank()) throw PenaAiException("Kunci API belum diisi.")
-        val candidates = models(context, apiKey)
+        val candidates = models(context, apiKey).toMutableList()
         var lastError: PenaAiException? = null
-        for ((mi, m) in candidates.withIndex()) {
+        var mi = -1
+        while (++mi < candidates.size && mi < 8) {
+            val m = candidates[mi]
             var attempt = 0
             while (attempt < 2) {
                 currentCoroutineContext().ensureActive()
@@ -210,6 +231,13 @@ object PenaAi {
                     // Kunci salah / izin: tidak ada gunanya mencoba model lain
                     if (code == 400 || code == 401 || code == 403) throw e
                     lastError = e
+                    if (code == 404) {
+                        // Model dihentikan: ingat, lalu coba model pengganti yang disarankan Google
+                        markDead(context, m)
+                        val msg = runCatching { JSONObject(err).getJSONObject("error").optString("message") }.getOrDefault("")
+                        suggestedModel(msg, m)?.let { s -> if (s !in candidates) candidates.add(mi + 1, s) }
+                        lastError = PenaAiException("Model AI Google yang dipakai sudah dihentikan. Coba lagi sebentar.", 404)
+                    }
                     Logger.info("Pena AI: model $m gagal ($code), percobaan ${attempt + 1}", "PenaAi")
                     // 404 (model dihentikan) / 429 (kuota model) → langsung model berikutnya; 5xx → coba sekali lagi
                     if (code >= 500 && attempt == 0) { attempt++; kotlinx.coroutines.delay(1500); continue }

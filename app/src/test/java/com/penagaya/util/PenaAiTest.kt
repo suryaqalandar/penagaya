@@ -13,7 +13,7 @@ class PenaAiTest {
             "models/gemini-3.5-flash-preview-09", "models/gemini-3.0-pro", "models/gemini-3.0-flash-image",
             "models/gemini-embedding-001", "models/gemini-flash-latest"
         )
-        assertEquals("gemini-3.0-flash", PenaAi.pickModel(names))
+        assertEquals("gemini-3.5-flash-preview-09", PenaAi.pickModel(names))
         assertEquals("gemini-3.5-flash-preview-09", PenaAi.pickModel(listOf("models/gemini-3.5-flash-preview-09", "models/gemini-2.0-flash-lite")))
         assertEquals(null, PenaAi.pickModel(listOf("models/gemini-3.0-pro")))
     }
@@ -34,7 +34,13 @@ class PenaAiTest {
     @Test fun urutanModelCadangan() {
         val names = listOf("models/gemini-3.0-flash", "models/gemini-2.5-flash", "models/gemini-3.5-flash-preview-09",
             "models/gemini-3.0-flash-lite", "models/gemini-3.0-pro", "models/gemini-2.0-flash")
-        assertEquals(listOf("gemini-3.0-flash", "gemini-2.5-flash", "gemini-3.5-flash-preview-09", "gemini-3.0-flash-lite"), PenaAi.rankModels(names))
+        assertEquals(listOf("gemini-3.5-flash-preview-09", "gemini-3.0-flash", "gemini-3.0-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"), PenaAi.rankModels(names))
+    }
+
+    @Test fun modelPenggantiDariPesan404() {
+        val msg = "This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements."
+        assertEquals("gemini-3.5-flash-lite", PenaAi.suggestedModel(msg, "gemini-2.5-flash"))
+        assertEquals(null, PenaAi.suggestedModel("Not found", "gemini-2.5-flash"))
     }
 
     @Test fun urutanClaudeDanChatGpt() {
