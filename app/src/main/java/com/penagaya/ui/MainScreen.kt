@@ -271,6 +271,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import android.content.Context
+import androidx.core.graphics.drawable.toBitmap
 import android.content.Intent
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -7774,6 +7775,15 @@ fun NoteFullScreenInterface(
     var penaError by remember { mutableStateOf<String?>(null) }
     var penaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var penaStage by remember { mutableStateOf<String?>(null) }
+    // Mesin Tanya AI di Catatan (diingat): "pena" bila kunci sudah ada, selain itu "gemini"
+    var aiEngine by remember {
+        mutableStateOf(
+            context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).getString("note_engine", null) ?: "auto"
+        )
+    }
+    LaunchedEffect(penaKey) {
+        if (aiEngine == "auto" && penaKey != null) aiEngine = if (penaKey.isNullOrBlank()) "gemini" else "pena"
+    }
     if (penaPreview != null || penaError != null) {
         AlertDialog(
             onDismissRequest = { },
@@ -8074,7 +8084,9 @@ fun NoteFullScreenInterface(
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                     } else {
                                         val key = penaKey
-                                        if (!key.isNullOrBlank()) {
+                                        if (aiEngine == "pena" && key.isNullOrBlank()) {
+                                            Toast.makeText(context, "Aktifkan Pena AI dulu: buka Pena AI di menu, lalu isi kunci API Gemini.", Toast.LENGTH_LONG).show()
+                                        } else if (aiEngine == "pena" && !key.isNullOrBlank()) {
                                             // Pena AI: langsung ditulis di sini, tanpa salin-tempel dari Gemini
                                             penaPreview = ""
                                             penaError = null
@@ -8106,6 +8118,45 @@ fun NoteFullScreenInterface(
                                             awaitingAiResult = true
                                             aiClipCandidate = null
                                             com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
+                                        }
+                                    }
+                                }
+
+                                // Pilih mesin AI: Gemini (aplikasi Gemini, salin-tempel) atau Pena AI (langsung di sini)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).widthIn(min = 240.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf("gemini" to "Gemini", "pena" to "Pena AI").forEach { (id, label) ->
+                                        val selected = aiEngine == id || (aiEngine == "auto" && id == "gemini")
+                                        val accent = if (id == "pena") Color(0xFF06706C) else Color(0xFF4285F4)
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) accent.copy(alpha = if (isDarkTheme) 0.28f else 0.12f) else Color.Transparent,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)), RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    aiEngine = id
+                                                    context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).edit().putString("note_engine", id).apply()
+                                                }
+                                        ) {
+                                            Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                if (id == "pena") PenaLogo(Modifier.size(30.dp))
+                                                else {
+                                                    val geminiIcon = remember {
+                                                        runCatching {
+                                                            context.packageManager.getApplicationIcon("com.google.android.apps.bard")
+                                                                .toBitmap(96, 96).asImageBitmap()
+                                                        }.getOrNull()
+                                                    }
+                                                    if (geminiIcon != null) Image(bitmap = geminiIcon, contentDescription = "Gemini", modifier = Modifier.size(30.dp))
+                                                    else Icon(Icons.Default.AutoAwesome, contentDescription = "Gemini", tint = accent, modifier = Modifier.size(30.dp))
+                                                }
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) accent else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)))
+                                            }
                                         }
                                     }
                                 }

@@ -18,6 +18,11 @@
     <uses-feature android:name="android.hardware.camera.any" />
 
 
+    <!-- Untuk menampilkan ikon aplikasi Gemini di pilihan Tanya AI -->
+    <queries>
+        <package android:name="com.google.android.apps.bard" />
+    </queries>
+
     <application
         android:name=".PenagayaApplication"
         android:allowBackup="true"
