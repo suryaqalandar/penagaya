@@ -291,6 +291,48 @@ object PenaAi {
         throw lastError ?: PenaAiException("Server AI tidak dapat dihubungi. Coba lagi.")
     }.flowOn(Dispatchers.IO)
 
+    /**
+     * Cari artikel NU Online yang menjawab [question] lewat Google Search bawaan Gemini, lalu baca artikelnya.
+     * Gagal/lambat → daftar kosong (jawaban tetap ditulis dari sumber lain).
+     */
+    suspend fun searchNuOnline(context: Context, apiKey: String, question: String): List<PenaAiNuOnline.Article> =
+        kotlinx.coroutines.withTimeoutOrNull(20_000) {
+            withContext(Dispatchers.IO) {
+                val links = mutableListOf<String>()
+                for (m in models(context, apiKey).take(2)) {
+                    val ok = runCatching {
+                        val c = open("$BASE/models/$m:generateContent", apiKey, "POST")
+                        c.doOutput = true
+                        val body = JSONObject()
+                            .put("contents", JSONArray().put(JSONObject().put("role", "user")
+                                .put("parts", JSONArray().put(JSONObject().put("text", PenaAiNuOnline.searchPrompt(question))))))
+                            .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+                            .put("generationConfig", JSONObject().put("temperature", 0.1))
+                        c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                        val code = c.responseCode
+                        val raw = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
+                        c.disconnect()
+                        if (code !in 200..299) return@runCatching false
+                        val o = JSONObject(raw)
+                        PenaAiUsage.record(context, Provider.GEMINI, o.optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L)
+                        val cand = o.optJSONArray("candidates")?.optJSONObject(0)
+                        cand?.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")?.let { a ->
+                            for (i in 0 until a.length()) a.optJSONObject(i)?.optJSONObject("web")?.optString("uri")?.takeIf { it.isNotBlank() }?.let(links::add)
+                        }
+                        val text = cand?.optJSONObject("content")?.optJSONArray("parts")?.let { ps ->
+                            (0 until ps.length()).joinToString("\n") { ps.optJSONObject(it)?.optString("text").orEmpty() }
+                        }.orEmpty()
+                        Regex("""https?://[\w.-]*nu\.or\.id/[^\s)\]"'<>]+""").findAll(text).forEach { links.add(it.value) }
+                        true
+                    }.getOrDefault(false)
+                    if (ok) break
+                }
+                val urls = links.asSequence().map { PenaAiNuOnline.resolveRedirect(it) }
+                    .mapNotNull { PenaAiNuOnline.normalize(it) }.distinct().take(2).toList()
+                urls.mapNotNull { PenaAiNuOnline.fetch(it) }
+            }
+        } ?: emptyList()
+
     // ---------- Banyak penyedia: Claude → Gemini → ChatGPT ----------
 
     enum class Provider(val label: String, val keyUrl: String) {
@@ -547,6 +589,7 @@ object PenaAi {
         val sourceTexts: List<String>,
         val kitab: List<PenaAiSources.KitabHit>,
         val tafsirUsed: List<String>,
+        val nu: List<PenaAiNuOnline.Article> = emptyList(),
         /** Sumber yang sama untuk aplikasi Gemini: teks Arab ayat ditulis lengkap (tanpa penanda). */
         val geminiBlock: String = ""
     ) {
@@ -559,8 +602,9 @@ object PenaAi {
         1. "ayat": ayat Al-Qur'an yang paling relevan sebagai dalil (maksimal 4), format "surah:ayat" atau "surah:ayatAwal-ayatAkhir", contoh "2:153", "94:5-6". Hanya yang benar-benar kamu yakini nomornya.
         2. "tafsir": ayat yang perlu dijelaskan dengan tafsir (maksimal 2, format sama). Isi hanya bila permintaan meminta makna/penjelasan ayat atau tafsir.
         3. "kitab": 2 sampai 3 frasa pencarian BERBAHASA ARAB (2-5 kata, tanpa harakat) yang kemungkinan tertulis persis di kitab-kitab turats Ahlussunnah wal Jamaah, misalnya potongan matan hadis, istilah fikih, atau ungkapan ulama tentang topik ini.
-        Bila permintaan tidak membutuhkan dalil (misalnya menyusun uraian kegiatan Lapkin, merapikan teks, atau pertanyaan umum), kosongkan semua daftar.
-        Jawab HANYA JSON: {"ayat": [], "tafsir": [], "kitab": []}
+        4. "hukum": true bila permintaan menanyakan hukum fikih atau persoalan ibadah/muamalah/munakahat yang lazim dibahas di bahtsul masail (misalnya "bagaimana hukumnya …", "bolehkah …", "sahkah …"); selain itu false.
+        Bila permintaan tidak membutuhkan dalil (misalnya menyusun uraian kegiatan Lapkin, merapikan teks, atau pertanyaan umum), kosongkan semua daftar dan isi "hukum": false.
+        Jawab HANYA JSON: {"ayat": [], "tafsir": [], "kitab": [], "hukum": false}
 
         Permintaan pengguna:
         ${question.take(4000)}
@@ -581,11 +625,14 @@ object PenaAi {
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
             val tafsirRefs = jsonList(plan, "tafsir").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(2)
             val queries = jsonList(plan, "kitab").take(3)
-            if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty()) {
+            val geminiKey = keys.gemini?.trim()?.takeIf { it.isNotEmpty() }
+            val askNu = plan.optBoolean("hukum", false) && geminiKey != null
+            if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && !askNu) {
                 return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
             }
 
-            onStage("Mengambil ayat dari mushaf dan mencari ibarat kitab…")
+            onStage(if (askNu) "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…" else "Mengambil ayat dari mushaf dan mencari ibarat kitab…")
+            val nuJob = if (askNu) async { runCatching { searchNuOnline(context, geminiKey!!, question) }.getOrDefault(emptyList()) } else null
             val verses = ayat.map { r -> async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
             val tafsirJobs = tafsirRefs.flatMap { r ->
                 listOf("ar-tafsir-al-jalalayn", "ar-tafsir-al-tabari").map { slug ->
@@ -603,6 +650,7 @@ object PenaAi {
             val vs = verses.awaitAll().filterNotNull()
             val ts = tafsirJobs.awaitAll().filterNotNull()
             val ks = kitabJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }.take(5)
+            val nu = nuJob?.await().orEmpty()
 
             val block = buildString {
                 appendLine("SUMBER TERVERIFIKASI DARI APLIKASI (gunakan yang relevan saja):")
@@ -618,7 +666,12 @@ object PenaAi {
                     appendLine("IBARAT KITAB MU'TABAR (dari perpustakaan turath.io):")
                     ks.forEachIndexed { i, k -> appendLine("[K${i + 1}] ${k.citation}:\n${k.text}") }
                 }
+                if (nu.isNotEmpty()) {
+                    appendLine("BAHTSUL MASAIL NU ONLINE:")
+                    nu.forEachIndexed { i, a -> appendLine("[N${i + 1}] ${a.title}:\n${a.text.take(3500)}") }
+                }
                 appendLine()
+                if (nu.isNotEmpty()) appendLine(NU_RULE)
                 append("Bila mengutip ibarat dari [T] atau [K], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
             }
             val geminiBlock = buildString {
@@ -635,19 +688,27 @@ object PenaAi {
                     appendLine("IBARAT KITAB (perpustakaan turath.io):")
                     ks.forEachIndexed { i, k -> appendLine("[K${i + 1}] ${k.citation} (${k.url}):\n${k.text}") }
                 }
+                if (nu.isNotEmpty()) {
+                    appendLine("BAHTSUL MASAIL NU ONLINE:")
+                    nu.forEachIndexed { i, a -> appendLine("[N${i + 1}] ${a.title} (${a.url}):\n${a.text.take(3500)}") }
+                }
                 appendLine()
+                if (nu.isNotEmpty()) appendLine(NU_RULE)
                 append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. Bila mengutip ibarat dari [T] atau [K], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
             }
             Prepared(
                 geminiBlock = geminiBlock,
                 contextBlock = block,
-                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second } + ks.map { it.text },
+                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second } + ks.map { it.text } + nu.map { it.text },
                 kitab = ks,
+                nu = nu,
                 tafsirUsed = ts.map { it.first }
             )
         }
 
     const val SOURCES_HEADER = "Sumber yang dibaca Pena AI:"
+
+    const val NU_RULE = "Bila artikel [N] benar-benar menjawab persoalan pengguna, jadikan kesimpulan hukumnya salah satu rujukan utama dan sebutkan sumbernya, misalnya \"Menurut uraian Bahtsul Masail NU Online, …\". Tulis dengan kalimat sendiri; jangan menyalin paragraf artikel. Teks Arab ibarat kitab yang dikutip artikel boleh disalin persis beserta rujukan kitabnya. Bila artikel [N] tidak membahas persoalan yang sama, abaikan."
 
     /** Tanpa daftar sumber (untuk Catatan): daftar sumber hanya tampil di obrolan Pena AI. */
     fun withoutSources(text: String): String {
@@ -685,11 +746,12 @@ object PenaAi {
     fun finalize(answer: String, prepared: Prepared?): String {
         val marked = answer.trimEnd()
         val p = prepared ?: return marked
-        if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty()) return marked
+        if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.nu.isEmpty()) return marked
         return buildString {
             append(marked)
             append("\n\n").append(SOURCES_HEADER)
             p.tafsirUsed.forEach { append("\n• ").append(it) }
+            p.nu.forEach { a -> append("\n• NU Online: ").append(a.title).append(" — ").append(a.url) }
             p.kitab.forEach { k -> append("\n• ").append(k.citation).append(" — ").append(k.url) }
         }
     }

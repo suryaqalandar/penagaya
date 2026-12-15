@@ -1000,7 +1000,7 @@ private fun SourcesCard(
                     Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
                     it.url?.let { url ->
                         Text(
-                            "Buka kitab ↗", fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
+                            if (url.contains("nu.or.id")) "Baca di NU Online ↗" else "Buka kitab ↗", fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                             }.padding(horizontal = 6.dp, vertical = 3.dp)
