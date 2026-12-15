@@ -700,6 +700,8 @@ object PenaAi {
         val kitab: List<PenaAiSources.KitabHit>,
         val tafsirUsed: List<String>,
         val nu: List<PenaAiNuOnline.Article> = emptyList(),
+        /** Teks Arab tafsir yang dibaca (untuk memastikan jawaban mengutipnya). */
+        val tafsirTexts: List<String> = emptyList(),
         /** Sumber yang sama untuk aplikasi Gemini: teks Arab ayat ditulis lengkap (tanpa penanda). */
         val geminiBlock: String = ""
     ) {
@@ -803,7 +805,7 @@ object PenaAi {
                 }
                 appendLine()
                 if (nu.isNotEmpty()) appendLine(NU_RULE)
-                append("Bila mengutip ibarat atau hadis dari [T], [K], atau [H], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
+                append(IBARAT_RULE)
             }
             val geminiBlock = buildString {
                 appendLine("SUMBER TERVERIFIKASI (gunakan yang relevan; salin teks Arab persis):")
@@ -829,26 +831,34 @@ object PenaAi {
                 }
                 appendLine()
                 if (nu.isNotEmpty()) appendLine(NU_RULE)
-                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. Bila mengutip ibarat atau hadis dari [T], [K], atau [H], salin teks Arabnya persis, lalu terjemahkan, lalu sebutkan rujukannya (nama kitab, pengarang, juz, halaman).")
+                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. "); append(IBARAT_RULE)
             }
             Prepared(
                 geminiBlock = geminiBlock,
                 contextBlock = block,
                 sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
                 kitab = ks + hs,
+                tafsirTexts = ts.map { it.second.first },
                 nu = nu,
                 tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name }
             )
         }
 
     /** Perintah perbaikan: ganti kutipan Arab yang tidak ditemukan di kitab mana pun. */
-    internal fun revisionPrompt(missing: List<String>): String = buildString {
-        appendLine("Teks Arab berikut di jawabanmu tidak ditemukan di kitab mana pun dalam perpustakaan rujukan:")
-        missing.forEach { appendLine("- ${it.take(300)}") }
-        appendLine()
-        append("Tulis ulang jawabanmu secara utuh dengan susunan yang sama. Ganti setiap kutipan di atas dengan dalil yang ada di SUMBER TERVERIFIKASI ")
-        append("(salin persis), atau dengan hadis/ibarat lain yang kamu yakini redaksinya benar; bila tidak ada penggantinya, hapus kutipan itu beserta terjemahannya. ")
-        append("Jangan menyebut bahwa ada kutipan yang diganti atau dihapus.")
+    internal fun revisionPrompt(missing: List<String>, needIbarat: Boolean = false): String = buildString {
+        if (missing.isNotEmpty()) {
+            appendLine("Teks Arab berikut di jawabanmu tidak ditemukan di kitab mana pun dalam perpustakaan rujukan:")
+            missing.forEach { appendLine("- ${it.take(300)}") }
+            appendLine()
+        }
+        if (needIbarat) {
+            appendLine("Jawabanmu belum mengutip teks Arab asli dari tafsir dan kitab di SUMBER TERVERIFIKASI. Pendapat ulama dan penafsiran tidak boleh hanya berupa kesimpulan berbahasa Indonesia.")
+            appendLine()
+        }
+        append("Tulis ulang jawabanmu secara utuh dengan susunan yang sama. ")
+        if (needIbarat) append("Untuk setiap penafsiran dan pendapat ulama yang relevan, sertakan ibarat Arab aslinya dari SUMBER TERVERIFIKASI [T]/[K]/[H] (salin persis bagian intinya, di baris sendiri), lalu terjemahan, lalu rujukan Latin. ")
+        if (missing.isNotEmpty()) append("Ganti setiap kutipan yang tidak ditemukan dengan dalil yang ada di SUMBER TERVERIFIKASI (salin persis), atau hapus bila tidak ada penggantinya. ")
+        append("Jangan menyebut bahwa jawaban ini diperbaiki.")
     }
 
     /**
@@ -860,22 +870,34 @@ object PenaAi {
         context: Context, keys: Keys, history: List<Message>, answer: String, prepared: Prepared?,
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
     ): Pair<String, Prepared?> {
-        if (PenaAiSources.arabicQuotes(answer).isEmpty()) return answer to prepared
-        onStage("Memeriksa kutipan di kitab…")
-        val known = prepared?.sourceTexts.orEmpty()
-        val check = runCatching { PenaAiSources.verifyQuotes(context, answer, known) }.getOrNull() ?: return answer to prepared
-        var p = prepared.withKitab(check.found)
-        if (check.missing.isEmpty()) return answer to p
-        onStage("Mengganti kutipan yang tidak ditemukan…")
+        val quotes = PenaAiSources.arabicQuotes(answer, max = 12)
+        // Ada tafsir/kitab relevan yang dibaca, tetapi jawaban tidak mengutip satu pun teks Arabnya
+        val sourcePool = prepared?.let { p ->
+            p.kitab.filter { it.bookId !in PenaAiSources.HADITH_BOOKS && it.catId != PenaAiSources.CAT_SUNNAH }.map { it.full } + p.tafsirTexts
+        }.orEmpty()
+        val needIbarat = sourcePool.isNotEmpty() && run {
+            val pool = sourcePool.map { PenaAiSources.normalizeArabic(it) }
+            quotes.none { q -> PenaAiSources.probe(q).let { pr -> pr.isNotBlank() && pool.any { it.contains(pr) } } }
+        }
+        if (quotes.isEmpty() && !needIbarat) return answer to prepared
+        var p = prepared
+        val missing = if (quotes.isEmpty()) emptyList() else {
+            onStage("Memeriksa kutipan di kitab…")
+            val known = prepared?.sourceTexts.orEmpty()
+            val check = runCatching { PenaAiSources.verifyQuotes(context, answer, known) }.getOrNull()
+            if (check != null) p = p.withKitab(check.found)
+            check?.missing.orEmpty()
+        }
+        if (missing.isEmpty() && !needIbarat) return answer to p
+        onStage(if (missing.isNotEmpty()) "Mengganti kutipan yang tidak ditemukan…" else "Melengkapi teks Arab tafsir & kitab…")
         val sb = StringBuilder()
         runCatching {
-            stream(context, keys, history + Message("model", answer) + Message("user", revisionPrompt(check.missing)))
+            stream(context, keys, history + Message("model", answer) + Message("user", revisionPrompt(missing, needIbarat)))
                 .collect { sb.append(it); onText(sb.toString()) }
         }
         val revised = sb.toString().trim()
         if (revised.length < answer.length / 3) return answer to p // perbaikan gagal: pakai jawaban semula
-        // Kutipan di jawaban baru pun dicarikan rujukannya
-        runCatching { PenaAiSources.verifyQuotes(context, revised, known + check.found.map { it.full }) }.getOrNull()
+        runCatching { PenaAiSources.verifyQuotes(context, revised, prepared?.sourceTexts.orEmpty() + p?.kitab.orEmpty().map { it.full }) }.getOrNull()
             ?.let { p = p.withKitab(it.found) }
         return revised to p
     }
@@ -886,6 +908,11 @@ object PenaAi {
         val merged = (base.kitab + extra).distinctBy { it.bookId to it.pageId }
         return base.copy(kitab = merged, sourceTexts = base.sourceTexts + extra.map { it.full })
     }
+
+    /** Kewajiban menyertakan teks Arab asli tafsir, ibarat kitab, dan qaul ulama dari sumber terverifikasi. */
+    const val IBARAT_RULE = "WAJIB: setiap sumber [T] (tafsir), [K] (kitab), [H] (hadis), dan ibarat kitab di [N] yang relevan dengan pertanyaan HARUS dikutip teks Arab aslinya: " +
+        "salin persis bagian intinya (1-4 kalimat, tanpa nomor urut), di barisnya sendiri; baris berikutnya terjemahan; lalu rujukan dalam huruf Latin (nama kitab, pengarang, juz, halaman). " +
+        "Pendapat ulama dan penafsiran TIDAK BOLEH hanya ditulis sebagai kesimpulan berbahasa Indonesia bila teks Arabnya ada di sumber. Sumber yang tidak relevan boleh diabaikan."
 
     const val SOURCES_HEADER = "Sumber yang dibaca Pena AI:"
 
