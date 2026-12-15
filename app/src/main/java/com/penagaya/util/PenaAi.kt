@@ -632,7 +632,8 @@ object PenaAi {
             }
 
             onStage(if (askNu) "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…" else "Mengambil ayat dari mushaf dan mencari ibarat kitab…")
-            val nuJob = if (askNu) async { runCatching { searchNuOnline(context, geminiKey!!, question) }.getOrDefault(emptyList()) } else null
+            val nuJob: kotlinx.coroutines.Deferred<List<PenaAiNuOnline.Article>>? =
+                if (askNu) async { runCatching { searchNuOnline(context, geminiKey!!, question) }.getOrDefault(emptyList()) } else null
             val verses = ayat.map { r -> async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
             val tafsirJobs = tafsirRefs.flatMap { r ->
                 listOf("ar-tafsir-al-jalalayn", "ar-tafsir-al-tabari").map { slug ->
