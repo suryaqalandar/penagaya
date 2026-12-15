@@ -137,4 +137,14 @@ class PenaAiTest {
         // kunci lama (satu baris) tetap terbaca
         assertEquals(listOf("AIzaLamaSatuSaja999"), PenaAi.Keys(gemini = "AIzaLamaSatuSaja999").list(PenaAi.Provider.GEMINI))
     }
+
+    @Test fun lamanBuatKunciLangsung() {
+        assertEquals("https://aistudio.google.com/apikey", PenaAi.Provider.GEMINI.createKeyUrl(false))
+        assertTrue(PenaAi.Provider.GEMINI.createKeyUrl(true).startsWith("https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Faistudio.google.com%2Fapikey"))
+        assertEquals("https://platform.claude.com/keys/api-keys", PenaAi.Provider.CLAUDE.createKeyUrl(true))
+        assertTrue(PenaAi.Provider.GEMINI.looksLikeKey("AIzaSyD-contohKunciGemini_123456"))
+        assertTrue(!PenaAi.Provider.GEMINI.looksLikeKey("teks biasa yang disalin"))
+        assertTrue(PenaAi.Provider.CLAUDE.looksLikeKey("sk-ant-api03-contohkunci1234567"))
+        assertTrue(!PenaAi.Provider.OPENAI.looksLikeKey("sk-ant-api03-contohkunci1234567"))
+    }
 }

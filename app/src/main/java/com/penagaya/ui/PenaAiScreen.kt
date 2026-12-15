@@ -791,6 +791,28 @@ private fun KeyRow(
     var checking by remember { mutableStateOf(false) }
     var status by remember(expanded) { mutableStateOf<String?>(null) }
     var toRemove by remember { mutableStateOf<String?>(null) }
+    var waitingForKey by remember { mutableStateOf(false) }
+    // Kembali dari laman pembuatan kunci: tempel otomatis kunci yang baru disalin
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle, expanded) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && expanded && waitingForKey) {
+                scope.launch {
+                    kotlinx.coroutines.delay(400) // papan klip baru bisa dibaca setelah jendela kembali fokus
+                    val clip = runCatching {
+                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                            .primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+                    }.getOrNull()
+                    if (clip != null && provider.looksLikeKey(clip) && clip !in saved) {
+                        key = clip; status = null; waitingForKey = false
+                        Toast.makeText(context, "Kunci ditempel. Ketuk ${if (saved.isEmpty()) "Simpan" else "Tambah"}.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
     val line = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
     val rowBorder = if (expanded) PenaGreen else line
     val rowBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
@@ -866,13 +888,37 @@ private fun KeyRow(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Langsung ke laman pembuatan kunci; saat kembali ke aplikasi, kunci di papan klip ditempel otomatis
+                    OutlinedButton(
+                        onClick = {
+                            waitingForKey = true
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(provider.createKeyUrl(active)))
+                                        .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }.onFailure { status = "Tidak ada peramban untuk membuka laman kunci." }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, PenaGreen.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Key, null, tint = PenaGreen, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            "Dapatkan kunci ↗", fontSize = 12.sp, color = PenaGreen, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(provider.keyUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            }.padding(vertical = 8.dp)
+                            if (provider == PenaAi.Provider.GEMINI && active) "Buat kunci di akun Google lain ↗" else "Buat kunci ${provider.label} ↗",
+                            color = PenaGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
                         )
+                    }
+                    Text(
+                        when (provider) {
+                            PenaAi.Provider.GEMINI -> "Pilih akun → ketuk Create API key → Salin. Kembali ke sini, kunci ditempel otomatis."
+                            PenaAi.Provider.CLAUDE -> "Ketuk Create Key → beri nama → Salin. Kembali ke sini, kunci ditempel otomatis."
+                            PenaAi.Provider.OPENAI -> "Ketuk Create new secret key → Salin. Kembali ke sini, kunci ditempel otomatis."
+                        },
+                        fontSize = 11.sp, color = subColor, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.weight(1f))
                         Button(
                             enabled = key.length > 10 && !checking,

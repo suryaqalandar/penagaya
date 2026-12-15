@@ -361,9 +361,29 @@ object PenaAi {
     // ---------- Banyak penyedia: Claude → Gemini → ChatGPT ----------
 
     enum class Provider(val label: String, val keyUrl: String) {
-        CLAUDE("Claude", "https://console.anthropic.com/settings/keys"),
+        CLAUDE("Claude", "https://platform.claude.com/keys/api-keys"),
         GEMINI("Gemini", "https://aistudio.google.com/apikey"),
-        OPENAI("ChatGPT", "https://platform.openai.com/api-keys")
+        OPENAI("ChatGPT", "https://platform.openai.com/api-keys");
+
+        /**
+         * Laman pembuatan kunci. Untuk kunci Gemini tambahan, pengguna diminta memilih akun Google dulu
+         * (kuota gratis dihitung per akun/proyek), lalu langsung masuk ke laman API key akun itu.
+         */
+        fun createKeyUrl(additional: Boolean): String =
+            if (this == GEMINI && additional)
+                "https://accounts.google.com/AccountChooser?continue=" + java.net.URLEncoder.encode(keyUrl, "UTF-8")
+            else keyUrl
+
+        /** Bentuk kunci tiap penyedia (untuk menempel otomatis dari papan klip). */
+        fun looksLikeKey(text: String): Boolean {
+            val t = text.trim()
+            if (t.length < 20 || t.contains(' ') || t.contains('\n')) return false
+            return when (this) {
+                GEMINI -> t.startsWith("AIza") || t.startsWith("AQ.")
+                CLAUDE -> t.startsWith("sk-ant-")
+                OPENAI -> t.startsWith("sk-") && !t.startsWith("sk-ant-")
+            }
+        }
     }
 
     /**
