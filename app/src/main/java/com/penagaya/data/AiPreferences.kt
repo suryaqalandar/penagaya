@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.aiDataStore: DataStore<Preferences> by preferencesDataStore(name = "ai_settings")
@@ -32,6 +33,8 @@ object AiPreferences {
     /** Semua kunci Pena AI (urutan pakai: Claude → Gemini → ChatGPT). */
     fun getKeys(context: Context): Flow<com.penagaya.util.PenaAi.Keys> =
         context.aiDataStore.data.map { p -> com.penagaya.util.PenaAi.Keys(p[CLAUDE_KEY], p[API_KEY], p[OPENAI_KEY]) }
+
+    suspend fun currentKeys(context: Context): com.penagaya.util.PenaAi.Keys = getKeys(context).first()
 
     suspend fun saveKey(context: Context, provider: com.penagaya.util.PenaAi.Provider, key: String) {
         val k = when (provider) {

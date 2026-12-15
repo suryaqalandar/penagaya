@@ -767,7 +767,7 @@ fun MainScreen(
                 // AI API Key
                 // Kunci Pena AI tersimpan di DataStore (sebelumnya keliru dibaca dari SharedPreferences sehingga kosong)
                 val penaKeys = try {
-                    kotlinx.coroutines.flow.first(com.penagaya.data.AiPreferences.getKeys(context))
+                    com.penagaya.data.AiPreferences.currentKeys(context)
                 } catch (_: Exception) { com.penagaya.util.PenaAi.Keys() }
                 val aiApiKey = penaKeys.gemini.orEmpty()
 
