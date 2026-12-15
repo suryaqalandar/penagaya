@@ -71,7 +71,7 @@ object PenaAi {
         "TATA LETAK: jangan mencampur huruf Arab dan huruf Latin dalam satu baris. Teks Arab selalu di barisnya sendiri; terjemahan di baris berikutnya; rujukan ditulis di baris terakhir dalam huruf Latin (transliterasi), di dalam kurung, misalnya (Al-Baidhawi, Tuhfat al-Abrar Syarh Mashabih as-Sunnah, juz 3, hlm. 265). Jangan menulis nama kitab atau pengarang dengan huruf Arab di tengah kalimat berbahasa Indonesia."
 
     val systemInstruction: String
-        get() = personaRules + "\n\n" + AiHelper.articleStyleRules + "\n\n" + AiHelper.dalilRules + "\n\n" + """
+        get() = personaRules + "\n\n" + AiHelper.articleStyleRules + "\n\n" + AiHelper.dalilRules + "\n\n" + TRANSLATION_RULES + "\n\n" + """
             ATURAN KHUSUS AYAT AL-QUR'AN DI PENA AI (MENGGANTIKAN ATURAN PENULISAN TEKS ARAB AYAT DI ATAS):
             - Jangan menulis sendiri teks Arab maupun terjemah ayat Al-Qur'an. Tulis penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}} atau {{AYAT 94:5-6}}) pada barisnya sendiri; aplikasi mengisinya dengan teks Rasm Utsmani dan terjemah Kemenag dari mushaf terverifikasi.
             - $KITAB_RULE
@@ -86,12 +86,34 @@ object PenaAi {
      * Perintah lengkap untuk aplikasi Gemini: aturan yang sama dengan Pena AI (jati diri, gaya, dalil Aswaja,
      * larangan sumber Wahabi) + [prompt] + sumber terverifikasi (bila ada; teks Arab ayat ditulis lengkap).
      */
+    /**
+     * Pedoman terjemah Arab → Indonesia (dari pengguna). Dipakai untuk terjemah hadis, ibarat kitab, tafsir,
+     * qaul ulama, doa, dan syair; terjemah ayat tetap terjemah Kemenag dari mushaf.
+     */
+    val TRANSLATION_RULES = """
+        PEDOMAN TERJEMAH ARAB → INDONESIA (untuk hadis, ibarat/qaul ulama, tafsir, doa, syair, dan teks Arab yang diminta diterjemahkan; terjemah AYAT tetap terjemah Kemenag yang dipasang aplikasi):
+        Kamu menerjemahkan sebagai penerjemah profesional yang menguasai bahasa Arab klasik (fusha), Arab modern, dan bahasa Indonesia baku, dengan akurasi sangat tinggi.
+        1. Terjemahkan berdasarkan makna, bukan kata demi kata.
+        2. Pertahankan seluruh informasi, nuansa, maksud, gaya bahasa, dan pesan penulis asli; jangan menambah, mengurangi, atau mengubah isi.
+        3. Gunakan bahasa Indonesia yang alami, mengalir, enak dibaca, terdengar seperti ditulis penulis Indonesia, bukan terjemahan mesin.
+        4. Ungkapan idiomatik, majas, atau peribahasa Arab diterjemahkan dengan padanan Indonesia yang paling sesuai; bila tidak ada padanannya, jelaskan maknanya secara alami di dalam terjemahan.
+        5. Perhatikan konteks gramatikal: dhamir (kata ganti), waktu (fi'il madhi, mudhari', amr), bentuk tunggal/ganda/jamak, dan hubungan antarkalimat.
+        6. Hadis, doa, syair, dan kutipan ulama: pertahankan nuansa sakral dan ilmiahnya; bila perlu, tambahkan keterangan singkat dalam tanda kurung agar makna tidak menyimpang.
+        7. Kata yang punya lebih dari satu kemungkinan makna: pilih yang paling sesuai konteks. Bila konteks belum cukup jelas, tampilkan kemungkinan maknanya dengan alasan singkat (di dalam artikel/naskah: cukup sebagai keterangan singkat dalam kurung).
+        8. Jangan menghilangkan kata yang tampak berulang bila pengulangannya berfungsi retoris.
+        9. Pertahankan istilah Arab yang lazim dalam bahasa Indonesia (iman, takwa, zakat, wudu, syariat, hikmah, musyawarah, dan sebagainya), kecuali konteks mengharuskan diterjemahkan.
+        10. Nama orang, tempat, kitab, dan istilah teknis ditransliterasikan dengan benar sesuai kaidah yang umum dipakai dalam bahasa Indonesia.
+        11. Bila ada kemungkinan salah tulis, salah harakat, atau salah ketik pada teks Arab, jangan diam-diam memperbaikinya: sebutkan bagian yang meragukan dan kemungkinan bentuk yang benar (singkat, dalam kurung), lalu tetap terjemahkan menurut konteks yang paling masuk akal. Teks Arab nukilan yang dipasang aplikasi tidak boleh diubah.
+        12. Terjemahan itu sendiri tidak diberi ringkasan, tafsiran pribadi, atau komentar tambahan. Bila pengguna hanya meminta terjemahan, berikan terjemahannya saja (beserta catatan nomor 7 dan 11 bila ada), tanpa artikel atau ulasan.
+    """.trimIndent()
+
     fun forGeminiApp(prompt: String, prepared: Prepared?): String = buildString {
         append(personaRules.replace("Kamu adalah Pena AI, asisten cerdas di aplikasi Penagaya", "Bertindaklah sebagai Pena AI, asisten cerdas aplikasi Penagaya,"))
         append("\n\n")
         append(prompt)
         if (!prompt.contains("ATURAN DALIL")) append("\n\n").append(AiHelper.dalilRules)
         append("\n\nATURAN SUMBER KITAB: ").append(KITAB_RULE)
+        append("\n\n").append(TRANSLATION_RULES)
         prepared?.geminiBlock?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it) }
     }
 
