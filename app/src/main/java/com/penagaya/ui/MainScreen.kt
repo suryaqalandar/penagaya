@@ -136,6 +136,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -2427,6 +2428,7 @@ fun MainScreen(
     var showCameraScreen by remember { mutableStateOf(false) }
     var showSimpenaisScreen by remember { mutableStateOf(false) }
     var showPi7Screen by remember { mutableStateOf(false) }
+    var showPenaAiScreen by rememberSaveable { mutableStateOf(false) }
     var showPusakaScreen by rememberSaveable { mutableStateOf(false) }
     var showAsnDigitalScreen by rememberSaveable { mutableStateOf(false) }
     var showSsoKemenagScreen by rememberSaveable { mutableStateOf(false) }
@@ -4416,8 +4418,20 @@ fun MainScreen(
                                 showSheet = false
                             }
                         )
-                        // Empty slot to keep 4-column alignment
-                        Spacer(modifier = Modifier.weight(1f))
+                        ModernFeatureGridItem(
+                            modifier = Modifier.weight(1f),
+                            title = "Pena AI",
+                            iconRes = R.drawable.ic_pena_ai_3d,
+                            contentDescription = "Pena AI",
+                            isDarkTheme = isDarkTheme,
+                            isCompactScreen = isCompactScreen,
+                            containerBg = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.3f) else Color(0xFFECFDF5),
+                            containerBorder = if (isDarkTheme) Color(0xFF34D399).copy(alpha = 0.35f) else Color(0xFFA7F3D0),
+                            onClick = {
+                                showPenaAiScreen = true
+                                showSheet = false
+                            }
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(if (isCompactScreen) 14.dp else 18.dp))
@@ -5196,6 +5210,22 @@ fun MainScreen(
             onNavigateBack = { 
                 showSimpenaisScreen = false 
                 showSheet = true
+            }
+        )
+    }
+    if (showPenaAiScreen) {
+        PenaAiScreen(
+            isDarkTheme = isDarkTheme,
+            onNavigateBack = {
+                showPenaAiScreen = false
+                showSheet = true
+            },
+            onSaveAsNote = { text ->
+                // Buka editor catatan baru berisi jawaban (judul & isi dipisah otomatis)
+                showPenaAiScreen = false
+                pendingSharedNoteText = text
+                selectedNote = null
+                showNoteDialog = true
             }
         )
     }
@@ -7738,6 +7768,34 @@ fun NoteFullScreenInterface(
         }.getOrNull()
     }
     var aiClipHtml by remember { mutableStateOf<String?>(null) }
+    // Pena AI di editor catatan: kunci API, pratinjau tulisan yang sedang mengalir, galat
+    val penaKey by com.penagaya.data.AiPreferences.getApiKey(context).collectAsState(initial = null)
+    var penaPreview by remember { mutableStateOf<String?>(null) }
+    var penaError by remember { mutableStateOf<String?>(null) }
+    var penaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    if (penaPreview != null || penaError != null) {
+        AlertDialog(
+            onDismissRequest = { },
+            icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF059669)) },
+            title = { Text(if (penaError != null) "Pena AI gagal" else "Pena AI sedang menulis…") },
+            text = {
+                if (penaError != null) Text(penaError!!)
+                else Column {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Color(0xFF059669))
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        penaPreview.orEmpty().takeLast(600).ifBlank { "Menyiapkan jawaban…" },
+                        fontSize = 13.sp, maxLines = 12
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (penaError != null) penaError = null else { penaJob?.cancel(); penaPreview = null }
+                }) { Text(if (penaError != null) "Tutup" else "Berhenti") }
+            }
+        )
+    }
     val applyAiText: (String) -> Unit = { raw ->
         val parsed = com.penagaya.util.AiTextParser.split(raw, aiClipHtml)
         aiClipHtml = null
@@ -8014,10 +8072,32 @@ fun NoteFullScreenInterface(
                                         }
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                     } else {
-                                        clipboardAtAsk = readClipboard()?.hashCode() ?: 0
-                                        awaitingAiResult = true
-                                        aiClipCandidate = null
-                                        com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
+                                        val key = penaKey
+                                        if (!key.isNullOrBlank()) {
+                                            // Pena AI: langsung ditulis di sini, tanpa salin-tempel dari Gemini
+                                            penaPreview = ""
+                                            penaError = null
+                                            penaJob = coroutineScope.launch {
+                                                val sb = StringBuilder()
+                                                try {
+                                                    com.penagaya.util.PenaAi.stream(
+                                                        context, key,
+                                                        listOf(com.penagaya.util.PenaAi.Message("user", com.penagaya.util.AiHelper.notePrompt(inputPrompt, mode)))
+                                                    ).collect { part -> sb.append(part); penaPreview = sb.toString() }
+                                                    if (sb.isNotBlank()) { applyAiText(sb.toString()); penaPreview = null }
+                                                    else penaError = "Pena AI tidak memberi jawaban. Coba lagi."
+                                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                                    penaPreview = null
+                                                } catch (e: Exception) {
+                                                    penaError = com.penagaya.util.PenaAi.friendlyError(e)
+                                                } finally { penaJob = null }
+                                            }
+                                        } else {
+                                            clipboardAtAsk = readClipboard()?.hashCode() ?: 0
+                                            awaitingAiResult = true
+                                            aiClipCandidate = null
+                                            com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
+                                        }
                                     }
                                 }
 

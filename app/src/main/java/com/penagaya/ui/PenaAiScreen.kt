@@ -1,0 +1,523 @@
+package com.penagaya.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NoteAdd
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.penagaya.data.AiPreferences
+import com.penagaya.util.MarkdownUtils
+import com.penagaya.util.PenaAi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+private val PenaGreen = Color(0xFF059669)
+private val PenaBlue = Color(0xFF0284C7)
+
+private val SARAN = listOf(
+    "Buatkan materi kultum 7 menit tentang sabar",
+    "Susun uraian pekerjaan untuk kegiatan Bimwin calon pengantin",
+    "Apa dalil keutamaan silaturahmi?",
+    "Buat ringkasan materi ngaji: menjaga lisan"
+)
+
+/**
+ * Layar obrolan Pena AI. [onSaveAsNote] menerima teks jawaban untuk dibuka di editor Catatan
+ * (judul dan isi dipisah otomatis oleh editor).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PenaAiScreen(
+    isDarkTheme: Boolean,
+    onNavigateBack: () -> Unit,
+    onSaveAsNote: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val apiKey by AiPreferences.getApiKey(context).collectAsState(initial = null)
+    val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
+    val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val border = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+
+    var conversationId by remember { mutableStateOf(PenaAi.Store.newId()) }
+    val messages = remember { mutableStateListOf<PenaAi.Message>() }
+    var input by remember { mutableStateOf("") }
+    var streaming by remember { mutableStateOf<Job?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showKeyDialog by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    fun persist() {
+        val firstQ = messages.firstOrNull { it.role == "user" }?.text.orEmpty()
+        PenaAi.Store.save(
+            context,
+            PenaAi.Conversation(conversationId, PenaAi.Store.titleFor(firstQ), System.currentTimeMillis(), messages.toList())
+        )
+    }
+
+    fun runReply() {
+        val key = apiKey ?: return
+        error = null
+        val history = messages.toList()
+        messages.add(PenaAi.Message("model", ""))
+        val idx = messages.lastIndex
+        streaming = scope.launch {
+            val sb = StringBuilder()
+            try {
+                PenaAi.stream(context, key, history).collect { part ->
+                    sb.append(part)
+                    messages[idx] = PenaAi.Message("model", sb.toString())
+                }
+                if (sb.isBlank()) error = "Pena AI tidak memberi jawaban. Coba ulangi pertanyaan."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // dihentikan pengguna: simpan jawaban sejauh ini
+            } catch (e: Exception) {
+                error = PenaAi.friendlyError(e)
+            } finally {
+                if (sb.isBlank()) messages.removeAt(idx)
+                streaming = null
+                persist()
+            }
+        }
+    }
+
+    fun send(text: String) {
+        val q = text.trim()
+        if (q.isEmpty() || streaming != null) return
+        messages.add(PenaAi.Message("user", q))
+        input = ""
+        runReply()
+    }
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
+    BackHandler {
+        when {
+            showHistory -> showHistory = false
+            else -> { streaming?.cancel(); onNavigateBack() }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        // Bilah atas
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { streaming?.cancel(); onNavigateBack() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = textColor)
+            }
+            Box(
+                modifier = Modifier.size(34.dp).background(PenaGreen.copy(alpha = 0.15f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = PenaGreen, modifier = Modifier.size(18.dp)) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Pena AI", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = textColor)
+                Text("Asisten penyuluh · Aswaja", fontSize = 11.sp, color = subColor)
+            }
+            IconButton(onClick = {
+                streaming?.cancel()
+                conversationId = PenaAi.Store.newId(); messages.clear(); error = null
+            }) { Icon(Icons.Default.Add, contentDescription = "Obrolan baru", tint = textColor) }
+            IconButton(onClick = { showHistory = true }) { Icon(Icons.Default.History, contentDescription = "Riwayat", tint = textColor) }
+            Box {
+                IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = textColor) }
+                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Kunci API Gemini") },
+                        leadingIcon = { Icon(Icons.Default.Key, null) },
+                        onClick = { showMenu = false; showKeyDialog = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Hapus semua riwayat") },
+                        leadingIcon = { Icon(Icons.Default.Delete, null) },
+                        onClick = {
+                            showMenu = false
+                            PenaAi.Store.clear(context)
+                            Toast.makeText(context, "Riwayat Pena AI dihapus", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            }
+        }
+
+        if (apiKey == null || apiKey.isNullOrBlank()) {
+            // Belum ada kunci: panduan singkat
+            KeySetupCard(
+                modifier = Modifier.weight(1f).padding(16.dp),
+                isDarkTheme = isDarkTheme, card = card, textColor = textColor, subColor = subColor, border = border,
+                onSaved = { }
+            )
+            return@Column
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (messages.isEmpty()) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(64.dp).background(PenaGreen.copy(alpha = 0.12f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.AutoAwesome, null, tint = PenaGreen, modifier = Modifier.size(30.dp)) }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Assalamu'alaikum, ada yang bisa dibantu?", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = textColor)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Materi penyuluhan, uraian kegiatan Lapkin, dalil dan rujukan kitab, atau merapikan teks.",
+                            fontSize = 12.sp, color = subColor, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SARAN.forEach { s ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp), color = card,
+                                    modifier = Modifier.border(1.dp, border, RoundedCornerShape(16.dp)).clickable { send(s) }
+                                ) { Text(s, fontSize = 12.sp, color = textColor, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
+                            }
+                        }
+                    }
+                }
+            }
+            itemsIndexed(messages) { i, m ->
+                if (m.role == "user") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
+                            color = PenaBlue,
+                            modifier = Modifier.widthIn(max = 320.dp)
+                        ) {
+                            SelectionContainer {
+                                Text(m.text, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                            }
+                        }
+                    }
+                } else {
+                    val isLive = streaming != null && i == messages.lastIndex
+                    Column(Modifier.fillMaxWidth()) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp),
+                            color = card,
+                            modifier = Modifier.fillMaxWidth().border(1.dp, border, RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp))
+                        ) {
+                            Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                if (m.text.isEmpty()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = PenaGreen)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Pena AI sedang menulis…", fontSize = 13.sp, color = subColor)
+                                    }
+                                } else {
+                                    SelectionContainer {
+                                        Text(
+                                            MarkdownUtils.parseMarkdown(m.text, textColor),
+                                            fontSize = 14.sp, lineHeight = 21.sp, color = textColor
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (!isLive && m.text.isNotEmpty()) {
+                            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                SmallAction(Icons.Default.ContentCopy, "Salin", subColor) { copy(context, m.text) }
+                                SmallAction(Icons.Default.NoteAdd, "Jadikan Catatan", subColor) { onSaveAsNote(m.text) }
+                                SmallAction(Icons.Default.Share, "Bagikan", subColor) { share(context, m.text) }
+                                if (i == messages.lastIndex) {
+                                    SmallAction(Icons.Default.Refresh, "Ulangi", subColor) {
+                                        messages.removeAt(i); runReply()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            error?.let { e ->
+                item {
+                    Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEF4444).copy(alpha = 0.12f), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(e, fontSize = 13.sp, color = if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFB91C1C), modifier = Modifier.weight(1f))
+                            if (messages.lastOrNull()?.role == "user") {
+                                TextButton(onClick = { runReply() }) { Text("Coba lagi") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Kotak tanya
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 160.dp),
+                placeholder = { Text("Tanya Pena AI…", fontSize = 14.sp) },
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = card, unfocusedContainerColor = card,
+                    focusedBorderColor = PenaGreen, unfocusedBorderColor = border,
+                    focusedTextColor = textColor, unfocusedTextColor = textColor
+                )
+            )
+            Spacer(Modifier.width(8.dp))
+            val busy = streaming != null
+            IconButton(
+                onClick = { if (busy) streaming?.cancel() else send(input) },
+                modifier = Modifier.size(52.dp).background(if (busy) Color(0xFFDC2626) else PenaGreen, CircleShape)
+            ) {
+                Icon(
+                    if (busy) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                    contentDescription = if (busy) "Berhenti" else "Kirim",
+                    tint = Color.White
+                )
+            }
+        }
+    }
+
+    if (showHistory) {
+        val all = remember(showHistory) { PenaAi.Store.all(context) }
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            title = { Text("Riwayat Pena AI") },
+            text = {
+                if (all.isEmpty()) Text("Belum ada obrolan tersimpan.")
+                else LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    itemsIndexed(all) { _, c ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                streaming?.cancel()
+                                conversationId = c.id
+                                messages.clear(); messages.addAll(c.messages); error = null
+                                showHistory = false
+                            }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.title, fontWeight = FontWeight.Medium, maxLines = 2)
+                                Text(
+                                    java.text.SimpleDateFormat("d MMM yyyy, HH.mm", java.util.Locale("id", "ID")).format(java.util.Date(c.updatedAt)),
+                                    fontSize = 11.sp, color = subColor
+                                )
+                            }
+                            IconButton(onClick = {
+                                PenaAi.Store.delete(context, c.id)
+                                if (c.id == conversationId) { messages.clear(); conversationId = PenaAi.Store.newId() }
+                                showHistory = false
+                            }) { Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = subColor) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Tutup") } }
+        )
+    }
+
+    if (showKeyDialog) {
+        AlertDialog(
+            onDismissRequest = { showKeyDialog = false },
+            title = { Text("Kunci API Gemini") },
+            text = {
+                KeySetupCard(
+                    modifier = Modifier, isDarkTheme = isDarkTheme, card = Color.Transparent,
+                    textColor = textColor, subColor = subColor, border = Color.Transparent,
+                    onSaved = { showKeyDialog = false }, compact = true
+                )
+            },
+            confirmButton = { TextButton(onClick = { showKeyDialog = false }) { Text("Tutup") } }
+        )
+    }
+}
+
+@Composable
+private fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, fontSize = 11.sp, color = tint)
+    }
+}
+
+/** Panduan + isian kunci API (gratis dari Google AI Studio), lengkap dengan uji kunci. */
+@Composable
+private fun KeySetupCard(
+    modifier: Modifier,
+    isDarkTheme: Boolean,
+    card: Color,
+    textColor: Color,
+    subColor: Color,
+    border: Color,
+    onSaved: () -> Unit,
+    compact: Boolean = false
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current by AiPreferences.getApiKey(context).collectAsState(initial = null)
+    var key by remember(current) { mutableStateOf(current.orEmpty()) }
+    var checking by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = card) {
+        Column(Modifier.border(1.dp, border, RoundedCornerShape(20.dp)).padding(if (compact) 0.dp else 18.dp)) {
+            if (!compact) {
+                Icon(Icons.Default.AutoAwesome, null, tint = PenaGreen, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.height(8.dp))
+                Text("Aktifkan Pena AI", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = textColor)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Pena AI memakai kunci API Gemini milik Anda sendiri. Gratis dan dibuat sekali saja (±5 menit).",
+                    fontSize = 13.sp, color = subColor
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            Text("1. Buka Google AI Studio dan masuk dengan akun Google.", fontSize = 13.sp, color = textColor)
+            Text("2. Ketuk \"Create API key\" lalu salin kuncinya.", fontSize = 13.sp, color = textColor)
+            Text("3. Tempel di bawah, lalu ketuk Simpan & Uji.", fontSize = 13.sp, color = textColor)
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) { Text("Buka Google AI Studio") }
+            OutlinedTextField(
+                value = key, onValueChange = { key = it.trim(); status = null },
+                label = { Text("Kunci API") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                enabled = key.length > 10 && !checking,
+                onClick = {
+                    checking = true; status = null
+                    scope.launch {
+                        try {
+                            val model = PenaAi.testKey(context, key)
+                            AiPreferences.saveApiKey(context, key)
+                            status = "✅ Berhasil. Pena AI siap dipakai ($model)."
+                            onSaved()
+                        } catch (e: Exception) {
+                            status = "❌ " + PenaAi.friendlyError(e)
+                        } finally { checking = false }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PenaGreen),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text("Simpan & Uji")
+            }
+            status?.let { Spacer(Modifier.height(8.dp)); Text(it, fontSize = 12.sp, color = textColor) }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Catatan: pada kunci gratis, Google dapat memakai isi pertanyaan untuk meningkatkan layanannya. Jangan menulis data pribadi atau rahasia dinas.",
+                fontSize = 11.sp, color = subColor
+            )
+        }
+    }
+}
+
+private fun copy(context: Context, text: String) {
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Pena AI", text))
+    Toast.makeText(context, "Disalin", Toast.LENGTH_SHORT).show()
+}
+
+private fun share(context: Context, text: String) {
+    val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+    context.startActivity(Intent.createChooser(i, "Bagikan jawaban").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}

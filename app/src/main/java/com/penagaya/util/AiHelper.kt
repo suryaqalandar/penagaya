@@ -114,6 +114,17 @@ object AiHelper {
         launchGemini(context, fullPrompt, "askGeminiWorkDescription")
     }
 
+    /** Prompt lengkap (beserta aturan dalil) untuk mode catatan, dipakai Pena AI di dalam aplikasi. */
+    fun notePrompt(input: String, mode: NoteAiMode): String = when (mode) {
+        NoteAiMode.PENDEK -> notePromptPendek(input)
+        NoteAiMode.SEDANG -> notePromptSedang(input)
+        NoteAiMode.PANJANG -> notePromptPanjang(input)
+        NoteAiMode.RAPIKAN_TEKS -> notePromptRapikan(input)
+    }
+
+    /** Aturan dalil untuk obrolan Pena AI. */
+    val dalilRules: String get() = DALIL_RULES
+
     fun askGeminiNote(context: Context, input: String, mode: NoteAiMode = NoteAiMode.PANJANG) {
         when (mode) {
             NoteAiMode.PENDEK -> askGeminiNotePendek(context, input)
@@ -123,7 +134,10 @@ object AiHelper {
         }
     }
 
-    fun askGeminiNotePendek(context: Context, input: String) {
+    fun askGeminiNotePendek(context: Context, input: String) =
+        launchGemini(context, notePromptPendek(input), "askGeminiNotePendek")
+
+    fun notePromptPendek(input: String): String {
         val fullPrompt = """
             Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli. Tugasmu adalah menyusun materi/naskah ringkas dan padat (panjang sekira 1 halaman A4 atau sekitar 300-500 kata) yang memuat poin-poin penting atau uraian singkat yang bernas, berbobot, dan bernyawa.
 
@@ -159,10 +173,13 @@ object AiHelper {
             Topik/Materi:
             $input
         """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNotePendek")
+        return withRules(fullPrompt, input, DALIL_RULES)
     }
 
-    fun askGeminiNoteSedang(context: Context, input: String) {
+    fun askGeminiNoteSedang(context: Context, input: String) =
+        launchGemini(context, notePromptSedang(input), "askGeminiNoteSedang")
+
+    fun notePromptSedang(input: String): String {
         val fullPrompt = """
             Bertindaklah sebagai penulis esai senior, peneliti, dan penyuluh ahli. Tugasmu adalah menyusun materi/naskah dengan panjang tingkat sedang (sekitar 2-3 halaman A4 atau sekitar 700-1100 kata) yang proporsional, kaya substansi, enak dibaca, dan berwibawa.
 
@@ -199,10 +216,13 @@ object AiHelper {
             Topik/Materi:
             $input
         """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNoteSedang")
+        return withRules(fullPrompt, input, DALIL_RULES)
     }
 
-    fun askGeminiNotePanjang(context: Context, input: String) {
+    fun askGeminiNotePanjang(context: Context, input: String) =
+        launchGemini(context, notePromptPanjang(input), "askGeminiNotePanjang")
+
+    fun notePromptPanjang(input: String): String {
         val fullPrompt = """
             Bertindaklah sebagai penulis esai terkemuka, peneliti, editor senior, dan pakar di bidang yang dibahas. Tugasmu adalah menyusun sebuah materi/naskah yang sangat panjang, komprehensif, akurat, mendalam, dan bernilai tinggi.
 
@@ -254,10 +274,13 @@ object AiHelper {
             Topik:
             $input
         """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNotePanjang")
+        return withRules(fullPrompt, input, DALIL_RULES)
     }
 
-    fun askGeminiRapikanTeks(context: Context, input: String) {
+    fun askGeminiRapikanTeks(context: Context, input: String) =
+        launchGemini(context, notePromptRapikan(input), "askGeminiRapikanTeks")
+
+    fun notePromptRapikan(input: String): String {
         val fullPrompt = """
             Bertindaklah sebagai redaktur bahasa dan editor naskah profesional senior. 
             Tugasmu adalah menyunting, membersihkan, dan merekonstruksi teks mentah berikut yang disalin dari website/portal online agar menjadi naskah yang rapi, utuh, dan 100% TERASA SEPERTI TULISAN MANUSIA ASLI YANG BERKUALITAS.
@@ -290,6 +313,6 @@ object AiHelper {
             Teks mentah yang perlu dirapikan:
             $input
         """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES_RAPIKAN), "askGeminiRapikanTeks")
+        return withRules(fullPrompt, input, DALIL_RULES_RAPIKAN)
     }
 }
