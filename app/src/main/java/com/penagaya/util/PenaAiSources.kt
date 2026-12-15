@@ -336,7 +336,12 @@ object PenaAiSources {
     /** Kitab fikih Syafi'i yang lazim dikaji di pesantren (ID Turath = ID Maktabah Syamilah); diutamakan. */
     val PESANTREN_BOOKS = setOf(
         35120, 11327, 963, 6121, 6140, 6146, 9059, 3565, 11444, 12036, 21598, 21599, 21603, 21843, 11468, 30130,
-        2186, 499, 12096, 9973, 26535, 1655, 1142, 9851, 6157, 21848, 37344, 9472, 1956, 10639
+        2186, 499, 12096, 9973, 26535, 1655, 1142, 9851, 6157, 21848, 37344, 9472, 1956, 10639,
+        // Akidah Asy'ariyah & akhlak/tasawuf mu'tabar: Qawa'id al-'Aqa'id & al-Iqtishad (al-Ghazali), Luma' al-Adillah
+        // (al-Juwaini), al-Farq baina al-Firaq, Tabyin Kadzib al-Muftari, Qut al-Qulub, Adab an-Nufus & Risalah
+        // al-Mustarsyidin (al-Muhasibi), Mizan al-'Amal, ar-Risalah al-Qusyairiyah, Tanbih al-Ghafilin (as-Samarqandi),
+        // Bidayat al-Hidayah, Bustan al-'Arifin, al-Ghunyah, az-Zawajir, at-Tibyan, Riyadh ash-Shalihin, al-Adzkar
+        6397, 9217, 6398, 6520, 6549, 482, 6853, 6871, 9264, 9953, 10488, 12718, 12719, 17817, 21629, 1969, 2348, 12014, 13566
     )
 
     /** Kitab hadis induk: Kutubus Sittah, Muwaththa', Musnad Ahmad, Mustadrak. */
