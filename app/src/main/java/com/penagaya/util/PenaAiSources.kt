@@ -230,7 +230,7 @@ object PenaAiSources {
         val bookId: Int, val pageId: Int, val book: String, val author: String, val authorId: Int,
         val vol: String, val page: String, val text: String
     ) {
-        val url get() = "https://turath.io/book/$bookId?page=$pageId"
+        val url get() = "https://app.turath.io/book/$bookId?page=$pageId"
         val citation get() = buildString {
             append(book); append(" — "); append(author)
             if (vol.isNotBlank() && vol != "0") append(", juz $vol")
@@ -312,25 +312,4 @@ object PenaAiSources {
         hits.filter { h -> deaths[h.authorId]?.let { it >= 0 && authorOk(h.author, it) } ?: false }
     }
 
-
-    data class KitabPage(val bookId: Int, val pageId: Int, val book: String, val author: String, val vol: String, val page: String, val text: String)
-
-    /** "https://(app.)turath.io/book/13614?page=1374" → (13614, 1374). */
-    fun turathRef(url: String): Pair<Int, Int>? {
-        val m = Regex("""turath\.io/book/(\d+)\?page=(\d+)""").find(url) ?: return null
-        return m.groupValues[1].toInt() to m.groupValues[2].toInt()
-    }
-
-    /** Satu halaman kitab dari Turath (dibaca di dalam aplikasi). */
-    suspend fun kitabPage(context: Context, bookId: Int, pageId: Int): KitabPage {
-        val raw = get(context, listOf("https://api.turath.io/page?book_id=$bookId&pg=$pageId&ver=3"), "p_${bookId}_$pageId")
-        val o = JSONObject(raw)
-        val meta = runCatching { JSONObject(o.optString("meta")) }.getOrNull() ?: JSONObject()
-        val text = cleanIbarat(stripHtml(o.optString("text")))
-        if (text.isBlank()) throw IllegalStateException("Halaman kosong")
-        return KitabPage(
-            bookId, meta.optInt("page_id", pageId), meta.optString("book_name"), meta.optString("author_name"),
-            meta.optString("vol"), meta.optString("page"), text
-        )
-    }
 }

@@ -100,7 +100,6 @@ import com.penagaya.util.MarkdownUtils
 import com.penagaya.util.PenaAi
 import com.penagaya.util.PenaAiUsage
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -970,7 +969,6 @@ private fun SourcesCard(
     items: List<PenaAi.SourceItem>, isDarkTheme: Boolean, textColor: Color, subColor: Color, border: Color
 ) {
     val context = LocalContext.current
-    var openPage by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     Spacer(Modifier.height(12.dp))
     Column(
         Modifier
@@ -1001,126 +999,17 @@ private fun SourcesCard(
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
                     it.url?.let { url ->
-                        val turath = com.penagaya.util.PenaAiSources.turathRef(url)
                         Text(
-                            if (url.contains("nu.or.id")) "Baca di NU Online ↗" else "Buka kitab",
-                            fontSize = 12.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .background(PenaGreen.copy(alpha = 0.10f))
-                                .clickable { if (turath != null) openPage = turath else openUrl(context, url) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                            if (url.contains("nu.or.id")) "Baca di NU Online ↗" else "Buka kitab ↗", fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            }.padding(horizontal = 6.dp, vertical = 3.dp)
                         )
                     }
                 }
             }
         }
     }
-    openPage?.let { (book, page) ->
-        KitabPageDialog(book, page, isDarkTheme, textColor, subColor, onDismiss = { openPage = null })
-    }
-}
-
-/** Buka tautan di peramban; bila gagal, beri tahu (bukan diam). */
-private fun openUrl(context: Context, url: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: Exception) {
-        try {
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "Buka dengan").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {
-            Toast.makeText(context, "Tidak ada aplikasi peramban untuk membuka tautan", Toast.LENGTH_LONG).show()
-        }
-    }
-}
-
-/** Halaman kitab Turath dibaca langsung di aplikasi, bisa maju-mundur halaman. */
-@Composable
-private fun KitabPageDialog(bookId: Int, startPage: Int, isDarkTheme: Boolean, textColor: Color, subColor: Color, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var pageId by remember { mutableStateOf(startPage) }
-    var page by remember { mutableStateOf<com.penagaya.util.PenaAiSources.KitabPage?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(pageId, reload) {
-        failed = false; page = null
-        page = runCatching { com.penagaya.util.PenaAiSources.kitabPage(context, bookId, pageId) }.getOrNull()
-        if (page == null) failed = true
-    }
-    val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-    val paper = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBF8F1)
-    val webUrl = "https://turath.io/book/$bookId?page=$pageId"
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = card,
-        shape = RoundedCornerShape(26.dp),
-        title = {
-            Column {
-                Text("Kitab", fontSize = 12.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold)
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-                ) {
-                    Text(
-                        page?.book ?: "…", fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 19.sp, lineHeight = 30.sp,
-                        color = textColor, modifier = Modifier.fillMaxWidth()
-                    )
-                    page?.author?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 14.sp, color = subColor, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        },
-        text = {
-            Column {
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 420.dp)
-                        .background(paper, RoundedCornerShape(14.dp)).padding(14.dp)
-                ) {
-                    when {
-                        failed -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Halaman gagal dimuat. Periksa internet.", fontSize = 13.sp, color = Color(0xFFDC2626))
-                            TextButton(onClick = { reload++ }) { Text("Coba lagi", color = PenaGreen) }
-                        }
-                        page == null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.Center), color = PenaGreen)
-                        else -> androidx.compose.foundation.lazy.LazyColumn {
-                            item {
-                                SelectionContainer {
-                                    androidx.compose.runtime.CompositionLocalProvider(
-                                        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-                                    ) {
-                                        Text(
-                                            page!!.text, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 18.sp, lineHeight = 34.sp,
-                                            color = textColor, modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { if (pageId > 1) pageId-- }, enabled = pageId > 1) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Halaman sebelumnya", tint = PenaGreen)
-                    }
-                    Text(
-                        page?.let { p -> listOfNotNull(p.vol.takeIf { it.isNotBlank() && it != "0" }?.let { "Juz $it" }, p.page.takeIf { it.isNotBlank() }?.let { "Hlm. $it" }).joinToString(" · ") } ?: "",
-                        fontSize = 12.sp, color = subColor, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { pageId++ }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Halaman berikutnya", tint = PenaGreen, modifier = Modifier.graphicsLayer(scaleX = -1f))
-                    }
-                }
-                Text("Sumber: perpustakaan turath.io", fontSize = 11.sp, color = subColor)
-            }
-        },
-        confirmButton = {
-            Row {
-                page?.let { p -> TextButton(onClick = { copy(context, p.text + "\n\n(" + p.book + " — " + p.author + ")") }) { Text("Salin", color = PenaGreen) } }
-                TextButton(onClick = { openUrl(context, webUrl) }) { Text("Situs ↗", color = PenaGreen) }
-                TextButton(onClick = onDismiss) { Text("Tutup", color = textColor) }
-            }
-        }
-    )
 }
 
 /** Riwayat obrolan: lembar bawah dengan pencarian, pengelompokan tanggal, dan cuplikan jawaban. */
