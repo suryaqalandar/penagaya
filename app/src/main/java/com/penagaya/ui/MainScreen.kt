@@ -8088,10 +8088,10 @@ fun NoteFullScreenInterface(
                                                     penaStage = "Menulis naskah…"
                                                     val prompt = com.penagaya.util.AiHelper.notePrompt(inputPrompt, mode) +
                                                         (if (prepared == null || prepared.isEmpty) "" else "\n\n" + prepared.contextBlock)
-                                                    P.stream(context, key, listOf(P.Message("user", prompt)))
+                                                    P.stream(context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)))
                                                         .collect { part -> sb.append(part); penaPreview = sb.toString() }
                                                     if (sb.isNotBlank()) {
-                                                        val final = P.finalize(sb.toString(), prepared ?: P.Prepared("", listOf(inputPrompt), emptyList(), emptyList()))
+                                                        val final = P.finalize(sb.toString(), prepared ?: com.penagaya.util.PenaAi.Prepared("", listOf(inputPrompt), emptyList(), emptyList()))
                                                         P.loadVerses(context, final)
                                                         applyAiText(com.penagaya.util.PenaAiSources.expand(final)); penaPreview = null
                                                     } else penaError = "Pena AI tidak memberi jawaban. Coba lagi."
