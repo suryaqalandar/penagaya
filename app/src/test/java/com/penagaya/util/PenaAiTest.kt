@@ -147,4 +147,10 @@ class PenaAiTest {
         assertTrue(PenaAi.Provider.CLAUDE.looksLikeKey("sk-ant-api03-contohkunci1234567"))
         assertTrue(!PenaAi.Provider.OPENAI.looksLikeKey("sk-ant-api03-contohkunci1234567"))
     }
+
+    @Test fun perintahPerbaikanMenyebutAyatYangSalahNisbat() {
+        val t = PenaAi.revisionPrompt(emptyList(), ayat = listOf("كتب عليكم القتال وهو كره لكم" to "2:216"))
+        assertTrue(t.contains("AYAT AL-QUR'AN"))
+        assertTrue(t.contains("QS 2:216"))
+    }
 }

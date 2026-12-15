@@ -376,6 +376,45 @@ object PenaAiSources {
 
     // ---------- Pemeriksaan kutipan Arab ----------
 
+    // ---------- Pengenal ayat Al-Qur'an (agar ayat tidak dinisbatkan sebagai perkataan ulama) ----------
+
+    @Volatile private var quranIndex: List<Triple<Int, Int, String>>? = null
+
+    /** Seluruh ayat (ejaan imla'i) yang dinormalkan; diunduh sekali lalu disimpan di HP. */
+    private suspend fun quranIndex(context: Context): List<Triple<Int, Int, String>> {
+        quranIndex?.let { return it }
+        val key = "quran_simple_all"
+        val raw = get(context, listOf(
+            "https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ara-quransimple.min.json",
+            "https://raw.githubusercontent.com/fawazahmed0/quran-api/1/editions/ara-quransimple.min.json"
+        ), key)
+        memory.remove(key) // teks mentah tidak perlu disimpan di memori
+        val arr = JSONObject(raw).getJSONArray("quran")
+        val list = (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Triple(o.getInt("chapter"), o.getInt("verse"), normalizeArabic(o.getString("text")))
+        }
+        quranIndex = list
+        return list
+    }
+
+    /** Bila [quote] adalah (potongan) ayat Al-Qur'an, kembalikan "surah:ayat"; selain itu null. */
+    suspend fun ayahOf(context: Context, quote: String): String? {
+        val pr = probe(quote)
+        if (pr.split(' ').size < 3) return null
+        val idx = runCatching { quranIndex(context) }.getOrNull() ?: return null
+        // Ulama sering menyelipkan potongan ayat di tengah penjelasannya: baru dianggap ayat bila
+        // hampir seluruh kata kutipan (≥ 80%) berasal dari ayat itu (atau ayat sesudahnya)
+        val words = normalizeArabic(quote).split(' ').filter { it.isNotBlank() }
+        for ((i, v) in idx.withIndex()) {
+            if (!v.third.contains(pr)) continue
+            val pool = (v.third + " " + (idx.getOrNull(i + 1)?.third ?: "")).split(' ').toSet()
+            val inAyah = words.count { it in pool }
+            if (inAyah * 10 >= words.size * 8) return "${v.first}:${v.second}"
+        }
+        return null
+    }
+
     /** Huruf Arab tanpa harakat/tatwil, alif/ya/ta marbuthah diseragamkan, tanda baca dibuang. */
     internal fun normalizeArabic(s: String): String = s
         .replace(Regex("[\u064B-\u065F\u0670\u0640\u06D6-\u06ED]"), "")

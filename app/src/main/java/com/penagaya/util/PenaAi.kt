@@ -858,7 +858,16 @@ object PenaAi {
         }
 
     /** Perintah perbaikan: ganti kutipan Arab yang tidak ditemukan di kitab mana pun. */
-    internal fun revisionPrompt(missing: List<String>, needIbarat: Boolean = false, toQuote: List<String> = emptyList(), atLeast: Int = 3): String = buildString {
+    internal fun revisionPrompt(
+        missing: List<String>, needIbarat: Boolean = false, toQuote: List<String> = emptyList(), atLeast: Int = 3,
+        ayat: List<Pair<String, String>> = emptyList()
+    ): String = buildString {
+        if (ayat.isNotEmpty()) {
+            appendLine("KESALAHAN: teks Arab berikut adalah AYAT AL-QUR'AN, bukan perkataan ulama, tetapi kamu menulisnya sebagai kutipan biasa dan/atau menisbatkannya kepada seorang ulama atau kitab:")
+            ayat.forEach { (q, ref) -> appendLine("- ${q.take(200)}  → ini QS $ref") }
+            appendLine("Ayat hanya boleh ditulis dengan penanda {{AYAT surah:ayat}} dan tidak boleh disebut sebagai nukilan tafsir/kitab. Qaul mufassir adalah PENJELASAN mufassir di teks tafsir [T], bukan teks ayatnya.")
+            appendLine()
+        }
         if (missing.isNotEmpty()) {
             appendLine("Teks Arab berikut di jawabanmu tidak ditemukan di kitab mana pun dalam perpustakaan rujukan:")
             missing.forEach { appendLine("- ${it.take(300)}") }
@@ -887,7 +896,10 @@ object PenaAi {
         context: Context, keys: Keys, history: List<Message>, answer: String, prepared: Prepared?,
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
     ): Pair<String, Prepared?> {
-        val quotes = PenaAiSources.arabicQuotes(answer, max = 16)
+        val allQuotes = PenaAiSources.arabicQuotes(answer, max = 16)
+        // Ayat Al-Qur'an yang ditulis sebagai kutipan biasa (bukan penanda {{AYAT}}) tidak boleh dihitung sebagai qaul ulama
+        val ayatQuotes: List<Pair<String, String>> = allQuotes.mapNotNull { q -> PenaAiSources.ayahOf(context, q)?.let { q to it } }
+        val quotes = allQuotes.filter { q -> ayatQuotes.none { it.first == q } }
         // Sumber qaul ulama yang dibaca (kitab non-hadis + tafsir) dan berapa yang sudah dinukil jawaban
         data class Src(val label: String, val norm: String)
         val pool: List<Src> = prepared?.let { p ->
@@ -900,20 +912,26 @@ object PenaAi {
         val required = minOf(3, pool.size)
         val notQuoted = pool.filter { it !in quoted }.map { it.label }
         val needIbarat = quoted.size < required
-        if (quotes.isEmpty() && !needIbarat) return answer to prepared
+        if (quotes.isEmpty() && !needIbarat && ayatQuotes.isEmpty()) return answer to prepared
         var p = prepared
         val missing = if (quotes.isEmpty()) emptyList() else {
             onStage("Memeriksa kutipan di kitab…")
             val known = prepared?.sourceTexts.orEmpty()
-            val check = runCatching { PenaAiSources.verifyQuotes(context, answer, known) }.getOrNull()
+            // Baris ayat tidak ikut dicari sebagai ibarat kitab
+            val answerNoAyat = answer.lines().filter { l -> ayatQuotes.none { it.first == l.trim() } }.joinToString("\n")
+            val check = runCatching { PenaAiSources.verifyQuotes(context, answerNoAyat, known) }.getOrNull()
             if (check != null) p = p.withKitab(check.found)
             check?.missing.orEmpty()
         }
-        if (missing.isEmpty() && !needIbarat) return answer to p
-        onStage(if (missing.isNotEmpty()) "Mengganti kutipan yang tidak ditemukan…" else "Melengkapi nukilan qaul ulama…")
+        if (missing.isEmpty() && !needIbarat && ayatQuotes.isEmpty()) return answer to p
+        onStage(when {
+            ayatQuotes.isNotEmpty() -> "Membetulkan nukilan yang ternyata ayat…"
+            missing.isNotEmpty() -> "Mengganti kutipan yang tidak ditemukan…"
+            else -> "Melengkapi nukilan qaul ulama…"
+        })
         val sb = StringBuilder()
         runCatching {
-            stream(context, keys, history + Message("model", answer) + Message("user", revisionPrompt(missing, needIbarat, notQuoted.take(6), required - quoted.size)))
+            stream(context, keys, history + Message("model", answer) + Message("user", revisionPrompt(missing, needIbarat, notQuoted.take(6), required - quoted.size, ayatQuotes)))
                 .collect { sb.append(it); onText(sb.toString()) }
         }
         val revised = sb.toString().trim()
@@ -934,7 +952,9 @@ object PenaAi {
     const val IBARAT_RULE = "WAJIB NUKIL QAUL ULAMA: jawaban keagamaan (fikih, akidah, akhlak/tasawuf, tafsir, dan lainnya) TIDAK BOLEH hanya berisi Al-Qur'an dan hadis. " +
         "Sertakan bagian berjudul \"Pendapat Para Ulama\" yang menukil MINIMAL 3 qaul ulama dari kitab yang BERBEDA di SUMBER TERVERIFIKASI [K] dan [T] (ditambah ibarat kitab di [N] bila ada), dipilih yang paling relevan. " +
         "Tiap nukilan: teks Arab asli disalin persis (bagian inti 1-4 kalimat, tanpa nomor urut) di barisnya sendiri; baris berikutnya terjemahan; lalu rujukan dalam huruf Latin (nama kitab, pengarang, juz, halaman). " +
-        "Pendapat ulama dan penafsiran TIDAK BOLEH hanya ditulis sebagai kesimpulan berbahasa Indonesia. Bila sumber relevan kurang dari 3, nukil semua yang relevan."
+        "Pendapat ulama dan penafsiran TIDAK BOLEH hanya ditulis sebagai kesimpulan berbahasa Indonesia. Bila sumber relevan kurang dari 3, nukil semua yang relevan. " +
+        "PENTING: teks tafsir [T] dan kitab [K] sering memuat ayat atau hadis yang sedang dibahas; yang dinukil sebagai qaul ulama adalah PENJELASAN ulama itu sendiri, BUKAN teks ayat/hadis di dalamnya. Ayat hanya ditulis dengan penanda {{AYAT surah:ayat}}. " +
+        "Rujukan setiap nukilan WAJIB kitab tempat teks itu benar-benar disalin. DILARANG menyebut atau menukil kitab yang tidak ada di SUMBER TERVERIFIKASI (mis. menyebut tafsir lain yang tidak dibaca)."
 
     const val SOURCES_HEADER = "Sumber yang dibaca Pena AI:"
 
