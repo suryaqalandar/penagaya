@@ -656,7 +656,7 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
                 }) { Text("Salin") }
                 S.tafsirUrl(edition.slug, ref.surah, ayah)?.let { link ->
                     TextButton(onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        openSourceInBrowser(context, link)
                     }) { Text("Sumber ↗") }
                 }
                 TextButton(onClick = onDismiss) { Text("Tutup") }
@@ -958,6 +958,21 @@ private fun UsageStrip(provider: PenaAi.Provider, isDarkTheme: Boolean, textColo
     }
 }
 
+/**
+ * Buka laman sumber (Turath, tafsir, NU Online) SELALU di peramban, bukan di aplikasi lain
+ * (mis. aplikasi Turath yang belum tentu memuat kitab itu). Tautan lama app.turath.io diganti turath.io.
+ */
+internal fun sourceWebUrl(url: String): String = url.replace("://app.turath.io/book/", "://turath.io/book/")
+
+private fun openSourceInBrowser(context: Context, raw: String) {
+    val uri = Uri.parse(sourceWebUrl(raw))
+    val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val browser = Intent(view).apply { selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER) }
+    try { context.startActivity(browser); return } catch (_: Exception) { }
+    try { context.startActivity(view); return } catch (_: Exception) { }
+    Toast.makeText(context, "Tidak ada peramban untuk membuka sumber ini", Toast.LENGTH_LONG).show()
+}
+
 private fun copy(context: Context, text: String) {
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Pena AI", text))
     Toast.makeText(context, "Disalin", Toast.LENGTH_SHORT).show()
@@ -1011,7 +1026,7 @@ private fun SourcesCard(
                                 else -> "Buka kitab ↗"
                             }, fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                openSourceInBrowser(context, url)
                             }.padding(horizontal = 6.dp, vertical = 3.dp)
                         )
                     }

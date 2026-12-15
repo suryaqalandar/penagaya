@@ -249,7 +249,7 @@ object PenaAiSources {
         val bookId: Int, val pageId: Int, val book: String, val author: String, val authorId: Int,
         val vol: String, val page: String, val text: String
     ) {
-        val url get() = "https://app.turath.io/book/$bookId?page=$pageId"
+        val url get() = "https://turath.io/book/$bookId?page=$pageId"
         val citation get() = buildString {
             append(book); append(" — "); append(author)
             if (vol.isNotBlank() && vol != "0") append(", juz $vol")
