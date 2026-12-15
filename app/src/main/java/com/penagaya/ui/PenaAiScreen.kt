@@ -439,6 +439,7 @@ fun PenaAiScreen(
                     }
                 } else {
                     val isLive = streaming != null && i == messages.lastIndex
+                    val sources = remember(m.text) { PenaAi.parseSources(m.text) }
                     Column(Modifier.fillMaxWidth()) {
                         Surface(
                             shape = RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp),
@@ -455,7 +456,6 @@ fun PenaAiScreen(
                                 } else {
                                     val shown = remember(m.text, versesTick) { com.penagaya.util.PenaAiSources.expand(m.text) }
                                     val body = remember(shown) { PenaAi.withoutSources(shown) }
-                                    val sources = remember(shown) { PenaAi.parseSources(shown) }
                                     Column {
                                         SelectionContainer {
                                             Text(
@@ -463,11 +463,11 @@ fun PenaAiScreen(
                                                 fontSize = 14.sp, lineHeight = 21.sp, color = textColor
                                             )
                                         }
-                                        if (sources.isNotEmpty()) SourcesCard(sources, isDarkTheme, textColor, subColor, border)
                                     }
                                 }
                             }
                         }
+                        if (sources.isNotEmpty()) SourcesCard(sources, isDarkTheme, textColor, subColor, border)
                         if (!isLive && m.text.isNotEmpty()) {
                             Row(
                                 Modifier.padding(top = 4.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1016,81 +1016,159 @@ private fun share(context: Context, text: String) {
 internal fun SourcesCard(
     items: List<PenaAi.SourceItem>, isDarkTheme: Boolean, textColor: Color, subColor: Color, border: Color
 ) {
-    val context = LocalContext.current
-    Spacer(Modifier.height(12.dp))
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFF8FAFC), RoundedCornerShape(14.dp))
-            .border(1.dp, border, RoundedCornerShape(14.dp))
-            .padding(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.MenuBook, null, tint = PenaGreen, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Sumber yang dibaca Pena AI", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = textColor)
-        }
-        items.forEachIndexed { i, it ->
-            if (i > 0) Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(border.copy(alpha = 0.6f)))
-            else Spacer(Modifier.height(8.dp))
-            val target = it.url?.takeIf(String::isNotBlank)?.let(::sourceWebUrl)
-            val openSource = if (target == null) Modifier else Modifier.clickable(
-                onClickLabel = "Buka sumber asli"
-            ) { openSourceInBrowser(context, target) }
-            Column(Modifier.fillMaxWidth().then(openSource)) {
-                if (it.arabic) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-                    ) {
-                        Text(
-                            it.title, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 15.sp, lineHeight = 26.sp,
-                            color = textColor, modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                } else Text(it.title, fontSize = 13.sp, color = textColor, lineHeight = 18.sp)
-                if (it.detail.isNotBlank() || it.url != null) {
-                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
-                        it.url?.let { url ->
-                            Text(
-                                when {
-                                    url.contains("nu.or.id") -> "Baca di NU Online ↗"
-                                    url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
-                                    else -> "Buka kitab ↗"
-                                }, fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                            )
-                            val mirrors = remember(url, it.title) { com.penagaya.util.PenaAiSources.mirrors(url, it.title) }
-                            if (mirrors.isNotEmpty()) {
-                                var menu by remember { mutableStateOf(false) }
-                                Box {
+    var expanded by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { expanded = true }) {
+        Icon(Icons.Default.MenuBook, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Lihat sumber (${items.size})")
+    }
+    if (!expanded) return
+    val listState = rememberLazyListState()
+    var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val page = selected
+    if (page != null) {
+        SourceReader(page.first, page.second) { selected = null }
+        return
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = { expanded = false }) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = if (isDarkTheme) Color(0xFF1E293B) else Color.White
+        ) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sumber yang dibaca Pena AI", Modifier.weight(1f), color = textColor,
+                        fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { expanded = false }) { Text("Tutup") }
+                }
+                LazyColumn(state = listState, modifier = Modifier.weight(1f, fill = false)) {
+                    itemsIndexed(items) { i, it ->
+                        if (i > 0) Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(border.copy(alpha = 0.6f)))
+                        else Spacer(Modifier.height(8.dp))
+                        val target = it.url?.takeIf(String::isNotBlank)?.let(::sourceWebUrl)
+                        val openSource = if (target == null) Modifier else Modifier.clickable(
+                            onClickLabel = "Buka sumber asli"
+                        ) { selected = it.title to target }
+                        Column(Modifier.fillMaxWidth().then(openSource)) {
+                            if (it.arabic) {
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+                                ) {
                                     Text(
-                                        "Lainnya ▾", fontSize = 11.sp, color = subColor, fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }
-                                            .padding(horizontal = 8.dp, vertical = 14.dp)
+                                        it.title, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 15.sp, lineHeight = 26.sp,
+                                        color = textColor, modifier = Modifier.fillMaxWidth()
                                     )
-                                    DropdownMenu(
-                                        expanded = menu, onDismissRequest = { menu = false },
-                                        shape = RoundedCornerShape(16.dp),
-                                        containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, border)
-                                    ) {
-                                        mirrors.forEach { m ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Column {
-                                                        Text(m.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor)
-                                                        Text(m.note, fontSize = 11.sp, color = subColor)
+                                }
+                            } else Text(it.title, fontSize = 13.sp, color = textColor, lineHeight = 18.sp)
+                            if (it.detail.isNotBlank() || it.url != null) {
+                                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(it.detail, fontSize = 11.sp, color = subColor, modifier = Modifier.weight(1f))
+                                    it.url?.let { url ->
+                                        Text(
+                                            when {
+                                                url.contains("nu.or.id") -> "Baca di NU Online ↗"
+                                                url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
+                                                else -> "Buka kitab ↗"
+                                            }, fontSize = 11.sp, color = PenaGreen, fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                        )
+                                        val mirrors = remember(url, it.title) { com.penagaya.util.PenaAiSources.mirrors(url, it.title) }
+                                        if (mirrors.isNotEmpty()) {
+                                            var menu by remember { mutableStateOf(false) }
+                                            Box {
+                                                Text(
+                                                    "Lainnya ▾", fontSize = 11.sp, color = subColor, fontWeight = FontWeight.Medium,
+                                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }
+                                                        .padding(horizontal = 8.dp, vertical = 14.dp)
+                                                )
+                                                DropdownMenu(
+                                                    expanded = menu, onDismissRequest = { menu = false },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
+                                                    border = androidx.compose.foundation.BorderStroke(1.dp, border)
+                                                ) {
+                                                    mirrors.forEach { m ->
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Column {
+                                                                    Text(m.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                                                                    Text(m.note, fontSize = 11.sp, color = subColor)
+                                                                }
+                                                            },
+                                                            onClick = { menu = false; selected = it.title to m.url }
+                                                        )
                                                     }
-                                                },
-                                                onClick = { menu = false; openSourceInBrowser(context, m.url) }
-                                            )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceReader(title: String, url: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val uri = remember(url) { Uri.parse(url) }
+    val valid = uri.scheme in listOf("https", "http") && !uri.host.isNullOrBlank()
+    var loading by remember(url) { mutableStateOf(valid) }
+    var failed by remember(url) { mutableStateOf(!valid) }
+    var attempt by remember(url) { mutableStateOf(0) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali ke daftar sumber")
+                    }
+                    Text(title, Modifier.weight(1f), maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (valid) TextButton(onClick = { openSourceInBrowser(context, url) }) { Text("Peramban") }
+                }
+                Text(url, Modifier.padding(horizontal = 12.dp), fontSize = 12.sp, maxLines = 2)
+                if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (failed) {
+                    Text("Halaman sumber gagal dimuat.", Modifier.padding(12.dp))
+                    if (valid) TextButton(onClick = { failed = false; loading = true; attempt++ }) { Text("Coba lagi") }
+                } else androidx.compose.runtime.key(url, attempt) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        factory = { ctx ->
+                            android.webkit.WebView(ctx).apply {
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.javaScriptEnabled = true
+                                webViewClient = object : android.webkit.WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView,
+                                        request: android.webkit.WebResourceRequest): Boolean =
+                                        request.url.scheme !in listOf("https", "http")
+                                    override fun onPageFinished(view: android.webkit.WebView, address: String) {
+                                        loading = false
+                                    }
+                                    override fun onReceivedError(view: android.webkit.WebView,
+                                        request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                                        if (request.isForMainFrame) { failed = true; loading = false }
+                                    }
+                                    override fun onReceivedHttpError(view: android.webkit.WebView,
+                                        request: android.webkit.WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                                        if (request.isForMainFrame) { failed = true; loading = false }
+                                    }
+                                }
+                                loadUrl(url)
+                            }
+                        },
+                        onRelease = { it.stopLoading(); it.destroy() },
+                        update = {}
+                    )
                 }
             }
         }
