@@ -158,7 +158,8 @@ fun PenaAiScreen(
     fun runReply() {
         val key = keys?.takeIf { it.any } ?: return
         error = null
-        val history = messages.toList()
+        // Daftar sumber di jawaban lama tidak perlu dikirim ulang ke AI
+        val history = messages.toList().map { if (it.role == "model") PenaAi.Message("model", PenaAi.withoutSources(it.text)) else it }
         messages.add(PenaAi.Message("model", ""))
         val idx = messages.lastIndex
         streaming = scope.launch {
@@ -167,7 +168,15 @@ fun PenaAiScreen(
             try {
                 // Tahap 1-2: cari ayat (mushaf), tafsir, dan ibarat kitab mu'tabar sebelum menulis
                 val question = history.last().text
-                prepared = runCatching { PenaAi.prepare(context, key, question) { stage = it } }.getOrNull()
+                // Pertanyaan lanjutan ("mana teks ulamanya?") dicarikan sumber sesuai topik obrolan sebelumnya
+                val prevUser = history.dropLast(1).lastOrNull { it.role == "user" }?.text
+                val prevAnswer = history.dropLast(1).lastOrNull { it.role == "model" }?.text
+                val planQuestion = if (prevUser == null) question else buildString {
+                    append("Pertanyaan sebelumnya: ").append(prevUser.take(600)).append("\n")
+                    prevAnswer?.let { append("Ringkasan jawaban sebelumnya: ").append(it.take(900)).append("\n") }
+                    append("Pertanyaan lanjutan sekarang (carikan sumber untuk ini, sesuai topik di atas): ").append(question)
+                }
+                prepared = runCatching { PenaAi.prepare(context, key, planQuestion) { stage = it } }.getOrNull()
                 stage = "Menulis jawaban…"
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)

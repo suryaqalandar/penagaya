@@ -35,6 +35,15 @@ object PenaAi {
 
     data class Message(val role: String, val text: String) // role: "user" | "model"
 
+    /** Alasan jawaban berhenti (diisi oleh tiap penyedia); null = aliran putus tanpa keterangan. */
+    class Finish { @Volatile var reason: String? = null }
+
+    /** Jawaban terpotong (batas panjang tercapai atau koneksi putus) → perlu dilanjutkan. */
+    internal fun isTruncated(reason: String?): Boolean =
+        reason == null || reason in setOf("MAX_TOKENS", "max_tokens", "length", "CUT")
+
+    const val CONTINUE_PROMPT = "Jawabanmu terpotong. Lanjutkan tepat dari kata terakhir yang sudah kamu tulis: jangan mengulang kalimat sebelumnya, tanpa salam, tanpa judul, tanpa pengantar. Tulis hanya lanjutannya sampai jawaban selesai."
+
     class PenaAiException(message: String, val code: Int = 0, val usageState: PenaAiUsage.State? = null) : Exception(message)
 
     /** Jati diri, gaya, dan batasan Pena AI (dipakai juga untuk perintah ke aplikasi Gemini). */
@@ -66,6 +75,11 @@ object PenaAi {
             ATURAN KHUSUS AYAT AL-QUR'AN DI PENA AI (MENGGANTIKAN ATURAN PENULISAN TEKS ARAB AYAT DI ATAS):
             - Jangan menulis sendiri teks Arab maupun terjemah ayat Al-Qur'an. Tulis penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}} atau {{AYAT 94:5-6}}) pada barisnya sendiri; aplikasi mengisinya dengan teks Rasm Utsmani dan terjemah Kemenag dari mushaf terverifikasi.
             - $KITAB_RULE
+
+            PERTANYAAN LANJUTAN:
+            - Bila pesan terakhir pengguna adalah pertanyaan lanjutan atas jawaban sebelumnya (misalnya meminta teks Arab pendapat ulama, dalil tambahan, penjelasan satu poin, atau ringkasan), jawab permintaan itu secara langsung dan tuntas.
+            - Jangan mengulang atau menulis ulang artikel/jawaban sebelumnya, dan jangan membuat judul artikel baru kecuali diminta.
+            - Bila diminta teks pendapat ulama, sajikan ibarat kitabnya satu per satu: teks Arab, terjemahan, lalu rujukan (nama kitab, pengarang, juz, halaman), utamakan dari SUMBER TERVERIFIKASI.
         """.trimIndent()
 
     /**
@@ -198,7 +212,7 @@ object PenaAi {
             contents.put(JSONObject().put("role", m.role).put("parts", JSONArray().put(JSONObject().put("text", m.text))))
         }
         val root = JSONObject().put("contents", contents)
-            .put("generationConfig", JSONObject().put("temperature", 0.7))
+            .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 32768))
         if (system != null) root.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
         return root.toString()
     }
@@ -223,7 +237,7 @@ object PenaAi {
         runCatching { JSONObject(json).optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L }.getOrDefault(0L)
 
     /** Jawaban mengalir (per potongan teks). Dibatalkan otomatis bila coroutine dibatalkan (tombol Berhenti). */
-    private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?): Flow<String> = flow {
+    private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?, finish: Finish = Finish()): Flow<String> = flow {
         if (apiKey.isBlank()) throw PenaAiException("Kunci API belum diisi.")
         val candidates = models(context, apiKey).toMutableList()
         var lastError: PenaAiException? = null
@@ -266,13 +280,17 @@ object PenaAi {
                             if (!line.startsWith("data:")) continue
                             val data = line.removePrefix("data:").trim()
                             tokens = maxOf(tokens, usageTokens(data))
+                            runCatching {
+                                JSONObject(data).optJSONArray("candidates")?.optJSONObject(0)?.optString("finishReason")
+                                    ?.takeIf { it.isNotBlank() }?.let { finish.reason = it }
+                            }
                             val t = chunkText(data)
                             if (t.isNotEmpty()) { emit(t); emitted = true }
                         }
                     }
                 } catch (e: java.io.IOException) {
-                    // Putus di tengah jalan: bila belum ada teks, coba model lain; bila sudah, simpan yang ada
-                    if (emitted) return@flow
+                    // Putus di tengah jalan: bila belum ada teks, coba model lain; bila sudah, simpan & lanjutkan nanti
+                    if (emitted) { finish.reason = "CUT"; return@flow }
                     lastError = PenaAiException("Koneksi ke server AI terputus. Coba lagi.")
                     break
                 } finally {
@@ -351,11 +369,11 @@ object PenaAi {
         val any get() = ordered().isNotEmpty()
     }
 
-    private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?): Flow<String> =
+    private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?, finish: Finish = Finish()): Flow<String> =
         when (p) {
-            Provider.GEMINI -> streamGemini(context, key, history, system)
-            Provider.CLAUDE -> streamClaude(context, key, history, system)
-            Provider.OPENAI -> streamOpenAi(context, key, history, system)
+            Provider.GEMINI -> streamGemini(context, key, history, system, finish)
+            Provider.CLAUDE -> streamClaude(context, key, history, system, finish)
+            Provider.OPENAI -> streamOpenAi(context, key, history, system, finish)
         }.catch { e ->
             // Catat status kuota agar tampil di bawah kolom kunci
             if (e is PenaAiException && e.usageState != null) PenaAiUsage.block(context, p, e.usageState)
@@ -376,9 +394,28 @@ object PenaAi {
         for ((p, k) in list) {
             onProvider(p)
             var emitted = false
+            val acc = StringBuilder()
             try {
-                providerStream(context, p, k, history, system).collect { emit(it); emitted = true }
-                if (emitted) return@flow
+                val finish = Finish()
+                providerStream(context, p, k, history, system, finish).collect { emit(it); acc.append(it); emitted = true }
+                if (emitted) {
+                    // Jawaban terpotong (batas panjang / koneksi putus): minta lanjutan otomatis, maksimal 3 kali
+                    var reason = finish.reason
+                    var round = 0
+                    while (isTruncated(reason) && round < 3 && system != null) {
+                        round++
+                        Logger.info("Pena AI: jawaban terpotong ($reason), melanjutkan ($round)", "PenaAi")
+                        val more = Finish()
+                        val cont = history + Message("model", acc.toString()) + Message("user", CONTINUE_PROMPT)
+                        var got = false
+                        try {
+                            providerStream(context, p, k, cont, system, more).collect { emit(it); acc.append(it); got = true }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { break }
+                        if (!got) break
+                        reason = more.reason
+                    }
+                    return@flow
+                }
                 last = PenaAiException("${p.label} tidak memberi jawaban.")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -493,7 +530,9 @@ object PenaAi {
         context: Context, p: Provider, models: suspend () -> List<String>, open: (String) -> HttpURLConnection,
         bodyFor: (String) -> String, textOf: (JSONObject) -> String,
         /** Isi hitungan token: [0] = token masuk, [1] = token keluar. */
-        usageOf: (JSONObject, LongArray) -> Unit
+        usageOf: (JSONObject, LongArray) -> Unit,
+        finishOf: (JSONObject) -> String?,
+        finish: Finish
     ): Flow<String> = flow {
         var last: PenaAiException? = null
         for (m in models()) {
@@ -522,11 +561,15 @@ object PenaAi {
                         if (data == "[DONE]") break
                         val o = runCatching { JSONObject(data) }.getOrNull() ?: continue
                         runCatching { usageOf(o, usage) }
+                        runCatching { finishOf(o)?.takeIf { it.isNotBlank() && it != "null" }?.let { finish.reason = it } }
                         if (o.optString("type") == "error") throw PenaAiException("${p.label}: " + o.optJSONObject("error")?.optString("message").orEmpty())
                         val t = textOf(o)
                         if (t.isNotEmpty()) { emit(t); emitted = true }
                     }
                 }
+            } catch (e: java.io.IOException) {
+                if (!emitted) throw e
+                finish.reason = "CUT"
             } finally {
                 c.disconnect()
                 if (emitted) PenaAiUsage.record(context, p, usage[0] + usage[1])
@@ -543,14 +586,14 @@ object PenaAi {
         headers.forEach { (k, v) -> setRequestProperty(k, v) }
     }
 
-    private fun streamClaude(context: Context, key: String, history: List<Message>, system: String?): Flow<String> = streamSse(
+    private fun streamClaude(context: Context, key: String, history: List<Message>, system: String?, finish: Finish = Finish()): Flow<String> = streamSse(
         context, Provider.CLAUDE,
         models = { claudeModels(context, key) },
         open = { postConn("https://api.anthropic.com/v1/messages", mapOf("x-api-key" to key.trim(), "anthropic-version" to "2023-06-01")) },
         bodyFor = { m ->
             val msgs = JSONArray()
             history.filter { it.text.isNotBlank() }.forEach { msgs.put(JSONObject().put("role", if (it.role == "model") "assistant" else "user").put("content", it.text)) }
-            JSONObject().put("model", m).put("max_tokens", 8000).put("stream", true).put("messages", msgs)
+            JSONObject().put("model", m).put("max_tokens", 16000).put("stream", true).put("messages", msgs)
                 .apply { if (system != null) put("system", system) }.toString()
         },
         textOf = { o -> if (o.optString("type") == "content_block_delta") o.optJSONObject("delta")?.optString("text").orEmpty() else "" },
@@ -561,10 +604,12 @@ object PenaAi {
                 }
                 "message_delta" -> o.optJSONObject("usage")?.let { u[1] = it.optLong("output_tokens") }
             }
-        }
+        },
+        finishOf = { o -> if (o.optString("type") == "message_delta") o.optJSONObject("delta")?.optString("stop_reason") else null },
+        finish = finish
     )
 
-    private fun streamOpenAi(context: Context, key: String, history: List<Message>, system: String?): Flow<String> = streamSse(
+    private fun streamOpenAi(context: Context, key: String, history: List<Message>, system: String?, finish: Finish = Finish()): Flow<String> = streamSse(
         context, Provider.OPENAI,
         models = { openAiModels(context, key) },
         open = { postConn("https://api.openai.com/v1/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")) },
@@ -579,7 +624,9 @@ object PenaAi {
             o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
                 .let { if (it == "null") "" else it }
         },
-        usageOf = { o, u -> o.optJSONObject("usage")?.let { u[0] = it.optLong("prompt_tokens"); u[1] = it.optLong("completion_tokens") } }
+        usageOf = { o, u -> o.optJSONObject("usage")?.let { u[0] = it.optLong("prompt_tokens"); u[1] = it.optLong("completion_tokens") } },
+        finishOf = { o -> o.optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason") },
+        finish = finish
     )
 
     // ---------- Fase 2: dalil terverifikasi ----------
@@ -601,7 +648,7 @@ object PenaAi {
         Dari permintaan pengguna di bawah, tentukan:
         1. "ayat": ayat Al-Qur'an yang paling relevan sebagai dalil (maksimal 4), format "surah:ayat" atau "surah:ayatAwal-ayatAkhir", contoh "2:153", "94:5-6". Hanya yang benar-benar kamu yakini nomornya.
         2. "tafsir": ayat yang perlu dijelaskan dengan tafsir (maksimal 2, format sama). Isi hanya bila permintaan meminta makna/penjelasan ayat atau tafsir.
-        3. "kitab": 2 sampai 3 frasa pencarian BERBAHASA ARAB (2-5 kata, tanpa harakat) yang kemungkinan tertulis persis di kitab-kitab turats Ahlussunnah wal Jamaah, misalnya potongan matan hadis, istilah fikih, atau ungkapan ulama tentang topik ini.
+        3. "kitab": 3 sampai 5 frasa pencarian BERBAHASA ARAB (2-5 kata, tanpa harakat) yang kemungkinan tertulis persis di kitab-kitab turats Ahlussunnah wal Jamaah, misalnya potongan matan hadis, istilah fikih, atau ungkapan ulama tentang topik ini.
         4. "hukum": true bila permintaan menanyakan hukum fikih atau persoalan ibadah/muamalah/munakahat yang lazim dibahas di bahtsul masail (misalnya "bagaimana hukumnya …", "bolehkah …", "sahkah …"); selain itu false.
         Bila permintaan tidak membutuhkan dalil (misalnya menyusun uraian kegiatan Lapkin, merapikan teks, atau pertanyaan umum), kosongkan semua daftar dan isi "hukum": false.
         Jawab HANYA JSON: {"ayat": [], "tafsir": [], "kitab": [], "hukum": false}
@@ -624,7 +671,7 @@ object PenaAi {
 
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
             val tafsirRefs = jsonList(plan, "tafsir").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(2)
-            val queries = jsonList(plan, "kitab").take(3)
+            val queries = jsonList(plan, "kitab").take(5)
             val geminiKey = keys.gemini?.trim()?.takeIf { it.isNotEmpty() }
             val askNu = plan.optBoolean("hukum", false) && geminiKey != null
             if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && !askNu) {
@@ -651,7 +698,7 @@ object PenaAi {
 
             val vs = verses.awaitAll().filterNotNull()
             val ts = tafsirJobs.awaitAll().filterNotNull()
-            val ks = kitabJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }.take(5)
+            val ks = kitabJobs.awaitAll().flatMap { it.take(3) }.distinctBy { it.bookId to it.pageId }.take(9)
             val nu = nuJob?.await().orEmpty()
 
             val block = buildString {

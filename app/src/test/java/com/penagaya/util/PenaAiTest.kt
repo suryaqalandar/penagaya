@@ -83,4 +83,15 @@ class PenaAiTest {
         // semua kitab tafsir di daftar punya tautan
         PenaAiSources.TAFSIR.forEach { assertTrue(it.name, PenaAiSources.tafsirUrl(it.slug, 1, 1) != null) }
     }
+
+    @Test fun jawabanTerpotongDilanjutkan() {
+        assertTrue(PenaAi.isTruncated("MAX_TOKENS"))
+        assertTrue(PenaAi.isTruncated("length"))
+        assertTrue(PenaAi.isTruncated("max_tokens"))
+        assertTrue(PenaAi.isTruncated("CUT"))
+        assertTrue(PenaAi.isTruncated(null))
+        assertTrue(!PenaAi.isTruncated("STOP"))
+        assertTrue(!PenaAi.isTruncated("end_turn"))
+        assertTrue(!PenaAi.isTruncated("stop"))
+    }
 }
