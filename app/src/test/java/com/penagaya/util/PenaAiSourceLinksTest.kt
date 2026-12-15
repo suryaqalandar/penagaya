@@ -6,8 +6,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.core.view.descendants
+import org.robolectric.shadows.ShadowDialog
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.penagaya.ui.SourcesCard
 import org.junit.Assert.assertEquals
@@ -39,9 +39,10 @@ class PenaAiSourceLinksTest {
         compose.onNodeWithText("Lihat sumber (8)").performScrollTo().performTouchInput { click() }
         fun openReader(url: String) {
             compose.onNodeWithText(url).assertIsDisplayed()
-            onView(isAssignableFrom(WebView::class.java)).check { view, error ->
-                if (error != null) throw error
-                assertEquals(url, shadowOf(view as WebView).lastLoadedUrl)
+            compose.runOnIdle {
+                val dialog = ShadowDialog.getLatestDialog()
+                val webView = dialog.window!!.decorView.descendants.filterIsInstance<WebView>().single()
+                assertEquals(url, shadowOf(webView).lastLoadedUrl)
             }
             compose.onNodeWithContentDescription("Kembali ke daftar sumber").performTouchInput { click() }
         }
