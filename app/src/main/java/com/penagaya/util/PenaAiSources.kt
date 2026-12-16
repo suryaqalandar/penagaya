@@ -310,7 +310,7 @@ object PenaAiSources {
         ("حسن التنبه لما ورد في التشبه" to "نجم الدين الغزي") to
             ("Ḥusn al-Tanabbuh limā Warada fī al-Tasyabbuh" to "Najm al-Dīn al-Ghazzī"),
         // Alessandro Gori, p. 358 (Library of Congress, item 2021758906).
-        ("رياض الصالحين" to "النووي") to ("Riyāḍ al-ṣāliḥīn" to "al-Nawawī")
+        ("رياض الصالحين" to "النووي") to ("Riyāḍ al-Ṣāliḥīn" to "al-Nawawī")
     )
 
     data class KitabHit(
@@ -368,7 +368,8 @@ object PenaAiSources {
     // Bandingkan kata berurutan; pertahankan posisi agar teks hasil berasal dari halaman asli.
     private val quoteWord = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}ـ]*""")
     private val vocalization = Regex("""[\p{M}ـ]""")
-    private fun comparisonWord(word: String) = word.replace(vocalization, "").replace('ٱ', 'ا')
+    private fun comparisonWord(word: String) = word.replace(vocalization, "")
+        .replace(Regex("[أإآٱ]"), "ا").replace('ى', 'ي').replace('ة', 'ه')
     private fun wordKey(text: String) = quoteWord.findAll(text).joinToString(" ") { comparisonWord(it.value) }
     private val negators = setOf("لا", "لم", "لن", "ليس", "ما", "غير")
 
@@ -436,7 +437,7 @@ object PenaAiSources {
             .replace(Regex("[ \\t]{2,}"), " ").trim()
 
     internal fun parseTurath(raw: String): List<KitabHit> {
-        val arr = JSONObject(raw).getJSONArray("data")
+        val arr = JSONObject(raw).optJSONArray("data") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
             val meta = runCatching { JSONObject(o.optString("meta")) }.getOrNull() ?: return@mapNotNull null
@@ -565,7 +566,7 @@ object PenaAiSources {
     suspend fun ayahOf(context: Context, quote: String): String? {
         val key = wordKey(quote)
         if (key.count { it == ' ' } < 2) return null
-        val idx = quranIndex(context)
+        val idx = runCatching { quranIndex(context) }.getOrNull() ?: return null
         val target = " $key "
         for ((i, v) in idx.withIndex()) {
             if (" ${v.third} ".contains(target)) return "${v.first}:${v.second}"
@@ -591,7 +592,7 @@ object PenaAiSources {
                 if (line.startsWith("(") && line.endsWith(")")) return@filter false // baris rujukan
                 val letters = line.count { it.isLetter() }
                 val arabic = line.count { it in '\u0600'..'\u06FF' }
-                letters > 0 && arabic * 10 >= letters * 7 && wordKey(line).count { it == ' ' } >= 2
+                letters > 0 && arabic * 10 >= letters * 7 && wordKey(line).split(' ').count { it.length > 1 } >= 4
             }
             .distinctBy { wordKey(it) }
             .take(max)
@@ -613,24 +614,26 @@ object PenaAiSources {
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { null }
 
-    suspend fun verifyQuotes(context: Context, quotes: List<String>, known: List<String>): QuoteCheck {
-        val found = mutableListOf<KitabHit>()
-        val missing = mutableListOf<String>()
-        val unavailable = mutableListOf<String>()
-        for (quote in quotes) {
-            if (known.any { locate(it, quote) != null }) continue
-            val query = probe(quote)
-            val searches = coroutineScope {
-                listOf(null, CAT_SUNNAH).map { cat -> async { verificationSearch(context, query, cat) } }.awaitAll()
+    suspend fun verifyQuotes(context: Context, quotes: List<String>, known: List<String>): QuoteCheck = coroutineScope {
+        // 0 = ketemu di sumber yang dibaca, 1 = ketemu di Turath, 2 = tidak ada, 3 = tidak dapat diperiksa
+        val results = quotes.map { quote ->
+            async {
+                if (known.any { locate(it, quote) != null }) return@async Triple(quote, 0, null as KitabHit?)
+                val query = probe(quote)
+                val searches = listOf(null, CAT_SUNNAH).map { cat -> async { verificationSearch(context, query, cat) } }.awaitAll()
+                val hit = rank(searches.filterNotNull().flatten()).firstOrNull { locate(it.full, quote) != null }
+                when {
+                    hit != null -> Triple(quote, 1, hit)
+                    searches.any { it == null } -> Triple(quote, 3, null)
+                    else -> Triple(quote, 2, null)
+                }
             }
-            val hit = rank(searches.filterNotNull().flatten()).firstOrNull { locate(it.full, quote) != null }
-            when {
-                hit != null -> found.add(hit)
-                searches.any { it == null } -> unavailable.add(quote)
-                else -> missing.add(quote)
-            }
-        }
-        return QuoteCheck(found.distinctBy { it.bookId to it.pageId }, missing, unavailable)
+        }.awaitAll()
+        QuoteCheck(
+            results.mapNotNull { it.third }.distinctBy { it.bookId to it.pageId },
+            results.filter { it.second == 2 }.map { it.first },
+            results.filter { it.second == 3 }.map { it.first }
+        )
     }
 
     /** Laman utama rujukan: Maktabah Syamilah (ID buku & halaman sama dengan Turath). */

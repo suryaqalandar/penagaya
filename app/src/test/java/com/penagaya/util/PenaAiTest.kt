@@ -216,8 +216,14 @@ class PenaAiTest {
 
     @Test fun rujukanLatinMemerlukanPasanganJudulDanPengarangKatalog() {
         val hit = PenaAiSources.KitabHit(1, 2, "رياض الصالحين", "النووي", 3, "1", "20", "teks")
-        assertEquals("(al-Nawawī, Riyāḍ al-ṣāliḥīn, juz 1, hlm. 20)", hit.readerCitation)
+        assertEquals("(al-Nawawī, Riyāḍ al-Ṣāliḥīn, juz 1, hlm. 20)", hit.readerCitation)
         val other = hit.copy(author = "مجهول")
         assertEquals(other.arabicCitation, other.readerCitation)
+    }
+
+    @Test fun nukilTetapPersisWalauEjaanHamzahBerbeda() {
+        // AI menulis hamzah/ta marbuthah berbeda; teks yang dipasang tetap persis dari halaman
+        val page = "قال العلماء: إنّ الصلاةَ عمادُ الدين، فمن أقامها فقد أقام الدين."
+        assertEquals("إنّ الصلاةَ عمادُ الدين", PenaAiSources.locate(page, "ان الصلاه عماد الدين"))
     }
 }

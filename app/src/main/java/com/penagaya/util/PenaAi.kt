@@ -764,7 +764,7 @@ object PenaAi {
             val plan = runCatching {
                 val raw = generate(context, keys, planPrompt(question))
                 JSONObject(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1))
-            }.getOrNull() ?: return@coroutineScope Prepared("", emptyList(), emptyList(), emptyList())
+            }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
 
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
             // Tafsir selalu disertakan untuk ayat utama, walau tidak diminta secara khusus
@@ -786,7 +786,7 @@ object PenaAi {
             val geminiKeys = keys.list(Provider.GEMINI)
             val askNu = plan.optBoolean("hukum", false) && geminiKeys.isNotEmpty()
             if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && !askNu) {
-                return@coroutineScope Prepared("", emptyList(), emptyList(), emptyList())
+                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
             }
 
             onStage(if (askNu) "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…" else "Mengambil ayat dari mushaf dan mencari ibarat kitab…")
@@ -890,7 +890,7 @@ object PenaAi {
                 geminiBlock = geminiBlock,
                 targetQaul = plan.optInt("targetQaul", 1).coerceAtLeast(0),
                 contextBlock = block,
-                sourceTexts = vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
+                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
                 kitab = ks + hs,
                 tafsirTexts = ts.map { it.second.first },
                 labeled = labeled,
@@ -946,7 +946,7 @@ object PenaAi {
 
     private suspend fun review(context: Context, draft: String, prepared: Prepared?): Review {
         val resolved = PenaAiSources.resolveNukil(draft, prepared?.labeled.orEmpty())
-        val quotes = PenaAiSources.arabicQuotes(resolved.text, max = Int.MAX_VALUE)
+        val quotes = PenaAiSources.arabicQuotes(resolved.text, max = 16)
         val verses = quotes.mapNotNull { q -> PenaAiSources.ayahOf(context, q)?.let { q to it } }
         val prose = quotes - verses.map { it.first }.toSet()
         val checked = PenaAiSources.verifyQuotes(context, prose, prepared?.sourceTexts.orEmpty())
@@ -962,32 +962,72 @@ object PenaAi {
             PenaAiSources.hasRepeatedCitation(draft))
     }
 
+    /** Bobot masalah sebuah draf: makin kecil makin baik. */
+    private val Review.problems get() = (missing.size + verses.size) * 3 + needed + (if (duplicate) 1 else 0)
+
+    /** Kutipan Arab yang tidak ditemukan di sumber dibuang (bersama baris "Artinya:" sesudahnya); sisa jawaban tetap utuh. */
+    private fun dropQuotes(text: String, quotes: List<String>): String {
+        if (quotes.isEmpty()) return text
+        val bad = quotes.map { it.trim() }.toSet()
+        val out = mutableListOf<String>()
+        var skipTranslation = false
+        for (line in text.lines()) {
+            val t = line.trim()
+            if (t in bad) { skipTranslation = true; continue }
+            if (skipTranslation && t.isEmpty()) continue
+            if (skipTranslation && t.startsWith("Artinya:")) { skipTranslation = false; continue }
+            skipTranslation = false
+            out += line
+        }
+        return out.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
+    private const val UNCHECKED_NOTE = "Catatan: sebagian kutipan belum dapat dicocokkan ke kitab karena sumber sedang tidak dapat diakses."
+
+    /**
+     * Tahap pemeriksaan: nukilan dipasang persis dari halaman kitab, kutipan Arab dicocokkan ke sumber,
+     * lalu (bila perlu) AI diminta merevisi sekali. Jawaban TIDAK pernah dibuang seluruhnya: kutipan yang
+     * tidak ditemukan dihapus, gangguan jaringan hanya diberi catatan, dan bila revisi gagal dipakai draf terbaik.
+     */
     suspend fun verifyAndRevise(
         context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
-        onStage: (String) -> Unit = {}
+        onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
     ): Pair<String, Prepared?> {
-        val unavailable = "Pemeriksaan sumber belum selesai karena sumber atau layanan AI tidak dapat diakses. Silakan coba lagi."
-        return try {
-            onStage("Memeriksa kutipan di kitab…")
-            val first = review(context, rawAnswer, prepared)
-            val sources = prepared.withKitab(first.found)
-            if (first.unavailable.isNotEmpty()) return unavailable to null
-            if (first.accepted) return first.text to sources
-            onStage("Memperbaiki dan memeriksa ulang jawaban…")
-            val instruction = revisionPrompt(first.missing, first.needed > 0, first.additionalSources.take(6),
-                first.needed, first.verses) + if (first.duplicate) "\nHapus rujukan manual yang mengulang sumber penanda." else ""
-            val draft = StringBuilder()
-            stream(context, keys, history + Message("model", rawAnswer) + Message("user", instruction))
-                .collect { draft.append(it) }
-            val final = review(context, draft.toString(), sources)
-            when {
-                final.accepted -> final.text to sources.withKitab(final.found)
-                final.unavailable.isNotEmpty() -> unavailable to null
-                final.missing.isNotEmpty() -> "Kutipan belum ditemukan pada halaman sumber yang diperiksa. Jawaban belum dapat dipastikan." to null
-                else -> "Revisi belum memenuhi pemeriksaan sumber. Silakan ulangi pertanyaan." to null
+        fun settle(r: Review, p: Prepared?): Pair<String, Prepared?> {
+            var text = dropQuotes(r.text, r.missing)
+            if (r.unavailable.isNotEmpty()) text = "$text\n\n$UNCHECKED_NOTE"
+            return text to p.withKitab(r.found)
+        }
+        onStage("Memeriksa kutipan di kitab…")
+        val first = try { review(context, rawAnswer, prepared) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {
+                val text = PenaAiSources.resolveNukil(rawAnswer, prepared?.labeled.orEmpty()).text
+                return "$text\n\n$UNCHECKED_NOTE" to prepared
             }
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { unavailable to null }
+        val sources = prepared.withKitab(first.found)
+        if (first.accepted || first.problems == 0) return settle(first, prepared)
+        onStage(when {
+            first.verses.isNotEmpty() -> "Membetulkan nukilan yang ternyata ayat…"
+            first.missing.isNotEmpty() -> "Mengganti kutipan yang tidak ditemukan…"
+            first.duplicate -> "Merapikan rujukan ganda…"
+            else -> "Melengkapi nukilan qaul ulama…"
+        })
+        val instruction = revisionPrompt(first.missing, first.needed > 0, first.additionalSources.take(6),
+            first.needed, first.verses) + if (first.duplicate) "\nHapus rujukan manual yang mengulang sumber penanda." else ""
+        val draft = StringBuilder()
+        val streamed = try {
+            stream(context, keys, history + Message("model", rawAnswer) + Message("user", instruction))
+                .collect { draft.append(it); onText(draft.toString()) }
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+        if (!streamed || draft.length < rawAnswer.length / 3) return settle(first, prepared)
+        onStage("Memeriksa ulang jawaban…")
+        val second = try { review(context, draft.toString(), sources) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            ?: return settle(first, prepared)
+        // Pakai draf yang masalahnya paling sedikit
+        return if (second.problems <= first.problems) settle(second, sources) else settle(first, prepared)
     }
 
     private fun Prepared?.withKitab(extra: List<PenaAiSources.KitabHit>): Prepared? {
