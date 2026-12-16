@@ -3124,7 +3124,7 @@ val clearBrowserCache = {
                             }
                         },
                         singleLine = true,
-                        textStyle = TextStyle(
+                        textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                             fontSize = 14.sp,
                             color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
                             fontWeight = FontWeight.Medium
@@ -3191,7 +3191,7 @@ val clearBrowserCache = {
                         },
                         singleLine = true,
                         visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        textStyle = TextStyle(
+                        textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                             fontSize = 14.sp,
                             color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
                             fontWeight = FontWeight.Medium
@@ -3560,7 +3560,7 @@ val clearBrowserCache = {
                                     onValueChange = { newDeskripsiLabel = it },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
@@ -3608,7 +3608,7 @@ val clearBrowserCache = {
                                     modifier = Modifier.fillMaxWidth(),
                                     minLines = 2,
                                     maxLines = 4,
-                                    textStyle = androidx.compose.ui.text.TextStyle(
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                                         fontSize = 12.5.sp,
                                         color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
                                     ),
@@ -3881,7 +3881,7 @@ val clearBrowserCache = {
                                     onValueChange = { newLokasiText = it },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                                         fontSize = 12.5.sp,
                                         color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
                                     ),
@@ -4326,7 +4326,7 @@ val clearBrowserCache = {
                                     )
                                 },
                                 singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(
+                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                                     fontSize = 13.sp,
                                     color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
                                 ),

@@ -445,7 +445,7 @@ fun PenaAiScreen(
                             SelectionContainer {
                                 Text(
                                     MarkdownUtils.parseMarkdown(body, textColor),
-                                    fontSize = 15.5.sp, lineHeight = 25.sp, color = textColor
+                                    fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 16.5.sp, lineHeight = 26.sp, color = textColor
                                 )
                             }
                         }
@@ -514,7 +514,7 @@ fun PenaAiScreen(
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f).heightIn(min = 56.dp, max = 168.dp),
                 placeholder = { Text("Tanya Pena AI…", fontSize = 16.sp, color = subColor) },
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, fontSize = 16.sp, lineHeight = 23.sp),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -638,7 +638,7 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
                         ) {
                             Text(text!!, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 20.sp, lineHeight = 38.sp, color = textColor,
                                 textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
-                        } else Text(text!!, fontSize = 15.5.sp, lineHeight = 25.sp, color = textColor)
+                        } else Text(text!!, fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 16.5.sp, lineHeight = 25.sp, color = textColor)
                     }
                 }
             }
@@ -1482,7 +1482,7 @@ private fun PenaDrawer(
                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Hapus pencarian", tint = subColor) }
                     },
                     singleLine = true, shape = RoundedCornerShape(16.dp),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, fontSize = 15.sp),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = soft, unfocusedContainerColor = soft,
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -1661,7 +1661,7 @@ fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, err
                     } else {
                         Text(
                             MarkdownUtils.parseMarkdown(shown, textColor),
-                            fontSize = 13.sp, lineHeight = 20.sp, color = textColor,
+                            fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 14.5.sp, lineHeight = 22.sp, color = textColor,
                             modifier = Modifier.verticalScroll(scroll).padding(14.dp)
                         )
                     }

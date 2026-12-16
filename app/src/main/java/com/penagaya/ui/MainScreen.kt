@@ -2780,7 +2780,7 @@ fun MainScreen(
                         cursorColor = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF3B82F6)
                     )
                     val profileFieldShape = RoundedCornerShape(14.dp)
-                    val fieldTextStyle = TextStyle(
+                    val fieldTextStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                         color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B),
                         fontSize = 14.sp
                     )
@@ -3450,7 +3450,7 @@ fun MainScreen(
                                 shape = CircleShape,
                                 singleLine = true,
                                 maxLines = 1,
-                                textStyle = TextStyle(
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                                     color = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF1E293B),
                                     fontSize = if (screenSize == ScreenSize.SMALL) 12.sp else 13.5.sp
                                 ),
@@ -7353,7 +7353,7 @@ fun AddEditActivityDialog(
                         },
                         historyFlow = FormHistoryPreferences.getActivityNameHistory(context),
                         onSaveHistory = { FormHistoryPreferences.saveActivityName(context, it) },
-                        textStyle = TextStyle(color = textColor, fontSize = 15.sp),
+                        textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = 15.sp),
                         colors = fieldColors,
                         shape = inputShape,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -7393,7 +7393,7 @@ fun AddEditActivityDialog(
                         },
                         historyFlow = FormHistoryPreferences.getWorkDescriptionHistory(context),
                         onSaveHistory = { FormHistoryPreferences.saveWorkDescription(context, it) },
-                        textStyle = TextStyle(color = textColor, fontSize = 15.sp),
+                        textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = 15.sp),
                         colors = fieldColors,
                         shape = inputShape,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -7668,7 +7668,7 @@ fun NoteCard(
                     val contentTextColor = if (isDarkTheme) Color.White.copy(alpha = 0.90f) else textColor.copy(alpha = 0.80f)
                     Text(
                         text = MarkdownUtils.parseMarkdown(note.content, contentTextColor),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.penagaya.ui.theme.AppFonts.reading),
                         color = contentTextColor,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
@@ -8657,6 +8657,7 @@ fun NoteFullScreenInterface(
                             placeholder = {
                                 Text(
                                     "Judul",
+                                    fontFamily = com.penagaya.ui.theme.AppFonts.reading,
                                     color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = (textSize * 1.35f).sp,
@@ -8664,7 +8665,7 @@ fun NoteFullScreenInterface(
                                     maxLines = 3
                                 )
                             },
-                            textStyle = TextStyle(
+                            textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.reading,
                                 color = color,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = (textSize * 1.35f).sp,
@@ -8818,11 +8819,12 @@ fun NoteFullScreenInterface(
                             placeholder = {
                                 Text(
                                     "Mulai mengetik… atau tulis topik lalu ketuk Tanya AI",
+                                    fontFamily = com.penagaya.ui.theme.AppFonts.reading,
                                     color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
                                     fontSize = textSize.sp
                                 )
                             },
-                            textStyle = TextStyle(
+                            textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.reading,
                                 color = textColor,
                                 fontSize = textSize.sp,
                                 // Paragraf berisi teks Arab mendapat jarak baris sendiri (lihat ArabicText)
@@ -9434,7 +9436,7 @@ fun BuktiDukungDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize, fontWeight = FontWeight.SemiBold)
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize, fontWeight = FontWeight.SemiBold)
                             )
 
                             // Clean Glassmorphic Dropdown Card with seamless rounded edges and matching width
@@ -9576,7 +9578,7 @@ fun BuktiDukungDialog(
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                    textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                     colors = fieldColors,
                                     shape = inputShape,
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false)
@@ -9596,7 +9598,7 @@ fun BuktiDukungDialog(
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                    textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                     colors = fieldColors,
                                     shape = inputShape,
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false)
@@ -9619,7 +9621,7 @@ fun BuktiDukungDialog(
                                 historyFlow = FormHistoryPreferences.getNameHistory(context),
                                 onSaveHistory = { FormHistoryPreferences.saveName(context, it) },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                 colors = fieldColors,
                                 shape = inputShape,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -9642,7 +9644,7 @@ fun BuktiDukungDialog(
                                 historyFlow = FormHistoryPreferences.getNipHistory(context),
                                 onSaveHistory = { FormHistoryPreferences.saveNip(context, it) },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                 colors = fieldColors,
                                 shape = inputShape,
                                 keyboardOptions = KeyboardOptions(autoCorrect = false),
@@ -9665,7 +9667,7 @@ fun BuktiDukungDialog(
                                 historyFlow = FormHistoryPreferences.getPositionHistory(context),
                                 onSaveHistory = { FormHistoryPreferences.savePosition(context, it) },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                 colors = fieldColors,
                                 shape = inputShape,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -9686,7 +9688,7 @@ fun BuktiDukungDialog(
                                     )
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                 colors = fieldColors,
                                 shape = inputShape,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false)
@@ -9740,7 +9742,7 @@ fun BuktiDukungDialog(
                                 historyFlow = FormHistoryPreferences.getKelompokBinaanHistory(context),
                                 onSaveHistory = { FormHistoryPreferences.saveKelompokBinaan(context, it) },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                 colors = fieldColors,
                                 shape = inputShape,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -9763,7 +9765,7 @@ fun BuktiDukungDialog(
                                 historyFlow = FormHistoryPreferences.getAlamatHistory(context),
                                 onSaveHistory = { FormHistoryPreferences.saveAlamat(context, it) },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                 colors = fieldColors,
                                 shape = inputShape,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -9901,7 +9903,7 @@ fun BuktiDukungDialog(
                                                 singleLine = true,
                                                 maxLines = 1,
                                                 modifier = Modifier.fillMaxWidth(),
-                                                textStyle = TextStyle(
+                                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                                                     fontSize = if (screenSize == ScreenSize.SMALL) 11.5.sp else 12.5.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = textColor
@@ -9940,7 +9942,7 @@ fun BuktiDukungDialog(
                                 historyFlow = FormHistoryPreferences.getMateriHistory(context),
                                 onSaveHistory = { FormHistoryPreferences.saveMateri(context, it) },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                 colors = fieldColors,
                                 shape = inputShape,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -9963,7 +9965,7 @@ fun BuktiDukungDialog(
                                 historyFlow = FormHistoryPreferences.getKeteranganHistory(context),
                                 onSaveHistory = { FormHistoryPreferences.saveKeterangan(context, it) },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = fieldTextSize),
                                 colors = fieldColors,
                                 shape = inputShape,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),

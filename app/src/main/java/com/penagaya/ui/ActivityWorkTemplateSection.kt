@@ -1017,7 +1017,7 @@ private fun ModernAddEditTemplateDialog(
                             color = textMuted.copy(alpha = 0.7f)
                         )
                     },
-                    textStyle = TextStyle(fontSize = 13.sp, color = textColor),
+                    textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, fontSize = 13.sp, color = textColor),
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1056,7 +1056,7 @@ private fun ModernAddEditTemplateDialog(
                             color = textMuted.copy(alpha = 0.7f)
                         )
                     },
-                    textStyle = TextStyle(fontSize = 13.sp, color = textColor, lineHeight = 18.sp),
+                    textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, fontSize = 13.sp, color = textColor, lineHeight = 18.sp),
                     minLines = 3,
                     maxLines = 5,
                     shape = RoundedCornerShape(14.dp),

@@ -82,6 +82,18 @@ class ScreenshotTest {
             capture(device, "d_tambah-aktivitas", failures) {
                 composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick()
             }
+            capture(device, "e_catatan", failures) {
+                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithContentDescription("Catatan").performClick()
+            }
+            capture(device, "f_catatan-editor", failures) {
+                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithContentDescription("Catatan").performClick()
+                composeRule.waitForIdle()
+                composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
+            }
         }
         File(outDir, "_laporan.txt").writeText(
             if (failures.isEmpty()) "Semua langkah navigasi berhasil.\n"
@@ -150,6 +162,13 @@ class ScreenshotTest {
                 position = "Penyuluh Agama Islam Ahli Pertama",
                 rank = "Penata Muda",
                 group = "III/a"
+            )
+        )
+        db.noteDao().insertNote(
+            com.penagaya.data.database.entity.Note(
+                title = "Makna Sabar",
+                content = "Dalam Iḥyāʾ ʿUlūm al-Dīn, sabar dibagi menjadi tiga: sabar dalam ketaatan, sabar menjauhi maksiat, dan sabar ketika ditimpa musibah.\n\nتجرع المرارة من غير تعبيس\n\nArtinya: Menelan kepahitan tanpa bermuka masam.",
+                iconName = "", color = ""
             )
         )
         val today = LocalDate.now()
