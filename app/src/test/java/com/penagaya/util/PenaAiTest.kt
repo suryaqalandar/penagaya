@@ -542,6 +542,94 @@ class PenaAiTest {
         listOf(6446, 14088, 9680, 9118).forEach { assertTrue(!PenaAiSources.bookAllowed(it)) }
     }
 
+    // ---------- perbaikan dari laporan uji keempat (17 Des 2026, 23/37) ----------
+
+    @Test fun terjemahTanpaTeksArabDibuang() {
+        val t = PenaAi.dropOrphans("Awal.\n\nRasulullah ﷺ juga telah melarang hasad melalui sabdanya:\n\nArtinya: Janganlah kalian saling mendengki.\n\nPenutup.")
+        assertEquals("Awal.\n\nPenutup.", t)
+        val ok = "Imam berkata:\n\nقال الإمام الغزالي في الإحياء\n(إحياء علوم الدين — أبو حامد الغزالي، ج ٣، ص ١٨٩)\nArtinya: Imam berkata."
+        assertEquals(ok, PenaAi.dropOrphans(ok))
+        val tafsir = "قال أبو جعفر يعني جل ثناؤه\nArtinya: Abu Ja'far berkata.\n(Tafsir Ath-Thabari atas QS. Ibrahim [14]: 7)"
+        assertEquals(tafsir, PenaAi.dropOrphans(tafsir))
+    }
+
+    @Test fun kutipanTanpaRujukanDiberiRujukan() {
+        val src = mapOf("H1" to PenaAiSources.Labeled("(صحيح البخاري — البخاري، ج ١، ص ٦)", "يقول إنما الأعمال بالنيات وإنما لكل امرئ ما نوى فمن كانت هجرته", null))
+        val out = PenaAi.addCitations("Sabdanya:\n\nإِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى\n\nArtinya: Amal bergantung niat.\n\nLanjut.", src)
+        assertTrue(out, out.contains("مَا نَوَى\n(صحيح البخاري — البخاري، ج ١، ص ٦)\nArtinya: Amal")); assertTrue(out.endsWith("Lanjut."))
+        assertEquals(out, PenaAi.addCitations(out, src))
+    }
+
+    @Test fun qaulDipilihDenganNomorTeksnyaDariKitab() {
+        val a = PenaAiSources.Labeled("(الحاوي الكبير — الماوردي، ج ١، ص ١)", "x", null); val b = PenaAiSources.Labeled("(المجموع — النووي، ج ٢، ص ٢)", "y", null)
+        val options = listOf(a to "يجب قضاء الفائتة على الفور", a to "كلام آخر", b to "قال أصحابنا يستحب الترتيب")
+        val rows = org.json.JSONArray("""[{"no":9,"pengantar":"Tidak ada nomornya:","artinya":"tidak dipakai sama sekali"},
+            {"no":1,"pengantar":"Imam al-Mawardi menegaskan.","artinya":"Wajib mengqadha salat yang terlewat dengan segera."},
+            {"no":2,"pengantar":"Al-Mawardi lagi:","artinya":"Sumber yang sama tidak dipakai dua kali."},
+            {"no":3,"pengantar":"Imam an-Nawawi menjelaskan:","artinya":"Sahabat kami berkata, disunahkan berurutan."}]""")
+        val out = PenaAi.insertChosen("Wajib qadha.\n\nPenutup.", options, rows, 2)
+        assertTrue(out, out.contains("Imam al-Mawardi menegaskan:\n\nيجب قضاء الفائتة على الفور\n(الحاوي الكبير — الماوردي، ج ١، ص ١)\nArtinya: Wajib mengqadha"))
+        assertTrue(out, out.contains("قال أصحابنا يستحب الترتيب")); assertTrue(out, !out.contains("كلام آخر"))
+        assertTrue(out, out.startsWith("Wajib qadha.") && out.endsWith("Penutup."))
+    }
+
+    @Test fun tokohTerlarangDiDalamKitabLainTidakDinukil() {
+        assertTrue(PenaAiSources.bannedVoice("وقال الشوكاني في تحفة الذاكرين وفي الحديث دليل"))
+        assertTrue(PenaAiSources.bannedVoice("قَالَ ابْنُ تَيْمِيَّةَ رحمه الله"))
+        assertTrue(!PenaAiSources.bannedVoice("قال ابن الجوزي في صيد الخاطر")); assertTrue(!PenaAiSources.bannedVoice("القاسم بن محمد"))
+        val page = "والحديث يدل على جواز التوسل في حياته. وقال الشوكاني في تحفة الذاكرين كلاما. والله أعلم بالصواب."
+        val cut = PenaAiSources.withoutBannedVoices(page)
+        assertTrue(cut, !cut.contains("الشوكاني") && cut.contains("جواز التوسل") && cut.contains("والله أعلم"))
+        val r = PenaAiSources.resolveNukil("{{NUKIL K1|وقال الشوكاني في تحفة الذاكرين كلاما}}\nArtinya: x", mapOf("K1" to PenaAiSources.Labeled("(شرح)", page, null)))
+        assertEquals(1, r.unresolved.size)
+    }
+
+    @Test fun sanadTidakIkutDisalin() {
+        val h = "(٢٩٩٩) حَدَّثَنَا هَدَّابُ بْنُ خَالِدٍ الْأَزْدِيُّ، حَدَّثَنَا ثَابِتٌ ، عَنْ صُهَيْبٍ قَالَ: قَالَ رَسُولُ اللهِ ﷺ: «عَجَبًا لِأَمْرِ الْمُؤْمِنِ، إِنَّ أَمْرَهُ كُلَّهُ خَيْرٌ»"
+        val m = PenaAiSources.withoutSanad(h)
+        assertTrue(m, !m.contains("هَدَّابُ") && !m.contains("ثَابِتٌ")); assertTrue(m, m.contains("قَالَ رَسُولُ اللهِ ﷺ: «عَجَبًا لِأَمْرِ الْمُؤْمِنِ"))
+        assertEquals("قال الإمام النووي كلاما", PenaAiSources.withoutSanad("قال الإمام النووي كلاما"))
+    }
+
+    @Test fun kalimatKitabUntukDipilih() {
+        val page = "باب\nيجب على من ترك الصلاة عمدا أو نسيانا أن يقضي جميع ما فاته من الصلوات المفروضة على الفور. " +
+            "وقال ابن تيمية لا يشرع له القضاء ولا يصح منه بل يكثر من التطوع والاستغفار والتوبة النصوح إلى الله تعالى في جميع أوقاته. " +
+            "ويستحب له أن يرتب الفوائت فيقضي الأولى ثم الثانية ثم الثالثة وهكذا حتى يفرغ من جميعها إن شاء الله تعالى."
+        val s = PenaAiSources.sentences(page)
+        assertTrue(s.toString(), s.isNotEmpty() && s.none { it.contains("تيمية") }); assertTrue(s.toString(), s.any { it.contains("ويستحب له أن يرتب الفوائت") })
+        s.forEach { assertTrue(it, PenaAiSources.locate(page, it) != null) }
+    }
+
+    @Test fun frasaPanjangDilonggarkan() {
+        assertEquals(listOf("إهداء ثواب", "القراءة للأموات"), PenaAiSources.looserPhrases("إهداء ثواب القراءة للأموات"))
+        assertEquals(emptyList<String>(), PenaAiSources.looserPhrases("ثواب القراءة"))
+    }
+
+    @Test fun jawabanTerputusDiPenandaDilanjutkan() {
+        assertTrue(PenaAi.looksCut("Ditegaskan dalam firman-Nya.\n\n{{AYAT 2")); assertTrue(!PenaAi.looksCut("Firman-Nya:\n\n{{AYAT 2:228}}"))
+        assertEquals("Ditegaskan.", PenaAi.tidyFormat("Ditegaskan.\n\n{{AYAT 2"))
+    }
+
+    @Test fun istirahatTurathMemanjangBilaJatahBelumPulih() {
+        val pace = PenaAiSources.TurathPace
+        try {
+            pace.reopen(); assertTrue(!pace.troubled())
+            pace.record(429, 1800, 0)
+            assertTrue(pace.restLeft() > 1_700_000L && pace.troubled()) // situsnya meminta jeda setengah jam: dituruti
+            pace.reopen(); repeat(6) { pace.record(429, null, 0) }
+            assertTrue(pace.restLeft() in 30_000L..45_000L)
+        } finally { pace.reopen(); pace.reset() }
+    }
+
+    @Test fun penilaiMenangkapJawabanMenyerah() {
+        val c = PenaUji.CASES.first { it.id == "F6" }
+        val bad = PenaUji.evaluate(c, "Pahala sedekah sampai, namun rujukan kitab yang memadai mengenai persoalan ini belum tersedia secara lengkap.", PenaAi.Mode.JAWAB, 2, 2)
+        assertTrue(bad.any { it.name == "Rujukan kitab ditemukan" && !it.ok })
+        val t = PenaUji.CASES.first { it.id == "T1" }
+        val good = PenaUji.evaluate(t, "{{AYAT 94:5-6}}\n\nMakna ayat tersebut adalah setiap satu kesulitan selalu diikuti oleh dua kemudahan.", PenaAi.Mode.JAWAB, 2, 2)
+        assertTrue(good.first { it.name.startsWith("Langsung menjawab") }.ok)
+    }
+
     @Test fun rencanaCacatTetapTerbaca() {
         // titik dua hilang dan escape salah, seperti pada laporan uji 16 Des 2026
         val a = PenaAi.parsePlan("""{"jenis": "jawab", "bidang": "tafsir", "hukum" false, "ayat": ["94:5-6"], "tafsir": ["94:5-6"], "rujukan": [{"kitab": "تفسير القرطبي", "pengarang": "القرطبي", "cari": "لن يغلب عسر"}], "kitab": ["النكرة إذا أعيدت"], "hadis": []}""")

@@ -108,7 +108,7 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                     // Jeda antarsoal agar kuota per menit AI dan situs kitab tidak terlampaui
                     if (i > 0) { stage = "Jeda sebentar…"; kotlinx.coroutines.delay(8_000) }
                     current = case; stage = "Merencanakan…"
-                    results += PenaUji.run(context, k, case) { stage = it }
+                    results += PenaUji.runPatient(context, k, case) { stage = it }
                     runCatching { File(context.filesDir, "pena_uji_laporan.txt").writeText(reportText()) }
                 }
             } finally {

@@ -1153,7 +1153,7 @@ internal fun SourcesCard(
     val summary = listOfNotNull(
         kitabCount.takeIf { it > 0 }?.let { "$it kitab" },
         items.count { it.url?.contains("tafsir.app") == true || it.url?.contains("quran.com") == true || it.title.startsWith("Tafsir") }.takeIf { it > 0 }?.let { "$it tafsir" },
-        items.count { it.url?.contains("nu.or.id") == true }.takeIf { it > 0 }?.let { "$it NU Online" }
+        items.count { it.url?.contains("nu.or.id") == true }.takeIf { it > 0 }?.let { "NU Online" }
     ).joinToString(" · ").ifBlank { "${items.size} rujukan" }
 
     Row(

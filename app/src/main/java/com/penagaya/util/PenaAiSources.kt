@@ -94,6 +94,14 @@ object PenaAiSources {
         @Volatile private var closedUntil = 0L
         private const val MAX_STREAK = 6
         private const val REST = 40_000L
+        private const val LONG_REST = 5 * 60_000L
+        /** Sudah berapa kali beristirahat tanpa satu pun permintaan diterima sesudahnya. */
+        private var rests = 0
+        @Volatile private var lastRefusal = 0L
+        @Volatile private var askedPause = 0
+
+        /** Baru saja ditolak (tiga menit terakhir) atau sedang beristirahat. */
+        fun troubled(now: Long = System.currentTimeMillis()) = restLeft(now) > 0 || (lastRefusal > 0 && now - lastRefusal < 180_000L)
 
         /** Sisa waktu istirahat (ms) karena Turath terus menolak; 0 = siap dipakai. */
         fun restLeft(now: Long = System.currentTimeMillis()): Long = (closedUntil - now).coerceAtLeast(0L)
@@ -120,20 +128,29 @@ object PenaAiSources {
 
         fun record(code: Int, retryAfter: Int?, attempt: Int) {
             sent.incrementAndGet()
-            if (code != 429) { synchronized(this) { streak = 0 }; return }
+            if (code != 429) { synchronized(this) { streak = 0; rests = 0 }; return }
             refused.incrementAndGet()
+            val now = System.currentTimeMillis()
+            lastRefusal = now
+            retryAfter?.let { askedPause = maxOf(askedPause, it) }
             synchronized(this) {
                 // Terus ditolak: jangan menghabiskan menit demi menit untuk mencoba; istirahat dulu lalu mulai lagi
-                if (++streak >= MAX_STREAK) { streak = 0; closedUntil = System.currentTimeMillis() + REST }
+                // Sesudah beristirahat, satu penolakan saja cukup untuk tahu jatahnya belum pulih.
+                val asked = (retryAfter ?: 0) * 1_000L
+                if (++streak >= MAX_STREAK || (rests > 0 && now >= closedUntil) || asked > 45_000L) {
+                    streak = 0; rests++
+                    closedUntil = maxOf(closedUntil, now + maxOf(if (rests > 1) LONG_REST else REST, asked.coerceAtMost(3_600_000L)))
+                }
             }
             val pause = (retryAfter?.coerceIn(1, 30) ?: if (attempt == 0) 6 else 15) * 1_000L
             pausedUntil = maxOf(pausedUntil, System.currentTimeMillis() + pause)
         }
 
-        fun reset() { sent.set(0); refused.set(0) }
-        internal fun reopen() { synchronized(this) { streak = 0; closedUntil = 0L; pausedUntil = 0L } }
+        fun reset() { sent.set(0); refused.set(0); askedPause = 0 }
+        fun refusals() = refused.get()
+        internal fun reopen() { synchronized(this) { streak = 0; rests = 0; closedUntil = 0L; pausedUntil = 0L; lastRefusal = 0L } }
         /** Untuk laporan uji mutu. */
-        fun summary() = "Turath: ${sent.get()} permintaan, ${refused.get()} ditolak"
+        fun summary() = "Turath: ${sent.get()} permintaan, ${refused.get()} ditolak" + (if (askedPause > 0) " (diminta jeda $askedPause dtk)" else "")
     }
 
     private fun fetchOnce(u: String): Triple<Int, String, Int?> {
@@ -385,7 +402,7 @@ object PenaAiSources {
         "الشوكاني", "ابن الوزير", "جمال الدين القاسمي"
     )
 
-    private const val CAT_AKIDAH = 1
+    internal const val CAT_AKIDAH = 1
     private const val CAT_FIRAQ = 2
     /** Ushul fikih, kaidah fikih, fikih empat mazhab & umum, masail, peradilan, waris, fatwa. */
     private val CATS_FIKIH = setOf(11, 12) + (14..22)
@@ -420,6 +437,7 @@ object PenaAiSources {
         8601, 8206, 323, 11213, 1427,   // al-Barbahari, Ibnu Baththah, as-Sunnah (Abdullah), as-Sijzi, Dzamm al-Kalam
         3976, 13022, 6487, 6475,        // Ibnu Mandah, Ibnu Syaikh al-Hazzamin, risalah itsbat al-istiwa'
         6446, 14088,                    // al-Hujjah fi Bayan al-Mahajjah (at-Taimi), al-I'tiqad al-Khalish (Ibnu al-'Aththar)
+        20879,                          // al-Jami' li 'Ulum al-Imam Ahmad, bagian akidah (himpunan modern)
         9680, 9118,                     // Umm al-Qura & memoar politik: bukan rujukan keagamaan
         132, 151140         // Fadhl 'Ilm as-Salaf (Ibnu Rajab): isinya akidah walau dikatalogkan sebagai akhlak
     )
@@ -492,6 +510,41 @@ object PenaAiSources {
     internal fun toArabicDigits(s: String) = s.map { if (it in '0'..'9') '٠' + (it - '0') else it }.joinToString("")
 
     /** Sumber berlabel untuk penanda {{NUKIL}}. */
+    /** Tokoh yang tidak dipakai, bila dikutip DI DALAM teks kitab lain ("وقال الشوكاني في تحفة الذاكرين"). */
+    private val BANNED_VOICES = listOf("ابن تيميه", "ابن القيم", "ابن قيم الجوزيه", "الشوكاني", "الالباني", "ابن باز", "ابن عثيمين", "محمد بن عبد الوهاب", "جمال الدين القاسمي")
+
+    internal fun bannedVoice(arabic: String): Boolean = (" " + wordKey(arabic) + " ").let { t -> BANNED_VOICES.any { " $it " in t || " و$it " in t } }
+
+    private val SENTENCE_END = Regex("""(?<=[.؟!؛\n])\s*""")
+
+    /** Bagian yang menukil tokoh terlarang dilewati saat teks kitab diberikan ke AI. */
+    internal fun withoutBannedVoices(text: String): String =
+        if (!bannedVoice(text)) text else text.split(SENTENCE_END).filterNot { bannedVoice(it) }.joinToString(" ")
+
+    private fun loose(words: String) = words.map { if (it == ' ') "\\s+" else if (it == 'ا' || it == 'أ') "[اأإآ][\\p{M}ـ]*" else "$it[\\p{M}ـ]*" }.joinToString("")
+    private val SANAD = Regex("(?:[(\\[][٠-٩0-9]+[)\\]]\\s*)?(?:${listOf("حدثنا", "حدثني", "أخبرنا", "أخبرني").joinToString("|") { loose(it) }})[\\s\\S]{0,900}?(?=(?:" +
+        listOf("قال رسول الله", "سمعت رسول الله", "سمعت النبي", "قال النبي", "عن النبي", "أن النبي", "أن رسول الله", "عن رسول الله").joinToString("|") { loose(it) } + "))")
+
+    /** Rantai perawi dihapus dari teks hadis yang diberikan ke AI, agar yang disalin dan diterjemahkan matannya saja. */
+    internal fun withoutSanad(text: String): String = SANAD.replace(text, "… ").trim()
+
+    /** Kalimat utuh dari halaman kitab yang layak dinukil (60–450 huruf, tanpa tokoh terlarang dan tanpa sanad). */
+    internal fun sentences(page: String): List<String> {
+        val out = mutableListOf<String>()
+        val cur = StringBuilder()
+        fun flush() { cur.toString().trim().takeIf { it.isNotEmpty() }?.let { out += it }; cur.setLength(0) }
+        for (part in page.split(SENTENCE_END)) {
+            if (cur.isNotEmpty() && cur.length + part.length > 450) flush()
+            if (cur.isNotEmpty()) cur.append(' ')
+            cur.append(part.trim())
+            if (cur.length >= 120) flush()
+        }
+        flush()
+        return out.map { cleanQuote(it) }.filter { t ->
+            t.length in 60..450 && !bannedVoice(t) && !SANAD.containsMatchIn(t) && t.none { it in 'A'..'z' } && wordKey(t).split(' ').size >= 8
+        }
+    }
+
     data class Labeled(val citation: String, val text: String, val url: String?)
 
     // Penanda lengkap "{{NUKIL K3|…}}", juga yang lupa ditutup (berakhir di ujung baris/tanda "}")
@@ -573,6 +626,7 @@ object PenaAiSources {
             val order = listOfNotNull(labeled[label]?.let { label to it }) + labeled.filterKeys { it != label }.toList()
             for ((_, src) in order) {
                 val exact = exactQuote(src.text, quote) ?: continue
+                if (bannedVoice(exact)) break
                 val translation = m.groups[3]?.value?.trim()
                 return@replace "$BLOCK_START${placeCitation(exact, translation, src.citation)}$BLOCK_END"
             }
@@ -644,6 +698,8 @@ object PenaAiSources {
             if (!authorAllowedIn(author, o.optInt("cat_id")) || !bookAllowed(o.optInt("book_id"))) return@mapNotNull null
             val text = cleanIbarat(stripHtml(withoutFootnotes(o.optString("text").ifBlank { o.optString("snip") })))
             if (text.length < 40) return@mapNotNull null
+            // Halaman tanpa nomor = kata pengantar penyunting, bukan tulisan pengarang kitab
+            if (meta.optString("page").let { it.isBlank() || it == "null" }) return@mapNotNull null
             KitabHit(
                 o.optInt("book_id"), meta.optInt("page_id"), meta.optString("book_name"), author, o.optInt("author_id"),
                 meta.optString("vol"), meta.optString("page"), text.take(1400),
@@ -726,10 +782,39 @@ object PenaAiSources {
         }
     }
 
+    @Volatile private var prunedAt = 0L
+
+    /** Hasil pencarian disimpan di cache HP agar pertanyaan serupa tidak memakan jatah lagi; yang lama dibuang. */
+    private fun pruneSearches(context: Context) {
+        val now = System.currentTimeMillis()
+        if (now - prunedAt < 10 * 60_000L) return
+        prunedAt = now
+        runCatching {
+            val files = cacheFile(context, "x").parentFile?.listFiles { f -> f.name.startsWith("k_") }.orEmpty().sortedByDescending { it.lastModified() }
+            var size = 0L
+            files.forEach { f -> size += f.length(); if (size > 25_000_000L || now - f.lastModified() > 30L * 24 * 3_600_000L) f.delete() }
+        }
+    }
+
+    /** Frasa yang lebih longgar bila frasa utuh (tiga kata atau lebih) tidak ditemukan: buang kata terakhir, lalu kata pertama. */
+    internal fun looserPhrases(query: String): List<String> {
+        val w = query.trim().split(Regex("""\s+""")).filter { it.isNotBlank() }
+        if (w.size < 3) return emptyList()
+        return listOf(w.take(2), w.takeLast(2)).map { it.joinToString(" ") }.filter { it.length >= 6 }.distinct()
+    }
+
+    /** Semua kata harus muncul di satu halaman, jadi frasa panjang sering kosong; coba juga potongan dua katanya. */
+    suspend fun searchLoose(context: Context, query: String, catId: Int?): List<KitabHit> {
+        searchKitab(context, query, catId).takeIf { it.isNotEmpty() }?.let { return it }
+        for (q in looserPhrases(query)) searchKitab(context, q, catId).takeIf { it.isNotEmpty() }?.let { return it }
+        return emptyList()
+    }
+
     suspend fun searchKitab(context: Context, query: String, catId: Int? = null, strict: Boolean = false, bookId: Int? = null): List<KitabHit> = coroutineScope {
         val q = URLEncoder.encode(query, "UTF-8")
         val cat = catId?.let { "&cat_id=$it" }.orEmpty() + bookId?.let { "&book_id=$it" }.orEmpty()
-        val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3$cat"), "k_${catId ?: 0}_${bookId ?: 0}_$q", persist = false)
+        val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3$cat"), "k_${catId ?: 0}_${bookId ?: 0}_$q")
+        pruneSearches(context)
         val hits = parseTurath(raw)
         val deaths = hits.map { it.authorId }.distinct()
             .map { id -> async { id to deathYear(context, id) } }.awaitAll().toMap()

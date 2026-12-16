@@ -131,6 +131,7 @@ object PenaUji {
     )
     /** Bukan Wahabi, tetapi tidak dipakai sebagai rujukan (diperiksa di daftar sumber dan baris rujukan). */
     private val NOT_USED = listOf("الشوكاني", "ابن الوزير", "جمال الدين القاسمي", "Syaukani", "Syawkani", "Ibnu al-Wazir", "Jamaluddin al-Qasimi")
+    private val GAVE_UP = Regex("""(?i)rujukan[^.\n]{0,120}(belum|tidak)\s+(tersedia|memadai|ditemukan|cukup|sepenuhnya|mencakup|tercakup)""")
     private val ITALIC = Regex("""(?<![\p{L}\p{N}*])\*\S[^*\n]{0,160}\*(?![\p{L}\p{N}*])""")
 
     /** Huruf kecil tanpa tanda transliterasi: "Taʾwīl", "ta'wil", dan "TAWIL" dianggap sama. */
@@ -149,13 +150,20 @@ object PenaUji {
         if (case.mode.religious) {
             checks += Check("Qaul ulama ≥ 2 kitab", qaul >= 2, "dinukil $qaul dari $pool sumber yang dibaca")
         }
+        if (case.mode.religious) {
+            val lines0 = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val orphan = lines0.withIndex().any { (i, l) -> l.startsWith("Artinya:") && lines0.getOrNull(i - 1).orEmpty().none { it in '\u0621'..'\u064A' } }
+            checks += Check("Terjemah disertai teks Arabnya", !orphan)
+            val gaveUp = GAVE_UP.find(body)
+            checks += Check("Rujukan kitab ditemukan", gaveUp == null, gaveUp?.value?.take(90).orEmpty())
+        }
         if (case.ayat) checks += Check("Memuat ayat dari mushaf", body.contains("{{AYAT"))
         val raw = Regex("""\{\{\s*(NUKIL|KHUTBAH|[KTH]\d)""").find(body)
             ?: Regex("""\}\}""").find(body.replace(Regex("""\{\{[^{}]*\}\}"""), ""))
         checks += Check("Tanpa penanda mentah", raw == null, raw?.value.orEmpty())
         val broken = PenaAi.BROKEN_WORD.find(body)
         checks += Check("Tidak ada kata rusak", broken == null, broken?.let { body.substring((it.range.first - 12).coerceAtLeast(0), (it.range.last + 12).coerceAtMost(body.length)) }.orEmpty())
-        val warn = listOf("belum dapat dicocokkan", "Draf belum selesai", "pemeriksaan dukungan sumber").firstOrNull { body.contains(it) }
+        val warn = listOf("belum dapat dicocokkan", "Draf belum selesai", "pemeriksaan dukungan sumber", "situs kitab sedang membatasi").firstOrNull { body.contains(it) }
         checks += Check("Pemeriksaan sumber tuntas", warn == null, warn.orEmpty())
         val arabicLines = lines.filter { ARABIC.containsMatchIn(it) }
         val wahhabi = WAHHABI.firstOrNull { w -> sources.contains(w, ignoreCase = true) || arabicLines.any { it.contains(w) } }
@@ -181,7 +189,7 @@ object PenaUji {
             Mode.KULTUM -> checks += Check("Naskah lisan (menyapa jamaah)",
                 Regex("""(?i)assalamu|السلام عليكم|السَّلَامُ عَلَيْكُمْ|jamaah|hadirin|saudara""").containsMatchIn(body))
             Mode.JAWAB -> {
-                val first = lines.firstOrNull().orEmpty()
+                val first = lines.firstOrNull { !it.startsWith("{{AYAT") }.orEmpty()
                 checks += Check("Langsung menjawab (bukan judul artikel)", first.length >= 60 || first.lastOrNull() in listOf('.', ':', '?'), first.take(60))
             }
             Mode.LAPKIN -> checks += Check("Tanpa teks Arab", arabicLines.isEmpty())
@@ -209,6 +217,36 @@ object PenaUji {
         val text = PenaAi.withoutSources(answer).lowercase()
         val hit = words.count { it in text }
         return listOf(Check("Membahas poin kedua jawaban sebelumnya", words.isNotEmpty() && hit >= minOf(2, words.size), "butir 2: ${item.take(80)}"))
+    }
+
+    private const val MAX_WAIT = 45 * 60_000L
+
+    /** Situs kitab membatasi jumlah permintaan; uji menunggu sampai dibuka lagi agar yang dinilai mutu jawaban, bukan jaringan. */
+    private suspend fun waitForSources(onStage: (String) -> Unit) {
+        val pace = PenaAiSources.TurathPace
+        val until = System.currentTimeMillis() + MAX_WAIT
+        while (pace.restLeft() > 0 && System.currentTimeMillis() < until) {
+            val left = pace.restLeft() / 1000
+            onStage("Menunggu situs kitab: ${left / 60}:${(left % 60).toString().padStart(2, '0')}")
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+
+    /** [run], tetapi sabar: menunggu situs kitab, dan mengulang bila gagal karena jaringan atau penolakan situs kitab. */
+    suspend fun runPatient(context: Context, keys: PenaAi.Keys, case: Case, onStage: (String) -> Unit): Result {
+        if (case.mode.religious) waitForSources(onStage)
+        var r = run(context, keys, case, onStage)
+        var tries = 0
+        while (!r.ok && tries < 3) {
+            val offline = r.error?.contains("koneksi internet") == true || r.error?.contains("tidak dapat dihubungi") == true
+            val refused = case.mode.religious && PenaAiSources.TurathPace.refusals() > 0
+            if (!offline && !refused) break
+            tries++
+            if (offline) { onStage("Menunggu jaringan…"); kotlinx.coroutines.delay(10_000) }
+            if (case.mode.religious) waitForSources(onStage)
+            r = run(context, keys, case, onStage).let { it.copy(diag = "${it.diag} · diulang $tries kali") }
+        }
+        return r
     }
 
     /** Jalankan satu soal lewat alur yang sama dengan obrolan Pena AI. */
