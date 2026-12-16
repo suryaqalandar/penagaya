@@ -1384,7 +1384,7 @@ object PenaAi {
         return (lines.take(at) + listOf("", block.trim(), "") + lines.drop(at)).joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
-    /** Rapikan sisa tanda tulis model: *miring*/**tebal**, penanda ayat di tengah kalimat, dan potongan kata yang menempel pada penanda. */
+    /** Rapikan sisa tanda tulis model: tanda miring dan tebal, penanda ayat di tengah kalimat, dan potongan kata yang menempel pada penanda. */
     internal fun tidyFormat(text: String): String {
         val plain = text.replace(Regex("""(?<![\p{L}\p{N}*])\*{1,2}(?=\S)([^*\n]{1,160}?)(?<=\S)\*{1,2}(?![\p{L}\p{N}*])"""), "$1")
             .replace(Regex("""(?m)^\p{L}{1,4}(?=\{\{\s*AYAT)"""), "")
