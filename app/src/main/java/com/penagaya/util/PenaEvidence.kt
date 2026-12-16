@@ -10,9 +10,17 @@ internal object PenaEvidence {
     data class Finding(val claim: String, val query: String, val replacement: String)
 
     private val consensus = Regex("""\b(ijma[’'ʿk]?|sepakat|konsensus)\b""", RegexOption.IGNORE_CASE)
-    private val consensusEvidence = Regex("""أجمع|إجماع|اتفق العلماء|لا خلاف|ijmak|ijma['’]|konsensus""", RegexOption.IGNORE_CASE)
+    private val consensusEvidence = Regex("""أجمع|إجماع|الاجماع|اتفق العلماء|اتفقوا|لا خلاف|ijmak|ijma['’]|konsensus""", RegexOption.IGNORE_CASE)
     // Hanya klaim KUAT yang diperiksa: ijmak dan kepastian kesahihan/nisbat. "berkata"/"bersabda" biasa tidak.
-    private val attribution = Regex("""\b(sahih|shahih|pasti|terbukti|dipastikan|tidak diragukan)\b""", RegexOption.IGNORE_CASE)
+    // "Shahih al-Bukhari" adalah nama kitab, dan "pasti" dalam nasihat bukan klaim nisbat.
+    private val attribution = Regex(
+        """\b(?:hadis|riwayat|sanad|atsar)\w*\b[^.\n]{0,60}\b(?:sahih|shahih)\b(?!\s+(?:al|muslim|bukhari|ibn|sunan|\())|""" +
+            """\b(?:pasti|terbukti|dipastikan|tidak diragukan)\b[^.\n]{0,40}\b(?:ucapan|perkataan|sabda|berasal|diriwayatkan|sahih|shahih)\b""",
+        RegexOption.IGNORE_CASE)
+
+    /** Nukilan Arab di jawaban sendiri sudah memuat pernyataan ijmak → klaim ijmak tidak diberi keterangan. */
+    internal fun quotesConsensus(body: String): Boolean = consensusEvidence.containsMatchIn(
+        body.lines().filter { l -> l.any { it in '\u0600'..'\u06FF' } }.joinToString("\n").replace(Regex("[\u064B-\u0652\u0670]"), ""))
 
     /** Baris prosa Indonesia saja; teks Arab, baris "Artinya:", blok ayat/nukilan dan rujukan tidak pernah disentuh. */
     internal fun isProse(text: String): Boolean {
@@ -87,7 +95,7 @@ internal object PenaEvidence {
             Arab alternatif berupa penggalan khas, nama bab atau tokoh. Lewati pengantar, judul dan nasihat umum.
             Balas JSON {"klaim":[{"kalimat":"...","status":"...","id":"K1","petikan":"...","cari":"..."}]}.
         """.trimIndent()
-        val raw = PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("jawaban", body).put("sumber", evidence))
+        val raw = PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("jawaban", body).put("sumber", evidence), json = true)
         val rows = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).getJSONArray("klaim")
         val issues = mutableListOf<Finding>()
         val covered = mutableListOf<String>()
@@ -104,7 +112,8 @@ internal object PenaEvidence {
         body.lines().flatMap { it.split(Regex("""(?<=[.!?])\s+""")) }.map(String::trim)
             .filter { isProse(it) && needsEvidence(it) && covered.none { c -> it.contains(c) || c.contains(it) } }
             .forEach { issues += assess(it, "kurang", null, "", "")!! }
-        return issues
+        val proven = quotesConsensus(body)
+        return issues.filterNot { proven && consensus.containsMatchIn(it.claim) && !attribution.containsMatchIn(it.claim) }
     }
 
     internal fun retryQueries(findings: List<Finding>): List<String> =

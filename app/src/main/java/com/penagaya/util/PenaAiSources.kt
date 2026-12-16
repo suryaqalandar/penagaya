@@ -393,6 +393,13 @@ object PenaAiSources {
         6659, 17551, 6661,  // kitab pujian untuk Ibnu Taimiyyah
         9568, 7318, 9647, 17616, // cetakan dengan ta'liq, ringkasan, atau penilaian Al-Albani
         11098,              // Tathhir al-I'tiqad
+        // Kitab polemik Atsari yang menolak takwil Asy'ariyah: bukan Wahabi, tetapi bertentangan dengan bingkai akidah Pena AI
+        730, 22921,                     // Ibthal at-Ta'wilat
+        7350, 6463, 12444,              // al-'Arsy & al-'Uluw (adz-Dzahabi), al-'Arsy (Ibnu Abi Syaibah)
+        132403, 1318, 7546, 6467,       // Shifat Rabb al-'Alamin, al-Iqtishad (al-Maqdisi), Tahrim an-Nazhar
+        8680, 18091, 13023, 18089,      // ad-Darimi: Naqdh & ar-Radd 'ala al-Jahmiyyah
+        8601, 8206, 323, 11213, 1427,   // al-Barbahari, Ibnu Baththah, as-Sunnah (Abdullah), as-Sijzi, Dzamm al-Kalam
+        3976, 13022, 6487, 6475,        // Ibnu Mandah, Ibnu Syaikh al-Hazzamin, risalah itsbat al-istiwa'
         132, 151140         // Fadhl 'Ilm as-Salaf (Ibnu Rajab): isinya akidah walau dikatalogkan sebagai akhlak
     )
 
@@ -452,7 +459,7 @@ object PenaAiSources {
     data class Labeled(val citation: String, val text: String, val url: String?)
 
     // Penanda lengkap "{{NUKIL K3|…}}", juga yang lupa ditutup (berakhir di ujung baris/tanda "}")
-    private val NUKIL_TAG = Regex("""\{\{\s*NUKIL\s+([KTH]\d+)\s*[|:]\s*([^\n}]*?)\s*(?:\}\}|\}|(?=\n)|$)""")
+    private val NUKIL_TAG = Regex("""\{\{\s*NUKIL\s+([KTH]\d+)\s*[|:]\s*([^{}]{1,2500}?(?=\s*\}\})|[^\n{}]*?)\s*(?:\}\}|\}|(?=\n)|$)""")
 
     /**
      * Cari [quote] di halaman [page] (abaikan harakat/ejaan) dan kembalikan potongan ASLI halaman itu,
@@ -468,12 +475,33 @@ object PenaAiSources {
     // Bandingkan kata berurutan; pertahankan posisi agar teks hasil berasal dari halaman asli.
     private val quoteWord = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}ـ]*""")
     private val vocalization = Regex("""[\p{M}ـ]""")
-    private fun comparisonWord(word: String) = word.replace(vocalization, "")
+    private val footnoteDigits = Regex("""(?<=\p{L})[٠-٩0-9]{1,3}$""") // nomor catatan kaki yang menempel: "بفائت١"
+    private fun comparisonWord(word: String) = word.replace(vocalization, "").replace(footnoteDigits, "")
         .replace(Regex("[أإآٱ]"), "ا").replace('ى', 'ي').replace('ة', 'ه')
     private fun wordKey(text: String) = quoteWord.findAll(text).joinToString(" ") { comparisonWord(it.value) }
     private val negators = setOf("لا", "لم", "لن", "ليس", "ما", "غير")
 
-    internal fun locate(page: String, quote: String): String? {
+    internal fun locate(page: String, quote: String): String? = locateRange(page, quote)?.let { page.substring(it.first, it.last + 1) }
+
+    /** Teks untuk dipasang: persis dari halaman, kurung pembuka/penutup yang terpotong diikutkan, nomor catatan kaki dibuang. */
+    internal fun exactQuote(page: String, quote: String): String? {
+        val r = locateRange(page, quote) ?: return null
+        var start = r.first; var end = r.last + 1
+        for ((open, close) in listOf('(' to ')', '﴿' to '﴾', '[' to ']', '«' to '»')) {
+            val part = page.substring(start, end)
+            var depth = 0; var openerMissing = false
+            for (c in part) { if (c == open) depth++ else if (c == close) { if (depth == 0) openerMissing = true else depth-- } }
+            if (openerMissing && start > 0 && page[start - 1] == open) start--
+            if (depth > 0) {
+                // penutupnya hanya beberapa huruf lagi: ikutkan sampai penutup
+                val i = page.indexOf(close, end)
+                if (i in end..(end + 2)) end = i + 1
+            }
+        }
+        return page.substring(start, end).replace(Regex("""(?<=[\p{L}\p{M}])[٠-٩]{1,2}(?=[\s.,،؛:)]|$)"""), "")
+    }
+
+    private fun locateRange(page: String, quote: String): IntRange? {
         val wanted = quoteWord.findAll(quote).map { comparisonWord(it.value) }.toList()
         if (wanted.size < 3) return null
         val tokens = quoteWord.findAll(page).toList()
@@ -481,7 +509,7 @@ object PenaAiSources {
         for (i in 0..(words.size - wanted.size)) {
             if (words.getOrNull(i - 1) in negators) continue
             if (!wanted.indices.all { words[i + it] == wanted[it] }) continue
-            return page.substring(tokens[i].range.first, tokens[i + wanted.lastIndex].range.last + 1)
+            return tokens[i].range.first..tokens[i + wanted.lastIndex].range.last
         }
         return null
     }
@@ -508,7 +536,7 @@ object PenaAiSources {
             val label = m.groupValues[1]; val quote = m.groupValues[2].trim()
             val order = listOfNotNull(labeled[label]?.let { label to it }) + labeled.filterKeys { it != label }.toList()
             for ((_, src) in order) {
-                val exact = locate(src.text, quote) ?: continue
+                val exact = exactQuote(src.text, quote) ?: continue
                 val translation = m.groups[3]?.value?.trim()
                 return@replace "$BLOCK_START${placeCitation(exact, translation, src.citation)}$BLOCK_END"
             }
@@ -519,7 +547,10 @@ object PenaAiSources {
         val bare = BARE_TAG.replace(out) { m -> unresolved += "(penanda ${m.groupValues[1]} tanpa teks Arab)"; "" }
         // Penanda karangan AI ("NUKIL 1", "NUKILAN 2: …", "{{NUKIL al-Umm}}") dibuang; teks Arab di bawahnya tetap diperiksa
         val cleaned = JUNK_TAG.replace(bare) { m -> unresolved += "(penanda tidak sah: ${m.value.trim().take(40)})"; "" }
-        return NukilResult(onOwnLines(cleaned).replace(Regex("\n{3,}"), "\n\n"), unresolved)
+        // Sisa "}}" yatim dan "Artinya:" di bawah ayat (terjemah Kemenag sudah dipasang aplikasi) dibuang
+        val tidy = Regex("""\{\{[^{}\n]*\}\}|\}\}""").replace(cleaned) { if (it.value.startsWith("{{")) it.value else "" }
+            .replace(Regex("""(\{\{\s*AYAT[^}]*\}\})[ \t]*\n\s*Artinya:[^\n]*"""), "$1")
+        return NukilResult(onOwnLines(tidy).replace(Regex("\n{3,}"), "\n\n"), unresolved)
     }
 
     private val JUNK_TAG = Regex("""(?im)^[ \t]*(?:\{\{\s*)?NUKIL(?:AN)?\b[^\n|]*$""")

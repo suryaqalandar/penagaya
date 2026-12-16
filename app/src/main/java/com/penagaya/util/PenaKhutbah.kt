@@ -55,12 +55,58 @@ object PenaKhutbah {
     fun hasTags(text: String) = TAG.containsMatchIn(text)
 
     /** Ganti penanda khutbah dengan teks Arab bakunya (penanda ayat di dalamnya diisi dari mushaf seperti biasa). */
-    fun expand(text: String): String = TAG.replace(text) { m ->
+    fun expand(text: String): String = TAG.replace(ownLines(text)) { m ->
         val second = m.groupValues[2] == "II" || m.groupValues[2] == "2"
         when (m.groupValues[1].uppercase()) {
             "PEMBUKA" -> if (second) PEMBUKA_2 else PEMBUKA_1
             else -> if (second) PENUTUP_2 else PENUTUP_1
         }
+    }
+
+    /** Penanda yang menempel pada kalimat dipindah ke barisnya sendiri, agar Arab dan Latin tidak sebaris. */
+    private fun ownLines(text: String): String {
+        if (!hasTags(text)) return text
+        return text.replace(Regex("""(?<=[^\n\s])[ \t]*(\{\{\s*KHUTBAH[^}]*\}\})""", RegexOption.IGNORE_CASE), "\n$1")
+            .replace(Regex("""(\{\{\s*KHUTBAH[^}]*\}\})[ \t]*(?=[^\n\s])""", RegexOption.IGNORE_CASE), "$1\n\n")
+    }
+
+    private fun has(text: String, label: String) = text.contains(label, ignoreCase = true)
+    private fun hasTag(text: String, part: String, second: Boolean) = TAG.findAll(text).any {
+        it.groupValues[1].equals(part, true) && (it.groupValues[2] in setOf("II", "ii", "2")) == second
+    }
+
+    /** Label dan penanda rukun yang belum ada di naskah. */
+    internal fun missingParts(text: String): List<String> = buildList {
+        if (!has(text, "KHUTBAH PERTAMA")) add("label KHUTBAH PERTAMA")
+        if (!hasTag(text, "PEMBUKA", false)) add("{{KHUTBAH PEMBUKA I}}")
+        if (!hasTag(text, "PENUTUP", false)) add("{{KHUTBAH PENUTUP I}}")
+        if (!has(text, "KHUTBAH KEDUA")) add("label KHUTBAH KEDUA")
+        if (!hasTag(text, "PEMBUKA", true)) add("{{KHUTBAH PEMBUKA II}}")
+        if (!hasTag(text, "PENUTUP", true)) add("{{KHUTBAH PENUTUP II}}")
+    }
+
+    /** Pengaman terakhir: rukun yang tetap tidak ditulis AI dipasang aplikasi, sehingga khutbah selalu sah dibawakan. */
+    internal fun complete(text: String): String {
+        if (missingParts(text).isEmpty()) return text
+        val secondLabel = Regex("""(?im)^[ \t]*KHUTBAH KEDUA[ \t]*:?[ \t]*$""")
+        val at = secondLabel.find(text)
+        var first = (if (at == null) text else text.substring(0, at.range.first)).trim()
+        var second = if (at == null) "" else text.substring(at.range.last + 1).trim()
+        if (!has(first, "KHUTBAH PERTAMA")) {
+            val tag = TAG.find(first)?.range?.first
+            val cut = tag ?: first.indexOf('\n').let { if (it < 0) 0 else it }
+            first = first.substring(0, cut).trim() + "\n\nKHUTBAH PERTAMA\n\n" + first.substring(cut).trim()
+        }
+        if (!hasTag(first, "PEMBUKA", false)) {
+            val i = first.indexOf("KHUTBAH PERTAMA", ignoreCase = true) + "KHUTBAH PERTAMA".length
+            first = first.substring(0, i) + "\n\n{{KHUTBAH PEMBUKA I}}\n\n" + first.substring(i).trim()
+        }
+        if (!hasTag(first, "PENUTUP", false)) first += "\n\n{{KHUTBAH PENUTUP I}}"
+        if (second.isEmpty() || (TAG.replace(second, "").isBlank())) second = second.ifEmpty { "{{KHUTBAH PEMBUKA II}}" } +
+            "\n\nMa'asyiral muslimin rahimakumullah,\n\nMarilah kita tingkatkan ketakwaan kepada Allah Subhanahu wa Ta'ala, dan kita amalkan pesan khutbah tadi dalam kehidupan kita."
+        if (!hasTag(second, "PEMBUKA", true)) second = "{{KHUTBAH PEMBUKA II}}\n\n$second"
+        if (!hasTag(second, "PENUTUP", true)) second += "\n\n{{KHUTBAH PENUTUP II}}"
+        return first.trim() + "\n\nKHUTBAH KEDUA\n\n" + second.trim()
     }
 
     const val RULE = """KHUTBAH JUMAT (WAJIB diikuti bila diminta khutbah Jumat, atau "khutbah pertama dan kedua"):

@@ -34,7 +34,7 @@ class PenaAiTest {
     @Test fun urutanModelCadangan() {
         val names = listOf("models/gemini-3.0-flash", "models/gemini-2.5-flash", "models/gemini-3.5-flash-preview-09",
             "models/gemini-3.0-flash-lite", "models/gemini-3.0-pro", "models/gemini-2.0-flash")
-        assertEquals(listOf("gemini-3.5-flash-preview-09", "gemini-3.0-flash", "gemini-3.0-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"), PenaAi.rankModels(names))
+        assertEquals(listOf("gemini-3.5-flash-preview-09", "gemini-3.0-flash", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.0-flash-lite"), PenaAi.rankModels(names))
     }
 
     @Test fun modelPenggantiDariPesan404() {
@@ -455,5 +455,70 @@ class PenaAiTest {
         assertEquals("Memeriksa jawaban…", PenaAi.simpleStage("Membetulkan nukilan yang ternyata ayat…"))
         assertEquals("Memeriksa jawaban…", PenaAi.simpleStage("Merapikan rujukan ganda…"))
         assertEquals("Menyunting…", PenaAi.simpleStage("Menyunting bagian yang diminta…"))
+    }
+
+    @Test fun rencanaCacatTetapTerbaca() {
+        // titik dua hilang dan escape salah, seperti pada laporan uji 16 Des 2026
+        val a = PenaAi.parsePlan("""{"jenis": "jawab", "bidang": "tafsir", "hukum" false, "ayat": ["94:5-6"], "tafsir": ["94:5-6"], "rujukan": [{"kitab": "تفسير القرطبي", "pengarang": "القرطبي", "cari": "لن يغلب عسر"}], "kitab": ["النكرة إذا أعيدت"], "hadis": []}""")
+        assertEquals("tafsir", a.optString("bidang")); assertEquals("94:5-6", a.optJSONArray("ayat")!!.getString(0))
+        assertEquals("تفسير القرطبي", a.optJSONArray("rujukan")!!.getJSONObject(0).optString("kitab"))
+        assertEquals("لن يغلب عسر", a.optJSONArray("rujukan")!!.getJSONObject(0).optString("cari"))
+        assertEquals("النكرة إذا أعيدت", a.optJSONArray("kitab")!!.getString(0))
+        val b = PenaAi.parsePlan("""{"jenis": "khutbah", "ayat": ["2:183"], "kitab": ["فضل رمضان", "استقبال \\064"], "hadis": ["من صام رمضان"]}""")
+        assertEquals("2:183", b.optJSONArray("ayat")!!.getString(0))
+        assertTrue(PenaAi.planIsEmpty(org.json.JSONObject("""{"jenis":"kultum","ayat":[],"kitab":[]}""")))
+    }
+
+    @Test fun khutbahTerpotongTetapLengkapRukunnya() {
+        val cut = "Menjaga Lisan\n\n{{KHUTBAH PEMBUKA I}}Ma'asyiral muslimin,\n\nLisan adalah nikmat."
+        assertTrue(PenaKhutbah.missingParts(cut).size >= 4)
+        val full = PenaKhutbah.complete(cut)
+        assertEquals(emptyList<String>(), PenaKhutbah.missingParts(full))
+        assertTrue(full, full.startsWith("Menjaga Lisan\n\nKHUTBAH PERTAMA"))
+        val text = PenaKhutbah.expand(full)
+        assertTrue(text, !text.contains("الْمُتَّقُونَ.Ma"))
+        assertTrue(text.indexOf("Lisan adalah nikmat") < text.indexOf("KHUTBAH KEDUA"))
+        assertTrue(text.contains("اغْفِرْ لِلْمُؤْمِنِينَ"))
+        val ok = "J\n\nKHUTBAH PERTAMA\n{{KHUTBAH PEMBUKA I}}\na\n{{KHUTBAH PENUTUP I}}\n\nKHUTBAH KEDUA\n{{KHUTBAH PEMBUKA II}}\nb\n{{KHUTBAH PENUTUP II}}"
+        assertEquals(ok, PenaKhutbah.complete(ok))
+    }
+
+    @Test fun nukilanBerkurungUtuhDanTanpaNomorCatatanKaki() {
+        val page = "فصل (وَيُبَادِرُ بِالْفَائِتِ) الَّذِي عَلَيْهِ وُجُوبًا. ويبادر من مر بفائت١ وجوبا إن فات بلا عذر"
+        assertEquals("(وَيُبَادِرُ بِالْفَائِتِ) الَّذِي عَلَيْهِ وُجُوبًا", PenaAiSources.exactQuote(page, "ويبادر بالفائت الذي عليه وجوبا"))
+        val q = PenaAiSources.exactQuote(page, "ويبادر من مر بفائت وجوبا إن فات")!!
+        assertEquals("ويبادر من مر بفائت وجوبا إن فات", q)
+        assertTrue(PenaAiSources.locate(page, q) != null) // tetap dikenali saat diperiksa ulang
+    }
+
+    @Test fun nukilanBeberapaBarisDanSisaPenanda() {
+        val labeled = mapOf("H1" to PenaAiSources.Labeled("(صحيح مسلم — مسلم)", "قال رسول الله عجبا لأمر المؤمن. إن أمره كله خير. وليس ذاك لأحد", null))
+        val r = PenaAiSources.resolveNukil("{{NUKIL H1|عجبا لأمر المؤمن.\nإن أمره كله خير}}\nArtinya: Sungguh menakjubkan.", labeled)
+        assertTrue(r.text, "}}" !in r.text && r.text.contains("إن أمره كله خير\n(صحيح مسلم — مسلم)\nArtinya: Sungguh menakjubkan."))
+        val v = PenaAiSources.resolveNukil("{{AYAT 64:11}}\n\nArtinya: Tidak ada musibah.\n\nPenjelasan", emptyMap())
+        assertEquals("{{AYAT 64:11}}\n\nPenjelasan", v.text)
+    }
+
+    @Test fun kataRusakDikenaliDanKutipanRusakDibuang() {
+        val bad = "Beliau menuturkan:\n\nالتوبة هisِيَ الرجوع عما كat ma'rufan fi asy-syar'i\n\nArtinya: Taubat adalah kembali.\n\nPenutup."
+        assertEquals("Beliau menuturkan:\n\nPenutup.", PenaAi.dropBrokenQuotes(bad))
+        assertEquals(1, PenaAi.mixedLines("Artinya: adalah ayat محكمة yang menunjukkan makna.\nKalimat biasa.").size)
+        assertEquals(0, PenaAi.mixedLines("{{NUKIL K1|قال أهل العلم}}\nHadis \"إنما الأعمال بالنيات\" sangat masyhur.").size)
+        assertTrue(PenaAi.looksCut("a".repeat(210))); assertTrue(!PenaAi.looksCut("Wassalamu alaikum warahmatullahi wabarakatuh"))
+    }
+
+    @Test fun keteranganKlaimTidakSalahSasaran() {
+        assertTrue(!PenaEvidence.needsEvidence("Hal ini ditegaskan dalam riwayat Shahih Al-Bukhari:"))
+        assertTrue(!PenaEvidence.needsEvidence("Setiap kesulitan pasti diiringi kemudahan."))
+        assertTrue(PenaEvidence.needsEvidence("Hadis ini berstatus sahih."))
+        assertTrue(PenaEvidence.quotesConsensus("Ulama sepakat.\nصَدَقَةٌ وَدُعَاءٌ بِالْإِجْمَاعِ وَغَيْرِهِ"))
+        assertTrue(!PenaEvidence.quotesConsensus("Ulama sepakat.\nقال بعض العلماء"))
+    }
+
+    @Test fun soalLanjutanMemeriksaButirKedua() {
+        val c = PenaUji.CASES.first { it.id == "M1" }
+        val before = "1. Berada di perkampungan.\n2. Dikerjakan pada waktu zuhur setelah matahari tergelincir.\n3. Berjamaah."
+        assertTrue(PenaUji.memoryCheck(c, before, "Shalat Jumat dikerjakan di waktu zuhur, sejak matahari tergelincir.").all { it.ok })
+        assertTrue(PenaUji.memoryCheck(c, before, "Jamaahnya harus empat puluh orang.").none { it.ok })
     }
 }

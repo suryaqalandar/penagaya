@@ -98,7 +98,7 @@ object PenaUji {
         Case("M1", "Lanjutan", "Poin kedua (memori)", listOf(
             "Apa saja syarat sah shalat Jumat menurut mazhab Syafi'i? Jawab dengan daftar bernomor.",
             "Jelaskan poin kedua lebih rinci beserta ibarat kitabnya."
-        ), Mode.JAWAB, kunci = listOf("kedua", "syarat"))
+        ), Mode.JAWAB)
     )
 
     data class Check(val name: String, val ok: Boolean, val detail: String = "")
@@ -131,7 +131,10 @@ object PenaUji {
         }
         if (case.ayat) checks += Check("Memuat ayat dari mushaf", body.contains("{{AYAT"))
         val raw = Regex("""\{\{\s*(NUKIL|KHUTBAH|[KTH]\d)""").find(body)
+            ?: Regex("""\}\}""").find(body.replace(Regex("""\{\{[^{}]*\}\}"""), ""))
         checks += Check("Tanpa penanda mentah", raw == null, raw?.value.orEmpty())
+        val broken = PenaAi.BROKEN_WORD.find(body)
+        checks += Check("Tidak ada kata rusak", broken == null, broken?.let { body.substring((it.range.first - 12).coerceAtLeast(0), (it.range.last + 12).coerceAtMost(body.length)) }.orEmpty())
         val warn = listOf("belum dapat dicocokkan", "Draf belum selesai", "pemeriksaan dukungan sumber").firstOrNull { body.contains(it) }
         checks += Check("Pemeriksaan sumber tuntas", warn == null, warn.orEmpty())
         val arabicLines = lines.filter { ARABIC.containsMatchIn(it) }
@@ -172,11 +175,23 @@ object PenaUji {
         return checks
     }
 
+    /** Soal lanjutan "poin kedua": jawaban harus membahas isi butir 2 dari jawaban sebelumnya. */
+    internal fun memoryCheck(case: Case, previous: String, answer: String): List<Check> {
+        if (case.turns.size < 2) return emptyList()
+        val item = Regex("""(?m)^\s*2[.)]\s*(.+)$""").find(previous)?.groupValues?.get(1).orEmpty()
+        val words = Regex("""[\p{L}'’]{5,}""").findAll(item.lowercase()).map { it.value }.filter { w -> w.none { it in '\u0600'..'\u06FF' } }
+            .filter { it !in setOf("shalat", "jumat", "salat", "harus", "adalah", "dengan", "dalam", "dilakukan", "dilaksanakan", "dikerjakan") }.distinct().toList()
+        val text = PenaAi.withoutSources(answer).lowercase()
+        val hit = words.count { it in text }
+        return listOf(Check("Membahas poin kedua jawaban sebelumnya", words.isNotEmpty() && hit >= minOf(2, words.size), "butir 2: ${item.take(80)}"))
+    }
+
     /** Jalankan satu soal lewat alur yang sama dengan obrolan Pena AI. */
     suspend fun run(context: Context, keys: PenaAi.Keys, case: Case, onStage: (String) -> Unit): Result {
         val started = System.currentTimeMillis()
         val thread = mutableListOf<PenaAi.Message>()
         var last = ""
+        var previous = ""
         var lastMode: Mode? = null
         var qaul = 0
         var pool = 0
@@ -200,6 +215,7 @@ object PenaUji {
                 PenaAi.stream(context, keys, apiHistory, system = system).collect { sb.append(it) }
                 if (sb.isBlank()) throw IllegalStateException("Pena AI tidak memberi jawaban")
                 val (checked, p2) = PenaAi.verifyAndRevise(context, keys, apiHistory, sb.toString(), prepared, onStage = onStage, system = system)
+                previous = last
                 last = PenaAi.finalize(checked, p2)
                 thread += PenaAi.Message("model", last)
                 lastMode = mode
@@ -207,10 +223,10 @@ object PenaUji {
                 qaul = counted.first; pool = counted.second
                 if (checked.contains("belum dapat dicocokkan")) diag.append("; situs kitab tidak terjangkau saat pemeriksaan")
             }
-            Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool), ((System.currentTimeMillis() - started) / 1000).toInt(), diag = "$diag · ${PenaAiSources.TurathPace.summary()}")
+            Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool) + memoryCheck(case, previous, last), ((System.currentTimeMillis() - started) / 1000).toInt(), diag = "$diag · ${PenaAiSources.TurathPace.summary()} · ${PenaAi.lastModel}")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) {
-            Result(case, last, lastMode, emptyList(), ((System.currentTimeMillis() - started) / 1000).toInt(), PenaAi.friendlyError(e), "$diag · ${PenaAiSources.TurathPace.summary()}")
+            Result(case, last, lastMode, emptyList(), ((System.currentTimeMillis() - started) / 1000).toInt(), PenaAi.friendlyError(e), "$diag · ${PenaAiSources.TurathPace.summary()} · ${PenaAi.lastModel}")
         }
     }
 
