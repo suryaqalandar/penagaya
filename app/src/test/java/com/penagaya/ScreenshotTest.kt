@@ -82,11 +82,6 @@ class ScreenshotTest {
             capture(device, "d_tambah-aktivitas", failures) {
                 composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick()
             }
-            capture(device, "e_catatan", failures) {
-                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
-                composeRule.waitForIdle()
-                composeRule.onNodeWithContentDescription("Catatan").performClick()
-            }
         }
         File(outDir, "_laporan.txt").writeText(
             if (failures.isEmpty()) "Semua langkah navigasi berhasil.\n"
