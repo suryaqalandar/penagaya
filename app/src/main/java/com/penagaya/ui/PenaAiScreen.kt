@@ -159,6 +159,7 @@ fun PenaAiScreen(
         val key = keys?.takeIf { it.any } ?: return
         error = null
         // Daftar sumber di jawaban lama tidak perlu dikirim ulang ke AI
+        val previousAnswer = messages.lastOrNull { it.role == "model" }?.text
         val history = messages.toList().map { if (it.role == "model") PenaAi.Message("model", PenaAi.withoutSources(it.text)) else it }
         messages.add(PenaAi.Message("model", ""))
         val idx = messages.lastIndex
@@ -169,6 +170,15 @@ fun PenaAiScreen(
             try {
                 // Tahap 1-2: cari ayat (mushaf), tafsir, dan ibarat kitab mu'tabar sebelum menulis
                 val question = history.last().text
+                if (previousAnswer != null && com.penagaya.util.PenaScopedEdit.target(question) != null) {
+                    stage = "Menyunting bagian yang diminta…"
+                    val edited = com.penagaya.util.PenaScopedEdit.apply(context, key, question, previousAnswer)
+                    if (edited != null) {
+                        sb.append(edited)
+                        checkedAnswer = true
+                        return@launch
+                    }
+                }
                 // Pertanyaan lanjutan ("mana teks ulamanya?") dicarikan sumber sesuai topik obrolan sebelumnya
                 val prevUser = history.dropLast(1).lastOrNull { it.role == "user" }?.text
                 val prevAnswer = history.dropLast(1).lastOrNull { it.role == "model" }?.text

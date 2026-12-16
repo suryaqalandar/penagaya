@@ -238,4 +238,38 @@ class PenaAiTest {
         assertTrue(r.text.contains("Lanjutan"))
         assertEquals(1, r.unresolved.size)
     }
+
+    @Test fun tafakurMembedakanPengutipDariPenilaianSanad() {
+        val quote = "وقال ابن عباس رضي الله عنهما تفكر ساعة خير من قيام ليلة"
+        val page = PenaEvidence.Page("Ḥusn al-Tanabbuh, juz 2, hlm. 228", quote)
+        val claim = "Atsar tafakur ini pasti sahih dari Ibnu Abbas."
+        val finding = PenaEvidence.assess(claim, "didukung", page, quote, "")!!
+        val result = PenaEvidence.applyFindings("Tentang tafakur.\n$claim\nPenutup.", listOf(finding))
+        assertTrue(result.startsWith("Tentang tafakur.\n"))
+        assertTrue(result.contains(page.label) && result.contains("nisbat"))
+        assertTrue(result.endsWith("\nPenutup.") && !result.contains(claim))
+    }
+
+    @Test fun pernyataanIjmakMemerlukanBuktiDalamHalaman() {
+        val claim = "Semua ulama sepakat."
+        val page = PenaEvidence.Page("Kitab", "قال بعض العلماء في هذا الباب")
+        assertTrue(PenaEvidence.assess(claim, "didukung", page, page.text, "اتفاق العلماء") != null)
+        assertTrue(PenaEvidence.assess(claim, "didukung", page, "أجمع العلماء", "") != null)
+        val explicit = PenaEvidence.Page("Kitab", "أجمع العلماء في هذا الباب")
+        assertEquals(null, PenaEvidence.assess(claim, "didukung", explicit, explicit.text, ""))
+    }
+
+    @Test fun revisiTerbatasMempertahankanBagianLainDanRujukan() {
+        val article = "Tafakur\n\nPengantar.\n\nPenutup lama.\n\n" + PenaAi.SOURCES_HEADER + "\n• Rujukan"
+        val part = PenaScopedEdit.target("Persingkat penutupnya saja")!!
+        val range = PenaScopedEdit.select(PenaAi.withoutSources(article), part)!!
+        assertEquals(article.replace("Penutup lama.", "Penutup baru."), article.replaceRange(range, "Penutup baru."))
+        assertEquals(PenaScopedEdit.Part.CITATIONS, PenaScopedEdit.target("Perbaiki transliterasinya saja"))
+        assertEquals(null, PenaScopedEdit.target("Siapa yang mengatakan ini?"))
+    }
+    @Test fun pencarianUlangMenggunakanFrasaArabBerbeda() {
+        val queries = listOf("", "lihat sumber", "تفكر ساعة", "تفكر ساعة", "قيام ليلة")
+        assertEquals(listOf("تفكر ساعة", "قيام ليلة"), PenaEvidence.retryQueries(
+            queries.map { PenaEvidence.Finding("Atsar tafakur", it, "") }))
+    }
 }

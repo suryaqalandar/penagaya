@@ -78,6 +78,10 @@ object PenaAi {
             - Jangan menulis sendiri teks Arab maupun terjemah ayat Al-Qur'an. Tulis penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}} atau {{AYAT 94:5-6}}) pada barisnya sendiri; aplikasi mengisinya dengan teks Rasm Utsmani dan terjemah Kemenag dari mushaf terverifikasi.
             - $KITAB_RULE
 
+            Untuk klaim ijmak, cari pernyataan ijmak yang eksplisit. Bedakan pengarang kitab, orang
+            yang menukil, tokoh yang dinisbatkan, dan penilaian sanad. Jika sumber hanya menukil dari
+            tokoh terdahulu, sebut siapa yang menukil dan batas kepastian nisbatnya.
+
             PERTANYAAN LANJUTAN:
             - Bila pesan terakhir pengguna adalah pertanyaan lanjutan atas jawaban sebelumnya (misalnya meminta teks Arab pendapat ulama, dalil tambahan, penjelasan satu poin, atau ringkasan), jawab permintaan itu secara langsung dan tuntas.
             - Jangan mengulang atau menulis ulang artikel/jawaban sebelumnya, dan jangan membuat judul artikel baru kecuali diminta.
@@ -990,6 +994,15 @@ object PenaAi {
      * tidak ditemukan dihapus, gangguan jaringan hanya diberi catatan, dan bila revisi gagal dipakai draf terbaik.
      */
     suspend fun verifyAndRevise(
+        context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
+        onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
+    ): Pair<String, Prepared?> {
+        val (answer, sources) = verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText)
+        val (audited, added) = PenaEvidence.check(context, keys, answer, sources, onStage)
+        return audited to sources.withKitab(added)
+    }
+
+    private suspend fun verifyQuotesAndRevise(
         context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
     ): Pair<String, Prepared?> {
