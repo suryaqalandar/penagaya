@@ -127,6 +127,8 @@ class PenaAiScreenshotTest {
         rule.onNodeWithText("Tanya Pena AI…").assertIsDisplayed()
         rule.onAllNodesWithText("silaturahmi", substring = true).assertCountEquals(0)
         rule.onAllNodesWithContentDescription("Kembali").assertCountEquals(0)
+        // Ikon jam/baterai gelap di latar terang
+        rule.runOnIdle { rule.activity.window.let { assertTrue(androidx.core.view.WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars) } }
         simpan("1_awal")
     }
 
@@ -135,7 +137,7 @@ class PenaAiScreenshotTest {
         isi(); tampilkan { keluar++ }
         bukaPanel()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Uraian kegiatan Bimwin").fetchSemanticsNodes().isNotEmpty() }
-        listOf("Kunci API", "Uji mutu", "Hapus semua riwayat").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        listOf("Kunci API", "Uji mutu", "Hapus riwayat").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         simpan("2_panel")
         // Tombol kembali HP: pertama menutup panel, berikutnya keluar dari Pena AI
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }; tunggu()
@@ -178,5 +180,5 @@ class PenaAiScreenshotTest {
     @Test fun tablet() { isi(); tampilkan(); simpan("10_tablet_awal"); bukaObrolan(); simpan("11_tablet_obrolan"); bukaPanel(); simpan("12_tablet_panel") }
 
     @Config(qualifiers = "in-rID-w320dp-h640dp-notnight-xhdpi", fontScale = 1.3f)
-    @Test fun hpKecilHurufBesar() { isi(); tampilkan(); simpan("13_kecil_awal"); bukaObrolan(); simpan("14_kecil_obrolan"); bukaPanel(); simpan("15_kecil_panel"); assertTrue(true) }
+    @Test fun hpKecilHurufBesar() { isi(); tampilkan(); simpan("13_kecil_awal"); bukaObrolan(); simpan("14_kecil_obrolan"); bukaPanel(); simpan("15_kecil_panel") }
 }

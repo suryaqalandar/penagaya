@@ -106,6 +106,7 @@ import com.penagaya.util.MarkdownUtils
 import com.penagaya.util.PenaAi
 import com.penagaya.util.PenaAiUsage
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -129,7 +130,7 @@ fun PenaAiScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keys by AiPreferences.getKeys(context).collectAsState(initial = null)
-    val bg = if (isDarkTheme) Color(0xFF0F172A) else Color.White
+    val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD) // sama dengan latar aplikasi, agar menyatu di tablet
     val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
     val soft = penaSoft(isDarkTheme)
     val accent = penaAccent(isDarkTheme)
@@ -304,7 +305,12 @@ fun PenaAiScreen(
     }
 
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    // Jarak huruf rapat seperti teks bacaan biasa
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(letterSpacing = 0.sp)
+    ) {
     ModalNavigationDrawer(
+        modifier = Modifier.clipToBounds(), // di tablet, panel yang tertutup tidak mengintip di tepi
         drawerState = drawer,
         // Panel dibuka lewat tombol ☰ saja, agar usapan dari tepi tetap menjadi "kembali" milik HP
         gesturesEnabled = drawer.isOpen,
@@ -342,7 +348,7 @@ fun PenaAiScreen(
             }
             Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
                 if (messages.isNotEmpty()) {
-                    PenaLogo(Modifier.size(22.dp))
+                    PenaLogo(Modifier.size(22.dp), bright = isDarkTheme)
                     Spacer(Modifier.width(8.dp))
                 }
                 Text("Pena AI", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = textColor, maxLines = 1)
@@ -399,7 +405,7 @@ fun PenaAiScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
         if (messages.isEmpty() && error == null) {
             Column(Modifier.align(Alignment.Center).padding(horizontal = 32.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                PenaLogo(Modifier.size(64.dp))
+                PenaLogo(Modifier.size(64.dp), bright = isDarkTheme)
                 Spacer(Modifier.height(20.dp))
                 Text(
                     "Assalamu'alaikum,\nada yang bisa dibantu?", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp,
@@ -541,6 +547,7 @@ fun PenaAiScreen(
         }
     }
     }
+    }
 
     // Ayat dari riwayat obrolan: muat ulang dari mushaf (cache) agar tampil utuh
     LaunchedEffect(conversationId, messages.size) {
@@ -675,10 +682,13 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
 
 /** Logo resmi Pena AI. */
 @Composable
-fun PenaLogo(modifier: Modifier = Modifier) {
+fun PenaLogo(modifier: Modifier = Modifier, bright: Boolean = false) {
     androidx.compose.foundation.Image(
         painter = androidx.compose.ui.res.painterResource(com.penagaya.R.drawable.ic_pena_ai_3d),
         contentDescription = "Pena AI",
+        // Di latar gelap, hijau logo dicerahkan agar tidak tenggelam
+        colorFilter = if (bright) androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+            1.1f, 0f, 0f, 0f, 60f, 0f, 1.1f, 0f, 0f, 78f, 0f, 0f, 1.1f, 0f, 74f, 0f, 0f, 0f, 1f, 0f))) else null,
         modifier = modifier
     )
 }
@@ -736,7 +746,7 @@ private fun KeySetupCard(
                 .verticalScroll(rememberScrollState())
         ) {
             if (!compact) {
-                PenaLogo(Modifier.size(52.dp))
+                PenaLogo(Modifier.size(52.dp), bright = isDarkTheme)
                 Spacer(Modifier.height(14.dp))
                 Text("Aktifkan Pena AI", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = textColor)
                 Spacer(Modifier.height(6.dp))
@@ -1436,11 +1446,11 @@ private fun PenaDrawer(
         drawerContainerColor = if (isDarkTheme) Color(0xFF111C30) else Color.White,
         drawerTonalElevation = 0.dp,
         drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-        modifier = Modifier.widthIn(max = 320.dp).padding(end = 48.dp)
+        modifier = Modifier.padding(end = 56.dp).widthIn(max = 330.dp)
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             Row(Modifier.padding(start = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                PenaLogo(Modifier.size(28.dp))
+                PenaLogo(Modifier.size(28.dp), bright = isDarkTheme)
                 Spacer(Modifier.width(10.dp))
                 Text("Pena AI", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = textColor)
             }
@@ -1502,7 +1512,7 @@ private fun PenaDrawer(
             Spacer(Modifier.height(6.dp))
             DrawerRow(Icons.Default.Key, "Kunci API", textColor, badge = if (activeKeys > 0) "$activeKeys aktif" else "Belum diisi", badgeColor = if (activeKeys > 0) accent else subColor, onClick = onKeys)
             DrawerRow(Icons.Default.FactCheck, "Uji mutu", textColor, onClick = onUji)
-            if (all.isNotEmpty()) DrawerRow(Icons.Default.DeleteOutline, "Hapus semua riwayat", if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626), onClick = onClearAll)
+            if (all.isNotEmpty()) DrawerRow(Icons.Default.DeleteOutline, "Hapus riwayat", if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626), onClick = onClearAll)
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -1565,7 +1575,7 @@ fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, err
                         contentAlignment = Alignment.Center
                     ) {
                         if (error != null) Icon(Icons.Default.ErrorOutline, null, tint = red)
-                        else PenaLogo(Modifier.size(28.dp))
+                        else PenaLogo(Modifier.size(28.dp), bright = isDarkTheme)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
