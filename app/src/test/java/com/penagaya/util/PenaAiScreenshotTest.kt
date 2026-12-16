@@ -1,0 +1,182 @@
+package com.penagaya.util
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.penagaya.data.AiPreferences
+import com.penagaya.ui.PenaAiScreen
+import com.penagaya.ui.theme.PenagayaTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Merender layar Pena AI (PNG di app/build/screenshots/) dan memeriksa alur dasarnya. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "in-rID-w384dp-h832dp-notnight-xhdpi")
+class PenaAiScreenshotTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private val outDir = File("build/screenshots").apply { mkdirs() }
+
+    private val jawaban = """
+        Sabar adalah menahan diri untuk tetap taat dan tidak mengeluh kepada selain Allah ketika menghadapi kesulitan.
+
+        Imam al-Junaid ketika ditanya tentang sabar menjawab:
+
+        تجرع المرارة من غير تعبيس
+        (الرسالة القشيرية — عبد الكريم القشيري، ج ١، ص ٣٢٢)
+        Artinya: Menelan kepahitan tanpa bermuka masam.
+
+        Dalam keseharian, sabar tampak pada tiga keadaan:
+        1. Sabar dalam menjalankan ketaatan.
+        2. Sabar dalam menjauhi maksiat.
+        3. Sabar ketika ditimpa musibah.
+
+        ${PenaAi.SOURCES_HEADER}
+        • الرسالة القشيرية — عبد الكريم القشيري, juz 1, hlm. 322 — https://shamela.ws/book/9953/308
+        • Tafsir Al-Jalalain atas QS. Al-Baqarah [2]: 153
+    """.trimIndent()
+
+    @Before fun siapkan() = runBlocking {
+        PenaAi.Store.clear(context)
+        AiPreferences.saveKey(context, PenaAi.Provider.GEMINI, "")
+    }
+    @After fun bersihkan() = runBlocking {
+        PenaAi.Store.clear(context)
+        AiPreferences.saveKey(context, PenaAi.Provider.GEMINI, "")
+    }
+
+    private fun isi(kunci: Boolean = true, riwayat: Boolean = true) = runBlocking {
+        if (kunci) AiPreferences.saveKey(context, PenaAi.Provider.GEMINI, "contoh-kunci-uji-0000")
+        if (riwayat) {
+            val now = System.currentTimeMillis(); val hari = 86_400_000L
+            listOf("Apa makna sabar menurut ulama tasawuf?" to 0L, "Uraian kegiatan Bimwin" to 1L, "Khutbah Jumat menjaga lisan" to 3L,
+                "Hukum bepergian pada hari Jumat sebelum zawal" to 5L, "Kultum syukur nikmat" to 20L).forEachIndexed { i, (t, d) ->
+                PenaAi.Store.save(context, PenaAi.Conversation("c$i", t, now - d * hari, listOf(PenaAi.Message("user", t), PenaAi.Message("model", jawaban))))
+            }
+        }
+    }
+
+    private fun tampilkan(gelap: Boolean = false, onBack: () -> Unit = {}) {
+        rule.setContent {
+            PenagayaTheme(darkTheme = gelap, forceFontDark = gelap) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { PenaAiScreen(gelap, onBack) {} }
+                }
+            }
+        }
+        tunggu()
+    }
+
+    private fun tunggu() { repeat(6) { rule.waitForIdle(); Thread.sleep(60) }; rule.mainClock.advanceTimeBy(800); rule.waitForIdle() }
+
+    private fun bukaPanel() {
+        rule.onNodeWithContentDescription("Menu dan riwayat").performClick()
+        tunggu()
+    }
+
+    private fun bukaObrolan() {
+        bukaPanel()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Apa makna sabar menurut ulama tasawuf?").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Apa makna sabar menurut ulama tasawuf?").performClick()
+        tunggu()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun simpan(nama: String) {
+        rule.runOnIdle {
+            val main = rule.activity.window.decorView
+            val bmp = Bitmap.createBitmap(main.width, main.height, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(android.graphics.Color.WHITE)
+            val canvas = Canvas(bmp)
+            val wmg = Class.forName("android.view.WindowManagerGlobal")
+            val views = wmg.getDeclaredField("mViews").apply { isAccessible = true }.get(wmg.getMethod("getInstance").invoke(null)) as List<android.view.View>
+            for (v in views) {
+                if (!v.isShown || v.width == 0) continue
+                if (v !== main) canvas.drawColor(0x66000000) // peredup di belakang dialog
+                val loc = IntArray(2); v.getLocationOnScreen(loc)
+                canvas.save(); canvas.translate(loc[0].toFloat(), loc[1].toFloat()); v.draw(canvas); canvas.restore()
+            }
+            File(outDir, "pena_$nama.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun layarAwalBersih() {
+        isi(); tampilkan()
+        rule.onNodeWithText("Tanya Pena AI…").assertIsDisplayed()
+        rule.onAllNodesWithText("silaturahmi", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Kembali").assertCountEquals(0)
+        simpan("1_awal")
+    }
+
+    @Test fun panelSampingDanTombolKembaliHp() {
+        var keluar = 0
+        isi(); tampilkan { keluar++ }
+        bukaPanel()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Uraian kegiatan Bimwin").fetchSemanticsNodes().isNotEmpty() }
+        listOf("Kunci API", "Uji mutu", "Hapus semua riwayat").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        simpan("2_panel")
+        // Tombol kembali HP: pertama menutup panel, berikutnya keluar dari Pena AI
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }; tunggu()
+        assertEquals(0, keluar)
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }; tunggu()
+        assertEquals(1, keluar)
+    }
+
+    @Test fun percakapanLaluObrolanBaru() {
+        isi(); tampilkan(); bukaObrolan()
+        rule.onNodeWithText("Lihat sumber (2)").performScrollTo().assertIsDisplayed()
+        simpan("3_obrolan")
+        rule.onNodeWithText("Salin").assertExists(); rule.onNodeWithText("Ulangi").assertExists()
+        rule.onNodeWithText("Lihat sumber (2)").performClick(); tunggu(); simpan("4_sumber")
+        rule.onNodeWithContentDescription("Tutup").performClick(); tunggu()
+        rule.onNodeWithContentDescription("Obrolan baru").performClick(); tunggu()
+        rule.onNodeWithText("ada yang bisa dibantu?", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun mengetikMengaktifkanTombolKirim() {
+        isi(); tampilkan()
+        val kirim = hasClickAction() and hasAnyDescendant(hasContentDescription("Kirim"))
+        rule.onNode(kirim or (hasClickAction() and hasContentDescription("Kirim"))).assertIsNotEnabled()
+        rule.onNodeWithText("Tanya Pena AI…").performTextInput("Apa hukum menjamak shalat karena hujan menurut mazhab Syafi'i, dan apa saja syaratnya?")
+        tunggu()
+        rule.onNode(kirim or (hasClickAction() and hasContentDescription("Kirim"))).assertIsEnabled()
+        simpan("5_mengetik")
+    }
+
+    @Test fun pengaturanAwalKunci() { isi(kunci = false, riwayat = false); tampilkan(); rule.onNodeWithText("Aktifkan Pena AI").assertIsDisplayed(); simpan("6_aktifkan") }
+
+    @Test fun dialogKunci() {
+        isi(); tampilkan(); bukaPanel(); rule.onNodeWithText("Kunci API").performClick(); tunggu()
+        rule.onNodeWithText("Selesai").assertIsDisplayed(); simpan("7_kunci")
+    }
+
+    @Test fun obrolanGelap() { isi(); tampilkan(gelap = true); bukaObrolan(); simpan("8_gelap_obrolan"); bukaPanel(); simpan("9_gelap_panel") }
+
+    @Config(qualifiers = "in-rID-w800dp-h1200dp-notnight-hdpi")
+    @Test fun tablet() { isi(); tampilkan(); simpan("10_tablet_awal"); bukaObrolan(); simpan("11_tablet_obrolan"); bukaPanel(); simpan("12_tablet_panel") }
+
+    @Config(qualifiers = "in-rID-w320dp-h640dp-notnight-xhdpi", fontScale = 1.3f)
+    @Test fun hpKecilHurufBesar() { isi(); tampilkan(); simpan("13_kecil_awal"); bukaObrolan(); simpan("14_kecil_obrolan"); bukaPanel(); simpan("15_kecil_panel"); assertTrue(true) }
+}
