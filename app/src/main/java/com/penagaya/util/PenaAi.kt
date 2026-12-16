@@ -82,6 +82,13 @@ object PenaAi {
             yang menukil, tokoh yang dinisbatkan, dan penilaian sanad. Jika sumber hanya menukil dari
             tokoh terdahulu, sebut siapa yang menukil dan batas kepastian nisbatnya.
 
+            MEMORI PERCAKAPAN:
+            - Gunakan topik, daftar bernomor, rujukan, istilah dan keputusan dalam obrolan ini untuk memahami pesan terbaru.
+            - Untuk "lanjutkan", sambung dari bagian terakhir. Untuk "poin kedua", cari daftar yang dimaksud.
+            - Ikuti koreksi terbaru pengguna. Saat pengguna memulai topik baru, jawab topik baru itu.
+            - Jika dua rujukan sama masuk akal atau potongan riwayat tidak cukup, ajukan satu pertanyaan singkat.
+            - Jawaban lama membantu memahami maksud pengguna; verifikasi kembali klaim agama terhadap sumber.
+
             PERTANYAAN LANJUTAN:
             - Bila pesan terakhir pengguna adalah pertanyaan lanjutan atas jawaban sebelumnya (misalnya meminta teks Arab pendapat ulama, dalil tambahan, penjelasan satu poin, atau ringkasan), jawab permintaan itu secara langsung dan tuntas.
             - Jangan mengulang atau menulis ulang artikel/jawaban sebelumnya, dan jangan membuat judul artikel baru kecuali diminta.
@@ -741,7 +748,7 @@ object PenaAi {
         val isEmpty get() = contextBlock.isBlank()
     }
 
-    private fun planPrompt(question: String) = """
+    private fun planPrompt(question: String, researchContext: String) = """
         Kamu perencana riset dalil untuk asisten penyuluh agama Islam (Ahlussunnah wal Jamaah).
         Dari permintaan pengguna di bawah, tentukan:
         1. "ayat": ayat Al-Qur'an yang paling relevan sebagai dalil (maksimal 4), format "surah:ayat" atau "surah:ayatAwal-ayatAkhir", contoh "2:153", "94:5-6". Hanya yang benar-benar kamu yakini nomornya.
@@ -754,8 +761,13 @@ object PenaAi {
         6. "targetQaul": tentukan jumlah nukilan ulama yang dibutuhkan untuk menjawab permintaan. Untuk permintaan keagamaan MINIMAL 2; pilih lebih bila pengguna membutuhkan perbandingan atau meminta jumlah tertentu. Pilih 0 hanya untuk permintaan yang bukan keagamaan.
         Jawab HANYA JSON: {"targetQaul": 2, "ayat": [], "tafsir": [], "kitab": [], "hadis": [], "hukum": false, "bidang": "umum"}
 
-        Permintaan pengguna:
-        ${question.take(4000)}
+        Gunakan riwayat untuk mengenali rujukan seperti "yang kedua", "lanjutkan", dan koreksi pengguna.
+        Jika berganti topik, prioritaskan permintaan terbaru. Riwayat hanya konteks, bukan bukti kitab.
+        Riwayat obrolan:
+        $researchContext
+
+        Permintaan TERBARU pengguna:
+        $question
     """.trimIndent()
 
     private fun jsonList(o: JSONObject, key: String): List<String> =
@@ -763,12 +775,15 @@ object PenaAi {
 
     /** Tahap 1–2: rencanakan lalu ambil ayat, tafsir, dan ibarat kitab. Gagal sebagian tidak menggagalkan jawaban. */
     suspend fun prepare(context: Context, keys: Keys, question: String, onStage: (String) -> Unit = {}): Prepared =
+        prepare(context, keys, question, "", onStage)
+
+    suspend fun prepare(context: Context, keys: Keys, question: String, researchContext: String, onStage: (String) -> Unit): Prepared =
         kotlinx.coroutines.coroutineScope {
             onStage("Merencanakan dalil…")
             val plan = runCatching {
-                val raw = generate(context, keys, planPrompt(question))
+                val raw = generate(context, keys, planPrompt(question, researchContext))
                 JSONObject(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1))
-            }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
+            }.getOrNull() ?: return@coroutineScope Prepared("", emptyList(), emptyList(), emptyList())
 
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
             // Tafsir selalu disertakan untuk ayat utama, walau tidak diminta secara khusus
@@ -790,7 +805,7 @@ object PenaAi {
             val geminiKeys = keys.list(Provider.GEMINI)
             val askNu = plan.optBoolean("hukum", false) && geminiKeys.isNotEmpty()
             if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && !askNu) {
-                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
+                return@coroutineScope Prepared("", emptyList(), emptyList(), emptyList())
             }
 
             onStage(if (askNu) "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…" else "Mengambil ayat dari mushaf dan mencari ibarat kitab…")
@@ -894,7 +909,7 @@ object PenaAi {
                 geminiBlock = geminiBlock,
                 targetQaul = plan.optInt("targetQaul", 1).coerceAtLeast(0),
                 contextBlock = block,
-                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
+                sourceTexts = vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
                 kitab = ks + hs,
                 tafsirTexts = ts.map { it.second.first },
                 labeled = labeled,

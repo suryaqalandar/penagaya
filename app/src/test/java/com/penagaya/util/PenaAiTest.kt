@@ -272,4 +272,32 @@ class PenaAiTest {
         assertEquals(listOf("تفكر ساعة", "قيام ليلة"), PenaEvidence.retryQueries(
             queries.map { PenaEvidence.Finding("Atsar tafakur", it, "") }))
     }
+
+    @Test fun memoriMenjagaUrutanDanRujukanUntukPertanyaanLanjutan() {
+        val question = PenaAi.Message("user", "Jelaskan rujukan kedua.")
+        val answer = "1. Pengertian\n2. Contoh\n\n" + PenaAi.SOURCES_HEADER +
+            "\n• الكتاب — المؤلف, juz 1, hlm. 20 — https://shamela.ws/book/123/20"
+        val thread = listOf(PenaAi.Message("user", "Gunakan bahasa Indonesia."), PenaAi.Message("model", answer), question)
+        val memory = PenaConversationMemory.from(thread)
+        assertEquals(question, memory.messages.last())
+        assertEquals(listOf("user", "model", "user"), memory.messages.map { it.role })
+        assertTrue(memory.researchContext.contains("2. Contoh"))
+        assertTrue(memory.researchContext.contains("https://shamela.ws/book/123/20"))
+        assertTrue(memory.researchContext.contains("Gunakan bahasa Indonesia."))
+        assertEquals(answer, thread[1].text)
+    }
+
+    @Test fun memoriTerpisahUntukObrolanBaruDanMembatasiRiwayatPanjang() {
+        val next = PenaAi.Message("user", "Lanjutkan pembahasan tafakur.")
+        val thread = (1..32).flatMap { i -> listOf(
+            PenaAi.Message("user", "Topik $i"), PenaAi.Message("model", "Tafakur $i\n" + "teks ".repeat(1400))
+        ) } + next
+        val result = PenaConversationMemory.from(thread)
+        assertEquals(next, result.messages.last())
+        assertTrue(result.messages.sumOf { it.text.length } < 51000)
+        assertTrue(result.researchContext.contains("Topik 32"))
+        val fresh = PenaConversationMemory.from(listOf(next))
+        assertEquals(listOf(next), fresh.messages)
+        assertEquals("", fresh.researchContext)
+    }
 }

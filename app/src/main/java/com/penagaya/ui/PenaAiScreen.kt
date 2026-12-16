@@ -155,12 +155,29 @@ fun PenaAiScreen(
         )
     }
 
+    var replyVersion by remember { mutableStateOf(0L) }
+
+    fun leaveConversation(saveDraft: Boolean) {
+        replyVersion++
+        if (streaming != null) {
+            streaming?.cancel()
+            streaming = null
+            if (saveDraft && messages.lastOrNull()?.role == "model") {
+                val last = messages.last()
+                if (last.text.isBlank()) messages.removeAt(messages.lastIndex)
+                else messages[messages.lastIndex] = last.copy(text = "Draf belum selesai diperiksa.\n\n" + last.text)
+                persist()
+            }
+        }
+        stage = null
+    }
+
     fun runReply() {
         val key = keys?.takeIf { it.any } ?: return
         error = null
-        // Daftar sumber di jawaban lama tidak perlu dikirim ulang ke AI
         val previousAnswer = messages.lastOrNull { it.role == "model" }?.text
-        val history = messages.toList().map { if (it.role == "model") PenaAi.Message("model", PenaAi.withoutSources(it.text)) else it }
+        val thread = messages.toList()
+        val version = ++replyVersion
         messages.add(PenaAi.Message("model", ""))
         val idx = messages.lastIndex
         streaming = scope.launch {
@@ -169,6 +186,10 @@ fun PenaAiScreen(
             var checkedAnswer = false
             try {
                 // Tahap 1-2: cari ayat (mushaf), tafsir, dan ibarat kitab mu'tabar sebelum menulis
+                val memory = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.penagaya.util.PenaConversationMemory.from(thread)
+                }
+                val history = memory.messages
                 val question = history.last().text
                 if (previousAnswer != null && com.penagaya.util.PenaScopedEdit.target(question) != null) {
                     stage = "Menyunting bagian yang diminta…"
@@ -179,19 +200,16 @@ fun PenaAiScreen(
                         return@launch
                     }
                 }
-                // Pertanyaan lanjutan ("mana teks ulamanya?") dicarikan sumber sesuai topik obrolan sebelumnya
-                val prevUser = history.dropLast(1).lastOrNull { it.role == "user" }?.text
-                val prevAnswer = history.dropLast(1).lastOrNull { it.role == "model" }?.text
-                val planQuestion = if (prevUser == null) question else buildString {
-                    append("Pertanyaan sebelumnya: ").append(prevUser.take(600)).append("\n")
-                    prevAnswer?.let { append("Ringkasan jawaban sebelumnya: ").append(it.take(900)).append("\n") }
-                    append("Pertanyaan lanjutan sekarang (carikan sumber untuk ini, sesuai topik di atas): ").append(question)
-                }
-                prepared = runCatching { PenaAi.prepare(context, key, planQuestion) { stage = it } }.getOrNull()
+                prepared = try {
+                    PenaAi.prepare(context, key, question, memory.researchContext) { if (version == replyVersion) stage = it }
+                } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                catch (_: Exception) { null }
+                if (version != replyVersion) return@launch
                 stage = "Menulis jawaban…"
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
-                PenaAi.stream(context, key, apiHistory, onProvider = { p -> stage = "Menulis jawaban (${p.label})…" }).collect { part ->
+                PenaAi.stream(context, key, apiHistory, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
+                    if (version != replyVersion) return@collect
                     sb.append(part)
                     messages[idx] = PenaAi.Message("model", sb.toString())
                 }
@@ -200,8 +218,9 @@ fun PenaAiScreen(
                     // Tahap pemeriksaan: kutipan Arab dicocokkan ke kitab; yang tidak ditemukan diganti
                     val (checked, p2) = PenaAi.verifyAndRevise(
                         context, key, apiHistory, sb.toString(), prepared,
-                        onStage = { stage = it }
+                        onStage = { if (version == replyVersion) stage = it }
                     )
+                    if (version != replyVersion) return@launch
                     sb.setLength(0); sb.append(checked)
                     messages[idx] = PenaAi.Message("model", checked)
                     prepared = p2
@@ -210,19 +229,21 @@ fun PenaAiScreen(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // dihentikan pengguna: simpan jawaban sejauh ini
             } catch (e: Exception) {
-                error = PenaAi.friendlyError(e)
+                if (version == replyVersion) error = PenaAi.friendlyError(e)
             } finally {
-                stage = null
-                if (sb.isBlank()) messages.removeAt(idx)
-                else {
-                    // Tahap 3: tandai kutipan Arab yang tak terverifikasi + daftar sumber, lalu muat ayat
-                    val final = if (checkedAnswer) PenaAi.finalize(sb.toString(), prepared)
-                    else "Draf belum selesai diperiksa.\n\n" + sb.toString()
-                    messages[idx] = PenaAi.Message("model", final)
-                    scope.launch { PenaAi.loadVerses(context, final); versesTick++ }
+                if (version == replyVersion) {
+                    stage = null
+                    if (sb.isBlank()) messages.removeAt(idx)
+                    else {
+                        // Tahap 3: tandai kutipan Arab yang tak terverifikasi + daftar sumber, lalu muat ayat
+                        val final = if (checkedAnswer) PenaAi.finalize(sb.toString(), prepared)
+                        else "Draf belum selesai diperiksa.\n\n" + sb.toString()
+                        messages[idx] = PenaAi.Message("model", final)
+                        scope.launch { PenaAi.loadVerses(context, final); versesTick++ }
+                    }
+                    streaming = null
+                    persist()
                 }
-                streaming = null
-                persist()
             }
         }
     }
@@ -266,7 +287,7 @@ fun PenaAiScreen(
     }
 
     val newChat = {
-        streaming?.cancel()
+        leaveConversation(true)
         conversationId = PenaAi.Store.newId(); messages.clear(); error = null; input = ""
     }
 
@@ -378,7 +399,7 @@ fun PenaAiScreen(
                     Button(
                         onClick = {
                             confirmClear = false
-                            streaming?.cancel()
+                            leaveConversation(false)
                             PenaAi.Store.clear(context)
                             conversationId = PenaAi.Store.newId(); messages.clear(); error = null
                             Toast.makeText(context, "Riwayat Pena AI dihapus", Toast.LENGTH_SHORT).show()
@@ -565,12 +586,12 @@ fun PenaAiScreen(
             isDarkTheme = isDarkTheme, card = card, bg = bg, textColor = textColor, subColor = subColor, border = border,
             currentId = conversationId,
             onOpen = { c ->
-                streaming?.cancel()
+                leaveConversation(true)
                 conversationId = c.id
-                messages.clear(); messages.addAll(c.messages); error = null
+                messages.clear(); messages.addAll(PenaAi.Store.all(context).firstOrNull { it.id == c.id }?.messages ?: c.messages); error = null; input = ""
                 showHistory = false
             },
-            onDeleted = { id -> if (id == conversationId) { messages.clear(); conversationId = PenaAi.Store.newId() } },
+            onDeleted = { id -> if (id == conversationId) { leaveConversation(false); messages.clear(); conversationId = PenaAi.Store.newId() } },
             onNew = { newChat(); showHistory = false },
             onDismiss = { showHistory = false }
         )
