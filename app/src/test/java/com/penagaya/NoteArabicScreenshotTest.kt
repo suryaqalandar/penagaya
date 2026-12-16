@@ -45,11 +45,11 @@ class NoteArabicScreenshotTest {
         rule.setContent {
             Column(Modifier.fillMaxSize().background(Color(0xFFF7F5F0)).padding(16.dp)) {
                 Text("Tampilan (kartu catatan):", fontSize = 12.sp, color = Color.Gray)
-                Text(MarkdownUtils.parseMarkdown(pasted, Color(0xFF3F3A3C)), style = TextStyle(fontSize = 17.sp, lineHeight = 26.sp, textAlign = TextAlign.Start))
+                Text(MarkdownUtils.parseMarkdown(pasted, Color(0xFF3F3A3C)), style = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 17.sp, lineHeight = 26.sp, textAlign = TextAlign.Start))
                 Text("Editor:", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 16.dp))
                 TextField(
                     value = TextFieldValue(pasted), onValueChange = {},
-                    textStyle = TextStyle(fontSize = 17.sp, lineHeight = 26.sp, textAlign = TextAlign.Start),
+                    textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 17.sp, lineHeight = 26.sp, textAlign = TextAlign.Start),
                     visualTransformation = MarkdownVisualTransformation(Color(0xFF3F3A3C)),
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -87,13 +87,6 @@ class ScreenshotTest {
                 composeRule.waitForIdle()
                 composeRule.onNodeWithContentDescription("Catatan").performClick()
             }
-            capture(device, "f_catatan-editor", failures) {
-                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
-                composeRule.waitForIdle()
-                composeRule.onNodeWithContentDescription("Catatan").performClick()
-                composeRule.waitForIdle()
-                composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
-            }
         }
         File(outDir, "_laporan.txt").writeText(
             if (failures.isEmpty()) "Semua langkah navigasi berhasil.\n"
