@@ -392,4 +392,37 @@ class PenaAiTest {
             PenaEvidence.Finding("Para ulama sepakat bahwa itu sunnah.", "", "(y)")))
         assertEquals("Artinya: Para ulama sepakat bahwa ini wajib.\nPara ulama sepakat bahwa itu sunnah (y).", out)
     }
+
+    @Test fun jatahPermintaanTurathPerMenit() {
+        val pace = PenaAiSources.TurathPace
+        assertEquals(0L, pace.waitFor(10_000L, listOf(9_000L), 0L))
+        // jatah semenit habis: tunggu sampai permintaan tertua berumur satu menit
+        assertEquals(50_000L, pace.waitFor(10_000L, List(pace.PER_MINUTE) { 0L }, 0L))
+        // baru saja ditolak: semua permintaan menunggu jeda yang sama
+        assertEquals(5_000L, pace.waitFor(10_000L, emptyList(), 15_000L))
+    }
+
+    @Test fun kitabWahabiHasilAuditKatalogDiblokir() {
+        listOf("عبد العزيز بن محمد بن سعود", "محمد بن علي بن غريب", "عبد العزيز بن حمد آل معمر", "عبد الهادي البكري", "حامد بن محسن",
+            "أحمد بن عيسى", "إسماعيل بن عبد الغني الدهلوي", "عبد العزيز المديهش", "العظيم آبادي، شرف الحق").forEach {
+            assertTrue(it, !PenaAiSources.authorOk(it, 1300))
+        }
+        // ulama Aswaja yang namanya mirip tetap boleh
+        listOf("أبو السعود", "القاضي عبد الوهاب", "ولي الله الدهلوي", "أبو طاهر السلفي", "ابن كثير", "البيهقي، أبو بكر").forEach {
+            assertTrue(it, PenaAiSources.authorOk(it, 900))
+        }
+        assertTrue(PenaAiSources.authorOk("السبكي، محمود خطاب", 1352))
+        // ringkasan karya Ibnu Taimiyyah dibuang dari hasil pencarian walau pengarangnya lain
+        fun hit(book: Int) = """{"data":[{"book_id":$book,"author_id":1,"cat_id":1,"text":"${"نص طويل من الكتاب ".repeat(6)}",
+            "meta":"{\"author_name\":\"شمس الدين الذهبي\",\"book_name\":\"كتاب\",\"page_id\":1}"}]}"""
+        assertEquals(0, PenaAiSources.parseTurath(hit(6531)).size)
+        assertEquals(1, PenaAiSources.parseTurath(hit(6848)).size)
+        // kitab inti per bidang tidak boleh memuat kitab yang diblokir
+        assertTrue(PenaAiSources.CORE_BOOKS.values.flatten().all { PenaAiSources.bookAllowed(it) })
+    }
+
+    @Test fun tahunWafatDibacaDariKatalog() {
+        val d = PenaAiSources.parseDeaths(org.json.JSONObject("""{"authors":{"1":{"name":"النووي","death":676},"2":{"name":"معاصر","death":null}}}"""))
+        assertEquals(676, d[1]); assertEquals(0, d[2]); assertEquals(null, d[3])
+    }
 }

@@ -852,7 +852,7 @@ object PenaAi {
         - "ayat": maksimal 4 ayat paling relevan, format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
         - "tafsir": maksimal 2 ayat yang perlu dijelaskan tafsirnya (format sama), bila permintaan menyangkut makna ayat.
         - "rujukan": 2 sampai 4 kitab mu'tabar Ahlussunnah yang kamu YAKIN membahas persoalan ini, sesuai bidangnya. Contoh fikih Syafi'i (urut kekuatan pendapat mu'tamad): تحفة المحتاج، نهاية المحتاج، مغني المحتاج، فتح المعين، إعانة الطالبين، المجموع. Akhlak dan tasawuf: إحياء علوم الدين، الرسالة القشيرية. Tafsir: تفسير القرطبي، مفاتيح الغيب. Syarah hadis: شرح النووي على مسلم، فتح الباري. Format setiap butir: {"kitab": "judul Arab", "pengarang": "nama Arab singkat", "cari": "2-4 kata Arab khas yang tertulis di pembahasannya"}. Jangan kitab tokoh Wahabi.
-        - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-5 kata, tanpa harakat) untuk menemukan qaul ulama di kitab lain: definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau nama bab. Bukan potongan ayat atau hadis.
+        - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-3 kata inti, tanpa harakat; semua kata harus muncul di satu halaman, jadi makin panjang makin sering kosong) untuk menemukan qaul ulama di kitab lain: definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau nama bab. Bukan potongan ayat atau hadis.
         - "hadis": maksimal 3 potongan matan hadis berbahasa Arab tanpa harakat (3-6 kata yang pasti tertulis di matannya). Hanya hadis yang kamu yakini ada.
         - "targetQaul": minimal 2 untuk jenis keagamaan; lebih bila perlu perbandingan atau diminta jumlah tertentu.
 
@@ -992,8 +992,15 @@ object PenaAi {
             // Satu kitab cukup satu halaman, agar qaul berasal dari banyak kitab/ulama
             val rujukanHits = rujukanJobs.awaitAll()
             val rujukanFound = rujukanHits.count { it.isNotEmpty() }
-            val ks = (rujukanHits.flatten() + kitabJobs.awaitAll().flatMap { it.take(3) })
+            val ks0 = (rujukanHits.flatten() + kitabJobs.awaitAll().flatMap { it.take(3) })
                 .distinctBy { it.bookId to it.pageId }.distinctBy { it.bookId }.take(10)
+            // Akidah & akhlak: bila yang tersisa dari saringan terlalu sedikit, cari langsung di kitab inti bidangnya
+            val trusted = ks0.count { it.bookId in PenaAiSources.PESANTREN_BOOKS || it.bookId in PenaAiSources.CORE_BOOKS[bidang].orEmpty() }
+            val core = if (bidang in PenaAiSources.CORE_BOOKS && trusted < 3)
+                PenaAiSources.searchCore(context, bidang, (rujukan.map { it.optString("cari") } + queries).filter { it.isNotBlank() }.distinct().take(3),
+                    ks0.map { it.bookId }.toSet(), need = 4)
+            else emptyList()
+            val ks = (rujukanHits.flatten() + core + ks0).distinctBy { it.bookId }.take(10)
             val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
             val nu = nuJob?.await().orEmpty()
@@ -1072,7 +1079,7 @@ object PenaAi {
                 nu = nu,
                 tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name },
                 mode = mode,
-                note = "sumber: ${vs.size} ayat, ${ts.size} tafsir, ${ks.size} kitab (${rujukanFound} dari ${rujukan.size} kitab usulan dibuka), ${hs.size} hadis, ${nu.size} NU Online"
+                note = "sumber: ${vs.size} ayat, ${ts.size} tafsir, ${ks.size} kitab (${rujukanFound} dari ${rujukan.size} kitab usulan dibuka, ${core.size} dari kitab inti), ${hs.size} hadis, ${nu.size} NU Online"
             )
         }
 

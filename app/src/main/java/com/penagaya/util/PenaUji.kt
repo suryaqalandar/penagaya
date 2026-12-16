@@ -176,6 +176,7 @@ object PenaUji {
         var qaul = 0
         var pool = 0
         val diag = StringBuilder()
+        PenaAiSources.TurathPace.reset()
         return try {
             case.turns.forEachIndexed { i, turn ->
                 thread += PenaAi.Message("user", turn)
@@ -201,10 +202,10 @@ object PenaUji {
                 qaul = counted.first; pool = counted.second
                 if (checked.contains("belum dapat dicocokkan")) diag.append("; situs kitab tidak terjangkau saat pemeriksaan")
             }
-            Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool), ((System.currentTimeMillis() - started) / 1000).toInt(), diag = diag.toString())
+            Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool), ((System.currentTimeMillis() - started) / 1000).toInt(), diag = "$diag · ${PenaAiSources.TurathPace.summary()}")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) {
-            Result(case, last, lastMode, emptyList(), ((System.currentTimeMillis() - started) / 1000).toInt(), PenaAi.friendlyError(e), diag.toString())
+            Result(case, last, lastMode, emptyList(), ((System.currentTimeMillis() - started) / 1000).toInt(), PenaAi.friendlyError(e), "$diag · ${PenaAiSources.TurathPace.summary()}")
         }
     }
 

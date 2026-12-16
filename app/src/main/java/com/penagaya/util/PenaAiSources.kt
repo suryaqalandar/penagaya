@@ -6,7 +6,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -49,10 +51,10 @@ object PenaAiSources {
             for (u in urls) for (attempt in 0..2) {
                 if (attempt > 0) delay(if (attempt == 1) 1_500L else 4_000L)
                 var retry = false
+                val turath = u.startsWith(TURATH_API)
                 try {
-                    // Turath dibatasi beberapa permintaan sekaligus, agar tidak ditolak karena terlalu banyak permintaan
-                    val gate = if (u.contains("turath.io")) turathGate else null
-                    val body = (gate?.let { g -> g.withPermit { fetchOnce(u) } } ?: fetchOnce(u))
+                    val body = if (turath) { TurathPace.await(); turathGate.withPermit { fetchOnce(u) } } else fetchOnce(u)
+                    if (turath) TurathPace.record(body.first, body.third, attempt)
                     if (body.first in 200..299) {
                         cacheKey?.let { k ->
                             memory[k] = body.second
@@ -69,16 +71,62 @@ object PenaAiSources {
             throw last ?: Exception("Sumber tidak tersedia")
         }
 
+    private const val TURATH_API = "https://api.turath.io/"
     private val turathGate = Semaphore(4)
 
-    private fun fetchOnce(u: String): Pair<Int, String> {
+    /**
+     * Turath membatasi JUMLAH permintaan per menit (HTTP 429), bukan hanya yang bersamaan. Karena itu permintaan
+     * dijatah per menit, dan begitu ditolak semua permintaan berhenti sejenak bersama-sama, bukan terus mencoba.
+     */
+    internal object TurathPace {
+        const val PER_MINUTE = 120
+        private val lock = Mutex()
+        private val times = ArrayDeque<Long>()
+        @Volatile private var pausedUntil = 0L
+        private val sent = java.util.concurrent.atomic.AtomicInteger()
+        private val refused = java.util.concurrent.atomic.AtomicInteger()
+
+        /** Lama menunggu (ms) sebelum permintaan berikutnya boleh dikirim; 0 = boleh sekarang. */
+        internal fun waitFor(now: Long, recent: List<Long>, paused: Long): Long = when {
+            now < paused -> paused - now
+            recent.size < PER_MINUTE -> 0L
+            else -> (recent.first() + 60_000L - now).coerceAtLeast(1L)
+        }
+
+        suspend fun await() {
+            while (true) {
+                val wait = lock.withLock {
+                    val now = System.currentTimeMillis()
+                    while (times.isNotEmpty() && now - times.first() >= 60_000L) times.removeFirst()
+                    waitFor(now, times, pausedUntil).also { if (it == 0L) times.addLast(now) }
+                }
+                if (wait == 0L) return
+                delay(wait)
+            }
+        }
+
+        fun record(code: Int, retryAfter: Int?, attempt: Int) {
+            sent.incrementAndGet()
+            if (code != 429) return
+            refused.incrementAndGet()
+            val pause = (retryAfter?.coerceIn(1, 30) ?: if (attempt == 0) 6 else 15) * 1_000L
+            pausedUntil = maxOf(pausedUntil, System.currentTimeMillis() + pause)
+        }
+
+        fun reset() { sent.set(0); refused.set(0) }
+        /** Untuk laporan uji mutu. */
+        fun summary() = "Turath: ${sent.get()} permintaan, ${refused.get()} ditolak"
+    }
+
+    private fun fetchOnce(u: String): Triple<Int, String, Int?> {
         val c = (URL(u).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12_000; readTimeout = 20_000
             setRequestProperty("User-Agent", "Penagaya-PenaAI")
         }
         return try {
             val code = c.responseCode
-            code to (if (code in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).readText() else "")
+            Triple(code, if (code in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).readText() else "",
+                c.getHeaderField("Retry-After")?.trim()?.toIntOrNull())
         } finally { c.disconnect() }
     }
 
@@ -188,7 +236,7 @@ object PenaAiSources {
 
     /** Ganti penanda dengan teks Arab + terjemah + rujukan. Ayat yang belum termuat ditampilkan "memuat…". */
     fun expand(text: String): String = spaceQuotationParagraphs(onOwnLines(AYAT_TAG.replace(previewNukil(PenaKhutbah.expand(text))) { m ->
-        val ref = parseRef(m.groupValues[1]) ?: return@replace "⚠️ (rujukan ayat tidak valid: ${m.groupValues[1].trim()})"
+        val ref = parseRef(m.groupValues[1]) ?: return@replace "(rujukan ayat tidak valid: ${m.groupValues[1].trim()})"
         val v = cachedVerse(ref) ?: return@replace "⏳ Memuat ${ref.label} dari mushaf…"
         "$BLOCK_START${v.arabic}\n${v.translation}\n(${ref.label})$BLOCK_END"
     }))
@@ -311,8 +359,26 @@ object PenaAiSources {
         "زيد المدخلي", "أحمد النجمي", "صالح اللحيدان", "عبد الله بن جبرين", "عبد العزيز الراجحي", "عبد الله الجبرين",
         "ابن عبد الهادي", "صديق حسن خان", "القنوجي", "المباركفوري", "شمس الحق العظيم", "محمد رشيد رضا", "محمد خليل هراس",
         "عبد الرحمن الدوسري", "أبو بكر الجزائري", "عبد الرحمن بن ناصر", "ابن سعدي", "عبد الله البسام", "عطية سالم",
-        "ابن ضويان", "محمد بن عبد اللطيف", "عبد الله بن حميد", "دار الإفتاء السعودية", "ابن منيع", "الشثري", "ابن غديان"
+        "ابن ضويان", "محمد بن عبد اللطيف", "عبد الله بن حميد", "دار الإفتاء السعودية", "ابن منيع", "الشثري", "ابن غديان",
+        // Tokoh dakwah Najd dan pembelanya yang wafat sebelum 1350 H (hasil audit katalog Turath)
+        "محمد بن سعود", "آل سعود", "محمد بن علي بن غريب", "آل معمر", "عبد الهادي البكري", "حامد بن محسن", "أحمد بن عيسى",
+        "إسماعيل بن عبد الغني الدهلوي", "المديهش", "العظيم آبادي", "خوقير"
     )
+
+    /**
+     * Kitab yang dibuang walau pengarangnya sendiri tidak terlarang: ringkasan atau pujian atas karya tokoh terlarang,
+     * dan cetakan yang memuat ta'liq/penilaian Al-Albani (ID Turath).
+     */
+    private val BANNED_BOOKS = setOf(
+        296, 9859,          // ringkasan ash-Sharim al-Maslul & Iqtidha' ash-Shirath (Ibnu Taimiyyah)
+        6531, 151020,       // ringkasan Minhaj as-Sunnah & Nashihat Ahl al-Iman (Ibnu Taimiyyah)
+        8363,               // ringkasan ash-Shawa'iq al-Mursalah (Ibnu Qayyim)
+        6659, 17551, 6661,  // kitab pujian untuk Ibnu Taimiyyah
+        9568, 7318, 9647, 17616, // cetakan dengan ta'liq, ringkasan, atau penilaian Al-Albani
+        11098               // Tathhir al-I'tiqad
+    )
+
+    internal fun bookAllowed(id: Int): Boolean = id !in BANNED_BOOKS
 
     internal fun authorAllowed(name: String): Boolean {
         val n = name.trim()
@@ -479,7 +545,7 @@ object PenaAiSources {
             val o = arr.getJSONObject(i)
             val meta = runCatching { JSONObject(o.optString("meta")) }.getOrNull() ?: return@mapNotNull null
             val author = meta.optString("author_name")
-            if (!authorAllowed(author)) return@mapNotNull null
+            if (!authorAllowed(author) || !bookAllowed(o.optInt("book_id"))) return@mapNotNull null
             val text = cleanIbarat(stripHtml(o.optString("text").ifBlank { o.optString("snip") }))
             if (text.length < 40) return@mapNotNull null
             KitabHit(
@@ -498,7 +564,7 @@ object PenaAiSources {
     private val MODERN_ASWAJA = listOf(
         "هاشم أشعري", "ياسين الفاداني", "الفاداني", "علوي المالكي", "محمد بن علوي", "الكوثري", "الغماري", "البوطي",
         "الزحيلي", "علي جمعة", "الهرري", "حسن السقاف", "حسن بن علي السقاف", "النبهاني", "عبد الحليم محمود", "الشعراوي",
-        "ابن عاشور", "محمد الخضر حسين", "محمود خطاب السبكي", "الجزيري", "الصابوني", "عمر بن حفيظ", "الجفري",
+        "ابن عاشور", "محمد الخضر حسين", "محمود خطاب السبكي", "السبكي، محمود خطاب", "الجزيري", "الصابوني", "عمر بن حفيظ", "الجفري",
         "عبد الله بن بيه", "ابن بيه", "أحمد الطيب", "أبو غدة", "محمد عوامة", "نور الدين عتر", "مصطفى الخن", "مصطفى البغا",
         "البغا", "محمود سعيد ممدوح", "عبد الله سراج الدين", "محمد زكي إبراهيم", "يوسف خطار", "محمد هشام البرهاني",
         "الحبيب علي", "محمد الحامد", "أبو زهرة", "عبد الوهاب خلاف", "محمد بخيت المطيعي", "المطيعي", "سلامة القضاعي",
@@ -510,9 +576,13 @@ object PenaAiSources {
     private fun arabicDigits(s: String): Int? =
         s.map { c -> if (c in '٠'..'٩') ('0' + (c - '٠')) else c }.joinToString("").filter { it.isDigit() }.toIntOrNull()
 
-    /** Tahun wafat (Hijriah) pengarang dari Turath; 0 bila tidak tercatat/masih hidup. */
+    /**
+     * Tahun wafat (Hijriah) pengarang; 0 bila tidak tercatat/masih hidup. Diambil dari katalog yang sudah tersimpan
+     * di HP; Turath hanya ditanya untuk pengarang yang belum ada di katalog, agar jatah permintaannya tidak habis.
+     */
     private suspend fun deathYear(context: Context, authorId: Int): Int {
         authorDeath[authorId]?.let { return it }
+        catalog(context)?.deaths?.get(authorId)?.let { return it }
         val y = try {
             val raw = get(context, listOf("https://api.turath.io/author?id=$authorId&ver=3"), "a_$authorId.json")
             arabicDigits(JSONObject(raw).optString("death")) ?: 0
@@ -563,8 +633,8 @@ object PenaAiSources {
     suspend fun searchKitab(context: Context, query: String, catId: Int? = null, strict: Boolean = false, bookId: Int? = null): List<KitabHit> = coroutineScope {
         val q = URLEncoder.encode(query, "UTF-8")
         val cat = catId?.let { "&cat_id=$it" }.orEmpty() + bookId?.let { "&book_id=$it" }.orEmpty()
-        val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3$cat"), "k_${catId ?: 0}_${bookId ?: 0}_$q".take(120), persist = false)
-        val hits = parseTurath(raw).take(16)
+        val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3$cat"), "k_${catId ?: 0}_${bookId ?: 0}_$q", persist = false)
+        val hits = parseTurath(raw)
         val deaths = hits.map { it.authorId }.distinct()
             .map { id -> async { id to deathYear(context, id) } }.awaitAll().toMap()
         if (strict && deaths.values.any { it < 0 }) throw java.io.IOException("Metadata pengarang belum dapat diperiksa")
@@ -575,10 +645,45 @@ object PenaAiSources {
 
     data class Book(val id: Int, val name: String, val keys: List<String>, val author: String, val authorKey: String, val death: Int)
 
-    @Volatile private var catalogCache: List<Book>? = null
+    internal class Catalog(val books: List<Book>, val deaths: Map<Int, Int>)
 
-    internal fun parseCatalog(raw: String): List<Book> {
-        val root = JSONObject(raw)
+    private const val CATALOG_KEY = "turath_katalog_v3.json"
+    private val catalogLock = Mutex()
+    @Volatile private var catalogCache: Catalog? = null
+    @Volatile private var catalogFailedAt = 0L
+
+    /** Katalog Turath (judul, pengarang, tahun wafat): diunduh sekali lalu disimpan di HP. Null bila belum dapat diambil. */
+    private suspend fun catalog(context: Context): Catalog? {
+        catalogCache?.let { return it }
+        return catalogLock.withLock {
+            catalogCache?.let { return@withLock it }
+            if (System.currentTimeMillis() - catalogFailedAt < 60_000L) return@withLock null
+            try {
+                val raw = get(context, listOf("https://files.turath.io/data-v3.json"), CATALOG_KEY)
+                memory.remove(CATALOG_KEY) // teks mentah tidak perlu disimpan di memori
+                withContext(Dispatchers.Default) {
+                    val root = JSONObject(raw)
+                    Catalog(parseCatalog(root), parseDeaths(root))
+                }.also { catalogCache = it }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: org.json.JSONException) {
+                // Berkas tersimpan rusak/terpotong: buang agar diunduh ulang
+                cacheFile(context, CATALOG_KEY).delete(); catalogFailedAt = System.currentTimeMillis(); null
+            }
+            catch (_: Exception) { catalogFailedAt = System.currentTimeMillis(); null }
+        }
+    }
+
+    internal fun parseDeaths(root: JSONObject): Map<Int, Int> {
+        val authors = root.getJSONObject("authors")
+        val out = HashMap<Int, Int>(authors.length() * 2)
+        for (k in authors.keys()) k.toIntOrNull()?.let { out[it] = authors.getJSONObject(k).optInt("death", 0) }
+        return out
+    }
+
+    internal fun parseCatalog(raw: String): List<Book> = parseCatalog(JSONObject(raw))
+
+    internal fun parseCatalog(root: JSONObject): List<Book> {
         val authors = root.getJSONObject("authors")
         val books = root.getJSONObject("books")
         val out = ArrayList<Book>(books.length())
@@ -601,7 +706,7 @@ object PenaAiSources {
         if (q.length < 3) return null
         val authorWords = wordKey(author.orEmpty()).split(' ').filter { it.length > 2 && it != "ابن" && it != "الامام" }
         return books.mapNotNull { b ->
-            if (!authorOk(b.author, b.death)) return@mapNotNull null
+            if (!bookAllowed(b.id) || !authorOk(b.author, b.death)) return@mapNotNull null
             val pos = b.keys.minOfOrNull { k ->
                 when {
                     k == q -> 0
@@ -620,12 +725,36 @@ object PenaAiSources {
 
     suspend fun findBook(context: Context, title: String, author: String?): Book? {
         if (title.isBlank()) return null
-        val books = catalogCache ?: run {
-            val raw = get(context, listOf("https://files.turath.io/data-v3.json"), "turath_katalog_v3.json")
-            memory.remove("turath_katalog_v3.json")
-            withContext(Dispatchers.Default) { parseCatalog(raw) }.also { catalogCache = it }
-        }
+        val books = catalog(context)?.books ?: return null
         return matchBook(books, title, author)
+    }
+
+    /**
+     * Kitab inti per bidang. Katalog akidah dan akhlak Turath didominasi penulis Wahabi/kontemporer yang dibuang
+     * saringan, sehingga pencarian umum sering tidak menyisakan apa pun; kitab-kitab ini lalu dicari langsung.
+     */
+    val CORE_BOOKS: Map<String, List<Int>> = mapOf(
+        // Idhah ad-Dalil (Ibnu Jama'ah), al-Asma' wa ash-Shifat (al-Baihaqi), al-Iqtishad & Qawa'id al-'Aqa'id (al-Ghazali),
+        // Tamhid al-Awa'il (al-Baqillani), al-Minhaj fi Syu'ab al-Iman (al-Halimi), al-Mawahib al-Laduniyyah (al-Qasthallani),
+        // Wafa' al-Wafa (as-Samhudi)
+        "akidah" to listOf(6547, 9270, 9217, 6397, 6389, 18567, 23685, 23695),
+        // Ihya', ar-Risalah al-Qusyairiyah, Qut al-Qulub, Bidayat al-Hidayah, Maqashid ar-Ri'ayah (Ibnu Abdissalam),
+        // az-Zawajir, Adab ad-Dunya wa ad-Din (al-Mawardi), Tadzkirat as-Sami' (Ibnu Jama'ah)
+        "akhlak" to listOf(9472, 9953, 482, 12718, 6875, 21629, 765, 151180)
+    )
+
+    /** Cari [queries] satu per satu di kitab inti [bidang] sampai didapat [need] kitab di luar [have]. */
+    suspend fun searchCore(context: Context, bidang: String, queries: List<String>, have: Set<Int>, need: Int): List<KitabHit> = coroutineScope {
+        val out = mutableListOf<KitabHit>()
+        for (q in queries) {
+            if (out.size >= need) break
+            val left = CORE_BOOKS[bidang].orEmpty().filter { id -> id !in have && out.none { it.bookId == id } }
+            out += left.map { id -> async {
+                try { searchKitab(context, q, bookId = id).firstOrNull() }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            } }.awaitAll().filterNotNull()
+        }
+        out.take(need)
     }
 
     /** Hadis dicari di kitab-kitab sunnah; kitab induk didahulukan. */
