@@ -21,7 +21,7 @@ class PenaAiSourcesTest {
         assertNull(S.parseRef("115:1"))
         assertNull(S.parseRef("1:0"))
         assertEquals(listOf("2:153", "94:5-6"), S.refsIn("a\n{{AYAT 2:153}}\nb {{ ayat 94:5-6 }} {{AYAT 2:153}}").map { it.key })
-        assertTrue(S.expand("{{AYAT 2:999}}").startsWith("⚠️"))
+        assertEquals("(rujukan ayat tidak valid: 2:999)", S.expand("{{AYAT 2:999}}").trim())
     }
 
     @Test fun pengarangDisaring() {
