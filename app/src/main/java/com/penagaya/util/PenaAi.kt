@@ -939,8 +939,9 @@ object PenaAi {
             if (items.isNotEmpty()) o.put(key, JSONArray(items))
         }
         val books = JSONArray()
-        Regex(""""kitab"\s*:?\s*"([^"\]]+)"[^{}]*?(?:"pengarang"\s*:?\s*"([^"]*)")?[^{}]*?(?:"cari"\s*:?\s*"([^"]*)")?[^{}]*\}""").findAll(t).forEach { m ->
-            books.put(JSONObject().put("kitab", m.groupValues[1]).put("pengarang", m.groupValues[2]).put("cari", m.groupValues[3]))
+        fun field(obj: String, name: String) = Regex(""""$name"\s*:?\s*"([^"]*)""").find(obj)?.groupValues?.get(1)?.trim().orEmpty()
+        Regex("""\{[^{}]*\}""").findAll(t.drop(1)).map { it.value }.filter { field(it, "kitab").isNotEmpty() }.forEach { b ->
+            books.put(JSONObject().put("kitab", field(b, "kitab")).put("pengarang", field(b, "pengarang")).put("cari", field(b, "cari")))
         }
         if (books.length() > 0) o.put("rujukan", books)
         return o.takeIf { !planIsEmpty(it) }

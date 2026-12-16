@@ -464,7 +464,7 @@ class PenaAiTest {
         assertEquals("تفسير القرطبي", a.optJSONArray("rujukan")!!.getJSONObject(0).optString("kitab"))
         assertEquals("لن يغلب عسر", a.optJSONArray("rujukan")!!.getJSONObject(0).optString("cari"))
         assertEquals("النكرة إذا أعيدت", a.optJSONArray("kitab")!!.getString(0))
-        val b = PenaAi.parsePlan("""{"jenis": "khutbah", "ayat": ["2:183"], "kitab": ["فضل رمضان", "استقبال \\064"], "hadis": ["من صام رمضان"]}""")
+        val b = PenaAi.parsePlan("""{"jenis": "khutbah", "ayat": ["2:183"], "kitab": ["فضل رمضان", "استقبال \064"], "hadis": ["من صام رمضان"]}""")
         assertEquals("2:183", b.optJSONArray("ayat")!!.getString(0))
         assertTrue(PenaAi.planIsEmpty(org.json.JSONObject("""{"jenis":"kultum","ayat":[],"kitab":[]}""")))
     }
