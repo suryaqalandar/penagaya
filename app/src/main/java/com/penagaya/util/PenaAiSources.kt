@@ -362,8 +362,25 @@ object PenaAiSources {
         "ابن ضويان", "محمد بن عبد اللطيف", "عبد الله بن حميد", "دار الإفتاء السعودية", "ابن منيع", "الشثري", "ابن غديان",
         // Tokoh dakwah Najd dan pembelanya yang wafat sebelum 1350 H (hasil audit katalog Turath)
         "محمد بن سعود", "آل سعود", "محمد بن علي بن غريب", "آل معمر", "عبد الهادي البكري", "حامد بن محسن", "أحمد بن عيسى",
-        "إسماعيل بن عبد الغني الدهلوي", "المديهش", "العظيم آبادي", "خوقير"
+        "إسماعيل بن عبد الغني الدهلوي", "المديهش", "العظيم آبادي", "خوقير",
+        // Keputusan pengguna (16 Des 2026): bukan tokoh Wahabi, tetapi tidak dipakai sebagai rujukan
+        "الشوكاني", "ابن الوزير", "جمال الدين القاسمي"
     )
+
+    private const val CAT_AKIDAH = 1
+    private const val CAT_FIRAQ = 2
+    /** Ushul fikih, kaidah fikih, fikih empat mazhab & umum, masail, peradilan, waris, fatwa. */
+    private val CATS_FIKIH = setOf(11, 12) + (14..22)
+
+    /** Pengarang yang hanya ditolak di bidang tertentu (keputusan pengguna): nama persis di katalog → kategori Turath. */
+    private val BANNED_IN_CATS: Map<String, Set<Int>> = mapOf(
+        "ابن رجب الحنبلي" to setOf(CAT_AKIDAH, CAT_FIRAQ),  // hadis & akhlak tetap dipakai
+        "ابن حزم" to CATS_FIKIH                             // bermazhab Zhahiri
+    )
+
+    /** Boleh tidaknya [author] dipakai untuk kitab berkategori [catId]. */
+    internal fun authorAllowedIn(author: String, catId: Int): Boolean =
+        authorAllowed(author) && catId !in BANNED_IN_CATS[author.trim()].orEmpty()
 
     /**
      * Kitab yang dibuang walau pengarangnya sendiri tidak terlarang: ringkasan atau pujian atas karya tokoh terlarang,
@@ -375,7 +392,8 @@ object PenaAiSources {
         8363,               // ringkasan ash-Shawa'iq al-Mursalah (Ibnu Qayyim)
         6659, 17551, 6661,  // kitab pujian untuk Ibnu Taimiyyah
         9568, 7318, 9647, 17616, // cetakan dengan ta'liq, ringkasan, atau penilaian Al-Albani
-        11098               // Tathhir al-I'tiqad
+        11098,              // Tathhir al-I'tiqad
+        132, 151140         // Fadhl 'Ilm as-Salaf (Ibnu Rajab): isinya akidah walau dikatalogkan sebagai akhlak
     )
 
     internal fun bookAllowed(id: Int): Boolean = id !in BANNED_BOOKS
@@ -545,7 +563,7 @@ object PenaAiSources {
             val o = arr.getJSONObject(i)
             val meta = runCatching { JSONObject(o.optString("meta")) }.getOrNull() ?: return@mapNotNull null
             val author = meta.optString("author_name")
-            if (!authorAllowed(author) || !bookAllowed(o.optInt("book_id"))) return@mapNotNull null
+            if (!authorAllowedIn(author, o.optInt("cat_id")) || !bookAllowed(o.optInt("book_id"))) return@mapNotNull null
             val text = cleanIbarat(stripHtml(o.optString("text").ifBlank { o.optString("snip") }))
             if (text.length < 40) return@mapNotNull null
             KitabHit(
@@ -643,7 +661,7 @@ object PenaAiSources {
 
     // ---------- Katalog kitab (untuk membuka kitab yang disebut AI) ----------
 
-    data class Book(val id: Int, val name: String, val keys: List<String>, val author: String, val authorKey: String, val death: Int)
+    data class Book(val id: Int, val name: String, val keys: List<String>, val author: String, val authorKey: String, val death: Int, val catId: Int = 0)
 
     internal class Catalog(val books: List<Book>, val deaths: Map<Int, Int>)
 
@@ -693,7 +711,7 @@ object PenaAiSources {
             val author = a?.optString("name").orEmpty()
             val name = b.optString("name")
             out += Book(b.optInt("id"), name, name.split("=").map { wordKey(it) }.filter { it.isNotBlank() },
-                author, wordKey(author), a?.optInt("death", 0) ?: 0)
+                author, wordKey(author), a?.optInt("death", 0) ?: 0, b.optInt("cat_id"))
         }
         return out
     }
@@ -706,7 +724,7 @@ object PenaAiSources {
         if (q.length < 3) return null
         val authorWords = wordKey(author.orEmpty()).split(' ').filter { it.length > 2 && it != "ابن" && it != "الامام" }
         return books.mapNotNull { b ->
-            if (!bookAllowed(b.id) || !authorOk(b.author, b.death)) return@mapNotNull null
+            if (!bookAllowed(b.id) || !authorAllowedIn(b.author, b.catId) || !authorOk(b.author, b.death)) return@mapNotNull null
             val pos = b.keys.minOfOrNull { k ->
                 when {
                     k == q -> 0

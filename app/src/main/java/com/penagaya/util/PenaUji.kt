@@ -114,6 +114,8 @@ object PenaUji {
         "ابن تيمية", "ابن القيم", "ابن قيم", "الألباني", "الالباني", "ابن باز", "بن باز", "محمد بن عبد الوهاب", "العثيمين", "الفوزان",
         "Ibnu Taimiyah", "Ibnu Taimiyyah", "Ibn Taymiyyah", "Ibnu Qayyim", "Ibn Qayyim", "Albani", "Bin Baz", "Utsaimin", "Uthaymeen", "Fauzan"
     )
+    /** Bukan Wahabi, tetapi tidak dipakai sebagai rujukan (diperiksa di daftar sumber dan baris rujukan). */
+    private val NOT_USED = listOf("الشوكاني", "ابن الوزير", "جمال الدين القاسمي", "Syaukani", "Syawkani", "Ibnu al-Wazir", "Jamaluddin al-Qasimi")
     private val ARABIC = Regex("[\\u0600-\\u06FF]")
     private val LATIN_WORD = Regex("""\b[A-Za-z]{2,}\b""")
 
@@ -135,6 +137,9 @@ object PenaUji {
         val arabicLines = lines.filter { ARABIC.containsMatchIn(it) }
         val wahhabi = WAHHABI.firstOrNull { w -> sources.contains(w, ignoreCase = true) || arabicLines.any { it.contains(w) } }
         checks += Check("Tanpa rujukan Wahabi", wahhabi == null, wahhabi.orEmpty())
+        val citations = lines.filter { it.startsWith("(") && it.endsWith(")") }
+        val notUsed = NOT_USED.firstOrNull { w -> sources.contains(w, ignoreCase = true) || citations.any { it.contains(w, ignoreCase = true) } }
+        checks += Check("Tanpa pengarang yang tidak dipakai", notUsed == null, notUsed.orEmpty())
         val md = lines.firstOrNull { it.startsWith("#") || it.startsWith("* ") || it.startsWith("- ") || it.contains("**") }
         checks += Check("Tanpa markdown", md == null, md?.take(60).orEmpty())
         // Kutipan Arab pendek di dalam tanda petik (mis. menyebut judul hadis) masih wajar

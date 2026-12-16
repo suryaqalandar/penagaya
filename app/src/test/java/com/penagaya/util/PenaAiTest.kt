@@ -425,4 +425,23 @@ class PenaAiTest {
         val d = PenaAiSources.parseDeaths(org.json.JSONObject("""{"authors":{"1":{"name":"النووي","death":676},"2":{"name":"معاصر","death":null}}}"""))
         assertEquals(676, d[1]); assertEquals(0, d[2]); assertEquals(null, d[3])
     }
+
+    @Test fun pengarangDitolakSesuaiBidang() {
+        val S = PenaAiSources
+        listOf("الشوكاني", "ابن الوزير", "جمال الدين القاسمي").forEach { assertTrue(it, !S.authorAllowed(it)) }
+        // Ibnu Rajab: hadis (7) dan akhlak (23) boleh, akidah (1) tidak
+        assertTrue(S.authorAllowedIn("ابن رجب الحنبلي", 7) && S.authorAllowedIn("ابن رجب الحنبلي", 23))
+        assertTrue(!S.authorAllowedIn("ابن رجب الحنبلي", 1))
+        // Ibnu Hazm: fikih (18) dan ushul (11) tidak, akhlak (23) boleh
+        assertTrue(!S.authorAllowedIn("ابن حزم", 18) && !S.authorAllowedIn("ابن حزم", 11) && S.authorAllowedIn("ابن حزم", 23))
+        assertTrue(S.authorAllowedIn("النووي", 16))
+        // aturan bidang juga berlaku saat AI menyebut judul kitabnya
+        val books = S.parseCatalog("""{"authors":{"2":{"name":"ابن حزم","death":456},"184":{"name":"ابن رجب الحنبلي","death":795}},
+            "books":{"767":{"id":767,"name":"المحلى بالآثار","author_id":2,"cat_id":18},
+            "9":{"id":9,"name":"جامع العلوم والحكم","author_id":184,"cat_id":7},
+            "6490":{"id":6490,"name":"كلمة الإخلاص وتحقيق معناها","author_id":184,"cat_id":1}}}""")
+        assertEquals(null, S.matchBook(books, "المحلى", "ابن حزم"))
+        assertEquals(9, S.matchBook(books, "جامع العلوم والحكم", "ابن رجب")?.id)
+        assertEquals(null, S.matchBook(books, "كلمة الإخلاص", "ابن رجب"))
+    }
 }
