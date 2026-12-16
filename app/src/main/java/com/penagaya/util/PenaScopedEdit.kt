@@ -6,6 +6,9 @@ internal object PenaScopedEdit {
     enum class Part { TITLE, INTRO, END, CITATIONS }
 
     internal fun target(request: String): Part? {
+        // Hanya perintah sunting pendek; pesan yang juga bertanya atau meminta dalil memakai jalur riset biasa
+        if (request.length > 160 || request.contains('?') || Regex("""\b(apa|apakah|bagaimana|bolehkah|mengapa|kenapa|siapa|berapa|hukum(?:nya)?|dalil|tambah(?:kan)?|jelaskan|carikan)\b""",
+                RegexOption.IGNORE_CASE).containsMatchIn(request)) return null
         if (!Regex("""\b(ubah|ganti|perbaiki|rapikan|revisi|koreksi|persingkat|perbaikan)\b""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(request)) return null
         val targets = mapOf(

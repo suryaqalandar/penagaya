@@ -246,8 +246,8 @@ class PenaAiTest {
         val finding = PenaEvidence.assess(claim, "didukung", page, quote, "")!!
         val result = PenaEvidence.applyFindings("Tentang tafakur.\n$claim\nPenutup.", listOf(finding))
         assertTrue(result.startsWith("Tentang tafakur.\n"))
-        assertTrue(result.contains(page.label) && result.contains("nisbat"))
-        assertTrue(result.endsWith("\nPenutup.") && !result.contains(claim))
+        assertTrue(result, result.contains("Atsar tafakur ini pasti sahih dari Ibnu Abbas (") && result.contains("nisbat"))
+        assertTrue(result.endsWith("\nPenutup."))
     }
 
     @Test fun pernyataanIjmakMemerlukanBuktiDalamHalaman() {
@@ -299,5 +299,15 @@ class PenaAiTest {
         val fresh = PenaConversationMemory.from(listOf(next))
         assertEquals(listOf(next), fresh.messages)
         assertEquals("", fresh.researchContext)
+    }
+
+    @Test fun pemeriksaanKlaimTidakMenyentuhSabdaBiasaDanTeksArab() {
+        assertTrue(!PenaEvidence.needsEvidence("Rasulullah shallallahu 'alaihi wasallam bersabda:\nإنما الأعمال بالنيات\nArtinya: Sesungguhnya amal itu tergantung niat."))
+        assertTrue(PenaEvidence.needsEvidence("Para ulama sepakat bahwa hal ini wajib."))
+        val body = "Pengantar.\nArtinya: para ulama sepakat.\nPara ulama sepakat bahwa hal ini wajib."
+        val f = PenaEvidence.Finding("Artinya: para ulama sepakat.", "", "(x)")
+        assertEquals(body, PenaEvidence.applyFindings(body, listOf(f)))
+        assertEquals(null, PenaScopedEdit.target("Perbaiki kesimpulan hukumnya, sebenarnya boleh atau tidak?"))
+        assertEquals(PenaScopedEdit.Part.TITLE, PenaScopedEdit.target("Ganti judulnya"))
     }
 }

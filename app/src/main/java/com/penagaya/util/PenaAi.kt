@@ -783,7 +783,7 @@ object PenaAi {
             val plan = runCatching {
                 val raw = generate(context, keys, planPrompt(question, researchContext))
                 JSONObject(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1))
-            }.getOrNull() ?: return@coroutineScope Prepared("", emptyList(), emptyList(), emptyList())
+            }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
 
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
             // Tafsir selalu disertakan untuk ayat utama, walau tidak diminta secara khusus
@@ -805,7 +805,7 @@ object PenaAi {
             val geminiKeys = keys.list(Provider.GEMINI)
             val askNu = plan.optBoolean("hukum", false) && geminiKeys.isNotEmpty()
             if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && !askNu) {
-                return@coroutineScope Prepared("", emptyList(), emptyList(), emptyList())
+                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
             }
 
             onStage(if (askNu) "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…" else "Mengambil ayat dari mushaf dan mencari ibarat kitab…")
@@ -909,7 +909,7 @@ object PenaAi {
                 geminiBlock = geminiBlock,
                 targetQaul = plan.optInt("targetQaul", 1).coerceAtLeast(0),
                 contextBlock = block,
-                sourceTexts = vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
+                sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full } + nu.map { it.text },
                 kitab = ks + hs,
                 tafsirTexts = ts.map { it.second.first },
                 labeled = labeled,

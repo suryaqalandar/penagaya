@@ -11,9 +11,17 @@ internal object PenaEvidence {
 
     private val consensus = Regex("""\b(ijma[’'ʿk]?|sepakat|konsensus)\b""", RegexOption.IGNORE_CASE)
     private val consensusEvidence = Regex("""أجمع|إجماع|اتفق العلماء|لا خلاف|ijmak|ijma['’]|konsensus""", RegexOption.IGNORE_CASE)
-    private val attribution = Regex("""\b(berkata|bersabda|mengatakan|sahih|shahih|dipastikan berasal|pasti berasal)\b""", RegexOption.IGNORE_CASE)
+    // Hanya klaim KUAT yang diperiksa: ijmak dan kepastian kesahihan/nisbat. "berkata"/"bersabda" biasa tidak.
+    private val attribution = Regex("""\b(sahih|shahih|pasti|terbukti|dipastikan|tidak diragukan)\b""", RegexOption.IGNORE_CASE)
 
-    fun needsEvidence(text: String) = consensus.containsMatchIn(text) || attribution.containsMatchIn(text)
+    /** Baris prosa Indonesia saja; teks Arab, baris "Artinya:", blok ayat/nukilan dan rujukan tidak pernah disentuh. */
+    internal fun isProse(text: String): Boolean {
+        val t = text.trim()
+        return t.isNotEmpty() && t.none { it in '\u0600'..'\u06FF' || it == '\u2060' || it == '\u2063' } &&
+            !t.startsWith("Artinya") && !t.startsWith("(") && !t.startsWith("{{") && !t.contains("http")
+    }
+
+    fun needsEvidence(text: String) = text.lines().any { isProse(it) && (consensus.containsMatchIn(it) || attribution.containsMatchIn(it)) }
 
     internal fun assess(claim: String, status: String, page: Page?, excerpt: String, query: String): Finding? {
         val anchored = page != null && excerpt.trim().length >= 8 && page.text.contains(excerpt.trim())
@@ -23,24 +31,28 @@ internal object PenaEvidence {
             !Regex("""إسناده صحيح|صح إسناده|بسند صحيح""").containsMatchIn(excerpt)
         if (anchored && consensusOk && !transmissionOnly && status == "didukung") return null
         val replacement = if (anchored && (status == "dinukil" || transmissionOnly)) {
-            "Sumber berikut menukil perkataan tersebut: " + page!!.label +
-                ". Kepastian nisbat kepada tokoh yang disebut masih perlu diperiksa."
+            "(perkataan ini dinukil dalam sumber yang dibaca; kepastian nisbat dan kesahihannya belum dapat dipastikan)"
         } else if (consensus.containsMatchIn(claim)) {
-            "Halaman yang diperiksa belum cukup untuk memastikan adanya ijmak dalam persoalan ini."
-        } else "Keterangan ini belum dapat dipastikan dari sumber yang diperiksa."
+            "(belum ditemukan pernyataan ijmak yang eksplisit pada halaman yang diperiksa)"
+        } else "(belum dapat dipastikan dari sumber yang diperiksa)"
         return Finding(claim, query.trim(), replacement)
     }
 
     internal fun applyFindings(body: String, findings: List<Finding>): String {
-        val ranges = findings.mapNotNull { finding ->
+        val ranges = findings.distinctBy { it.claim }.mapNotNull { finding ->
             val start = body.indexOf(finding.claim)
-            if (finding.claim.isBlank() || start < 0 || start != body.lastIndexOf(finding.claim)) null
-            else Triple(start, start + finding.claim.length, finding.replacement)
+            if (finding.claim.isBlank() || !isProse(finding.claim) || start < 0 || start != body.lastIndexOf(finding.claim)) null
+            else {
+                // Kalimat tetap utuh; keterangan disisipkan sebelum tanda baca akhirnya
+                val c = finding.claim.trimEnd()
+                val cut = if (c.lastOrNull() in listOf('.', '!', '?', ':')) c.length - 1 else c.length
+                Triple(start, start + finding.claim.length, c.substring(0, cut) + " " + finding.replacement + c.substring(cut))
+            }
         }.sortedByDescending { it.first }
         val out = StringBuilder(body)
         var end = body.length
         for ((start, stop, replacement) in ranges) {
-            require(stop <= end) { "Rentang klaim tumpang tindih" }
+            if (stop > end) continue // tumpang tindih: lewati
             out.replace(start, stop, replacement)
             end = start
         }
@@ -78,14 +90,15 @@ internal object PenaEvidence {
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
             val claim = row.getString("kalimat").trim()
-            require(claim.isNotBlank() && body.indexOf(claim) >= 0 && body.indexOf(claim) == body.lastIndexOf(claim))
+            // Kalimat yang tidak tersalin persis/unik dilewati, bukan menggagalkan pemeriksaan
+            if (claim.isBlank() || !isProse(claim) || body.indexOf(claim) < 0 || body.indexOf(claim) != body.lastIndexOf(claim)) continue
             covered += claim
             assess(claim, row.getString("status"), pages[row.optString("id")],
                 row.optString("petikan"), row.optString("cari"))?.let { issues += it }
         }
         // Tanggapan kosong/parsial dari pemeriksa bukan persetujuan untuk klaim kuat.
         body.lines().flatMap { it.split(Regex("""(?<=[.!?])\s+""")) }.map(String::trim)
-            .filter { needsEvidence(it) && covered.none { c -> it.contains(c) || c.contains(it) } }
+            .filter { isProse(it) && needsEvidence(it) && covered.none { c -> it.contains(c) || c.contains(it) } }
             .forEach { issues += assess(it, "kurang", null, "", "")!! }
         return issues
     }
@@ -96,7 +109,8 @@ internal object PenaEvidence {
 
     suspend fun check(context: Context, keys: PenaAi.Keys, body: String, prepared: PenaAi.Prepared?,
         stage: (String) -> Unit): Pair<String, List<PenaAiSources.KitabHit>> {
-        if (prepared?.isEmpty != false && !needsEvidence(body)) return body to emptyList()
+        // Tidak ada klaim kuat (ijmak/kepastian nisbat) → tidak perlu panggilan AI tambahan
+        if (!needsEvidence(body)) return body to emptyList()
         val pages = linkedMapOf<String, Page>()
         prepared?.labeled?.forEach { (id, s) -> pages[id] = Page(s.citation, s.text) }
         prepared?.nu?.forEachIndexed { i, article -> pages["N" + i] = Page(article.title, article.text) }
