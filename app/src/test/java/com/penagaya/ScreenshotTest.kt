@@ -39,7 +39,7 @@ class ScreenshotTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
-    private data class Device(val name: String, val qualifiers: String, val fontScale: Float)
+    private data class Device(val name: String, val qualifiers: String, val fontScale: Float, val dark: Boolean = false)
 
     private val devices = listOf(
         Device("1_hp-kecil-320dp", "in-rID-w320dp-h640dp-notnight-xhdpi", 1.0f),
@@ -49,7 +49,9 @@ class ScreenshotTest {
         Device("5_hp-kecil-huruf-130", "in-rID-w320dp-h640dp-notnight-xhdpi", 1.3f),
         Device("6_hp-standar-huruf-130", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.3f),
         Device("7_hp-standar-huruf-160", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.6f),
-        Device("8_hp-standar-gelap", "in-rID-w360dp-h780dp-night-xxhdpi", 1.0f),
+        // Tema diatur lewat tombol bulan di aplikasi, bukan tema HP: aplikasi gelap di HP bertema terang
+        Device("8_hp-standar-gelap", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.0f, dark = true),
+        Device("9_tablet-gelap", "in-rID-w800dp-h1280dp-night-xhdpi", 1.0f, dark = true),
     )
 
     private val outDir = File("build/screenshots").apply { mkdirs() }
@@ -69,6 +71,7 @@ class ScreenshotTest {
         for (device in devices) {
             RuntimeEnvironment.setQualifiers(device.qualifiers)
             RuntimeEnvironment.setFontScale(device.fontScale)
+            context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit().putBoolean("is_dark_theme", device.dark).commit()
 
             capture(device, "a_beranda", failures) { }
             capture(device, "b_menu-layanan", failures) {
@@ -95,7 +98,18 @@ class ScreenshotTest {
                 composeRule.mainClock.advanceTimeBy(1000)
                 composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
             }
+            if (device.name.startsWith("2_") || device.name.startsWith("8_")) {
+                for ((nama, teks) in listOf("g_profil" to "Profil Pengguna", "h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Bimbingan Perkawinan Calon Pengantin"))
+                    capture(device, nama, failures) { composeRule.onAllNodesWithText(teks)[0].performClick() }
+                for ((nama, teks) in listOf("k_info" to "Info", "l_backup" to "Backup", "m_bukti-dukung" to "Bukti Dukung"))
+                    capture(device, nama, failures) {
+                        composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                        composeRule.waitForIdle()
+                        composeRule.onAllNodesWithText(teks)[0].performClick()
+                    }
+            }
         }
+        context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         File(outDir, "_laporan.txt").writeText(
             if (failures.isEmpty()) "Semua langkah navigasi berhasil.\n"
             else failures.joinToString("\n", postfix = "\n")

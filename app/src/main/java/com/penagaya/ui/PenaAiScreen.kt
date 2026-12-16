@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1420,7 +1421,12 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
     }
 }
 
-/** Panel samping: obrolan baru, riwayat, dan pengaturan dalam satu tempat. */
+/** Setelan kecil tampilan Pena AI. "Uji mutu" adalah alat pengembang: muncul setelah logo di panel diketuk 5 kali. */
+private const val PENA_UI_PREFS = "pena_ui_prefs"
+private const val SHOW_UJI = "tampilkan_uji_mutu"
+
+/** Panel samping: obrolan baru, riwayat (tekan lama untuk menghapus), dan pengaturan dalam satu tempat. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PenaDrawer(
     open: Boolean,
@@ -1439,7 +1445,11 @@ private fun PenaDrawer(
     var all by remember { mutableStateOf<List<PenaAi.Conversation>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<PenaAi.Conversation?>(null) }
+    val uiPrefs = remember { context.getSharedPreferences(PENA_UI_PREFS, android.content.Context.MODE_PRIVATE) }
+    var showUji by remember { mutableStateOf(uiPrefs.getBoolean(SHOW_UJI, false)) }
+    var logoTaps by remember { mutableStateOf(0) }
     LaunchedEffect(open) {
+        logoTaps = 0
         if (open) { query = ""; all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PenaAi.Store.all(context) } }
     }
     val filtered = remember(all, query) {
@@ -1466,7 +1476,17 @@ private fun PenaDrawer(
         modifier = Modifier.padding(end = 56.dp).widthIn(max = 330.dp)
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-            Row(Modifier.padding(start = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                        if (++logoTaps >= 5) {
+                            logoTaps = 0; showUji = !showUji
+                            uiPrefs.edit().putBoolean(SHOW_UJI, showUji).apply()
+                        }
+                    }
+                    .padding(start = 8.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 PenaLogo(Modifier.size(28.dp), bright = isDarkTheme)
                 Spacer(Modifier.width(10.dp))
                 Text("Pena AI", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = textColor)
@@ -1510,17 +1530,15 @@ private fun PenaDrawer(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (current) soft else Color.Transparent)
-                                .clickable { onOpen(c) }
-                                .padding(start = 12.dp),
+                                .combinedClickable(onLongClickLabel = "Hapus obrolan", onLongClick = { toDelete = c }) { onOpen(c) }
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 c.title, fontSize = 15.sp, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (current) FontWeight.Medium else FontWeight.Normal, modifier = Modifier.weight(1f)
                             )
-                            IconButton(onClick = { toDelete = c }) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus obrolan", tint = subColor.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
-                            }
                         }
                     }
                 }
@@ -1528,7 +1546,7 @@ private fun PenaDrawer(
             Box(Modifier.fillMaxWidth().height(1.dp).background(border))
             Spacer(Modifier.height(6.dp))
             DrawerRow(Icons.Default.Key, "Kunci API", textColor, badge = if (activeKeys > 0) "$activeKeys aktif" else "Belum diisi", badgeColor = if (activeKeys > 0) accent else subColor, onClick = onKeys)
-            DrawerRow(Icons.Default.FactCheck, "Uji mutu", textColor, onClick = onUji)
+            if (showUji) DrawerRow(Icons.Default.FactCheck, "Uji mutu", textColor, onClick = onUji)
             if (all.isNotEmpty()) DrawerRow(Icons.Default.DeleteOutline, "Hapus riwayat", if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626), onClick = onClearAll)
             Spacer(Modifier.height(8.dp))
         }

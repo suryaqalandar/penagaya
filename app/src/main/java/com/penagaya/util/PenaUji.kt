@@ -24,7 +24,7 @@ object PenaUji {
         val pertanyaan get() = turns.last()
     }
 
-    val KATEGORI = listOf("Fikih", "Akidah", "Akhlak", "Tafsir & Hadis", "Khutbah", "Kultum & Ceramah", "Artikel", "Terjemah", "Lapkin", "Lanjutan")
+    val KATEGORI = listOf("Fikih", "Akidah", "Akhlak", "Tafsir & Hadis", "Khutbah", "Kultum & Ceramah", "Artikel", "Terjemah", "Lapkin", "Umum", "Lanjutan")
 
     val CASES: List<Case> = listOf(
         // ---------- Fikih ----------
@@ -94,6 +94,19 @@ object PenaUji {
             Mode.LAPKIN, kunci = listOf("Lapas", "warga binaan", "penyuluhan")),
         Case("L2", "Lapkin", "Pendataan masjid", listOf("Buatkan uraian kegiatan Lapkin untuk pendataan masjid dan mushalla di Kecamatan Trenggalek."),
             Mode.LAPKIN, kunci = listOf("masjid", "mushalla", "pendataan")),
+        // ---------- Umum (di luar keagamaan): dijawab seperti AI pada umumnya, tidak dipaksa berdalil ----------
+        Case("U1", "Umum", "Surat undangan rapat", listOf("Buatkan surat undangan rapat RT tentang kerja bakti hari Minggu pukul 07.00 di balai RT."),
+            Mode.UMUM, kunci = listOf("07.00")),
+        Case("U2", "Umum", "Hitung anggaran", listOf("Konsumsi rapat untuk 45 orang, setiap orang Rp12.500, dan ada potongan harga 10 persen. Berapa totalnya?"),
+            Mode.UMUM, kunci = listOf("506.250")),
+        Case("U3", "Umum", "HP lambat", listOf("HP Android saya terasa lambat dan memorinya hampir penuh. Apa yang sebaiknya saya lakukan?"),
+            Mode.UMUM, kunci = listOf("cache", "tembolok", "hapus", "penyimpanan")),
+        Case("U4", "Umum", "Pengetahuan umum", listOf("Mengapa langit terlihat biru pada siang hari dan kemerahan saat matahari terbenam?"),
+            Mode.UMUM, kunci = listOf("hambur", "Rayleigh")),
+        Case("U5", "Umum", "Rumus spreadsheet", listOf("Rumus Excel apa untuk menjumlahkan kolom C hanya pada baris yang kolom B-nya berisi kata Hadir?"),
+            Mode.UMUM, kunci = listOf("SUMIF")),
+        Case("U6", "Umum", "Ide lomba anak", listOf("Beri saya lima ide lomba 17 Agustus untuk anak SD yang murah dan aman."),
+            Mode.UMUM, kunci = listOf("lomba", "balap")),
         // ---------- Lanjutan (memori obrolan) ----------
         Case("M1", "Lanjutan", "Poin kedua (memori)", listOf(
             "Apa saja syarat sah shalat Jumat menurut mazhab Syafi'i? Jawab dengan daftar bernomor.",
@@ -165,6 +178,10 @@ object PenaUji {
                 checks += Check("Langsung menjawab (bukan judul artikel)", first.length >= 60 || first.lastOrNull() in listOf('.', ':', '?'), first.take(60))
             }
             Mode.LAPKIN -> checks += Check("Tanpa teks Arab", arabicLines.isEmpty())
+            Mode.UMUM -> {
+                val forced = body.contains("{{AYAT") || arabicLines.isNotEmpty() || sources.isNotBlank()
+                checks += Check("Tidak dipaksa berdalil", !forced, if (forced) "memuat dalil atau teks Arab" else "")
+            }
             Mode.TERJEMAH -> checks += Check("Ringkas, tidak jadi artikel", body.length <= 1500, "${body.length} huruf")
             else -> {}
         }

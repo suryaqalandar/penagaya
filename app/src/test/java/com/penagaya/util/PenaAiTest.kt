@@ -365,7 +365,13 @@ class PenaAiTest {
         val bad = PenaUji.evaluate(c, "# Judul\n**tebal** {{NUKIL K1|قال}}\nقال الإمام ابن تيمية رحمه الله tentang ini sangat penting", PenaAi.Mode.ARTIKEL, 0, 3)
         val failed = bad.filterNot { it.ok }.map { it.name }
         assertTrue(failed.toString(), listOf("Jenis tugas dikenali", "Qaul ulama ≥ 2 kitab", "Tanpa penanda mentah", "Tanpa rujukan Wahabi", "Tanpa markdown", "Dua khutbah").all { it in failed })
-        assertEquals(30, PenaUji.CASES.size)
+        assertEquals(36, PenaUji.CASES.size)
+        assertTrue(PenaUji.CASES.all { it.kategori in PenaUji.KATEGORI })
+        // Soal umum: tebakan cepat tidak boleh memaksanya menjadi khutbah, artikel, atau Lapkin
+        PenaUji.CASES.filter { it.mode == PenaAi.Mode.UMUM }.forEach { assertEquals(it.id, PenaAi.Mode.JAWAB, PenaAi.guessMode(it.pertanyaan)) }
+        val u = PenaUji.CASES.first { it.id == "U2" }
+        assertTrue(PenaUji.evaluate(u, "Totalnya Rp506.250 setelah potongan 10 persen dari Rp562.500.", PenaAi.Mode.UMUM, 0, 0).all { it.ok })
+        assertTrue(PenaUji.evaluate(u, "Totalnya Rp506.250.\n\n{{AYAT 2:153}}", PenaAi.Mode.UMUM, 0, 0).any { !it.ok && it.name == "Tidak dipaksa berdalil" })
         assertEquals(PenaUji.CASES.size, PenaUji.CASES.map { it.id }.toSet().size)
     }
 

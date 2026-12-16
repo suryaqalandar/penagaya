@@ -63,10 +63,12 @@ class PenaAiScreenshotTest {
 
     @Before fun siapkan() = runBlocking {
         PenaAi.Store.clear(context)
+        context.getSharedPreferences("pena_ui_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         AiPreferences.saveKey(context, PenaAi.Provider.GEMINI, "")
     }
     @After fun bersihkan() = runBlocking {
         PenaAi.Store.clear(context)
+        context.getSharedPreferences("pena_ui_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         AiPreferences.saveKey(context, PenaAi.Provider.GEMINI, "")
     }
 
@@ -140,7 +142,10 @@ class PenaAiScreenshotTest {
         isi(); tampilkan { keluar++ }
         bukaPanel()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Uraian kegiatan Bimwin").fetchSemanticsNodes().isNotEmpty() }
-        listOf("Kunci API", "Uji mutu", "Hapus riwayat").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        listOf("Kunci API", "Hapus riwayat").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        // Alat pengembang dan ikon hapus per baris tidak tampil untuk pengguna umum
+        rule.onAllNodesWithText("Uji mutu").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Hapus obrolan").assertCountEquals(0)
         simpan("2_panel")
         // Tombol kembali HP: pertama menutup panel, berikutnya keluar dari Pena AI
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }; tunggu()
@@ -185,10 +190,10 @@ class PenaAiScreenshotTest {
     }
 
     @Test fun halamanUjiMutu() {
-        isi(); tampilkan(); bukaPanel(); rule.onNodeWithText("Uji mutu").performClick(); tunggu()
-        rule.onNodeWithText("Mulai uji (30 soal)").assertIsDisplayed(); simpan("17_uji")
+        isi(); tampilkan(); bukaPanel(); munculkanUji(); rule.onNodeWithText("Uji mutu").performClick(); tunggu()
+        rule.onNodeWithText("Mulai uji (36 soal)").assertIsDisplayed(); simpan("17_uji")
         kembaliDialog()
-        rule.onAllNodesWithText("Mulai uji (30 soal)").assertCountEquals(0)
+        rule.onAllNodesWithText("Mulai uji (36 soal)").assertCountEquals(0)
     }
 
     @Test fun halamanTafsir() {
@@ -219,6 +224,37 @@ class PenaAiScreenshotTest {
     @Test fun dialogKunci() {
         isi(); tampilkan(); bukaPanel(); rule.onNodeWithText("Kunci API").performClick(); tunggu()
         rule.onNodeWithText("Selesai").assertIsDisplayed(); simpan("7_kunci")
+    }
+
+    /** Logo di panel diketuk 5 kali memunculkan menu uji mutu. */
+    private fun munculkanUji() {
+        val logo = rule.onAllNodes(hasText("Pena AI") and hasClickAction())[0]
+        repeat(4) { logo.performClick() }; tunggu()
+        rule.onAllNodesWithText("Uji mutu").assertCountEquals(0)
+        logo.performClick(); tunggu()
+    }
+
+    @Test fun tekanLamaMenghapusSatuObrolan() {
+        isi(); tampilkan(); bukaPanel()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Uraian kegiatan Bimwin").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Uraian kegiatan Bimwin").performTouchInput { longClick() }; tunggu()
+        rule.onNodeWithText("Hapus obrolan ini?").assertIsDisplayed(); simpan("20_tekan_lama")
+        assertEquals(5, PenaAi.Store.all(context).size)
+        rule.onNodeWithText("Hapus").performClick(); tunggu()
+        assertEquals(listOf("c0", "c2", "c3", "c4"), PenaAi.Store.all(context).map { it.id }.sorted())
+    }
+
+    @Test fun gelapAwalDanKunci() { isi(); tampilkan(gelap = true); simpan("21_gelap_awal"); bukaPanel(); rule.onNodeWithText("Kunci API").performClick(); tunggu(); simpan("22_gelap_kunci") }
+
+    @Test fun gelapSumber() { isi(); tampilkan(gelap = true); bukaObrolan(); rule.onNodeWithText("Lihat sumber (2)").performScrollTo().performClick(); tunggu(); simpan("23_gelap_sumber") }
+
+    @Test fun gelapUji() { isi(); tampilkan(gelap = true); bukaPanel(); munculkanUji(); rule.onNodeWithText("Uji mutu").performClick(); tunggu(); simpan("24_gelap_uji") }
+
+    @Test fun gelapAktifkan() { isi(kunci = false, riwayat = false); tampilkan(gelap = true); simpan("25_gelap_aktifkan") }
+
+    @Test fun gelapHapus() {
+        isi(); tampilkan(gelap = true); bukaPanel()
+        rule.onNodeWithText("Uraian kegiatan Bimwin").performTouchInput { longClick() }; tunggu(); simpan("26_gelap_hapus")
     }
 
     @Test fun obrolanGelap() { isi(); tampilkan(gelap = true); bukaObrolan(); simpan("8_gelap_obrolan"); bukaPanel(); simpan("9_gelap_panel") }
