@@ -113,6 +113,9 @@ configure<ApplicationExtension> {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "3g"
+                // Tes yang macet dihentikan (bukan menggantung 40 menit) dan namanya terlihat di log
+                it.timeout.set(java.time.Duration.ofMinutes(12))
+                it.testLogging { events("started", "failed") }
             }
         }
     }
