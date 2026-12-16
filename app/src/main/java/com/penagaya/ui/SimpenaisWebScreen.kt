@@ -2988,7 +2988,7 @@ val clearBrowserCache = {
                                     isLoading = true
                                     webView?.reload()
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor)
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = Color.White)
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -4352,7 +4352,7 @@ val clearBrowserCache = {
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = skyBrand),
+                                colors = ButtonDefaults.buttonColors(containerColor = skyBrand, contentColor = Color.White),
                                 modifier = Modifier.height(48.dp)
                             ) {
                                 Text("Simpan & Pakai", fontSize = 12.sp, fontWeight = FontWeight.Bold)

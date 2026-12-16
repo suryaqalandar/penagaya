@@ -80,6 +80,9 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
     val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
     val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
     val border = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+    // Di latar gelap, hijau dan merah dicerahkan agar terbaca
+    val accent = if (isDarkTheme) Color(0xFF5EC9C1) else UjiGreen
+    val danger = if (isDarkTheme) Color(0xFFFCA5A5) else UjiRed
 
     val chosen = remember { mutableStateListOf<String>().apply { addAll(PenaUji.KATEGORI) } }
     val results = remember { mutableStateListOf<PenaUji.Result>() }
@@ -144,11 +147,11 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                                 val n = PenaUji.CASES.count { it.kategori == kat }
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = if (on) UjiGreen.copy(alpha = 0.14f) else card,
-                                    modifier = Modifier.border(1.dp, if (on) UjiGreen else border, RoundedCornerShape(20.dp))
+                                    color = if (on) accent.copy(alpha = 0.14f) else card,
+                                    modifier = Modifier.border(1.dp, if (on) accent else border, RoundedCornerShape(20.dp))
                                         .clickable { if (on) chosen.remove(kat) else chosen.add(kat) }
                                 ) {
-                                    Text("$kat ($n)", fontSize = 13.sp, color = if (on) UjiGreen else textColor,
+                                    Text("$kat ($n)", fontSize = 13.sp, color = if (on) accent else textColor,
                                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                                 }
@@ -175,10 +178,10 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                                 fontSize = 12.sp, color = subColor)
                             if (running) {
                                 Spacer(Modifier.height(10.dp))
-                                LinearProgressIndicator(progress = { if (total == 0) 0f else done / total.toFloat() }, color = UjiGreen, modifier = Modifier.fillMaxWidth())
+                                LinearProgressIndicator(progress = { if (total == 0) 0f else done / total.toFloat() }, color = accent, modifier = Modifier.fillMaxWidth())
                                 Spacer(Modifier.height(8.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = UjiGreen)
+                                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = accent)
                                     Spacer(Modifier.width(8.dp))
                                     Text("${current?.id ?: ""} ${current?.judul ?: ""} — ${stage ?: ""}", fontSize = 12.sp, color = subColor, maxLines = 2)
                                 }
@@ -187,19 +190,19 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                     }
                     items(results.toList(), key = { it.case.id }) { r ->
                         Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(12.dp))
-                            .border(1.dp, if (r.ok) UjiGreen.copy(alpha = 0.5f) else UjiRed.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .border(1.dp, if (r.ok) accent.copy(alpha = 0.5f) else danger.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                             .clickable { open = r }.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(22.dp).background((if (r.ok) UjiGreen else UjiRed).copy(alpha = 0.14f), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                                    if (r.ok) Icon(Icons.Default.Check, null, tint = UjiGreen, modifier = Modifier.size(15.dp))
-                                    else Text("✗", color = UjiRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Box(Modifier.size(22.dp).background((if (r.ok) accent else danger).copy(alpha = 0.14f), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                                    if (r.ok) Icon(Icons.Default.Check, null, tint = accent, modifier = Modifier.size(15.dp))
+                                    else Text("✗", color = danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Text("${r.case.id} · ${r.case.judul}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
                                 Text(if (r.error != null) "gagal" else "${r.passed}/${r.total}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                    color = if (r.ok) UjiGreen else UjiRed)
+                                    color = if (r.ok) accent else danger)
                             }
-                            r.error?.let { Text(it, fontSize = 12.sp, color = UjiRed, modifier = Modifier.padding(top = 4.dp)) }
+                            r.error?.let { Text(it, fontSize = 12.sp, color = danger, modifier = Modifier.padding(top = 4.dp)) }
                             if (r.diag.isNotBlank()) Text(r.diag, fontSize = 11.sp, color = subColor, modifier = Modifier.padding(top = 3.dp))
                             r.checks.filterNot { it.ok }.forEach { c ->
                                 Text("✗ ${c.name}${if (c.detail.isNotBlank()) " — ${c.detail}" else ""}", fontSize = 12.sp, color = subColor,
@@ -218,12 +221,12 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                     results.isNotEmpty() -> {
                         OutlinedButton(onClick = { results.clear() }, modifier = Modifier.weight(1f)) { Text("Uji lagi") }
                         Button(onClick = { shareReport(context, reportText()) }, modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = UjiGreen)) {
+                            colors = ButtonDefaults.buttonColors(containerColor = UjiGreen, contentColor = Color.White)) {
                             Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Bagikan laporan")
                         }
                     }
                     else -> Button(onClick = { start() }, enabled = selected.isNotEmpty(), modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = UjiGreen)) { Text("Mulai uji (${selected.size} soal)") }
+                        colors = ButtonDefaults.buttonColors(containerColor = UjiGreen, contentColor = Color.White)) { Text("Mulai uji (${selected.size} soal)") }
                 }
             }
         }
@@ -238,7 +241,7 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         r.checks.forEach { c ->
                             Text("${if (c.ok) "✓" else "✗"} ${c.name}${if (c.detail.isNotBlank()) " — ${c.detail}" else ""}",
-                                fontSize = 12.sp, color = if (c.ok) UjiGreen else UjiRed, lineHeight = 17.sp)
+                                fontSize = 12.sp, color = if (c.ok) accent else danger, lineHeight = 17.sp)
                         }
                         Spacer(Modifier.height(10.dp))
                         SelectionContainer {

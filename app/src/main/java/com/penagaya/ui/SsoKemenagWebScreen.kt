@@ -1676,7 +1676,7 @@ fun SsoKemenagWebScreen(
                                 hasError = false
                                 webView?.reload()
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669), contentColor = Color.White),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.bouncePress()
                         ) {

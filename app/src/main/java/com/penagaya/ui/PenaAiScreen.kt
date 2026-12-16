@@ -381,7 +381,7 @@ fun PenaAiScreen(
                             conversationId = PenaAi.Store.newId(); messages.clear(); error = null
                             Toast.makeText(context, "Riwayat Pena AI dihapus", Toast.LENGTH_SHORT).show()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626), contentColor = Color.White),
                         shape = RoundedCornerShape(12.dp)
                     ) { Text("Hapus") }
                 },
@@ -728,6 +728,9 @@ private fun <T> ChoiceRow(items: List<T>, selected: (T) -> Boolean, label: (T) -
     }
 }
 
+/** Pencerah hijau logo untuk latar gelap. */
+internal val PenaLogoBright = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf( 1.1f, 0f, 0f, 0f, 60f, 0f, 1.1f, 0f, 0f, 78f, 0f, 0f, 1.1f, 0f, 74f, 0f, 0f, 0f, 1f, 0f)))
+
 /** Logo resmi Pena AI. */
 @Composable
 fun PenaLogo(modifier: Modifier = Modifier, bright: Boolean = false) {
@@ -735,8 +738,7 @@ fun PenaLogo(modifier: Modifier = Modifier, bright: Boolean = false) {
         painter = androidx.compose.ui.res.painterResource(com.penagaya.R.drawable.ic_pena_ai_3d),
         contentDescription = "Pena AI",
         // Di latar gelap, hijau logo dicerahkan agar tidak tenggelam
-        colorFilter = if (bright) androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
-            1.1f, 0f, 0f, 0f, 60f, 0f, 1.1f, 0f, 0f, 78f, 0f, 0f, 1.1f, 0f, 74f, 0f, 0f, 0f, 1f, 0f))) else null,
+        colorFilter = if (bright) PenaLogoBright else null,
         modifier = modifier
     )
 }
@@ -976,7 +978,7 @@ private fun KeyRow(
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PenaGreen),
+                            colors = ButtonDefaults.buttonColors(containerColor = PenaGreen, contentColor = Color.White),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 8.dp)
                         ) {
                             if (checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
@@ -997,7 +999,7 @@ private fun KeyRow(
             confirmButton = {
                 Button(
                     onClick = { scope.launch { AiPreferences.removeKey(context, provider, k) }; toRemove = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)), shape = RoundedCornerShape(12.dp)
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626), contentColor = Color.White), shape = RoundedCornerShape(12.dp)
                 ) { Text("Hapus") }
             },
             dismissButton = { TextButton(onClick = { toRemove = null }) { Text("Batal") } },
@@ -1358,7 +1360,7 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
                         Spacer(Modifier.height(18.dp))
                         if (valid) Button(
                             onClick = { autoRetries = 0; failed = false; attempt++ },
-                            colors = ButtonDefaults.buttonColors(containerColor = PenaGreen), shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PenaGreen, contentColor = Color.White), shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().height(46.dp)
                         ) { Text("Coba lagi") }
                         backup?.let { (name, link) ->
@@ -1563,7 +1565,7 @@ private fun PenaDrawer(
                         PenaAi.Store.delete(context, c.id); onDeleted(c.id)
                         all = PenaAi.Store.all(context); toDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)), shape = RoundedCornerShape(12.dp)
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626), contentColor = Color.White), shape = RoundedCornerShape(12.dp)
                 ) { Text("Hapus") }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Batal", color = textColor) } },
@@ -1630,7 +1632,7 @@ fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, err
                     Spacer(Modifier.height(18.dp))
                     Button(
                         onClick = onClose, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PenaGreen)
+                        colors = ButtonDefaults.buttonColors(containerColor = PenaGreen, contentColor = Color.White)
                     ) { Text("Tutup") }
                     return@Column
                 }

@@ -1558,7 +1558,7 @@ fun Pi7WebScreen(
                                     hasError = false
                                     webView?.reload()
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = Color.White),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))

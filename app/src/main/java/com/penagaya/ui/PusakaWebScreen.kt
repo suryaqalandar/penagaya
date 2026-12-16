@@ -2133,7 +2133,7 @@ fun PusakaWebScreen(
                                 hasError = false
                                 webView?.loadUrl(currentUrl)
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color.White),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2595,7 +2595,7 @@ fun PusakaWebScreen(
                             passwordError = true
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB), contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Buka Akses")
@@ -2960,7 +2960,7 @@ fun PusakaWebScreen(
                         syncSystemLocation()
                         Toast.makeText(context, "Ciluk Ba Diterapkan: $labelToApply", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB), contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Simpan & Terapkan")
@@ -3828,7 +3828,7 @@ fun PusakaWebScreen(
                         showInteractiveMapDialog = false
                         Toast.makeText(context, "Koordinat diselaraskan ke: $newProfileLabel", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB), contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
                 ) {

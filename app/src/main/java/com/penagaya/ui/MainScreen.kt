@@ -5338,6 +5338,7 @@ private fun ModernFeatureGridItem(
                     painter = painterResource(id = iconRes),
                     contentDescription = contentDescription,
                     modifier = Modifier.size(if (isCompactScreen) 27.dp else 30.dp),
+                    colorFilter = if (isDarkTheme && iconRes == R.drawable.ic_pena_ai_3d) PenaLogoBright else null,
                     contentScale = ContentScale.Fit
                 )
             }
@@ -8156,7 +8157,7 @@ fun NoteFullScreenInterface(
                                                 }
                                         ) {
                                             Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                if (id == "pena") PenaLogo(Modifier.size(30.dp))
+                                                if (id == "pena") PenaLogo(Modifier.size(30.dp), bright = isDarkTheme)
                                                 else {
                                                     val geminiIcon = remember {
                                                         runCatching {

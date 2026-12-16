@@ -99,13 +99,13 @@ class ScreenshotTest {
                 composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
             }
             if (device.name.startsWith("2_") || device.name.startsWith("8_")) {
-                for ((nama, teks) in listOf("g_profil" to "Profil Pengguna", "h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Bimbingan Perkawinan Calon Pengantin"))
+                for ((nama, teks) in listOf("g_profil" to "Profil Pengguna", "h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
                     capture(device, nama, failures) { composeRule.onAllNodesWithText(teks)[0].performClick() }
-                for ((nama, teks) in listOf("k_info" to "Info", "l_backup" to "Backup", "m_bukti-dukung" to "Bukti Dukung"))
+                for ((nama, teks) in listOf("k_info" to "Information", "m_bukti-dukung" to "Bukti Dukung"))
                     capture(device, nama, failures) {
                         composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
                         composeRule.waitForIdle()
-                        composeRule.onAllNodesWithText(teks)[0].performClick()
+                        composeRule.onNodeWithContentDescription(teks).performClick()
                     }
             }
         }

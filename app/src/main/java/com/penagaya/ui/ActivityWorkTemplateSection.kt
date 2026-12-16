@@ -466,7 +466,7 @@ fun ActivityWorkTemplateSection(
                         showResetConfirmDialog = false
                         Toast.makeText(context, "Template dikembalikan ke bawaan awal", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White)
                 ) {
                     Text("Reset", color = Color.White)
                 }
@@ -500,7 +500,7 @@ fun ActivityWorkTemplateSection(
                         templateToDelete = null
                         Toast.makeText(context, "Template dihapus", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White)
                 ) {
                     Text("Hapus", color = Color.White)
                 }
