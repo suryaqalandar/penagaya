@@ -1097,6 +1097,14 @@ object PenaAi {
             PenaAiSources.hasRepeatedCitation(draft))
     }
 
+    /** Jumlah kitab/tafsir berbeda (bukan kitab hadis) yang benar-benar dinukil, dan jumlah yang dibaca. */
+    fun qaulCount(text: String, prepared: Prepared?): Pair<Int, Int> {
+        val p = prepared ?: return 0 to 0
+        val pool = p.kitab.filter { it.bookId !in PenaAiSources.HADITH_BOOKS && it.catId != PenaAiSources.CAT_SUNNAH }.map { it.full } + p.tafsirTexts
+        val quotes = PenaAiSources.arabicQuotes(text, max = 40)
+        return pool.count { page -> quotes.any { PenaAiSources.locate(page, it) != null } } to pool.size
+    }
+
     /** Bobot masalah sebuah draf: makin kecil makin baik. */
     private val Review.problems get() = (missing.size + verses.size) * 3 + needed + (if (duplicate) 1 else 0)
 

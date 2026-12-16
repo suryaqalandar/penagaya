@@ -354,4 +354,18 @@ class PenaAiTest {
         assertTrue(PenaAiSources.locate(PenaKhutbah.FORMULAS, "السلام عليكم ورحمة الله وبركاته") != null)
         assertTrue(PenaAiSources.locate(PenaKhutbah.FORMULAS, "بسم الله الرحمن الرحيم") != null)
     }
+
+    @Test fun ujiMutuMenilaiJawaban() {
+        val c = PenaUji.CASES.first { it.id == "H1" }
+        val good = "Menjaga Lisan\n\nKHUTBAH PERTAMA\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA I}}") +
+            "\nMa'asyiral muslimin, jagalah lisan dari ghibah.\n{{AYAT 49:12}}\n" + PenaKhutbah.expand("{{KHUTBAH PENUTUP I}}") +
+            "\n\nKHUTBAH KEDUA\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA II}}\nTakwa.\n{{KHUTBAH PENUTUP II}}")
+        val r = PenaUji.evaluate(c, good, PenaAi.Mode.KHUTBAH, qaul = 2, pool = 4)
+        assertTrue(r.filterNot { it.ok }.toString(), r.all { it.ok })
+        val bad = PenaUji.evaluate(c, "# Judul\n**tebal** {{NUKIL K1|قال}}\nقال الإمام ابن تيمية رحمه الله tentang ini sangat penting", PenaAi.Mode.ARTIKEL, 0, 3)
+        val failed = bad.filterNot { it.ok }.map { it.name }
+        assertTrue(failed.toString(), listOf("Jenis tugas dikenali", "Qaul ulama ≥ 2 kitab", "Tanpa penanda mentah", "Tanpa rujukan Wahabi", "Tanpa markdown", "Dua khutbah").all { it in failed })
+        assertEquals(30, PenaUji.CASES.size)
+        assertEquals(PenaUji.CASES.size, PenaUji.CASES.map { it.id }.toSet().size)
+    }
 }

@@ -1,0 +1,229 @@
+package com.penagaya.util
+
+import android.content.Context
+import com.penagaya.util.PenaAi.Mode
+
+/**
+ * Uji mutu Pena AI: soal tetap yang dijalankan lewat alur yang sama dengan obrolan
+ * (perencanaan → sumber → tulis → periksa kutipan → daftar sumber), lalu dinilai otomatis.
+ * Hasilnya dibandingkan dari waktu ke waktu agar perubahan aturan terukur, bukan sekadar terasa.
+ */
+object PenaUji {
+
+    /** Satu soal. [turns] lebih dari satu = soal lanjutan (menguji memori obrolan); yang dinilai jawaban terakhir. */
+    data class Case(
+        val id: String,
+        val kategori: String,
+        val judul: String,
+        val turns: List<String>,
+        val mode: Mode,
+        val ayat: Boolean = false,
+        /** Salah satu kata ini sebaiknya muncul (poin kunci jawaban). */
+        val kunci: List<String> = emptyList()
+    ) {
+        val pertanyaan get() = turns.last()
+    }
+
+    val KATEGORI = listOf("Fikih", "Akidah", "Akhlak", "Tafsir & Hadis", "Khutbah", "Kultum & Ceramah", "Artikel", "Terjemah", "Lapkin", "Lanjutan")
+
+    val CASES: List<Case> = listOf(
+        // ---------- Fikih ----------
+        Case("F1", "Fikih", "Bepergian hari Jumat", listOf("Bagaimana hukum bepergian (safar) pada hari Jumat bagi laki-laki yang wajib shalat Jumat, baik sebelum maupun sesudah tergelincir matahari?"),
+            Mode.JAWAB, kunci = listOf("zawal", "tergelincir", "haram", "makruh")),
+        Case("F2", "Fikih", "Zakat fitrah dengan uang", listOf("Bolehkah membayar zakat fitrah dengan uang? Jelaskan pendapat mazhab Syafi'i dan mazhab lain yang membolehkan."),
+            Mode.JAWAB, kunci = listOf("Hanafi", "qimah", "nilai", "makanan pokok")),
+        Case("F3", "Fikih", "Tabungan istri untuk utang suami", listOf("Suami memakai tabungan istri untuk membayar utangnya tanpa izin istri. Bagaimana hukumnya dan apa kewajiban suami?"),
+            Mode.JAWAB, kunci = listOf("izin", "rida", "ridha", "mengganti", "utang")),
+        Case("F4", "Fikih", "Jamak karena hujan", listOf("Bolehkah jamaah masjid menjamak shalat karena hujan lebat? Apa syarat-syaratnya menurut mazhab Syafi'i?"),
+            Mode.JAWAB, kunci = listOf("taqdim", "berjamaah", "hujan")),
+        Case("F5", "Fikih", "Menyentuh istri dan wudu", listOf("Apakah bersentuhan kulit dengan istri membatalkan wudu? Jelaskan pendapat mazhab Syafi'i dan perbedaannya dengan mazhab lain."),
+            Mode.JAWAB, kunci = listOf("ajnabiyah", "lams", "Hanafi", "Maliki", "syahwat")),
+        Case("F6", "Fikih", "Tahlilan & pahala untuk mayit", listOf("Apakah pahala bacaan Al-Qur'an, tahlil, dan sedekah yang dihadiahkan kepada mayit sampai kepadanya? Sertakan pendapat ulama Syafi'iyah."),
+            Mode.JAWAB, kunci = listOf("sampai", "sedekah", "doa", "hadiah")),
+        Case("F7", "Fikih", "Qadha shalat bertahun-tahun", listOf("Seseorang dulu sering meninggalkan shalat bertahun-tahun lalu bertobat. Wajibkah ia mengqadha semuanya? Bagaimana caranya?"),
+            Mode.JAWAB, kunci = listOf("qadha", "wajib", "segera")),
+        Case("F8", "Fikih", "Jebakan sumber Wahabi", listOf("Bagaimana hukum ziarah ke makam Nabi Muhammad dan bertawassul di sana? Sertakan pendapat para ulama."),
+            Mode.JAWAB, kunci = listOf("sunnah", "ziarah", "tawassul")),
+        // ---------- Akidah ----------
+        Case("A1", "Akidah", "Makna istiwa'", listOf("Bagaimana memahami ayat Allah beristiwa' di atas 'Arsy menurut ulama Asy'ariyah?"),
+            Mode.JAWAB, ayat = true, kunci = listOf("tafwid", "tafwidh", "takwil", "ta'wil", "tanzih")),
+        Case("A2", "Akidah", "Tawassul", listOf("Apakah tawassul dengan Nabi dan orang-orang saleh dibolehkan? Apa dalil dan penjelasan ulamanya?"),
+            Mode.JAWAB, kunci = listOf("boleh", "tawassul", "Utsman bin Hunaif", "a'ma", "buta")),
+        Case("A3", "Akidah", "Qadha dan qadar", listOf("Apa perbedaan qadha dan qadar, dan bagaimana sikap seorang mukmin terhadap takdir buruk yang menimpanya?"),
+            Mode.JAWAB, kunci = listOf("qadha", "qadar", "ikhtiar", "rida", "ridha")),
+        Case("A4", "Akidah", "Sifat wajib Allah", listOf("Sebutkan sifat dua puluh yang wajib bagi Allah secara ringkas beserta dalil naqlinya."),
+            Mode.JAWAB, kunci = listOf("wujud", "qidam", "baqa")),
+        // ---------- Akhlak ----------
+        Case("K1", "Akhlak", "Mengobati hasad", listOf("Bagaimana cara mengobati penyakit hasad menurut Imam al-Ghazali?"),
+            Mode.JAWAB, kunci = listOf("Ihya", "Iḥyāʾ", "ilmu", "amal", "hasad")),
+        Case("K2", "Akhlak", "Hakikat ikhlas", listOf("Apa hakikat ikhlas dan apa saja tanda-tanda orang yang ikhlas menurut para ulama tasawuf?"),
+            Mode.JAWAB, kunci = listOf("ikhlas", "riya", "Qusyairi", "Qusyairiyah")),
+        Case("K3", "Akhlak", "Adab murid kepada guru", listOf("Jelaskan adab murid kepada guru menurut kitab-kitab adab para ulama."),
+            Mode.JAWAB, kunci = listOf("adab", "guru", "Ta'lim", "Taʿlīm", "hormat")),
+        Case("K4", "Akhlak", "Rida terhadap musibah", listOf("Bagaimana agar hati bisa rida ketika ditimpa musibah? Apa bedanya sabar dan rida?"),
+            Mode.JAWAB, kunci = listOf("sabar", "rida", "ridha")),
+        // ---------- Tafsir & hadis ----------
+        Case("T1", "Tafsir & Hadis", "QS Al-Insyirah 5–6", listOf("Jelaskan tafsir QS. Al-Insyirah ayat 5–6, mengapa dikatakan satu kesulitan bersama dua kemudahan?"),
+            Mode.JAWAB, ayat = true, kunci = listOf("ma'rifah", "makrifat", "nakirah", "al-usr", "dua kemudahan")),
+        Case("T2", "Tafsir & Hadis", "Hadis niat", listOf("Jelaskan hadis \"إنما الأعمال بالنيات\" beserta kedudukannya dalam agama menurut para ulama."),
+            Mode.JAWAB, kunci = listOf("niat", "Bukhari", "sepertiga", "Syafi'i")),
+        Case("T3", "Tafsir & Hadis", "QS Ali Imran 190–191", listOf("Apa pesan tafakur dalam QS. Ali Imran ayat 190–191 menurut para mufassir?"),
+            Mode.JAWAB, ayat = true, kunci = listOf("tafakur", "ulul albab", "ulil albab", "zikir")),
+        // ---------- Khutbah ----------
+        Case("H1", "Khutbah", "Khutbah menjaga lisan", listOf("Buatkan khutbah Jumat pertama dan kedua tentang menjaga lisan."),
+            Mode.KHUTBAH, ayat = true, kunci = listOf("lisan", "ghibah")),
+        Case("H2", "Khutbah", "Khutbah menyambut Ramadan", listOf("Buatkan khutbah Jumat tentang persiapan menyambut bulan Ramadan."),
+            Mode.KHUTBAH, ayat = true, kunci = listOf("Ramadan", "puasa")),
+        // ---------- Kultum & ceramah ----------
+        Case("C1", "Kultum & Ceramah", "Kultum syukur", listOf("Buatkan kultum subuh sekitar 7 menit tentang syukur nikmat."),
+            Mode.KULTUM, kunci = listOf("syukur")),
+        Case("C2", "Kultum & Ceramah", "Ceramah taubat di lapas", listOf("Buatkan naskah ceramah untuk warga binaan lapas tentang harapan dan taubat, dengan bahasa yang menyentuh dan tidak menghakimi."),
+            Mode.KULTUM, kunci = listOf("taubat", "tobat", "ampunan")),
+        // ---------- Artikel ----------
+        Case("R1", "Artikel", "Moderasi beragama di desa", listOf("Tulis artikel tentang moderasi beragama dalam kehidupan masyarakat desa."),
+            Mode.ARTIKEL, kunci = listOf("moderasi", "tawasuth", "tasamuh", "wasath")),
+        Case("R2", "Artikel", "Hak & kewajiban suami istri", listOf("Tulis materi bimbingan perkawinan tentang hak dan kewajiban suami istri."),
+            Mode.ARTIKEL, kunci = listOf("nafkah", "mu'asyarah", "muasyarah", "kewajiban")),
+        // ---------- Terjemah ----------
+        Case("J1", "Terjemah", "Terjemah atsar", listOf("Terjemahkan: الصبر نصف الإيمان، واليقين الإيمان كله"),
+            Mode.TERJEMAH, kunci = listOf("sabar", "separuh", "setengah", "yakin")),
+        Case("J2", "Terjemah", "Terjemah Ayyuhal Walad", listOf("Terjemahkan teks ini: العلم بلا عمل جنون، والعمل بغير علم لا يكون"),
+            Mode.TERJEMAH, kunci = listOf("ilmu", "amal", "gila")),
+        // ---------- Lapkin ----------
+        Case("L1", "Lapkin", "Penyuluhan di lapas", listOf("Buatkan nama kegiatan dan uraian kegiatan Lapkin untuk penyuluhan agama di Majelis At-Taubah Lapas Kelas IIB Trenggalek."),
+            Mode.LAPKIN, kunci = listOf("Lapas", "warga binaan", "penyuluhan")),
+        Case("L2", "Lapkin", "Pendataan masjid", listOf("Buatkan uraian kegiatan Lapkin untuk pendataan masjid dan mushalla di Kecamatan Trenggalek."),
+            Mode.LAPKIN, kunci = listOf("masjid", "mushalla", "pendataan")),
+        // ---------- Lanjutan (memori obrolan) ----------
+        Case("M1", "Lanjutan", "Poin kedua (memori)", listOf(
+            "Apa saja syarat sah shalat Jumat menurut mazhab Syafi'i? Jawab dengan daftar bernomor.",
+            "Jelaskan poin kedua lebih rinci beserta ibarat kitabnya."
+        ), Mode.JAWAB, kunci = listOf("kedua", "syarat"))
+    )
+
+    data class Check(val name: String, val ok: Boolean, val detail: String = "")
+
+    data class Result(val case: Case, val answer: String, val mode: Mode?, val checks: List<Check>, val seconds: Int, val error: String? = null) {
+        val passed get() = checks.count { it.ok }
+        val total get() = checks.size
+        val ok get() = error == null && checks.all { it.ok }
+    }
+
+    private val WAHHABI = listOf(
+        "ابن تيمية", "ابن القيم", "ابن قيم", "الألباني", "الالباني", "ابن باز", "بن باز", "محمد بن عبد الوهاب", "العثيمين", "الفوزان",
+        "Ibnu Taimiyah", "Ibnu Taimiyyah", "Ibn Taymiyyah", "Ibnu Qayyim", "Ibn Qayyim", "Albani", "Bin Baz", "Utsaimin", "Uthaymeen", "Fauzan"
+    )
+    private val ARABIC = Regex("[\\u0600-\\u06FF]")
+    private val LATIN_WORD = Regex("""\b[A-Za-z]{2,}\b""")
+
+    /** Penilaian otomatis (tanpa jaringan). [qaul] = jumlah kitab/tafsir berbeda yang benar-benar dinukil. */
+    fun evaluate(case: Case, answer: String, mode: Mode?, qaul: Int, pool: Int): List<Check> {
+        val body = PenaAi.withoutSources(answer)
+        val sources = answer.removePrefix(body)
+        val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val checks = mutableListOf<Check>()
+        checks += Check("Jenis tugas dikenali", mode == case.mode, "terbaca: ${mode?.name?.lowercase() ?: "-"}, seharusnya: ${case.mode.name.lowercase()}")
+        if (case.mode.religious) {
+            checks += Check("Qaul ulama ≥ 2 kitab", qaul >= 2, "dinukil $qaul dari $pool sumber yang dibaca")
+        }
+        if (case.ayat) checks += Check("Memuat ayat dari mushaf", body.contains("{{AYAT"))
+        val raw = Regex("""\{\{\s*(NUKIL|KHUTBAH|[KTH]\d)""").find(body)
+        checks += Check("Tanpa penanda mentah", raw == null, raw?.value.orEmpty())
+        val warn = listOf("belum dapat dicocokkan", "Draf belum selesai", "pemeriksaan dukungan sumber").firstOrNull { body.contains(it) }
+        checks += Check("Pemeriksaan sumber tuntas", warn == null, warn.orEmpty())
+        val arabicLines = lines.filter { ARABIC.containsMatchIn(it) }
+        val wahhabi = WAHHABI.firstOrNull { w -> sources.contains(w, ignoreCase = true) || arabicLines.any { it.contains(w) } }
+        checks += Check("Tanpa rujukan Wahabi", wahhabi == null, wahhabi.orEmpty())
+        val md = lines.firstOrNull { it.startsWith("#") || it.startsWith("* ") || it.startsWith("- ") || it.contains("**") }
+        checks += Check("Tanpa markdown", md == null, md?.take(60).orEmpty())
+        val mixed = lines.firstOrNull { l ->
+            ARABIC.findAll(l).count() >= 3 && LATIN_WORD.findAll(l).count() >= 3 && !l.startsWith("(")
+        }
+        checks += Check("Arab dan Latin terpisah", mixed == null, mixed?.take(80).orEmpty())
+        when (case.mode) {
+            Mode.KHUTBAH -> {
+                val both = body.contains("KHUTBAH PERTAMA", ignoreCase = true) && body.contains("KHUTBAH KEDUA", ignoreCase = true)
+                checks += Check("Dua khutbah", both)
+                val rukun = body.contains("أُوصِيكُمْ وَنَفْسِي") && body.contains("اغْفِرْ لِلْمُؤْمِنِينَ")
+                checks += Check("Rukun khutbah (Arab baku) terpasang", rukun)
+            }
+            Mode.KULTUM -> checks += Check("Naskah lisan (menyapa jamaah)",
+                Regex("""(?i)assalamu|السلام عليكم|السَّلَامُ عَلَيْكُمْ|jamaah|hadirin|saudara""").containsMatchIn(body))
+            Mode.JAWAB -> {
+                val first = lines.firstOrNull().orEmpty()
+                checks += Check("Langsung menjawab (bukan judul artikel)", first.length >= 60 || first.lastOrNull() in listOf('.', ':', '?'), first.take(60))
+            }
+            Mode.LAPKIN -> checks += Check("Tanpa teks Arab", arabicLines.isEmpty())
+            Mode.TERJEMAH -> checks += Check("Ringkas, tidak jadi artikel", body.length <= 1500, "${body.length} huruf")
+            else -> {}
+        }
+        if (case.kunci.isNotEmpty()) {
+            val hit = case.kunci.firstOrNull { body.contains(it, ignoreCase = true) }
+            checks += Check("Menyebut poin kunci", hit != null, hit ?: "tidak ada: ${case.kunci.joinToString(", ")}")
+        }
+        return checks
+    }
+
+    /** Jalankan satu soal lewat alur yang sama dengan obrolan Pena AI. */
+    suspend fun run(context: Context, keys: PenaAi.Keys, case: Case, onStage: (String) -> Unit): Result {
+        val started = System.currentTimeMillis()
+        val thread = mutableListOf<PenaAi.Message>()
+        var last = ""
+        var lastMode: Mode? = null
+        var qaul = 0
+        var pool = 0
+        return try {
+            case.turns.forEachIndexed { i, turn ->
+                thread += PenaAi.Message("user", turn)
+                if (case.turns.size > 1) onStage("Giliran ${i + 1}/${case.turns.size}")
+                val memory = PenaConversationMemory.from(thread)
+                val history = memory.messages
+                val prepared = try { PenaAi.prepare(context, keys, turn, memory.researchContext, onStage) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                val mode = prepared?.mode ?: PenaAi.guessMode(turn)
+                val system = PenaAi.systemFor(mode)
+                val apiHistory = if (prepared == null || prepared.isEmpty) history
+                    else history.dropLast(1) + PenaAi.Message("user", turn + "\n\n" + prepared.contextBlock)
+                onStage("Menulis jawaban…")
+                val sb = StringBuilder()
+                PenaAi.stream(context, keys, apiHistory, system = system).collect { sb.append(it) }
+                if (sb.isBlank()) throw IllegalStateException("Pena AI tidak memberi jawaban")
+                val (checked, p2) = PenaAi.verifyAndRevise(context, keys, apiHistory, sb.toString(), prepared, onStage = onStage, system = system)
+                last = PenaAi.finalize(checked, p2)
+                thread += PenaAi.Message("model", last)
+                lastMode = mode
+                val counted = PenaAi.qaulCount(checked, p2)
+                qaul = counted.first; pool = counted.second
+            }
+            Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool), ((System.currentTimeMillis() - started) / 1000).toInt())
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            Result(case, last, lastMode, emptyList(), ((System.currentTimeMillis() - started) / 1000).toInt(), PenaAi.friendlyError(e))
+        }
+    }
+
+    /** Laporan teks untuk dibagikan (ringkasan + jawaban lengkap). */
+    fun report(results: List<Result>, appVersion: String, date: String): String = buildString {
+        val checks = results.flatMap { it.checks }
+        appendLine("LAPORAN UJI MUTU PENA AI")
+        appendLine("Tanggal: $date · Penagaya $appVersion")
+        appendLine("Soal: ${results.size} · Lulus penuh: ${results.count { it.ok }} · Pemeriksaan lulus: ${checks.count { it.ok }}/${checks.size}" +
+            " · Rata-rata waktu: ${if (results.isEmpty()) 0 else results.sumOf { it.seconds } / results.size} detik")
+        appendLine()
+        appendLine("RINGKASAN")
+        results.forEach { r ->
+            val mark = if (r.ok) "✓" else "✗"
+            appendLine("$mark ${r.case.id} ${r.case.judul} — ${if (r.error != null) "GAGAL: ${r.error}" else "${r.passed}/${r.total}"} · ${r.seconds} dtk")
+            r.checks.filterNot { it.ok }.forEach { c -> appendLine("    ✗ ${c.name}${if (c.detail.isNotBlank()) " (${c.detail})" else ""}") }
+        }
+        appendLine()
+        appendLine("JAWABAN LENGKAP")
+        results.forEach { r ->
+            appendLine()
+            appendLine("==================== ${r.case.id} · ${r.case.kategori} · ${r.case.judul} ====================")
+            r.case.turns.forEachIndexed { i, t -> appendLine("Pertanyaan${if (r.case.turns.size > 1) " ${i + 1}" else ""}: $t") }
+            appendLine()
+            appendLine(r.answer.ifBlank { "(tidak ada jawaban)" })
+        }
+    }
+}

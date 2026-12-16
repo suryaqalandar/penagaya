@@ -1,0 +1,263 @@
+package com.penagaya.ui
+
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.penagaya.util.PenaAi
+import com.penagaya.util.PenaUji
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val UjiGreen = Color(0xFF06706C)
+private val UjiRed = Color(0xFFDC2626)
+
+/** Layar uji mutu Pena AI: pilih kategori → jalankan soal tetap → nilai otomatis → bagikan laporan. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
+    val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val border = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+
+    val chosen = remember { mutableStateListOf<String>().apply { addAll(PenaUji.KATEGORI) } }
+    val results = remember { mutableStateListOf<PenaUji.Result>() }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var current by remember { mutableStateOf<PenaUji.Case?>(null) }
+    var stage by remember { mutableStateOf<String?>(null) }
+    var total by remember { mutableStateOf(0) }
+    var open by remember { mutableStateOf<PenaUji.Result?>(null) }
+    val selected = PenaUji.CASES.filter { it.kategori in chosen }
+    val running = job != null
+
+    fun reportText() = PenaUji.report(results.toList(), appVersion(context),
+        SimpleDateFormat("d MMM yyyy HH:mm", Locale("id")).format(Date()))
+
+    fun start() {
+        val k = keys?.takeIf { it.any } ?: run {
+            Toast.makeText(context, "Isi kunci API dulu", Toast.LENGTH_SHORT).show(); return
+        }
+        results.clear(); total = selected.size
+        job = scope.launch {
+            try {
+                for (case in selected) {
+                    current = case; stage = "Merencanakan…"
+                    results += PenaUji.run(context, k, case) { stage = it }
+                    runCatching { File(context.filesDir, "pena_uji_laporan.txt").writeText(reportText()) }
+                }
+            } finally {
+                current = null; stage = null; job = null
+            }
+        }
+    }
+
+    Dialog(onDismissRequest = { if (!running) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(bg).statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Uji Mutu Pena AI", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = textColor)
+                    Text("${PenaUji.CASES.size} soal tetap · dinilai otomatis", fontSize = 12.sp, color = subColor)
+                }
+                IconButton(onClick = { job?.cancel(); onDismiss() }) { Icon(Icons.Default.Close, "Tutup", tint = textColor) }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(border))
+
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!running && results.isEmpty()) {
+                    item {
+                        Text("Pilih kategori yang diuji. Setiap soal memakai 3–6 panggilan AI (perencanaan, menulis, pemeriksaan), jadi uji sebagian kategori lebih hemat kuota.",
+                            fontSize = 13.sp, color = subColor, lineHeight = 19.sp)
+                        Spacer(Modifier.height(12.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PenaUji.KATEGORI.forEach { kat ->
+                                val on = kat in chosen
+                                val n = PenaUji.CASES.count { it.kategori == kat }
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (on) UjiGreen.copy(alpha = 0.14f) else card,
+                                    modifier = Modifier.border(1.dp, if (on) UjiGreen else border, RoundedCornerShape(20.dp))
+                                        .clickable { if (on) chosen.remove(kat) else chosen.add(kat) }
+                                ) {
+                                    Text("$kat ($n)", fontSize = 13.sp, color = if (on) UjiGreen else textColor,
+                                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text("DAFTAR SOAL", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = subColor)
+                    }
+                    items(selected, key = { it.id }) { c ->
+                        Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(12.dp)).border(1.dp, border, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                            Text("${c.id} · ${c.judul}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                            c.turns.forEach { t -> Text(t, fontSize = 12.sp, color = subColor, lineHeight = 17.sp) }
+                        }
+                    }
+                }
+                if (running || results.isNotEmpty()) {
+                    item {
+                        val done = results.size
+                        val checks = results.flatMap { it.checks }
+                        Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(14.dp)).border(1.dp, border, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                            Text(if (running) "Menguji $done/$total…" else "Selesai: ${results.count { it.ok }}/${results.size} soal lulus penuh",
+                                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = textColor)
+                            if (checks.isNotEmpty()) Text("Pemeriksaan lulus ${checks.count { it.ok }}/${checks.size} · rata-rata ${results.sumOf { it.seconds } / results.size.coerceAtLeast(1)} detik/soal",
+                                fontSize = 12.sp, color = subColor)
+                            if (running) {
+                                Spacer(Modifier.height(10.dp))
+                                LinearProgressIndicator(progress = { if (total == 0) 0f else done / total.toFloat() }, color = UjiGreen, modifier = Modifier.fillMaxWidth())
+                                Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = UjiGreen)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("${current?.id ?: ""} ${current?.judul ?: ""} — ${stage ?: ""}", fontSize = 12.sp, color = subColor, maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                    items(results.toList(), key = { it.case.id }) { r ->
+                        Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(12.dp))
+                            .border(1.dp, if (r.ok) UjiGreen.copy(alpha = 0.5f) else UjiRed.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .clickable { open = r }.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(22.dp).background((if (r.ok) UjiGreen else UjiRed).copy(alpha = 0.14f), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                                    if (r.ok) Icon(Icons.Default.Check, null, tint = UjiGreen, modifier = Modifier.size(15.dp))
+                                    else Text("✗", color = UjiRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text("${r.case.id} · ${r.case.judul}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
+                                Text(if (r.error != null) "gagal" else "${r.passed}/${r.total}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if (r.ok) UjiGreen else UjiRed)
+                            }
+                            r.error?.let { Text(it, fontSize = 12.sp, color = UjiRed, modifier = Modifier.padding(top = 4.dp)) }
+                            r.checks.filterNot { it.ok }.forEach { c ->
+                                Text("✗ ${c.name}${if (c.detail.isNotBlank()) " — ${c.detail}" else ""}", fontSize = 12.sp, color = subColor,
+                                    lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp))
+                            }
+                            Text("${r.seconds} detik · ketuk untuk melihat jawaban", fontSize = 11.sp, color = subColor, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+            }
+
+            Box(Modifier.fillMaxWidth().height(1.dp).background(border))
+            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    running -> OutlinedButton(onClick = { job?.cancel() }, modifier = Modifier.weight(1f)) { Text("Hentikan") }
+                    results.isNotEmpty() -> {
+                        OutlinedButton(onClick = { results.clear() }, modifier = Modifier.weight(1f)) { Text("Uji lagi") }
+                        Button(onClick = { shareReport(context, reportText()) }, modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = UjiGreen)) {
+                            Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Bagikan laporan")
+                        }
+                    }
+                    else -> Button(onClick = { start() }, enabled = selected.isNotEmpty(), modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = UjiGreen)) { Text("Mulai uji (${selected.size} soal)") }
+                }
+            }
+        }
+
+        open?.let { r ->
+            Dialog(onDismissRequest = { open = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Column(Modifier.fillMaxWidth(0.94f).heightIn(max = 640.dp).background(card, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${r.case.id} · ${r.case.judul}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = textColor, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { open = null }) { Icon(Icons.Default.Close, "Tutup", tint = textColor) }
+                    }
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        r.checks.forEach { c ->
+                            Text("${if (c.ok) "✓" else "✗"} ${c.name}${if (c.detail.isNotBlank()) " — ${c.detail}" else ""}",
+                                fontSize = 12.sp, color = if (c.ok) UjiGreen else UjiRed, lineHeight = 17.sp)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        SelectionContainer {
+                            Text(r.answer.ifBlank { r.error ?: "(tidak ada jawaban)" }, fontSize = 13.sp, color = textColor, lineHeight = 20.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun appVersion(context: Context): String =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "-"
+
+/** Laporan disimpan sebagai berkas .txt lalu dibagikan (WhatsApp, Drive, dll.). */
+private fun shareReport(context: Context, text: String) {
+    runCatching {
+        val dir = File(context.cacheDir, "laporan").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        val f = File(dir, "Laporan-uji-Pena-AI-$stamp.txt").apply { writeText(text) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", f)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "Laporan uji mutu Pena AI")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Bagikan laporan uji").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure { Toast.makeText(context, "Gagal membagikan laporan", Toast.LENGTH_SHORT).show() }
+}

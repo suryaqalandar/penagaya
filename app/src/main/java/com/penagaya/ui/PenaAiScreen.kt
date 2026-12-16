@@ -141,6 +141,7 @@ fun PenaAiScreen(
     var showMenu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showUji by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf<String?>(null) } // tahap kerja saat menyiapkan dalil
     var versesTick by remember { mutableStateOf(0) } // naik saat ayat selesai dimuat dari mushaf
@@ -374,6 +375,13 @@ fun PenaAiScreen(
                         textColor = textColor, subColor = subColor,
                         onClick = { showMenu = false; showKeyDialog = true }
                     )
+                    MenuRow(
+                        icon = Icons.Default.Check, tint = PenaGreen,
+                        title = "Uji mutu Pena AI",
+                        subtitle = "${com.penagaya.util.PenaUji.CASES.size} soal tetap, dinilai otomatis",
+                        textColor = textColor, subColor = subColor,
+                        onClick = { showMenu = false; showUji = true }
+                    )
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(border))
                     MenuRow(
                         icon = Icons.Default.Delete, tint = Color(0xFFDC2626),
@@ -389,6 +397,8 @@ fun PenaAiScreen(
         }
 
         Box(Modifier.fillMaxWidth().height(1.dp).background(border.copy(alpha = 0.7f)))
+
+        if (showUji) PenaUjiDialog(keys = keys, isDarkTheme = isDarkTheme, onDismiss = { showUji = false })
 
         if (confirmClear) {
             androidx.compose.material3.AlertDialog(
