@@ -445,7 +445,7 @@ fun PenaAiScreen(
                             SelectionContainer {
                                 Text(
                                     MarkdownUtils.parseMarkdown(body, textColor),
-                                    fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 16.5.sp, lineHeight = 26.sp, color = textColor
+                                    fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 16.sp, lineHeight = 25.sp, color = textColor
                                 )
                             }
                         }

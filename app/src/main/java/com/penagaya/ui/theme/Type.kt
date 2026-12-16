@@ -36,7 +36,11 @@ val Typography = Typography().run {
         displayLarge = displayLarge.inter(), displayMedium = displayMedium.inter(), displaySmall = displaySmall.inter(),
         headlineLarge = headlineLarge.inter(), headlineMedium = headlineMedium.inter(), headlineSmall = headlineSmall.inter(),
         titleLarge = titleLarge.inter(), titleMedium = titleMedium.inter(), titleSmall = titleSmall.inter(),
-        bodyLarge = bodyLarge.inter(), bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
+        
+        // Gaya bawaan semua teks tanpa gaya khusus. Sengaja tidak mewarisi bodyLarge Material: pengaturan tinggi barisnya
+        // berbeda dan membuat baris terakhir di sel sempit (tanggal Hijriah di kalender) terpotong.
+        bodyLarge = TextStyle(fontFamily = AppFonts.ui, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.sp),
+        bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
         labelLarge = labelLarge.inter(), labelMedium = labelMedium.inter(), labelSmall = labelSmall.inter()
     )
 }
