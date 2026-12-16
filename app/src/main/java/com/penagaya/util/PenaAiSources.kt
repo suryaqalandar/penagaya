@@ -699,7 +699,7 @@ object PenaAiSources {
             val text = cleanIbarat(stripHtml(withoutFootnotes(o.optString("text").ifBlank { o.optString("snip") })))
             if (text.length < 40) return@mapNotNull null
             // Halaman tanpa nomor = kata pengantar penyunting, bukan tulisan pengarang kitab
-            if (meta.optString("page").let { it.isBlank() || it == "null" }) return@mapNotNull null
+            if (meta.has("page") && meta.optString("page").let { it.isBlank() || it == "null" }) return@mapNotNull null
             KitabHit(
                 o.optInt("book_id"), meta.optInt("page_id"), meta.optString("book_name"), author, o.optInt("author_id"),
                 meta.optString("vol"), meta.optString("page"), text.take(1400),
