@@ -25,7 +25,8 @@ internal object PenaEvidence {
 
     internal fun assess(claim: String, status: String, page: Page?, excerpt: String, query: String): Finding? {
         val anchored = page != null && excerpt.trim().length >= 8 && page.text.contains(excerpt.trim())
-        val consensusOk = !consensus.containsMatchIn(claim) || consensusEvidence.containsMatchIn(excerpt)
+        val plain = excerpt.replace(Regex("[\u064B-\u0652\u0670]"), "")
+        val consensusOk = !consensus.containsMatchIn(claim) || consensusEvidence.containsMatchIn(plain)
         val transmissionOnly = Regex("""(?:قال|عن)\s+(?:ابن\s+عباس|[\p{IsArabic}]+)""").containsMatchIn(excerpt) &&
             Regex("""\b(sahih|shahih|pasti|terbukti|dipastikan)\b""", RegexOption.IGNORE_CASE).containsMatchIn(claim) &&
             !Regex("""إسناده صحيح|صح إسناده|بسند صحيح""").containsMatchIn(excerpt)
@@ -41,7 +42,10 @@ internal object PenaEvidence {
     internal fun applyFindings(body: String, findings: List<Finding>): String {
         val ranges = findings.distinctBy { it.claim }.mapNotNull { finding ->
             val start = body.indexOf(finding.claim)
-            if (finding.claim.isBlank() || !isProse(finding.claim) || start < 0 || start != body.lastIndexOf(finding.claim)) null
+            val lineStart = body.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (start <= 0) 0 else it + 1 }
+            val lineEnd = body.indexOf('\n', start).let { if (it < 0) body.length else it }
+            if (finding.claim.isBlank() || !isProse(finding.claim) || start < 0 || start != body.lastIndexOf(finding.claim) ||
+                !isProse(body.substring(lineStart, lineEnd))) null
             else {
                 // Kalimat tetap utuh; keterangan disisipkan sebelum tanda baca akhirnya
                 val c = finding.claim.trimEnd()
@@ -91,7 +95,7 @@ internal object PenaEvidence {
             val row = rows.getJSONObject(i)
             val claim = row.getString("kalimat").trim()
             // Kalimat yang tidak tersalin persis/unik dilewati, bukan menggagalkan pemeriksaan
-            if (claim.isBlank() || !isProse(claim) || body.indexOf(claim) < 0 || body.indexOf(claim) != body.lastIndexOf(claim)) continue
+            if (claim.isBlank() || !isProse(claim) || !needsEvidence(claim) || body.indexOf(claim) < 0 || body.indexOf(claim) != body.lastIndexOf(claim)) continue
             covered += claim
             assess(claim, row.getString("status"), pages[row.optString("id")],
                 row.optString("petikan"), row.optString("cari"))?.let { issues += it }

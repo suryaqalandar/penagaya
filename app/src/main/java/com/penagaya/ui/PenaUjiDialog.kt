@@ -101,7 +101,9 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
         results.clear(); total = selected.size
         job = scope.launch {
             try {
-                for (case in selected) {
+                for ((i, case) in selected.withIndex()) {
+                    // Jeda antarsoal agar kuota per menit AI dan situs kitab tidak terlampaui
+                    if (i > 0) { stage = "Jeda sebentar…"; kotlinx.coroutines.delay(8_000) }
                     current = case; stage = "Merencanakan…"
                     results += PenaUji.run(context, k, case) { stage = it }
                     runCatching { File(context.filesDir, "pena_uji_laporan.txt").writeText(reportText()) }
@@ -192,6 +194,7 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                                     color = if (r.ok) UjiGreen else UjiRed)
                             }
                             r.error?.let { Text(it, fontSize = 12.sp, color = UjiRed, modifier = Modifier.padding(top = 4.dp)) }
+                            if (r.diag.isNotBlank()) Text(r.diag, fontSize = 11.sp, color = subColor, modifier = Modifier.padding(top = 3.dp))
                             r.checks.filterNot { it.ok }.forEach { c ->
                                 Text("✗ ${c.name}${if (c.detail.isNotBlank()) " — ${c.detail}" else ""}", fontSize = 12.sp, color = subColor,
                                     lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp))

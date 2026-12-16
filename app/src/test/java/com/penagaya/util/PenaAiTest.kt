@@ -368,4 +368,28 @@ class PenaAiTest {
         assertEquals(30, PenaUji.CASES.size)
         assertEquals(PenaUji.CASES.size, PenaUji.CASES.map { it.id }.toSet().size)
     }
+
+    @Test fun perbaikanHasilUjiPertama() {
+        // "secara ringkas" bukan perintah merapikan teks
+        assertEquals(PenaAi.Mode.JAWAB, PenaAi.guessMode("Sebutkan sifat dua puluh yang wajib bagi Allah secara ringkas beserta dalil naqlinya."))
+        assertEquals(PenaAi.Mode.RAPIKAN, PenaAi.guessMode("Rapikan teks berikut: ..."))
+        assertEquals(PenaAi.Mode.ARTIKEL, PenaAi.guessMode("Tulis materi bimbingan perkawinan tentang hak dan kewajiban suami istri."))
+        // penanda karangan AI dibuang
+        val r = PenaAiSources.resolveNukil("Pengantar\n\nNUKILAN 1\n\n{{NUKIL al-Syafiʿī, Al-Umm}}\nNUKIL:ihya-3-109\nLanjutan", emptyMap())
+        assertTrue(r.text, !r.text.contains("NUKIL") && r.text.contains("Lanjutan"))
+        assertEquals(3, r.unresolved.size)
+        // JSON rencana terbungkus atau terpotong tetap terbaca
+        assertEquals("jawab", PenaAi.parsePlan("```json\n{\"jenis\": \"jawab\", \"ayat\": [\"2:153\"]}\n```").optString("jenis"))
+        assertEquals("fikih", PenaAi.parsePlan("{\"jenis\": \"jawab\", \"bidang\": \"fikih\", \"kitab\": [\"النية\", \"الصلا").optString("bidang"))
+        // pengarang Wahabi sebelum 1350 H tetap diblokir
+        assertTrue(!PenaAiSources.authorAllowed("سليمان بن سحمان"))
+        assertTrue(!PenaAiSources.authorAllowed("ابن أبي العز"))
+        assertTrue(PenaAiSources.authorAllowed("الألوسي"))
+        // keterangan klaim tidak disisipkan ke baris terjemah
+        val body = "Artinya: Para ulama sepakat bahwa ini wajib.\nPara ulama sepakat bahwa itu sunnah."
+        val out = PenaEvidence.applyFindings(body, listOf(
+            PenaEvidence.Finding("Para ulama sepakat bahwa ini wajib.", "", "(x)"),
+            PenaEvidence.Finding("Para ulama sepakat bahwa itu sunnah.", "", "(y)")))
+        assertEquals("Artinya: Para ulama sepakat bahwa ini wajib.\nPara ulama sepakat bahwa itu sunnah (y).", out)
+    }
 }

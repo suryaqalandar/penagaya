@@ -99,10 +99,10 @@ object PenaAi {
         return when {
             has("""\b(lapkin|laporan kinerja|uraian (pekerjaan|kegiatan)|nama kegiatan|\bskp\b)""") -> Mode.LAPKIN
             has("""\b(terjemahkan|terjemahan|artikan|terjemah)\b""") && q.any { it in '\u0600'..'\u06FF' } -> Mode.TERJEMAH
-            has("""\b(rapikan|perbaiki ejaan|ringkas(kan)?|parafrasa(kan)?|sunting teks)\b""") -> Mode.RAPIKAN
+            has("""^\s*(tolong\s+|mohon\s+)?(rapikan|ringkaskan|ringkas teks|perbaiki ejaan|parafrasekan|parafrasakan|sunting teks)\b""") -> Mode.RAPIKAN
             has("""\bkhutbah\b""") && !has("""khutbah nikah""") -> Mode.KHUTBAH
             has("""\b(kultum|ceramah|pengajian|tausiyah|mau'?idhah|khutbah nikah)\b""") -> Mode.KULTUM
-            has("""\b(artikel|esai|opini|tulisan|naskah)\b""") -> Mode.ARTIKEL
+            has("""\b(artikel|esai|opini|tulisan|naskah|materi|modul|bimbingan perkawinan|bimwin)\b""") -> Mode.ARTIKEL
             else -> Mode.JAWAB
         }
     }
@@ -120,7 +120,7 @@ object PenaAi {
         PEDOMAN UMUM:
         - Bahasa Indonesia baku yang hangat, lugas, dan alami. Langsung ke inti, tanpa basa-basi pembuka atau penutup ala asisten.
         - Teks biasa tanpa markdown (tanpa *, #, atau - sebagai butir); poin boleh bernomor 1. 2. 3. Beri baris kosong antarparagraf.
-        - Teks Arab selalu di barisnya sendiri, terpisah dari teks Latin.
+        - Teks Arab selalu di barisnya sendiri, terpisah dari teks Latin. Istilah Arab di dalam kalimat Latin ditulis dengan transliterasi Latin (tanzih, tafwid), bukan huruf Arab.
         - Pahami pesan terbaru dalam konteks obrolan: "lanjutkan" menyambung bagian terakhir, "poin kedua" merujuk daftar sebelumnya, koreksi pengguna diikuti, dan topik baru dijawab sebagai topik baru. Pertanyaan lanjutan dijawab langsung tanpa menulis ulang jawaban lama. Bila maksudnya benar-benar ambigu, ajukan satu pertanyaan singkat.
         - Persoalan fikih yang menyangkut keputusan pribadi (talak, waris, sengketa): jelaskan pendapat ulama dengan adil, lalu sarankan bermusyawarah dengan kiai setempat atau KUA.
     """.trimIndent()
@@ -129,7 +129,9 @@ object PenaAi {
     private val RELIGIOUS_RULES = """
         DALIL DAN QAUL ULAMA:
         - Jawaban keagamaan menukil qaul ulama (fikih, akidah, akhlak, tafsir, dan lainnya) beserta teks Arab aslinya, tidak hanya Al-Qur'an, hadis, atau kesimpulan berbahasa Indonesia. Usahakan minimal 2 nukilan dari kitab yang berbeda.
-        - Nukilan dari SUMBER TERVERIFIKASI ditulis dengan penanda NUKIL sesuai petunjuk sumber; aplikasi memasang teks persis dan rujukannya. Di bawah setiap nukilan tulis "Artinya: …" yang menerjemahkan bagian itu saja. Jangan menulis rujukan kedua untuk nukilan yang sama.
+        - Bila pesan memuat SUMBER TERVERIFIKASI, nukilan dari sumber itu ditulis dengan penanda NUKIL persis seperti petunjuknya; aplikasi memasang teks persis dan rujukannya. Di bawah setiap nukilan tulis "Artinya: …" yang menerjemahkan bagian itu saja. Jangan menulis rujukan kedua untuk nukilan yang sama.
+        - Bila tidak ada SUMBER TERVERIFIKASI, jangan menulis penanda apa pun (NUKIL, NUKILAN 1, dan sejenisnya). Tulis teks Arab hanya yang kamu yakin redaksinya persis; aplikasi memeriksanya ke kitab dan membuang yang tidak ditemukan.
+        - Pilih nukilan yang benar-benar membahas persoalan yang ditanyakan. Nukilan yang hanya bertopik mirip lebih baik tidak dipakai.
         - Hadis: matan Arab, terjemah, lalu perawi dan nomornya sesuai sumber.
         - Klaim ijmak hanya bila ada pernyataan ijmak yang eksplisit. Bedakan pengarang kitab, penukil, tokoh yang dinisbatkan, dan penilai sanad.
         - Bila sumber yang tersedia tipis, sampaikan dengan jujur; jangan dipaksakan.
@@ -150,7 +152,7 @@ object PenaAi {
     private fun modeRules(mode: Mode): String = when (mode) {
         Mode.JAWAB -> """
             JENIS TUGAS: MENJAWAB PERTANYAAN.
-            Kalimat pertama langsung menjawab (hukum atau inti jawaban). Sesudahnya dalil dan nukilan qaul ulama, lalu rincian, perbedaan pendapat, atau catatan bila perlu. Panjang jawaban sebanding dengan pertanyaannya; jangan menulis artikel atau judul kecuali diminta.
+            Kalimat pertama langsung menjawab (hukum atau inti jawaban). Sesudahnya dalil dan nukilan qaul ulama, lalu rincian, perbedaan pendapat, atau catatan bila perlu. Untuk fikih Syafi'i, sebutkan pendapat yang mu'tamad (pegangan Tuhfah dan Nihayah) sebagai jawaban utama. Bila pertanyaan menyangkut ayat tertentu, tampilkan ayatnya dengan penanda AYAT. Panjang jawaban sebanding dengan pertanyaannya; jangan menulis artikel atau judul kecuali diminta.
         """.trimIndent()
         Mode.ARTIKEL -> """
             JENIS TUGAS: ARTIKEL.
@@ -834,7 +836,9 @@ object PenaAi {
         val geminiBlock: String = "",
         val targetQaul: Int = 1,
         /** Jenis tugas dari perencana. */
-        val mode: Mode = Mode.JAWAB
+        val mode: Mode = Mode.JAWAB,
+        /** Catatan diagnosis (untuk uji mutu): hasil perencanaan dan jumlah sumber. */
+        val note: String = ""
     ) {
         val isEmpty get() = contextBlock.isBlank()
     }
@@ -860,6 +864,26 @@ object PenaAi {
         $question
     """.trimIndent()
 
+    /** Petunjuk bila sumber kitab gagal diambil: jangan menulis penanda nukilan. */
+    const val NO_SOURCE_RULE = "CATATAN APLIKASI: sumber kitab untuk pertanyaan ini belum berhasil diambil, jadi tidak ada SUMBER TERVERIFIKASI. Jangan menulis penanda NUKIL atau penanda lain. Tulis teks Arab hanya yang kamu yakin redaksinya persis; aplikasi akan memeriksanya ke kitab."
+
+    /** JSON rencana dari jawaban AI (boleh terbungkus ```json atau diberi teks lain). */
+    internal fun parsePlan(raw: String): JSONObject {
+        val t = raw.replace("```json", "").replace("```", "")
+        val start = t.indexOf('{')
+        require(start >= 0) { "jawaban perencana tanpa JSON" }
+        val end = t.lastIndexOf('}')
+        return runCatching { JSONObject(t.substring(start, end + 1)) }.getOrElse {
+            // JSON terpotong: tutup kurung yang masih terbuka
+            var s = t.substring(start).trimEnd().trimEnd(',')
+            val opens = s.count { it == '[' } - s.count { it == ']' }
+            val braces = s.count { it == '{' } - s.count { it == '}' }
+            if (s.count { it == '"' } % 2 == 1) s += "\""
+            s += "]".repeat(opens.coerceAtLeast(0)) + "}".repeat(braces.coerceAtLeast(0))
+            JSONObject(s)
+        }
+    }
+
     private fun jsonList(o: JSONObject, key: String): List<String> =
         o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
 
@@ -875,12 +899,28 @@ object PenaAi {
                 return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = guessed)
             }
             onStage("Merencanakan dalil…")
-            val plan = runCatching {
-                val raw = generate(context, keys, planPrompt(question, researchContext))
-                JSONObject(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1))
-            }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), mode = guessed)
-            // Perencana menentukan jenis; jenis naskah yang tersurat di permintaan (khutbah/kultum/artikel) tetap diutamakan
-            val planned = Mode.of(plan.optString("jenis")) ?: guessed
+            var planError: String? = null
+            var plan: JSONObject? = null
+            for (attempt in 0..1) {
+                try {
+                    plan = parsePlan(generate(context, keys, planPrompt(question, researchContext))); break
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt == 0) kotlinx.coroutines.delay(2_000) }
+            }
+            if (plan == null) {
+                val religious = guessed.religious
+                return@coroutineScope Prepared(if (religious) NO_SOURCE_RULE else "", listOf(question), emptyList(), emptyList(),
+                    mode = guessed, note = "perencana gagal: ${planError.orEmpty().take(80)}")
+            }
+            // Perencana menentukan jenis; jenis naskah yang tersurat di permintaan (khutbah/kultum/artikel) tetap diutamakan.
+            // Khutbah/kultum hanya bila permintaan memang menyebutnya.
+            val planned = Mode.of(plan.optString("jenis"))?.takeIf { m ->
+                when (m) {
+                    Mode.KHUTBAH -> guessed == Mode.KHUTBAH
+                    Mode.KULTUM -> guessed == Mode.KULTUM
+                    else -> true
+                }
+            } ?: guessed
             val mode = if (guessed in setOf(Mode.KHUTBAH, Mode.KULTUM, Mode.ARTIKEL)) guessed else planned
             if (!mode.religious) return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = mode)
             val rujukan = plan.optJSONArray("rujukan")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }.orEmpty().take(4)
@@ -905,7 +945,7 @@ object PenaAi {
             val geminiKeys = keys.list(Provider.GEMINI)
             val askNu = plan.optBoolean("hukum", false) && geminiKeys.isNotEmpty()
             if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && rujukan.isEmpty() && !askNu) {
-                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), mode = mode)
+                return@coroutineScope Prepared(NO_SOURCE_RULE, listOf(question), emptyList(), emptyList(), mode = mode, note = "perencana tidak memilih sumber")
             }
 
             onStage(if (askNu) "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…" else "Mengambil ayat dari mushaf dan mencari ibarat kitab…")
@@ -950,7 +990,9 @@ object PenaAi {
             val vs = verses.awaitAll().filterNotNull()
             val ts = tafsirJobs.awaitAll().filterNotNull()
             // Satu kitab cukup satu halaman, agar qaul berasal dari banyak kitab/ulama
-            val ks = (rujukanJobs.awaitAll().flatten() + kitabJobs.awaitAll().flatMap { it.take(3) })
+            val rujukanHits = rujukanJobs.awaitAll()
+            val rujukanFound = rujukanHits.count { it.isNotEmpty() }
+            val ks = (rujukanHits.flatten() + kitabJobs.awaitAll().flatMap { it.take(3) })
                 .distinctBy { it.bookId to it.pageId }.distinctBy { it.bookId }.take(10)
             val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
@@ -1029,7 +1071,8 @@ object PenaAi {
                 thin = thin,
                 nu = nu,
                 tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name },
-                mode = mode
+                mode = mode,
+                note = "sumber: ${vs.size} ayat, ${ts.size} tafsir, ${ks.size} kitab (${rujukanFound} dari ${rujukan.size} kitab usulan dibuka), ${hs.size} hadis, ${nu.size} NU Online"
             )
         }
 
@@ -1151,12 +1194,18 @@ object PenaAi {
             return text to p.withKitab(r.found)
         }
         onStage("Memeriksa kutipan di kitab…")
-        val first = try { review(context, rawAnswer, prepared) }
+        val firstTry = try { review(context, rawAnswer, prepared) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) {
                 val text = PenaAiSources.resolveNukil(rawAnswer, prepared?.labeled.orEmpty()).text
                 return "$text\n\n$UNCHECKED_NOTE" to prepared
             }
+        // Sumber sempat tidak terjangkau: tunggu sebentar lalu periksa sekali lagi
+        val first = if (firstTry.unavailable.isEmpty()) firstTry else {
+            onStage("Sumber sibuk, memeriksa ulang…")
+            kotlinx.coroutines.delay(4_000)
+            runCatching { review(context, rawAnswer, prepared) }.getOrNull() ?: firstTry
+        }
         val sources = prepared.withKitab(first.found)
         if (first.accepted || first.problems == 0) return settle(first, prepared)
         onStage(when {

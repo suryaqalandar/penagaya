@@ -103,7 +103,8 @@ object PenaUji {
 
     data class Check(val name: String, val ok: Boolean, val detail: String = "")
 
-    data class Result(val case: Case, val answer: String, val mode: Mode?, val checks: List<Check>, val seconds: Int, val error: String? = null) {
+    data class Result(val case: Case, val answer: String, val mode: Mode?, val checks: List<Check>, val seconds: Int, val error: String? = null,
+                      val diag: String = "") {
         val passed get() = checks.count { it.ok }
         val total get() = checks.size
         val ok get() = error == null && checks.all { it.ok }
@@ -136,8 +137,10 @@ object PenaUji {
         checks += Check("Tanpa rujukan Wahabi", wahhabi == null, wahhabi.orEmpty())
         val md = lines.firstOrNull { it.startsWith("#") || it.startsWith("* ") || it.startsWith("- ") || it.contains("**") }
         checks += Check("Tanpa markdown", md == null, md?.take(60).orEmpty())
+        // Kutipan Arab pendek di dalam tanda petik (mis. menyebut judul hadis) masih wajar
         val mixed = lines.firstOrNull { l ->
-            ARABIC.findAll(l).count() >= 3 && LATIN_WORD.findAll(l).count() >= 3 && !l.startsWith("(")
+            val unquoted = l.replace(Regex("""["“«][^"”»]{0,80}["”»]"""), "")
+            ARABIC.findAll(unquoted).count() >= 3 && LATIN_WORD.findAll(unquoted).count() >= 3 && !l.startsWith("(")
         }
         checks += Check("Arab dan Latin terpisah", mixed == null, mixed?.take(80).orEmpty())
         when (case.mode) {
@@ -172,6 +175,7 @@ object PenaUji {
         var lastMode: Mode? = null
         var qaul = 0
         var pool = 0
+        val diag = StringBuilder()
         return try {
             case.turns.forEachIndexed { i, turn ->
                 thread += PenaAi.Message("user", turn)
@@ -181,6 +185,7 @@ object PenaUji {
                 val prepared = try { PenaAi.prepare(context, keys, turn, memory.researchContext, onStage) }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 val mode = prepared?.mode ?: PenaAi.guessMode(turn)
+                diag.setLength(0); diag.append(prepared?.note?.ifBlank { null } ?: if (prepared == null) "perencanaan gagal" else "")
                 val system = PenaAi.systemFor(mode)
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                     else history.dropLast(1) + PenaAi.Message("user", turn + "\n\n" + prepared.contextBlock)
@@ -194,11 +199,12 @@ object PenaUji {
                 lastMode = mode
                 val counted = PenaAi.qaulCount(checked, p2)
                 qaul = counted.first; pool = counted.second
+                if (checked.contains("belum dapat dicocokkan")) diag.append("; situs kitab tidak terjangkau saat pemeriksaan")
             }
-            Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool), ((System.currentTimeMillis() - started) / 1000).toInt())
+            Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool), ((System.currentTimeMillis() - started) / 1000).toInt(), diag = diag.toString())
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) {
-            Result(case, last, lastMode, emptyList(), ((System.currentTimeMillis() - started) / 1000).toInt(), PenaAi.friendlyError(e))
+            Result(case, last, lastMode, emptyList(), ((System.currentTimeMillis() - started) / 1000).toInt(), PenaAi.friendlyError(e), diag.toString())
         }
     }
 
@@ -215,6 +221,7 @@ object PenaUji {
             val mark = if (r.ok) "✓" else "✗"
             appendLine("$mark ${r.case.id} ${r.case.judul} — ${if (r.error != null) "GAGAL: ${r.error}" else "${r.passed}/${r.total}"} · ${r.seconds} dtk")
             r.checks.filterNot { it.ok }.forEach { c -> appendLine("    ✗ ${c.name}${if (c.detail.isNotBlank()) " (${c.detail})" else ""}") }
+            if (r.diag.isNotBlank()) appendLine("    · ${r.diag}")
         }
         appendLine()
         appendLine("JAWABAN LENGKAP")

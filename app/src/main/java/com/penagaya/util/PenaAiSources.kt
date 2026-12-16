@@ -5,6 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,28 +46,41 @@ object PenaAiSources {
                 if (persist && f.exists() && f.length() > 0) return@withContext f.readText().also { memory[k] = it }
             }
             var last: Exception? = null
-            for (u in urls) {
+            for (u in urls) for (attempt in 0..2) {
+                if (attempt > 0) delay(if (attempt == 1) 1_500L else 4_000L)
+                var retry = false
                 try {
-                    val c = (URL(u).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 12_000; readTimeout = 20_000
-                        setRequestProperty("User-Agent", "Penagaya-PenaAI")
-                    }
-                    val code = c.responseCode
-                    if (code in 200..299) {
-                        val body = c.inputStream.bufferedReader(Charsets.UTF_8).readText()
-                        c.disconnect()
+                    // Turath dibatasi beberapa permintaan sekaligus, agar tidak ditolak karena terlalu banyak permintaan
+                    val gate = if (u.contains("turath.io")) turathGate else null
+                    val body = (gate?.let { g -> g.withPermit { fetchOnce(u) } } ?: fetchOnce(u))
+                    if (body.first in 200..299) {
                         cacheKey?.let { k ->
-                            memory[k] = body
-                            if (persist) runCatching { cacheFile(context, k).writeText(body) }
+                            memory[k] = body.second
+                            if (persist) runCatching { cacheFile(context, k).writeText(body.second) }
                         }
-                        return@withContext body
+                        return@withContext body.second
                     }
-                    c.disconnect()
-                    last = Exception("HTTP $code")
-                } catch (e: Exception) { last = e }
+                    last = Exception("HTTP ${body.first}")
+                    retry = body.first == 429 || body.first >= 500
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { last = e; retry = e is java.net.SocketTimeoutException || e is java.io.IOException }
+                if (!retry) break
             }
             throw last ?: Exception("Sumber tidak tersedia")
         }
+
+    private val turathGate = Semaphore(4)
+
+    private fun fetchOnce(u: String): Pair<Int, String> {
+        val c = (URL(u).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12_000; readTimeout = 20_000
+            setRequestProperty("User-Agent", "Penagaya-PenaAI")
+        }
+        return try {
+            val code = c.responseCode
+            code to (if (code in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).readText() else "")
+        } finally { c.disconnect() }
+    }
 
     // ---------- Mushaf ----------
 
@@ -287,7 +303,7 @@ object PenaAiSources {
         "محمد بن عبد الوهاب", "ابن عبد الوهاب", "عبد الوهاب النجدي", "ابن عثيمين", "العثيمين", "الفوزان", "السعدي", "ابن جبرين",
         "الوادعي", "مقبل بن هادي", "المدخلي", "آل الشيخ", "بكر أبو زيد", "اللجنة الدائمة", "ابن حميد", "محمد الأمين الشنقيطي",
         "الراجحي", "عبد المحسن العباد", "صالح آل", "المنجد", "ابن بدران", "عبد الرحمن بن حسن", "سليمان بن عبد الله", "حمود التويجري",
-        "ابن سحمان", "ابن عتيق", "أبا بطين", "ابن غنام", "مشهور حسن", "سليم الهلالي", "علي الحلبي", "عبد الله الغنيمان",
+        "ابن سحمان", "بن سحمان", "السهسواني", "محمود شكري الألوسي", "ابن الألوسي", "نعمان الألوسي", "خير الدين الألوسي", "ابن أبي العز", "ابن عتيق", "أبا بطين", "ابن غنام", "مشهور حسن", "سليم الهلالي", "علي الحلبي", "عبد الله الغنيمان",
         "عبد اللطيف آل الشيخ", "محمد بن إبراهيم آل الشيخ", "حمد بن ناصر", "ابن معمر", "عبد الله بن قعود", "عبد الرزاق عفيفي",
         "هيئة كبار العلماء", "الحويني", "أبو إسحاق الحويني", "مصطفى العدوي", "محمد إسماعيل المقدم", "سفر الحوالي", "سلمان العودة",
         "ناصر العقل", "البراك", "عبد الكريم الخضير", "الخضير", "سليمان العلوان", "عبد الله بن عقيل", "محمد حامد الفقي",
@@ -386,7 +402,7 @@ object PenaAiSources {
         return null
     }
 
-    private val translatedQuote = Regex(NUKIL_TAG.pattern + """(?:[ \t]*\r?\n[ \t]*Artinya:[ \t]*([^\r\n]+))?""")
+    private val translatedQuote = Regex(NUKIL_TAG.pattern + """(?:[ \t]*\r?\n(?:[ \t]*\r?\n)?[ \t]*Artinya:[ \t]*([^\r\n]+))?""")
     private val manualCitation = Regex("""(?im)^\s*\((?:Tafsir\b[^()\n]*|[^()\n]*\b(?:juz|hlm\.)\s*\d[^()\n]*)\)\s*$""")
 
     internal fun hasRepeatedCitation(text: String): Boolean = translatedQuote.findAll(text).any { quote ->
@@ -416,9 +432,13 @@ object PenaAiSources {
             ""
         }
         // Penanda tanpa teks Arab ("{{H2}}", "{{NUKIL K3}}") tidak bisa dipasang persis: dibuang bersama terjemahannya
-        val cleaned = BARE_TAG.replace(out) { m -> unresolved += "(penanda ${m.groupValues[1]} tanpa teks Arab)"; "" }
+        val bare = BARE_TAG.replace(out) { m -> unresolved += "(penanda ${m.groupValues[1]} tanpa teks Arab)"; "" }
+        // Penanda karangan AI ("NUKIL 1", "NUKILAN 2: …", "{{NUKIL al-Umm}}") dibuang; teks Arab di bawahnya tetap diperiksa
+        val cleaned = JUNK_TAG.replace(bare) { m -> unresolved += "(penanda tidak sah: ${m.value.trim().take(40)})"; "" }
         return NukilResult(onOwnLines(cleaned).replace(Regex("\n{3,}"), "\n\n"), unresolved)
     }
+
+    private val JUNK_TAG = Regex("""(?im)^[ \t]*(?:\{\{\s*)?NUKIL(?:AN)?\b[^\n|]*$""")
 
     private val BARE_TAG = Regex("""\{\{\s*(?:NUKIL\s+)?([KTH]\d+)\s*\}\}(?:[ \t]*\r?\n[ \t]*Artinya:[^\r\n]*)?""")
 
