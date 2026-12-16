@@ -178,7 +178,7 @@ class PenaAiTest {
         val r = PenaAiSources.resolveNukil("Beliau berkata {{NUKIL K3|كان لي أخت فقيرة هجرتها وكنت لا أحنو عليها\nArtinya: ...", labeled)
         assertTrue(!r.text.contains("{{"))
         assertTrue(r.text.contains("Beliau berkata\nكَانَ لِي أُخْتٌ"))
-        assertTrue(r.text.contains("Artinya: ...\n(الزواجر — ابن حجر الهيتمي، ج ٢، ص ١٣٠)"))
+        assertTrue(r.text.contains("(الزواجر — ابن حجر الهيتمي، ج ٢، ص ١٣٠)\nArtinya: ..."))
     }
 
     @Test fun nukilPresisiAwalAkhirKalimat() {
@@ -225,5 +225,17 @@ class PenaAiTest {
         // AI menulis hamzah/ta marbuthah berbeda; teks yang dipasang tetap persis dari halaman
         val page = "قال العلماء: إنّ الصلاةَ عمادُ الدين، فمن أقامها فقد أقام الدين."
         assertEquals("إنّ الصلاةَ عمادُ الدين", PenaAiSources.locate(page, "ان الصلاه عماد الدين"))
+    }
+
+    @Test fun letakRujukanMengikutiAksara() {
+        assertEquals("قال\n(الإحياء — الغزالي)\nArtinya: Ia berkata", PenaAiSources.placeCitation("قال", "Ia berkata", "(الإحياء — الغزالي)"))
+        assertEquals("قال\nArtinya: Ia berkata\n(al-Ghazālī, Iḥyāʾ)", PenaAiSources.placeCitation("قال", "Ia berkata", "(al-Ghazālī, Iḥyāʾ)"))
+    }
+
+    @Test fun penandaKosongDibuang() {
+        val r = PenaAiSources.resolveNukil("Pengantar\n\n{{H2}}\nArtinya: Sesungguhnya besarnya pahala\n\nLanjutan", emptyMap())
+        assertTrue(r.text, !r.text.contains("{{") && !r.text.contains("Artinya"))
+        assertTrue(r.text.contains("Lanjutan"))
+        assertEquals(1, r.unresolved.size)
     }
 }

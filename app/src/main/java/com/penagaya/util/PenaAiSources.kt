@@ -410,17 +410,33 @@ object PenaAiSources {
             for ((_, src) in order) {
                 val exact = locate(src.text, quote) ?: continue
                 val translation = m.groups[3]?.value?.trim()
-                val excerpt = if (translation == null) exact else "$exact\nArtinya: $translation"
-                return@replace "$BLOCK_START$excerpt\n${src.citation}$BLOCK_END"
+                return@replace "$BLOCK_START${placeCitation(exact, translation, src.citation)}$BLOCK_END"
             }
             unresolved += quote
             ""
         }
-        return NukilResult(onOwnLines(out).replace(Regex("\n{3,}"), "\n\n"), unresolved)
+        // Penanda tanpa teks Arab ("{{H2}}", "{{NUKIL K3}}") tidak bisa dipasang persis: dibuang bersama terjemahannya
+        val cleaned = BARE_TAG.replace(out) { m -> unresolved += "(penanda ${m.groupValues[1]} tanpa teks Arab)"; "" }
+        return NukilResult(onOwnLines(cleaned).replace(Regex("\n{3,}"), "\n\n"), unresolved)
+    }
+
+    private val BARE_TAG = Regex("""\{\{\s*(?:NUKIL\s+)?([KTH]\d+)\s*\}\}(?:[ \t]*\r?\n[ \t]*Artinya:[^\r\n]*)?""")
+
+    /**
+     * Letak rujukan mengikuti aksaranya: rujukan berhuruf Arab langsung di bawah kutipan Arab,
+     * rujukan Latin (transliterasi) di bawah terjemahan.
+     */
+    internal fun placeCitation(arabic: String, translation: String?, citation: String): String {
+        val arabicCitation = citation.firstOrNull(Char::isLetter)?.let { it in '\u0600'..'\u06FF' } == true
+        return when {
+            translation == null -> "$arabic\n$citation"
+            arabicCitation -> "$arabic\n$citation\nArtinya: $translation"
+            else -> "$arabic\nArtinya: $translation\n$citation"
+        }
     }
 
     /** Tampilan sementara saat jawaban masih mengalir: penanda {{NUKIL}} ditampilkan sebagai teks Arabnya. */
-    fun previewNukil(text: String): String = NUKIL_TAG.replace(text) { "$BLOCK_START${it.groupValues[2].trim()}$BLOCK_END" }
+    fun previewNukil(text: String): String = BARE_TAG.replace(NUKIL_TAG.replace(text) { "$BLOCK_START${it.groupValues[2].trim()}$BLOCK_END" }, "")
 
     /** Buang nomor urut/nomor hadis di awal baris ibarat (mis. "١٢٦٦ - ٣٩١٧ - وقال:" → "وقال:"). */
     internal fun cleanIbarat(s: String): String =

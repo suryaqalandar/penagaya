@@ -1040,7 +1040,7 @@ object PenaAi {
     /** Nukilan ditulis sebagai penanda; aplikasi memasang teks persis dari halaman kitab beserta rujukannya. */
     const val NUKIL_RULE = "CARA MENULIS NUKILAN (WAJIB): tulis setiap nukilan dari [T], [K], atau [H] sebagai SATU BARIS penanda: {{NUKIL K3|teks Arab yang disalin dari [K3]}} " +
         "(ganti K3 dengan label sumbernya). Aplikasi akan memasang teks Arab persis dari halaman kitab beserta rujukannya (nama kitab, pengarang, juz, halaman), " +
-        "jadi JANGAN menulis rujukan sendiri untuk nukilan itu dan jangan menulis teks Arabnya di luar penanda. Baris tepat sesudah penanda: Artinya: diikuti terjemahan dalam satu paragraf. Aplikasi menaruh rujukan setelah terjemahan. " +
+        "jadi JANGAN menulis rujukan sendiri untuk nukilan itu dan jangan menulis teks Arabnya di luar penanda. Penanda WAJIB memuat teks Arabnya sesudah tanda | — DILARANG menulis penanda kosong seperti {{H2}} atau {{NUKIL K3}}. Baris tepat sesudah penanda: Artinya: diikuti terjemahan dalam satu paragraf. Aplikasi menaruh rujukan setelah terjemahan. " +
         "Di kalimat pengantar boleh menyebut nama ulama/kitabnya dalam huruf Latin, sesuai label sumber yang dinukil."
 
     const val THIN_RULE = "PERHATIAN: rujukan kitab yang ditemukan untuk persoalan hukum ini BELUM MEMADAI. Jangan memastikan hukum dan jangan menukil kitab dari ingatan. " +
