@@ -88,12 +88,15 @@ object PenaAi {
     /** Jenis tugas: menentukan pedoman yang dikirim ke AI dan apakah perlu riset dalil. */
     enum class Mode(val religious: Boolean) {
         JAWAB(true), ARTIKEL(true), KHUTBAH(true), KULTUM(true),
-        TERJEMAH(false), LAPKIN(false), RAPIKAN(false), UMUM(false);
+        TERJEMAH(false), LAPKIN(false), RAPIKAN(false), UMUM(false),
+        /** Artikel atau materi yang topiknya bukan keagamaan: tanpa dalil. */
+        NASKAH(false);
 
         companion object {
             fun of(name: String?): Mode? = when (name?.trim()?.lowercase()) {
                 "jawab", "jawaban", "pertanyaan" -> JAWAB
                 "artikel", "naskah", "tulisan" -> ARTIKEL
+                "artikel_umum" -> NASKAH
                 "khutbah" -> KHUTBAH
                 "kultum", "ceramah", "pengajian", "tausiyah" -> KULTUM
                 "terjemah", "terjemahan" -> TERJEMAH
@@ -119,6 +122,12 @@ object PenaAi {
             else -> Mode.JAWAB
         }
     }
+
+    private val RELIGIOUS_WORD = Regex("""agama|islam|muslim|allah|rasul|qur'?an|hadi[st]s?\b|fi[kq]i?h|shalat|\bsalat\b|sholat|puasa|zakat|\bhaji\b|umrah|ramad[h]?an|masjid|mushal|\bdoa\b|d?zikir|\biman\b|keimanan|takwa|akhlak|a[kq]idah|tauhid|syariat|halal|haram|dakwah|santri|pesantren|ulama|\bkiai\b|bimwin|kawin|\bnikah|sakinah|khutbah|pengajian|majelis|maulid|muharram|rajab|wakaf|sedekah|infak|dalil|kitab|\bsabar|syukur|ikhlas|t[ao]u?bat|\bnabi\b|\bayat\b|\bsurah?\b|ibadah|moderasi|ahlussunnah|aswaja|\bnu\b|akhirat|\bdosa|pahala""")
+
+    /** Permintaan yang jelas menyentuh keagamaan (agar artikel keagamaan tidak pernah kehilangan dalilnya). */
+    internal fun looksReligious(question: String): Boolean =
+        RELIGIOUS_WORD.containsMatchIn(question.lowercase()) || question.any { it in '\u0621'..'\u064A' }
 
     /** Lapis 1 — prinsip mutlak + pedoman umum (selalu dikirim, ringkas, tidak saling bertentangan). */
     private val CORE_RULES = """
@@ -189,14 +198,18 @@ object PenaAi {
             JENIS TUGAS: MERAPIKAN TEKS.
             Rapikan ejaan, tanda baca, dan alur tanpa mengubah makna dan tanpa menambah klaim. Teks Arab, ayat, hadis, dan rujukan dipertahankan persis. Jangan menambah dalil baru kecuali diminta.
         """.trimIndent()
-        Mode.UMUM -> "JENIS TUGAS: PERCAKAPAN UMUM. Jawab ringkas, tepat, dan membantu."
+        Mode.UMUM -> "JENIS TUGAS: PERCAKAPAN UMUM (bukan keagamaan). Jawab ringkas, tepat, dan membantu seperti asisten pada umumnya. Jangan menambahkan ayat, hadis, atau nukilan kitab kecuali diminta."
+        Mode.NASKAH -> """
+            JENIS TUGAS: ARTIKEL ATAU MATERI UMUM (topiknya bukan keagamaan).
+            Tulis sesuai bidangnya dengan fakta yang kamu yakini, contoh nyata, dan langkah praktis. Jangan mengarang angka, penelitian, atau kutipan. Jangan menambahkan ayat, hadis, atau nukilan kitab kecuali diminta.
+        """.trimIndent()
     }
 
     /** Perintah sistem untuk satu jenis tugas: hanya pedoman yang relevan yang dikirim. */
     fun systemFor(mode: Mode): String = buildString {
         append(CORE_RULES)
         if (mode.religious) append("\n\n").append(RELIGIOUS_RULES)
-        if (mode == Mode.ARTIKEL || mode == Mode.KHUTBAH || mode == Mode.KULTUM) append("\n\n").append(WRITING_RULES)
+        if (mode == Mode.ARTIKEL || mode == Mode.NASKAH || mode == Mode.KHUTBAH || mode == Mode.KULTUM) append("\n\n").append(WRITING_RULES)
         append("\n\n").append(modeRules(mode))
     }
 
@@ -454,13 +467,18 @@ object PenaAi {
         throw lastError ?: PenaAiException("Server AI tidak dapat dihubungi. Coba lagi.")
     }.flowOn(Dispatchers.IO)
 
+    @Volatile private var searchRestUntil = 0L
+    private const val SEARCH_REST = 60 * 60_000L
+
     /**
      * Cari artikel NU Online yang menjawab [question] lewat Google Search bawaan Gemini, lalu baca artikelnya.
      * Gagal/lambat → daftar kosong (jawaban tetap ditulis dari sumber lain).
      */
     suspend fun searchNuOnline(context: Context, geminiKeys: List<String>, question: String, onNote: (String) -> Unit = {}): List<PenaAiNuOnline.Article> =
-        kotlinx.coroutines.withTimeoutOrNull(45_000) {
+        if (System.currentTimeMillis() < searchRestUntil) emptyList<PenaAiNuOnline.Article>().also { onNote("kuota pencarian Google habis") }
+        else kotlinx.coroutines.withTimeoutOrNull(45_000) {
             withContext(Dispatchers.IO) {
+                var refusedBySearch = 0
                 val links = mutableListOf<String>()
                 val order = geminiKeys.sortedBy { if (PenaAiUsage.isBlocked(context, Provider.GEMINI, it)) 1 else 0 }
                 var done = false
@@ -480,8 +498,9 @@ object PenaAi {
                         val code = c.responseCode
                         val raw = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
                         c.disconnect()
-                        if (code == 429) PenaAiUsage.block(context, Provider.GEMINI,
-                            if (raw.contains("PerDay")) PenaAiUsage.State.DAILY else PenaAiUsage.State.PER_MINUTE, key = apiKey)
+                        // Kuota pencarian Google terpisah dari kuota menulis: kunci ini tetap sehat, jadi tidak ditandai habis.
+                        // Pencarian saja yang diistirahatkan agar tidak dicoba sia-sia di setiap pertanyaan.
+                        if (code == 429) refusedBySearch++
                         if (code !in 200..299) { onNote("pencarian ditolak (HTTP $code)"); return@runCatching false }
                         val o = JSONObject(raw)
                         PenaAiUsage.record(context, Provider.GEMINI, o.optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L, key = apiKey)
@@ -498,6 +517,7 @@ object PenaAi {
                     if (ok) { done = true; break }
                 }
                 }
+                if (!done && refusedBySearch > 0) searchRestUntil = System.currentTimeMillis() + SEARCH_REST
                 val urls = links.asSequence().map { PenaAiNuOnline.resolveRedirect(it) }
                     .mapNotNull { PenaAiNuOnline.normalize(it) }.distinct().take(2).toList()
                 val articles = urls.mapNotNull { PenaAiNuOnline.fetch(it) }
@@ -872,13 +892,13 @@ object PenaAi {
     private fun planPrompt(question: String, researchContext: String) = """
         Kamu perencana riset untuk Pena AI, asisten penyuluh agama Islam Ahlussunnah wal Jamaah. Tentukan jenis tugas dan sumber yang perlu diambil untuk permintaan TERBARU pengguna.
         Jawab HANYA JSON: {"jenis": "jawab", "bidang": "umum", "hukum": false, "targetQaul": 2, "ayat": [], "tafsir": [], "rujukan": [], "kitab": [], "hadis": []}
-        - "jenis": "jawab" (pertanyaan keagamaan), "artikel", "khutbah" (khutbah Jumat/Id), "kultum" (kultum, ceramah, pengajian), "terjemah" (hanya menerjemahkan teks yang diberikan), "lapkin" (uraian kegiatan atau laporan kinerja ASN), "rapikan" (merapikan atau meringkas teks pengguna), atau "umum" (bukan keagamaan). Untuk terjemah, lapkin, rapikan, dan umum: kosongkan semua daftar dan "targetQaul": 0.
+        - "jenis": "jawab" (pertanyaan keagamaan), "artikel" (artikel atau materi keagamaan), "artikel_umum" (artikel atau materi yang topiknya bukan keagamaan), "khutbah" (khutbah Jumat/Id), "kultum" (kultum, ceramah, pengajian), "terjemah" (hanya menerjemahkan teks yang diberikan), "lapkin" (uraian kegiatan atau laporan kinerja ASN), "rapikan" (merapikan atau meringkas teks pengguna), atau "umum" (bukan keagamaan). Untuk artikel_umum, terjemah, lapkin, rapikan, dan umum: kosongkan semua daftar dan "targetQaul": 0.
         - "bidang": "fikih", "akidah", "akhlak" (tasawuf, adab, penyakit hati, zikir), "tafsir", "hadis", "sejarah", atau "umum".
         - "hukum": true bila menanyakan hukum fikih atau persoalan ibadah, muamalah, munakahat yang lazim dibahas di bahtsul masail.
         - "ayat": ayat yang paling relevan, biasanya 1 sampai 4; sampai 8 bila permintaan menuntut dalil untuk banyak butir, format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
         - "tafsir": maksimal 2 ayat yang perlu dijelaskan tafsirnya (format sama), bila permintaan menyangkut makna ayat.
         - "rujukan": 2 sampai 4 kitab mu'tabar Ahlussunnah yang kamu YAKIN membahas persoalan ini, sesuai bidangnya. Contoh fikih Syafi'i (urut kekuatan pendapat mu'tamad): تحفة المحتاج، نهاية المحتاج، مغني المحتاج، فتح المعين، إعانة الطالبين، المجموع. Akhlak dan tasawuf: إحياء علوم الدين، الرسالة القشيرية. Tafsir: تفسير القرطبي، مفاتيح الغيب. Syarah hadis: شرح النووي على مسلم، فتح الباري. Format setiap butir: {"kitab": "judul Arab", "pengarang": "nama Arab singkat", "cari": "2-4 kata Arab khas yang tertulis di pembahasannya"}. Jangan kitab tokoh Wahabi, asy-Syaukani, Ibnu al-Wazir, atau al-Qasimi; jangan Ibnu Rajab untuk akidah atau Ibnu Hazm untuk fikih.
-        - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-3 kata inti, tanpa harakat; semua kata harus muncul di satu halaman, jadi makin panjang makin sering kosong) untuk menemukan qaul ulama di kitab lain: definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau nama bab. Bukan potongan ayat atau hadis.
+        - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-3 kata inti, tanpa harakat; semua kata harus muncul di satu halaman, jadi makin panjang makin sering kosong) untuk menemukan qaul ulama di kitab lain (WAJIB diisi untuk jenis keagamaan): definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau nama bab. Bukan potongan ayat atau hadis.
         - "hadis": maksimal 3 potongan matan hadis berbahasa Arab tanpa harakat (3-6 kata yang pasti tertulis di matannya). Hanya hadis yang kamu yakini ada.
         - "targetQaul": minimal 2 untuk jenis keagamaan; lebih bila perlu perbandingan atau diminta jumlah tertentu.
 
@@ -959,6 +979,23 @@ object PenaAi {
         Permintaan: $question
     """.trimIndent()
 
+    /** Lengkapi rencana yang tidak memuat frasa pencarian kitab (dan bidang/ayat bila kosong). Gagal → rencana tetap dipakai. */
+    internal suspend fun completePlan(plan: JSONObject, ask: suspend () -> String) {
+        val more = try { parsePlan(ask()) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return }
+        plan.put("kitab", more.optJSONArray("kitab") ?: return)
+        if (plan.optString("bidang", "umum") == "umum") more.optString("bidang").takeIf { it.isNotBlank() }?.let { plan.put("bidang", it) }
+        if ((plan.optJSONArray("ayat")?.length() ?: 0) == 0) more.optJSONArray("ayat")?.let { plan.put("ayat", it) }
+    }
+
+    /** Frasa pengganti bila pencarian pertama hampir tidak menemukan kitab. */
+    private fun morePhrasesPrompt(question: String, tried: List<String>) = """
+        Pencarian di kitab-kitab ulama untuk permintaan di bawah hampir tidak menemukan apa pun. Balas HANYA JSON {"kitab": ["frasa", "frasa"]}
+        berisi 4 frasa Arab LAIN yang lazim tertulis di kitab fikih, akidah, tafsir, atau tasawuf untuk persoalan ini: 2 kata inti saja, tanpa harakat, memakai istilah ulama terdahulu (bukan istilah modern).
+        Sudah dicoba: ${tried.joinToString("، ").take(400)}
+        Permintaan: ${question.take(800)}
+    """.trimIndent()
+
     private fun jsonList(o: JSONObject, key: String): List<String> =
         o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
 
@@ -981,7 +1018,7 @@ object PenaAi {
                     val raw = generate(context, keys, if (attempt < 2) planPrompt(question, researchContext) else simplePlanPrompt(question, researchContext), json = true)
                     val candidate = parsePlan(raw)
                     // Tugas keagamaan tanpa satu pun sumber = rencana gagal; minta lagi
-                    if (planIsEmpty(candidate) && (Mode.of(candidate.optString("jenis")) ?: guessed).religious) {
+                    if (planIsEmpty(candidate) && !(guessed == Mode.ARTIKEL && !looksReligious(question)) && (Mode.of(candidate.optString("jenis")) ?: guessed).religious) {
                         planError = "tidak memilih sumber"
                         if (attempt < 2) continue
                     }
@@ -1003,8 +1040,15 @@ object PenaAi {
                     else -> true
                 }
             } ?: guessed
-            val mode = if (guessed in setOf(Mode.KHUTBAH, Mode.KULTUM, Mode.ARTIKEL)) guessed else planned
+            val mode = when {
+                // Artikel tentang topik umum tidak dipaksa berdalil; yang menyentuh keagamaan tetap artikel keagamaan
+                guessed == Mode.ARTIKEL && !looksReligious(question) && (!planned.religious || planIsEmpty(plan)) -> Mode.NASKAH
+                guessed in setOf(Mode.KHUTBAH, Mode.KULTUM, Mode.ARTIKEL) -> guessed
+                else -> planned
+            }
             if (!mode.religious) return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = mode)
+            // Model ringan kadang hanya memilih ayat. Tanpa frasa pencarian tidak ada qaul ulama, jadi frasanya diminta khusus.
+            if (jsonList(plan, "kitab").isEmpty()) completePlan(plan) { generate(context, keys, simplePlanPrompt(question, researchContext), json = true) }
             val rujukan = plan.optJSONArray("rujukan")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }.orEmpty().take(4)
 
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(8)
@@ -1053,7 +1097,7 @@ object PenaAi {
                 async {
                     val khusus = cats.distinct().map { c -> async { runCatching { PenaAiSources.searchKitab(context, q, c) }.getOrDefault(emptyList()) } }
                     val umum = runCatching { PenaAiSources.searchKitab(context, q) }.getOrDefault(emptyList())
-                    PenaAiSources.rank(khusus.awaitAll().flatMap { it.take(2) } + umum.take(2))
+                    PenaAiSources.rank(khusus.awaitAll().flatMap { it.take(2) } + umum.filter { bidang == "sejarah" || it.catId !in PenaAiSources.CATS_OFF_TOPIC }.take(2))
                 }
             }
             val hadisJobs = hadisQueries.map { q -> async { runCatching { PenaAiSources.searchHadith(context, q) }.getOrDefault(emptyList()) } }
@@ -1083,12 +1127,29 @@ object PenaAi {
                 PenaAiSources.searchCore(context, bidang, (rujukan.map { it.optString("cari") } + queries).filter { it.isNotBlank() }.distinct().take(3),
                     ks0.map { it.bookId }.toSet(), need = 4)
             else emptyList()
-            val ks = (rujukanHits.flatten() + core + ks0).distinctBy { it.bookId }.take(10)
+            val ks1 = (rujukanHits.flatten() + core + ks0).distinctBy { it.bookId }.take(10)
+            // Kitab yang terbaca masih kurang dari dua: tunggu bila situsnya sedang membatasi, lalu cari lagi dengan frasa lain
+            val extra = if (ks1.count { !it.isHadith } >= MIN_QAUL) emptyList() else {
+                PenaAiSources.TurathPace.restLeft().let { if (it > 0) kotlinx.coroutines.delay(it + 500) }
+                val tried = queries + rujukan.map { it.optString("cari") }.filter { it.isNotBlank() }
+                val phrases = (runCatching { jsonList(parsePlan(generate(context, keys, morePhrasesPrompt(question, tried), json = true)), "kitab") }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList()) + queries).distinct().take(6)
+                val places: List<Int?> = cats.distinct().ifEmpty { listOf(null) }
+                val found = mutableListOf<PenaAiSources.KitabHit>()
+                for (q in phrases) {
+                    if (found.map { it.bookId }.distinct().size >= 4) break
+                    for (c in places) found += runCatching { PenaAiSources.searchKitab(context, q, c) }
+                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+                        .filter { !it.isHadith && it.catId !in PenaAiSources.CATS_OFF_TOPIC }.take(2)
+                }
+                found
+            }
+            val ks = (ks1 + extra).distinctBy { it.bookId }.take(10)
             val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
             val nu = nuJob?.await().orEmpty()
             // Pertanyaan hukum dengan rujukan kitab (non-hadis) yang terlalu sedikit → jawab jujur, jangan dipaksakan
-            val thin = fiqh && ks.count { it.bookId !in PenaAiSources.HADITH_BOOKS && it.catId != PenaAiSources.CAT_SUNNAH } < 2 && nu.isEmpty()
+            val thin = fiqh && ks.count { !it.isHadith } < 2 && nu.isEmpty()
             val labeled = buildMap {
                 ts.forEachIndexed { i, (name, v) ->
                     put("T${i + 1}", PenaAiSources.Labeled("($name)", v.first, v.second))
@@ -1162,7 +1223,7 @@ object PenaAi {
                 nu = nu,
                 tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name },
                 mode = mode,
-                note = "sumber: ${vs.size} ayat, ${ts.size} tafsir, ${ks.size} kitab (${rujukanFound} dari ${rujukan.size} kitab usulan dibuka, ${core.size} dari kitab inti), ${hs.size} hadis, ${nu.size} NU Online" + (if (nu.isEmpty() && nuNote.isNotEmpty()) " ($nuNote)" else "")
+                note = "sumber: ${vs.size} ayat, ${ts.size} tafsir, ${ks.size} kitab (${rujukanFound} dari ${rujukan.size} kitab usulan dibuka, ${core.size} dari kitab inti${if (extra.isNotEmpty()) ", ${extra.size} dari pencarian ulang" else ""}), ${hs.size} hadis, ${nu.size} NU Online" + (if (nu.isEmpty() && nuNote.isNotEmpty()) " ($nuNote)" else "")
             )
         }
 
@@ -1221,8 +1282,7 @@ object PenaAi {
         val prose = quotes - verses.map { it.first }.toSet()
         val checked = PenaAiSources.verifyQuotes(context, prose, prepared?.sourceTexts.orEmpty())
         val pool = prepared?.let { p ->
-            p.kitab.filter { it.bookId !in PenaAiSources.HADITH_BOOKS && it.catId != PenaAiSources.CAT_SUNNAH }
-                .map { it.citation to it.full } +
+            p.kitab.filter { !it.isHadith }.map { it.citation to it.full } +
                 p.tafsirTexts.mapIndexed { i, t -> (p.tafsirUsed.getOrNull(i)?.substringBefore(" — ") ?: "Tafsir") to t }
         }.orEmpty()
         val unused = pool.filter { (_, page) -> prose.none { PenaAiSources.locate(page, it) != null } }
@@ -1236,7 +1296,7 @@ object PenaAi {
     /** Jumlah kitab/tafsir berbeda (bukan kitab hadis) yang benar-benar dinukil, dan jumlah yang dibaca. */
     fun qaulCount(text: String, prepared: Prepared?): Pair<Int, Int> {
         val p = prepared ?: return 0 to 0
-        val pool = p.kitab.filter { it.bookId !in PenaAiSources.HADITH_BOOKS && it.catId != PenaAiSources.CAT_SUNNAH }.map { it.full } + p.tafsirTexts
+        val pool = p.kitab.filter { !it.isHadith }.map { it.full } + p.tafsirTexts
         val quotes = PenaAiSources.arabicQuotes(text, max = 40)
         return pool.count { page -> quotes.any { PenaAiSources.locate(page, it) != null } } to pool.size
     }
@@ -1274,9 +1334,71 @@ object PenaAi {
     ): Pair<String, Prepared?> {
         val (answer, sources) = verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText, system)
         val whole = if (prepared?.mode == Mode.KHUTBAH) PenaKhutbah.complete(answer) else answer
-        val clean = repairMixedLines(context, keys, whole)
+        val clean = addMissingQaul(context, keys, repairMixedLines(context, keys, whole), sources, onStage)
         val (audited, added) = PenaEvidence.check(context, keys, clean, sources, onStage)
         return audited to sources.withKitab(added)
+    }
+
+    /**
+     * Revisi kadang masih menyisakan kurang dari dua qaul ulama padahal sumbernya sudah dibaca. Daripada menulis ulang seluruh
+     * jawaban, hanya bagian yang kurang diminta; dipasang bila teks Arabnya benar-benar ada di halaman kitab itu.
+     */
+    private suspend fun addMissingQaul(context: Context, keys: Keys, text: String, prepared: Prepared?, onStage: (String) -> Unit): String {
+        val p = prepared ?: return text
+        if (!p.mode.religious || p.mode == Mode.KHUTBAH || p.thin) return text
+        val (have, pool) = qaulCount(text, p)
+        val need = minOf(MIN_QAUL, pool) - have
+        if (need <= 0) return text
+        val hadith = p.kitab.filter { it.isHadith }.map { it.url }.toSet()
+        val quotes = PenaAiSources.arabicQuotes(text, max = 40)
+        val unused = p.labeled.filter { (label, s) -> !label.startsWith("H") && s.url !in hadith && quotes.none { PenaAiSources.locate(s.text, it) != null } }
+            .entries.take(6).associate { it.key to it.value }
+        if (unused.isEmpty()) return text
+        onStage("Melengkapi nukilan qaul ulama…")
+        val raw = try {
+            generate(context, keys, buildString {
+                appendLine("Jawaban di bawah masih kurang $need nukilan ulama. Pilih $need sumber yang BENAR-BENAR membahas pertanyaannya, lalu untuk tiap sumber tulis tepat tiga baris:")
+                appendLine("satu kalimat pengantar berbahasa Indonesia yang menyebut ulama atau kitabnya dalam huruf Latin;")
+                appendLine("{{NUKIL label|teks Arab satu atau dua kalimat, disalin persis dari sumber itu}}")
+                appendLine("Artinya: terjemahan bagian itu saja")
+                appendLine("Jangan menulis apa pun selain itu, jangan memilih potongan ayat atau hadis. Bila tidak ada sumber yang cocok, balas: TIDAK ADA")
+                appendLine("\nPERTANYAAN: ${p.sourceTexts.firstOrNull().orEmpty().take(800)}")
+                appendLine("\nJAWABAN SAAT INI:\n${text.take(3000)}\n\nSUMBER:")
+                unused.forEach { (label, s) -> appendLine("[$label] ${s.citation}\n${s.text.take(1600)}\n") }
+            })
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text }
+        val r = PenaAiSources.resolveNukil(raw.trim(), unused)
+        val added = r.text.trim()
+        if (r.unresolved.isNotEmpty() || "Artinya:" !in added || "{{" in added || added.length > 4000 || mixedLines(added).isNotEmpty()) return text
+        if (qaulCount(added, p).first < 1) return text
+        if (PenaAiSources.arabicQuotes(added).any { PenaAiSources.ayahOf(context, it) != null }) return text
+        return insertAfterQuotes(text, added)
+    }
+
+    /** Sisipkan [block] sesudah nukilan terakhir (bukan di ujung, agar penutup dan salam tetap di akhir). */
+    internal fun insertAfterQuotes(text: String, block: String): String {
+        val lines = text.lines()
+        val last = lines.indexOfLast { l -> val t = l.trim()
+            t.startsWith("Artinya:") || t.startsWith("{{AYAT") || (t.startsWith("(") && t.endsWith(")") && t.length > 12) }
+        val at = if (last >= 0) last + 1 else lines.indexOfFirst { it.isBlank() }.let { if (it < 0) lines.size else it }
+        return (lines.take(at) + listOf("", block.trim(), "") + lines.drop(at)).joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
+    /** Rapikan sisa tanda tulis model: *miring*/**tebal**, penanda ayat di tengah kalimat, dan potongan kata yang menempel pada penanda. */
+    internal fun tidyFormat(text: String): String {
+        val plain = text.replace(Regex("""(?<![\p{L}\p{N}*])\*{1,2}(?=\S)([^*\n]{1,160}?)(?<=\S)\*{1,2}(?![\p{L}\p{N}*])"""), "$1")
+            .replace(Regex("""(?m)^\p{L}{1,4}(?=\{\{\s*AYAT)"""), "")
+        if ("{{" !in plain) return plain
+        val own = plain.lines().map { it.trim() }.filter { PenaAiSources.AYAT_TAG.matches(it) }.toSet()
+        return plain.lines().joinToString("\n") { line ->
+            val tags = PenaAiSources.AYAT_TAG.findAll(line).toList()
+            val lastTag = tags.lastOrNull() ?: return@joinToString line
+            // Kalimat masih berlanjut sesudah penanda ("Ayat {{AYAT 94:5}} dan … merupakan janji"): di kalimat cukup nama ayatnya,
+            // teks ayatnya dipasang utuh di bawah paragraf itu
+            if (Regex("""\p{L}{2,}""").findAll(line.substring(lastTag.range.last + 1)).count() < 2) return@joinToString line
+            val named = PenaAiSources.AYAT_TAG.replace(line) { m -> PenaAiSources.parseRef(m.groupValues[1])?.label ?: m.value }
+            (listOf(named) + tags.map { it.value }.distinct().filter { it !in own }.flatMap { listOf("", it) }).joinToString("\n")
+        }
     }
 
     private suspend fun verifyQuotesAndRevise(
@@ -1413,8 +1535,9 @@ object PenaAi {
                 var cite = if (cut >= 0) line.substring(0, cut) else line
                 val juz = Regex(""",\s*juz\s*([^,]+)""").find(cite)?.groupValues?.get(1)?.trim()
                 val hlm = Regex(""",\s*hlm\.\s*([^,]+)""").find(cite)?.groupValues?.get(1)?.trim()
-                cite = cite.replace(Regex(""",\s*juz\s*[^,]+"""), "").replace(Regex(""",\s*hlm\.\s*[^,]+"""), "").trim()
-                val detail = listOfNotNull(juz?.let { "Juz $it" }, hlm?.let { "Hlm. $it" }).joinToString(" · ")
+                val no = Regex(""",\s*no\.\s*(\d+)""").find(cite)?.groupValues?.get(1)
+                cite = cite.replace(Regex(""",\s*no\.\s*\d+"""), "").replace(Regex(""",\s*juz\s*[^,]+"""), "").replace(Regex(""",\s*hlm\.\s*[^,]+"""), "").trim()
+                val detail = listOfNotNull(juz?.let { "Juz $it" }, hlm?.let { "Hlm. $it" }, no?.let { "No. $it" }).joinToString(" · ")
                 SourceItem(cite, detail, url ?: PenaAiSources.tafsirUrlFromTitle(cite), cite.contains(Regex("[\u0600-\u06FF]")))
             }
     }
@@ -1426,7 +1549,7 @@ object PenaAi {
 
     /** Tahap 3 (setelah jawaban selesai): tambahkan daftar sumber yang dibaca. */
     fun finalize(answer: String, prepared: Prepared?): String {
-        val marked = PenaKhutbah.expand(answer).trimEnd()
+        val marked = tidyFormat(PenaKhutbah.expand(answer)).trimEnd()
         val p = prepared ?: return marked
         if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.nu.isEmpty()) return marked
         return buildString {

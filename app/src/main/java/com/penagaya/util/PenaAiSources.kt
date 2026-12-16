@@ -65,11 +65,15 @@ object PenaAiSources {
                     last = Exception("HTTP ${body.first}")
                     retry = body.first == 429 || body.first >= 500
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: TurathBusy) { throw e }
                 catch (e: Exception) { last = e; retry = e is java.net.SocketTimeoutException || e is java.io.IOException }
                 if (!retry) break
             }
             throw last ?: Exception("Sumber tidak tersedia")
         }
+
+    /** Turath sedang beristirahat karena terus menolak permintaan; tidak perlu dicoba ulang sekarang. */
+    internal class TurathBusy : Exception("Turath sedang membatasi permintaan")
 
     private const val TURATH_API = "https://api.turath.io/"
     private val turathGate = Semaphore(4)
@@ -85,6 +89,14 @@ object PenaAiSources {
         @Volatile private var pausedUntil = 0L
         private val sent = java.util.concurrent.atomic.AtomicInteger()
         private val refused = java.util.concurrent.atomic.AtomicInteger()
+        /** Penolakan berturut-turut; bila terlalu banyak, permintaan langsung digagalkan sampai [closedUntil]. */
+        private var streak = 0
+        @Volatile private var closedUntil = 0L
+        private const val MAX_STREAK = 6
+        private const val REST = 40_000L
+
+        /** Sisa waktu istirahat (ms) karena Turath terus menolak; 0 = siap dipakai. */
+        fun restLeft(now: Long = System.currentTimeMillis()): Long = (closedUntil - now).coerceAtLeast(0L)
 
         /** Lama menunggu (ms) sebelum permintaan berikutnya boleh dikirim; 0 = boleh sekarang. */
         internal fun waitFor(now: Long, recent: List<Long>, paused: Long): Long = when {
@@ -95,6 +107,7 @@ object PenaAiSources {
 
         suspend fun await() {
             while (true) {
+                if (restLeft() > 0) throw TurathBusy()
                 val wait = lock.withLock {
                     val now = System.currentTimeMillis()
                     while (times.isNotEmpty() && now - times.first() >= 60_000L) times.removeFirst()
@@ -107,13 +120,18 @@ object PenaAiSources {
 
         fun record(code: Int, retryAfter: Int?, attempt: Int) {
             sent.incrementAndGet()
-            if (code != 429) return
+            if (code != 429) { synchronized(this) { streak = 0 }; return }
             refused.incrementAndGet()
+            synchronized(this) {
+                // Terus ditolak: jangan menghabiskan menit demi menit untuk mencoba; istirahat dulu lalu mulai lagi
+                if (++streak >= MAX_STREAK) { streak = 0; closedUntil = System.currentTimeMillis() + REST }
+            }
             val pause = (retryAfter?.coerceIn(1, 30) ?: if (attempt == 0) 6 else 15) * 1_000L
             pausedUntil = maxOf(pausedUntil, System.currentTimeMillis() + pause)
         }
 
         fun reset() { sent.set(0); refused.set(0) }
+        internal fun reopen() { synchronized(this) { streak = 0; closedUntil = 0L; pausedUntil = 0L } }
         /** Untuk laporan uji mutu. */
         fun summary() = "Turath: ${sent.get()} permintaan, ${refused.get()} ditolak"
     }
@@ -375,7 +393,8 @@ object PenaAiSources {
     /** Pengarang yang hanya ditolak di bidang tertentu (keputusan pengguna): nama persis di katalog → kategori Turath. */
     private val BANNED_IN_CATS: Map<String, Set<Int>> = mapOf(
         "ابن رجب الحنبلي" to setOf(CAT_AKIDAH, CAT_FIRAQ),  // hadis & akhlak tetap dipakai
-        "ابن حزم" to CATS_FIKIH                             // bermazhab Zhahiri
+        "ابن حزم" to CATS_FIKIH,                            // bermazhab Zhahiri
+        "السفاريني" to setOf(CAT_AKIDAH, CAT_FIRAQ)         // akidah Atsari; kitab adabnya (Ghidza' al-Albab) tetap dipakai
     )
 
     /** Boleh tidaknya [author] dipakai untuk kitab berkategori [catId]. */
@@ -400,8 +419,16 @@ object PenaAiSources {
         8680, 18091, 13023, 18089,      // ad-Darimi: Naqdh & ar-Radd 'ala al-Jahmiyyah
         8601, 8206, 323, 11213, 1427,   // al-Barbahari, Ibnu Baththah, as-Sunnah (Abdullah), as-Sijzi, Dzamm al-Kalam
         3976, 13022, 6487, 6475,        // Ibnu Mandah, Ibnu Syaikh al-Hazzamin, risalah itsbat al-istiwa'
+        6446, 14088,                    // al-Hujjah fi Bayan al-Mahajjah (at-Taimi), al-I'tiqad al-Khalish (Ibnu al-'Aththar)
+        9680, 9118,                     // Umm al-Qura & memoar politik: bukan rujukan keagamaan
         132, 151140         // Fadhl 'Ilm as-Salaf (Ibnu Rajab): isinya akidah walau dikatalogkan sebagai akhlak
     )
+
+    /** Sejarah, biografi, nasab, negeri, syair, daftar pustaka, kedokteran, lain-lain: tidak dicari untuk soal keagamaan biasa. */
+    val CATS_OFF_TOPIC = setOf(25, 26, 27, 28, 33, 34, 37, 38, 39, 40)
+
+    /** Kitab yang "halaman"-nya di Turath sebenarnya nomor hadis (al-Jami' ash-Shaghir wa Ziyadatuh). */
+    private val NUMBERED_BOOKS = setOf(21659)
 
     internal fun bookAllowed(id: Int): Boolean = id !in BANNED_BOOKS
 
@@ -428,10 +455,16 @@ object PenaAiSources {
         val full: String = text
     ) {
         val url get() = shamelaUrl(bookId, pageId)
+        /** Kitab himpunan hadis: nukilannya matan hadis, bukan qaul ulama. */
+        val isHadith get() = bookId in HADITH_BOOKS || catId == CAT_SUNNAH
+        /** Nomor yang sah untuk ditampilkan ("null" dan "0" berarti tidak ada di katalog). */
+        private fun known(n: String) = n.isNotBlank() && n != "0" && n != "null"
+        private val numbered get() = bookId in NUMBERED_BOOKS
         val citation get() = buildString {
             append(book); append(" — "); append(author)
-            if (vol.isNotBlank() && vol != "0") append(", juz $vol")
-            if (page.isNotBlank() && page != "0") append(", hlm. $page")
+            if (numbered) { if (known(page)) append(", no. $page"); return@buildString }
+            if (known(vol)) append(", juz $vol")
+            if (known(page)) append(", hlm. $page")
         }
         val readerCitation: String get() {
             val reading = catalogReadings[wordKey(book) to wordKey(author)] ?: return arabicCitation
@@ -440,15 +473,18 @@ object PenaAiSources {
 
         private fun latinCitation(name: String, title: String) = buildString {
             append("(").append(name).append(", ").append(title)
-            if (vol.isNotBlank() && vol != "0") append(", juz ").append(vol)
-            if (page.isNotBlank() && page != "0") append(", hlm. ").append(page)
+            if (known(vol)) append(", juz ").append(vol)
+            if (known(page)) append(", hlm. ").append(page)
             append(")")
         }
         /** Rujukan seluruhnya berhuruf Arab (satu baris, tanpa campuran Latin). */
         val arabicCitation get() = buildString {
             append("("); append(book); append(" — "); append(author)
-            if (vol.isNotBlank() && vol != "0") append("، ج ").append(toArabicDigits(vol))
-            if (page.isNotBlank() && page != "0") append("، ص ").append(toArabicDigits(page))
+            if (numbered) { if (known(page)) append("، رقم ").append(toArabicDigits(page)) }
+            else {
+                if (known(vol)) append("، ج ").append(toArabicDigits(vol))
+                if (known(page)) append("، ص ").append(toArabicDigits(page))
+            }
             append(")")
         }
     }
@@ -547,13 +583,17 @@ object PenaAiSources {
         val bare = BARE_TAG.replace(out) { m -> unresolved += "(penanda ${m.groupValues[1]} tanpa teks Arab)"; "" }
         // Penanda karangan AI ("NUKIL 1", "NUKILAN 2: …", "{{NUKIL al-Umm}}") dibuang; teks Arab di bawahnya tetap diperiksa
         val cleaned = JUNK_TAG.replace(bare) { m -> unresolved += "(penanda tidak sah: ${m.value.trim().take(40)})"; "" }
+        // Penanda yang terputus sebelum penanda berikutnya ("{{NUKIL T2|الرجال {{NUKIL T2|…}}") tidak boleh tersisa
+        val closed = UNCLOSED_TAG.replace(cleaned, "")
         // Sisa "}}" yatim dan "Artinya:" di bawah ayat (terjemah Kemenag sudah dipasang aplikasi) dibuang
-        val tidy = Regex("""\{\{[^{}\n]*\}\}|\}\}""").replace(cleaned) { if (it.value.startsWith("{{")) it.value else "" }
+        val tidy = Regex("""\{\{[^{}\n]*\}\}|\}\}""").replace(closed) { if (it.value.startsWith("{{")) it.value else "" }
             .replace(Regex("""(\{\{\s*AYAT[^}]*\}\})[ \t]*\n\s*Artinya:[^\n]*"""), "$1")
         return NukilResult(onOwnLines(tidy).replace(Regex("\n{3,}"), "\n\n"), unresolved)
     }
 
     private val JUNK_TAG = Regex("""(?im)^[ \t]*(?:\{\{\s*)?NUKIL(?:AN)?\b[^\n|]*$""")
+
+    private val UNCLOSED_TAG = Regex("""\{\{\s*NUKIL\b[^{}\n\u2063]*(?=\n|\u2063|\{\{|$)""")
 
     private val BARE_TAG = Regex("""\{\{\s*(?:NUKIL\s+)?([KTH]\d+)\s*\}\}(?:[ \t]*\r?\n[ \t]*Artinya:[^\r\n]*)?""")
 
@@ -588,6 +628,13 @@ object PenaAiSources {
             .replace("&nbsp;", " ").replace("&quot;", "\"").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
             .replace(Regex("[ \\t]{2,}"), " ").trim()
 
+    /**
+     * Catatan kaki penyunting (di bawah garis <hr> atau "_____") dibuang. Isinya bukan perkataan pengarang kitab:
+     * mis. syarah yang dicetak di bawah Shahih Muslim pernah ternukil seolah-olah perkataan Imam Muslim.
+     */
+    internal fun withoutFootnotes(html: String): String =
+        html.split(Regex("""(?i)<hr\b""")).first().replace(Regex("""\n\s*_{5,}[\s\S]*$"""), "")
+
     internal fun parseTurath(raw: String): List<KitabHit> {
         val arr = JSONObject(raw).optJSONArray("data") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
@@ -595,7 +642,7 @@ object PenaAiSources {
             val meta = runCatching { JSONObject(o.optString("meta")) }.getOrNull() ?: return@mapNotNull null
             val author = meta.optString("author_name")
             if (!authorAllowedIn(author, o.optInt("cat_id")) || !bookAllowed(o.optInt("book_id"))) return@mapNotNull null
-            val text = cleanIbarat(stripHtml(o.optString("text").ifBlank { o.optString("snip") }))
+            val text = cleanIbarat(stripHtml(withoutFootnotes(o.optString("text").ifBlank { o.optString("snip") })))
             if (text.length < 40) return@mapNotNull null
             KitabHit(
                 o.optInt("book_id"), meta.optInt("page_id"), meta.optString("book_name"), author, o.optInt("author_id"),

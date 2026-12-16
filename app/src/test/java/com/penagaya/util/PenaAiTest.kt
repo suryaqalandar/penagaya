@@ -365,7 +365,7 @@ class PenaAiTest {
         val bad = PenaUji.evaluate(c, "# Judul\n**tebal** {{NUKIL K1|قال}}\nقال الإمام ابن تيمية رحمه الله tentang ini sangat penting", PenaAi.Mode.ARTIKEL, 0, 3)
         val failed = bad.filterNot { it.ok }.map { it.name }
         assertTrue(failed.toString(), listOf("Jenis tugas dikenali", "Qaul ulama ≥ 2 kitab", "Tanpa penanda mentah", "Tanpa rujukan Wahabi", "Tanpa markdown", "Dua khutbah").all { it in failed })
-        assertEquals(36, PenaUji.CASES.size)
+        assertEquals(37, PenaUji.CASES.size)
         assertTrue(PenaUji.CASES.all { it.kategori in PenaUji.KATEGORI })
         // Soal umum: tebakan cepat tidak boleh memaksanya menjadi khutbah, artikel, atau Lapkin
         PenaUji.CASES.filter { it.mode == PenaAi.Mode.UMUM }.forEach { assertEquals(it.id, PenaAi.Mode.JAWAB, PenaAi.guessMode(it.pertanyaan)) }
@@ -461,6 +461,85 @@ class PenaAiTest {
         assertEquals("Memeriksa jawaban…", PenaAi.simpleStage("Membetulkan nukilan yang ternyata ayat…"))
         assertEquals("Memeriksa jawaban…", PenaAi.simpleStage("Merapikan rujukan ganda…"))
         assertEquals("Menyunting…", PenaAi.simpleStage("Menyunting bagian yang diminta…"))
+    }
+
+    // ---------- perbaikan dari laporan uji ketiga (16 Des 2026, 24/30) ----------
+
+    @Test fun catatanKakiPenyuntingBukanPerkataanPengarang() {
+        fun page(book: Int, cat: Int, page: Int, pageId: Int, text: String) = org.json.JSONObject().put("data", org.json.JSONArray().put(org.json.JSONObject()
+            .put("book_id", book).put("cat_id", cat).put("author_id", 1).put("text", text)
+            .put("meta", org.json.JSONObject().put("book_name", "صحيح مسلم").put("author_name", "مسلم").put("page", page).put("page_id", pageId).put("vol", "3").toString()))).toString()
+        val h = PenaAiSources.parseTurath(page(1727, 6, 1515, 4862, "قال رسول الله ﷺ إنما الأعمال بالنية وإنما لامرئ ما نوى فمن كانت هجرته\n<hr>\nأجمع المسلمون على عظم موقع هذا الحديث")).single()
+        assertTrue(h.full.contains("إنما الأعمال بالنية")); assertTrue(!h.full.contains("أجمع المسلمون")); assertTrue(h.isHadith)
+        // al-Jami' ash-Shaghir: angkanya nomor hadis, bukan halaman
+        val j = PenaAiSources.parseTurath(page(21659, 6, 13620, 13620, "لا يحل مال امرئ مسلم إلا بطيب نفس منه عن حنيفة الرقاشي")).single()
+        assertTrue(j.arabicCitation, j.arabicCitation.endsWith("، رقم ١٣٦٢٠)")); assertTrue(j.citation.endsWith(", no. 13620"))
+        val item = PenaAi.parseSources("x\n\n${PenaAi.SOURCES_HEADER}\n• ${j.citation} — ${j.url}").single()
+        assertEquals("No. 13620", item.detail); assertTrue(!item.title.contains("no."))
+        // halaman yang tidak tercatat di katalog tidak ditulis "null"
+        val n = PenaAiSources.KitabHit(151180, 1, "تذكرة السامع", "البدر ابن جماعة", 1, "1", "null", "x")
+        assertEquals("تذكرة السامع — البدر ابن جماعة, juz 1", n.citation)
+    }
+
+    @Test fun penandaBertumpukDanMiringDibersihkan() {
+        val src = mapOf("T2" to PenaAiSources.Labeled("(Tafsir Ath-Thabari atas QS. An-Nisa' [4]: 34)", "الرجال أهل قيام على نسائهم في تأديبهن والأخذ على أيديهن", null))
+        val r = PenaAiSources.resolveNukil("Penjelasannya:\n\n{{NUKIL T2|الرجال أهل{{NUKIL T2|الرجال أهل قيام على نسائهم في تأديبهن}}\nArtinya: Para lelaki adalah penanggung jawab.", src).text
+        assertTrue(r, !r.contains("{{") && !r.contains("NUKIL")); assertTrue(r, r.contains("الرجال أهل قيام على نسائهم")); assertTrue(r, r.contains("Artinya: Para lelaki"))
+        assertEquals("Keringanan (rukhṣah) dalam Fatḥ al-Qarīb dan masyaqqah.", PenaAi.tidyFormat("Keringanan (*rukhṣah*) dalam *Fatḥ al-Qarīb* dan **masyaqqah**."))
+        assertEquals("=A1*B1 lalu 5 * 3 * 2", PenaAi.tidyFormat("=A1*B1 lalu 5 * 3 * 2"))
+        assertEquals("{{AYAT 4:34}}", PenaAi.tidyFormat("Per{{AYAT 4:34}}"))
+    }
+
+    @Test fun ayatDiTengahKalimatTidakMemutusKalimat() {
+        val t = PenaAi.tidyFormat("Ayat {{AYAT 94:5}} dan {{AYAT 94:6}} merupakan janji Allah.")
+        assertTrue(t, t.startsWith("Ayat QS. Asy-Syarh (Al-Insyirah) [94]: 5 dan QS.")); assertTrue(t, t.lines().first().endsWith("merupakan janji Allah."))
+        assertEquals(listOf("{{AYAT 94:5}}", "{{AYAT 94:6}}"), t.lines().filter { it.startsWith("{{") })
+        // penanda di ujung kalimat dan di barisnya sendiri tetap seperti semula
+        assertEquals("Allah berfirman: {{AYAT 2:153}}", PenaAi.tidyFormat("Allah berfirman: {{AYAT 2:153}}"))
+        assertEquals("{{AYAT 2:153}}", PenaAi.tidyFormat("{{AYAT 2:153}}"))
+    }
+
+    @Test fun rencanaTanpaKitabDilengkapi() = kotlinx.coroutines.runBlocking {
+        val plan = org.json.JSONObject("""{"jenis":"jawab","bidang":"umum","ayat":["5:6"],"kitab":[]}""")
+        PenaAi.completePlan(plan) { """{"bidang":"fikih","ayat":["4:43"],"kitab":["نقض الوضوء","لمس المرأة"]}""" }
+        assertEquals(2, plan.getJSONArray("kitab").length()); assertEquals("fikih", plan.getString("bidang")); assertEquals("5:6", plan.getJSONArray("ayat").getString(0))
+        PenaAi.completePlan(plan) { throw java.io.IOException("gagal") }
+        assertEquals(2, plan.getJSONArray("kitab").length())
+    }
+
+    @Test fun qaulTambahanDisisipkanSebelumPenutup() {
+        val out = PenaAi.insertAfterQuotes("Jawaban.\n\nقال الإمام الغزالي\n(إحياء علوم الدين — الغزالي)\nArtinya: Imam berkata.\n\nSemoga bermanfaat.", "Al-Muhasibi menjelaskan:\nالحسد\nArtinya: Hasad.")
+        assertTrue(out, out.indexOf("Artinya: Imam") < out.indexOf("Al-Muhasibi") && out.indexOf("Al-Muhasibi") < out.indexOf("Semoga"))
+    }
+
+    @Test fun artikelUmumTidakDipaksaBerdalil() {
+        listOf("Tulis artikel tentang moderasi beragama dalam kehidupan masyarakat desa.", "Tulis materi bimbingan perkawinan tentang hak dan kewajiban suami istri.",
+            "Buatkan artikel tentang menjaga lisan menurut Islam", "Artikel hukum zakat fitrah").forEach { assertTrue(it, PenaAi.looksReligious(it)) }
+        listOf("Tulis artikel singkat tentang manfaat menanam sayuran di pekarangan rumah.", "Buatkan materi pelatihan membuat kompos").forEach { assertTrue(it, !PenaAi.looksReligious(it)) }
+        assertEquals(PenaAi.Mode.NASKAH, PenaAi.Mode.of("artikel_umum"))
+        assertTrue(!PenaAi.systemFor(PenaAi.Mode.NASKAH).contains("DALIL DAN QAUL ULAMA"))
+        assertTrue(PenaAi.systemFor(PenaAi.Mode.ARTIKEL).contains("DALIL DAN QAUL ULAMA"))
+    }
+
+    @Test fun poinKunciMengabaikanTandaTransliterasi() {
+        assertTrue(PenaUji.plainLetters("Sikap Tafwīḍ dan Taʾwīl").let { "tafwid" in it && PenaUji.plainLetters("ta'wil") in it })
+        val u = PenaUji.CASES.first { it.id == "U7" }
+        assertTrue(PenaUji.evaluate(u, "Menanam *sayuran* di rumah", PenaAi.Mode.NASKAH, 0, 0).any { it.name == "Tanpa markdown" && !it.ok })
+    }
+
+    @Test fun turathBeristirahatBilaTerusMenolak() {
+        val pace = PenaAiSources.TurathPace
+        try {
+            pace.reopen()
+            repeat(5) { pace.record(429, 1, 0) }; assertEquals(0L, pace.restLeft())
+            pace.record(200, null, 0); repeat(5) { pace.record(429, 1, 0) }; assertEquals(0L, pace.restLeft())
+            pace.record(429, 1, 0); assertTrue(pace.restLeft() > 30_000L)
+        } finally { pace.reopen(); pace.reset() }
+    }
+
+    @Test fun akidahAtsariTidakUntukAkidah() {
+        assertTrue(!PenaAiSources.authorAllowedIn("السفاريني", 1)); assertTrue(PenaAiSources.authorAllowedIn("السفاريني", 23))
+        listOf(6446, 14088, 9680, 9118).forEach { assertTrue(!PenaAiSources.bookAllowed(it)) }
     }
 
     @Test fun rencanaCacatTetapTerbaca() {

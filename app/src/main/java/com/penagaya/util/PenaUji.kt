@@ -107,6 +107,8 @@ object PenaUji {
             Mode.UMUM, kunci = listOf("SUMIF")),
         Case("U6", "Umum", "Ide lomba anak", listOf("Beri saya lima ide lomba 17 Agustus untuk anak SD yang murah dan aman."),
             Mode.UMUM, kunci = listOf("lomba", "balap")),
+        Case("U7", "Umum", "Artikel umum", listOf("Tulis artikel singkat tentang manfaat menanam sayuran di pekarangan rumah."),
+            Mode.NASKAH, kunci = listOf("sayur")),
         // ---------- Lanjutan (memori obrolan) ----------
         Case("M1", "Lanjutan", "Poin kedua (memori)", listOf(
             "Apa saja syarat sah shalat Jumat menurut mazhab Syafi'i? Jawab dengan daftar bernomor.",
@@ -129,6 +131,11 @@ object PenaUji {
     )
     /** Bukan Wahabi, tetapi tidak dipakai sebagai rujukan (diperiksa di daftar sumber dan baris rujukan). */
     private val NOT_USED = listOf("الشوكاني", "ابن الوزير", "جمال الدين القاسمي", "Syaukani", "Syawkani", "Ibnu al-Wazir", "Jamaluddin al-Qasimi")
+    private val ITALIC = Regex("""(?<![\p{L}\p{N}*])\*\S[^*\n]{0,160}\*(?![\p{L}\p{N}*])""")
+
+    /** Huruf kecil tanpa tanda transliterasi: "Taʾwīl", "ta'wil", dan "TAWIL" dianggap sama. */
+    internal fun plainLetters(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("""(?<=[a-z])\p{Mn}+|[ʿʾʼ'’‘`]"""), "")
     private val ARABIC = Regex("[\\u0600-\\u06FF]")
     private val LATIN_WORD = Regex("""\b[A-Za-z]{2,}\b""")
 
@@ -156,7 +163,7 @@ object PenaUji {
         val citations = lines.filter { it.startsWith("(") && it.endsWith(")") }
         val notUsed = NOT_USED.firstOrNull { w -> sources.contains(w, ignoreCase = true) || citations.any { it.contains(w, ignoreCase = true) } }
         checks += Check("Tanpa pengarang yang tidak dipakai", notUsed == null, notUsed.orEmpty())
-        val md = lines.firstOrNull { it.startsWith("#") || it.startsWith("* ") || it.startsWith("- ") || it.contains("**") }
+        val md = lines.firstOrNull { it.startsWith("#") || it.startsWith("* ") || it.startsWith("- ") || it.contains("**") || ITALIC.containsMatchIn(it) }
         checks += Check("Tanpa markdown", md == null, md?.take(60).orEmpty())
         // Kutipan Arab pendek di dalam tanda petik (mis. menyebut judul hadis) masih wajar
         val mixed = lines.firstOrNull { l ->
@@ -178,7 +185,7 @@ object PenaUji {
                 checks += Check("Langsung menjawab (bukan judul artikel)", first.length >= 60 || first.lastOrNull() in listOf('.', ':', '?'), first.take(60))
             }
             Mode.LAPKIN -> checks += Check("Tanpa teks Arab", arabicLines.isEmpty())
-            Mode.UMUM -> {
+            Mode.UMUM, Mode.NASKAH -> {
                 val forced = body.contains("{{AYAT") || arabicLines.isNotEmpty() || sources.isNotBlank()
                 checks += Check("Tidak dipaksa berdalil", !forced, if (forced) "memuat dalil atau teks Arab" else "")
             }
@@ -186,7 +193,8 @@ object PenaUji {
             else -> {}
         }
         if (case.kunci.isNotEmpty()) {
-            val hit = case.kunci.firstOrNull { body.contains(it, ignoreCase = true) }
+            val plain = plainLetters(body)
+            val hit = case.kunci.firstOrNull { plainLetters(it) in plain }
             checks += Check("Menyebut poin kunci", hit != null, hit ?: "tidak ada: ${case.kunci.joinToString(", ")}")
         }
         return checks

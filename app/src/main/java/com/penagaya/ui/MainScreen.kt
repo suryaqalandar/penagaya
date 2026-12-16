@@ -1446,7 +1446,7 @@ fun MainScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(32.dp),
-                color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.94f) else Color(0xFFF1F5F9).copy(alpha = 0.95f),
+                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
                 border = BorderStroke(
                     1.5.dp,
                     if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color.White.copy(alpha = 0.85f)
