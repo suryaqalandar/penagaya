@@ -206,9 +206,10 @@ fun PenaAiScreen(
                 catch (_: Exception) { null }
                 if (version != replyVersion) return@launch
                 stage = "Menulis jawaban…"
+                val system = PenaAi.systemFor(prepared?.mode ?: PenaAi.guessMode(question))
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
-                PenaAi.stream(context, key, apiHistory, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
+                PenaAi.stream(context, key, apiHistory, system = system, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
                     if (version != replyVersion) return@collect
                     sb.append(part)
                     messages[idx] = PenaAi.Message("model", sb.toString())
@@ -218,7 +219,7 @@ fun PenaAiScreen(
                     // Tahap pemeriksaan: kutipan Arab dicocokkan ke kitab; yang tidak ditemukan diganti
                     val (checked, p2) = PenaAi.verifyAndRevise(
                         context, key, apiHistory, sb.toString(), prepared,
-                        onStage = { if (version == replyVersion) stage = it }
+                        onStage = { if (version == replyVersion) stage = it }, system = system
                     )
                     if (version != replyVersion) return@launch
                     sb.setLength(0); sb.append(checked)

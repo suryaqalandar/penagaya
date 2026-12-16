@@ -539,15 +539,72 @@ object PenaAiSources {
         }
     }
 
-    suspend fun searchKitab(context: Context, query: String, catId: Int? = null, strict: Boolean = false): List<KitabHit> = coroutineScope {
+    suspend fun searchKitab(context: Context, query: String, catId: Int? = null, strict: Boolean = false, bookId: Int? = null): List<KitabHit> = coroutineScope {
         val q = URLEncoder.encode(query, "UTF-8")
-        val cat = catId?.let { "&cat_id=$it" }.orEmpty()
-        val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3$cat"), "k_${catId ?: 0}_$q".take(120), persist = false)
+        val cat = catId?.let { "&cat_id=$it" }.orEmpty() + bookId?.let { "&book_id=$it" }.orEmpty()
+        val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3$cat"), "k_${catId ?: 0}_${bookId ?: 0}_$q".take(120), persist = false)
         val hits = parseTurath(raw).take(16)
         val deaths = hits.map { it.authorId }.distinct()
             .map { id -> async { id to deathYear(context, id) } }.awaitAll().toMap()
         if (strict && deaths.values.any { it < 0 }) throw java.io.IOException("Metadata pengarang belum dapat diperiksa")
         rank(hits.filter { h -> deaths[h.authorId]?.let { it >= 0 && authorOk(h.author, it) } ?: false })
+    }
+
+    // ---------- Katalog kitab (untuk membuka kitab yang disebut AI) ----------
+
+    data class Book(val id: Int, val name: String, val keys: List<String>, val author: String, val authorKey: String, val death: Int)
+
+    @Volatile private var catalogCache: List<Book>? = null
+
+    internal fun parseCatalog(raw: String): List<Book> {
+        val root = JSONObject(raw)
+        val authors = root.getJSONObject("authors")
+        val books = root.getJSONObject("books")
+        val out = ArrayList<Book>(books.length())
+        for (k in books.keys()) {
+            val b = books.getJSONObject(k)
+            val a = authors.optJSONObject(b.optInt("author_id").toString())
+            val author = a?.optString("name").orEmpty()
+            val name = b.optString("name")
+            out += Book(b.optInt("id"), name, name.split("=").map { wordKey(it) }.filter { it.isNotBlank() },
+                author, wordKey(author), a?.optInt("death", 0) ?: 0)
+        }
+        return out
+    }
+
+    private val DERIVED = listOf("مختصر", "تخريج", "التعليق", "منهج", "درر", "موعظه", "تهذيب", "فهرس", "دراسه")
+
+    /** Kitab yang judulnya paling cocok (judul persis/awal judul didahulukan; pengarang menjadi pembeda). */
+    internal fun matchBook(books: List<Book>, title: String, author: String?): Book? {
+        val q = wordKey(searchTitle(title))
+        if (q.length < 3) return null
+        val authorWords = wordKey(author.orEmpty()).split(' ').filter { it.length > 2 && it != "ابن" && it != "الامام" }
+        return books.mapNotNull { b ->
+            if (!authorOk(b.author, b.death)) return@mapNotNull null
+            val pos = b.keys.minOfOrNull { k ->
+                when {
+                    k == q -> 0
+                    k.startsWith("$q ") -> 1
+                    k.contains(" $q") || k.contains(q) -> 2
+                    else -> 9
+                }
+            } ?: 9
+            if (pos == 9) return@mapNotNull null
+            val authorMiss = if (authorWords.isEmpty() || authorWords.any { b.authorKey.contains(it) }) 0 else 1
+            val derived = if (DERIVED.any { d -> b.keys.any { it.contains(d) } && !q.contains(d) }) 1 else 0
+            val pesantren = if (b.id in PESANTREN_BOOKS) 0 else 1
+            b to listOf(authorMiss * 4 + pos + derived * 3, pesantren, b.name.length)
+        }.minWithOrNull(compareBy<Pair<Book, List<Int>>>({ it.second[0] }, { it.second[1] }, { it.second[2] }))?.first
+    }
+
+    suspend fun findBook(context: Context, title: String, author: String?): Book? {
+        if (title.isBlank()) return null
+        val books = catalogCache ?: run {
+            val raw = get(context, listOf("https://files.turath.io/data-v3.json"), "turath_katalog_v3.json")
+            memory.remove("turath_katalog_v3.json")
+            withContext(Dispatchers.Default) { parseCatalog(raw) }.also { catalogCache = it }
+        }
+        return matchBook(books, title, author)
     }
 
     /** Hadis dicari di kitab-kitab sunnah; kitab induk didahulukan. */

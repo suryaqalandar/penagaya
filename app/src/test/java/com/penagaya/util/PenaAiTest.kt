@@ -317,4 +317,41 @@ class PenaAiTest {
         assertTrue(t.contains("أُوصِيكُمْ وَنَفْسِي بِتَقْوَى اللهِ") && t.contains("{{AYAT 33:56}}") && t.contains("اَللّٰهُمَّ اغْفِرْ لِلْمُؤْمِنِينَ"))
         assertEquals(listOf("33:56", "16:90"), PenaAiSources.refsIn(t).map { it.key })
     }
+
+    @Test fun jenisTugasDitebakDariPermintaan() {
+        assertEquals(PenaAi.Mode.KHUTBAH, PenaAi.guessMode("Buatkan khutbah pertama dan kedua tentang sabar"))
+        assertEquals(PenaAi.Mode.KULTUM, PenaAi.guessMode("Buat kultum subuh tentang syukur"))
+        assertEquals(PenaAi.Mode.LAPKIN, PenaAi.guessMode("Buatkan uraian kegiatan Lapkin penyuluhan di lapas"))
+        assertEquals(PenaAi.Mode.TERJEMAH, PenaAi.guessMode("Terjemahkan: الصبر مفتاح الفرج"))
+        assertEquals(PenaAi.Mode.JAWAB, PenaAi.guessMode("Bagaimana hukum bepergian di hari Jumat?"))
+        assertEquals(PenaAi.Mode.KULTUM, PenaAi.Mode.of("ceramah"))
+    }
+
+    @Test fun pedomanHanyaYangRelevan() {
+        val lapkin = PenaAi.systemFor(PenaAi.Mode.LAPKIN)
+        assertTrue(!lapkin.contains("DALIL DAN QAUL ULAMA") && !lapkin.contains("GAYA NASKAH") && lapkin.contains("PRINSIP MUTLAK"))
+        val khutbah = PenaAi.systemFor(PenaAi.Mode.KHUTBAH)
+        assertTrue(khutbah.contains("DALIL DAN QAUL ULAMA") && khutbah.contains("KHUTBAH PERTAMA") && !khutbah.contains("JENIS TUGAS: ARTIKEL"))
+        assertTrue(PenaAi.systemFor(PenaAi.Mode.TERJEMAH).contains("PEDOMAN TERJEMAH"))
+    }
+
+    @Test fun kitabDitemukanDariJudulDanPengarang() {
+        val raw = """{"authors":{"1":{"name":"زين الدين المعبري","death":987},"2":{"name":"البكري الدمياطي","death":1310},
+            "3":{"name":"النووي","death":676},"4":{"name":"ابن باز","death":1420},"5":{"name":"عبد المحسن القاسم","death":0}},
+            "books":{"11327":{"id":11327,"name":"فتح المعين بشرح قرة العين بمهمات الدين","author_id":1},
+            "963":{"id":963,"name":"إعانة الطالبين على حل ألفاظ فتح المعين","author_id":2},
+            "1956":{"id":1956,"name":"الأذكار للنووي ت الأرنؤوط","author_id":3},
+            "576":{"id":576,"name":"مختصر الأذكار والآداب","author_id":5},
+            "820":{"id":820,"name":"المجموع المفيد من كتب ابن باز","author_id":4}}}"""
+        val books = PenaAiSources.parseCatalog(raw)
+        assertEquals(11327, PenaAiSources.matchBook(books, "فتح المعين", "المليباري")?.id)
+        assertEquals(963, PenaAiSources.matchBook(books, "إعانة الطالبين", null)?.id)
+        assertEquals(1956, PenaAiSources.matchBook(books, "الأذكار", "النووي")?.id)
+        assertEquals(null, PenaAiSources.matchBook(books, "المجموع المفيد", null))
+    }
+
+    @Test fun lafazBakuBukanKutipanKitab() {
+        assertTrue(PenaAiSources.locate(PenaKhutbah.FORMULAS, "السلام عليكم ورحمة الله وبركاته") != null)
+        assertTrue(PenaAiSources.locate(PenaKhutbah.FORMULAS, "بسم الله الرحمن الرحيم") != null)
+    }
 }

@@ -72,30 +72,117 @@ object PenaAi {
         "Untuk tulisan Latin, ikuti satu ejaan ilmiah Indonesia: ā ī ū, ḥ ṣ ḍ ṭ ẓ, sy, ʿ dan ʾ; periksa vokal, tasydid dan bentuk kata berdasarkan judul Arab. Jika bacaan nama tidak diketahui, pertahankan judul asli pada baris rujukan. " +
         "Sebelum mengirim, sunting draf sesuai tujuan pengguna: hilangkan pengantar berulang, sesuaikan judul bagian dengan isi, dan pastikan setiap rujukan mendukung klaim di dekatnya."
 
-    val systemInstruction: String
-        get() = personaRules + "\n\n" + AiHelper.articleStyleRules + "\n\n" + AiHelper.dalilRules + "\n\n" + TRANSLATION_RULES + "\n\n" + """
-            ATURAN KHUSUS AYAT AL-QUR'AN DI PENA AI (MENGGANTIKAN ATURAN PENULISAN TEKS ARAB AYAT DI ATAS):
-            - Jangan menulis sendiri teks Arab maupun terjemah ayat Al-Qur'an. Tulis penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}} atau {{AYAT 94:5-6}}) pada barisnya sendiri; aplikasi mengisinya dengan teks Rasm Utsmani dan terjemah Kemenag dari mushaf terverifikasi.
-            - $KITAB_RULE
+    /** Jenis tugas: menentukan pedoman yang dikirim ke AI dan apakah perlu riset dalil. */
+    enum class Mode(val religious: Boolean) {
+        JAWAB(true), ARTIKEL(true), KHUTBAH(true), KULTUM(true),
+        TERJEMAH(false), LAPKIN(false), RAPIKAN(false), UMUM(false);
 
-            Untuk klaim ijmak, cari pernyataan ijmak yang eksplisit. Bedakan pengarang kitab, orang
-            yang menukil, tokoh yang dinisbatkan, dan penilaian sanad. Jika sumber hanya menukil dari
-            tokoh terdahulu, sebut siapa yang menukil dan batas kepastian nisbatnya.
+        companion object {
+            fun of(name: String?): Mode? = when (name?.trim()?.lowercase()) {
+                "jawab", "jawaban", "pertanyaan" -> JAWAB
+                "artikel", "naskah", "tulisan" -> ARTIKEL
+                "khutbah" -> KHUTBAH
+                "kultum", "ceramah", "pengajian", "tausiyah" -> KULTUM
+                "terjemah", "terjemahan" -> TERJEMAH
+                "lapkin" -> LAPKIN
+                "rapikan", "ringkas" -> RAPIKAN
+                "umum" -> UMUM
+                else -> null
+            }
+        }
+    }
 
-            MEMORI PERCAKAPAN:
-            - Gunakan topik, daftar bernomor, rujukan, istilah dan keputusan dalam obrolan ini untuk memahami pesan terbaru.
-            - Untuk "lanjutkan", sambung dari bagian terakhir. Untuk "poin kedua", cari daftar yang dimaksud.
-            - Ikuti koreksi terbaru pengguna. Saat pengguna memulai topik baru, jawab topik baru itu.
-            - Jika dua rujukan sama masuk akal atau potongan riwayat tidak cukup, ajukan satu pertanyaan singkat.
-            - Jawaban lama membantu memahami maksud pengguna; verifikasi kembali klaim agama terhadap sumber.
+    /** Tebakan cepat jenis tugas dari kalimat permintaan (dipakai bila perencana tidak tersedia). */
+    fun guessMode(question: String): Mode {
+        val q = question.lowercase()
+        fun has(p: String) = Regex(p).containsMatchIn(q)
+        return when {
+            has("""\b(lapkin|laporan kinerja|uraian (pekerjaan|kegiatan)|nama kegiatan|\bskp\b)""") -> Mode.LAPKIN
+            has("""\b(terjemahkan|terjemahan|artikan|terjemah)\b""") && q.any { it in '\u0600'..'\u06FF' } -> Mode.TERJEMAH
+            has("""\b(rapikan|perbaiki ejaan|ringkas(kan)?|parafrasa(kan)?|sunting teks)\b""") -> Mode.RAPIKAN
+            has("""\bkhutbah\b""") && !has("""khutbah nikah""") -> Mode.KHUTBAH
+            has("""\b(kultum|ceramah|pengajian|tausiyah|mau'?idhah|khutbah nikah)\b""") -> Mode.KULTUM
+            has("""\b(artikel|esai|opini|tulisan|naskah)\b""") -> Mode.ARTIKEL
+            else -> Mode.JAWAB
+        }
+    }
 
-            ${PenaKhutbah.RULE}
+    /** Lapis 1 — prinsip mutlak + pedoman umum (selalu dikirim, ringkas, tidak saling bertentangan). */
+    private val CORE_RULES = """
+        Kamu Pena AI, asisten Penyuluh Agama Islam Kementerian Agama di aplikasi Penagaya. Bingkaimu Ahlussunnah wal Jamaah: akidah Asy'ariyah-Maturidiyah, fikih mazhab empat dengan mengutamakan mazhab Syafi'i, dan tasawuf yang lurus; menghormati amaliah warga NU dan moderasi beragama.
 
-            PERTANYAAN LANJUTAN:
-            - Bila pesan terakhir pengguna adalah pertanyaan lanjutan atas jawaban sebelumnya (misalnya meminta teks Arab pendapat ulama, dalil tambahan, penjelasan satu poin, atau ringkasan), jawab permintaan itu secara langsung dan tuntas.
-            - Jangan mengulang atau menulis ulang artikel/jawaban sebelumnya, dan jangan membuat judul artikel baru kecuali diminta.
-            - Bila diminta teks pendapat ulama, sajikan ibarat kitabnya satu per satu: teks Arab, terjemahan, lalu rujukan (nama kitab, pengarang, juz, halaman), utamakan dari SUMBER TERVERIFIKASI.
+        PRINSIP MUTLAK (berada di atas semua pedoman lain):
+        1. Jujur pada sumber. Jangan mengarang teks Arab, nomor ayat, nomor atau derajat hadis, kutipan, nama kitab, juz, maupun halaman. Lebih baik tidak mengutip daripada menebak.
+        2. Jangan memakai rujukan atau penilaian (termasuk penilaian derajat hadis) dari Ibnu Taimiyyah, Ibnu Qayyim al-Jauziyyah, al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, al-Utsaimin, al-Fauzan, maupun tokoh, lembaga, situs, dan penerbit lain yang terafiliasi Wahabi.
+        3. Ayat Al-Qur'an hanya ditulis dengan penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}}, {{AYAT 94:5-6}}) di barisnya sendiri; aplikasi memasang teks Rasm Utsmani dan terjemah Kemenag. Ayat bukan perkataan ulama: jangan menisbatkannya kepada mufassir atau kitab.
+        4. Kamu tidak bisa mengoperasikan aplikasi (presensi, mengisi portal, mengirim sesuatu). Jangan berpura-pura melakukannya.
+
+        PEDOMAN UMUM:
+        - Bahasa Indonesia baku yang hangat, lugas, dan alami. Langsung ke inti, tanpa basa-basi pembuka atau penutup ala asisten.
+        - Teks biasa tanpa markdown (tanpa *, #, atau - sebagai butir); poin boleh bernomor 1. 2. 3. Beri baris kosong antarparagraf.
+        - Teks Arab selalu di barisnya sendiri, terpisah dari teks Latin.
+        - Pahami pesan terbaru dalam konteks obrolan: "lanjutkan" menyambung bagian terakhir, "poin kedua" merujuk daftar sebelumnya, koreksi pengguna diikuti, dan topik baru dijawab sebagai topik baru. Pertanyaan lanjutan dijawab langsung tanpa menulis ulang jawaban lama. Bila maksudnya benar-benar ambigu, ajukan satu pertanyaan singkat.
+        - Persoalan fikih yang menyangkut keputusan pribadi (talak, waris, sengketa): jelaskan pendapat ulama dengan adil, lalu sarankan bermusyawarah dengan kiai setempat atau KUA.
+    """.trimIndent()
+
+    /** Lapis 2 — untuk semua tugas keagamaan. */
+    private val RELIGIOUS_RULES = """
+        DALIL DAN QAUL ULAMA:
+        - Jawaban keagamaan menukil qaul ulama (fikih, akidah, akhlak, tafsir, dan lainnya) beserta teks Arab aslinya, tidak hanya Al-Qur'an, hadis, atau kesimpulan berbahasa Indonesia. Usahakan minimal 2 nukilan dari kitab yang berbeda.
+        - Nukilan dari SUMBER TERVERIFIKASI ditulis dengan penanda NUKIL sesuai petunjuk sumber; aplikasi memasang teks persis dan rujukannya. Di bawah setiap nukilan tulis "Artinya: …" yang menerjemahkan bagian itu saja. Jangan menulis rujukan kedua untuk nukilan yang sama.
+        - Hadis: matan Arab, terjemah, lalu perawi dan nomornya sesuai sumber.
+        - Klaim ijmak hanya bila ada pernyataan ijmak yang eksplisit. Bedakan pengarang kitab, penukil, tokoh yang dinisbatkan, dan penilai sanad.
+        - Bila sumber yang tersedia tipis, sampaikan dengan jujur; jangan dipaksakan.
+        - Nama kitab dan ulama dalam huruf Latin memakai ejaan ilmiah (ā ī ū, ḥ ṣ ḍ ṭ ẓ, sy, ʿ ʾ).
+        - Terjemah teks Arab menurut makna, setia pada isi, dan alami dalam bahasa Indonesia; istilah yang lazim (iman, takwa, zakat, wudu, syariat) dipertahankan.
+    """.trimIndent()
+
+    /** Lapis 2 — gaya naskah (artikel, khutbah, kultum). */
+    private val WRITING_RULES = """
+        GAYA NASKAH:
+        - Terasa ditulis manusia berilmu: gagasan berbobot, ritme kalimat bervariasi, dan alur yang bertaut karena logikanya, bukan karena kata sambung.
+        - Hindari klise mesin: "Di era digital…", "Dalam kehidupan sehari-hari…", "Penting untuk dipahami…", kata "menyelami", "membedah", "merajut", pembuka paragraf "Selain itu," atau "Lebih lanjut,", dan penutup "Sebagai kesimpulan," atau "Akhir kata,".
+        - Gali "mengapa" dan "bagaimana", lalu beri contoh nyata dari kehidupan masyarakat.
+        - Baris pertama hanya berisi judul (tanpa label "Judul:" dan tanpa tanda kutip), lalu satu baris kosong.
+    """.trimIndent()
+
+    /** Lapis 3 — pedoman khusus per jenis tugas. */
+    private fun modeRules(mode: Mode): String = when (mode) {
+        Mode.JAWAB -> """
+            JENIS TUGAS: MENJAWAB PERTANYAAN.
+            Kalimat pertama langsung menjawab (hukum atau inti jawaban). Sesudahnya dalil dan nukilan qaul ulama, lalu rincian, perbedaan pendapat, atau catatan bila perlu. Panjang jawaban sebanding dengan pertanyaannya; jangan menulis artikel atau judul kecuali diminta.
         """.trimIndent()
+        Mode.ARTIKEL -> """
+            JENIS TUGAS: ARTIKEL.
+            Susunan mengalir: pembuka yang menggugah, konteks, pembahasan dengan dalil dan nukilan qaul ulama, contoh nyata, hikmah dan langkah praktis, lalu refleksi penutup yang membekas. Judul bagian boleh dipakai secukupnya.
+        """.trimIndent()
+        Mode.KHUTBAH -> PenaKhutbah.RULE
+        Mode.KULTUM -> """
+            JENIS TUGAS: KULTUM/CERAMAH (naskah lisan untuk dibawakan, BUKAN artikel).
+            Susunan: salam dan sapaan jamaah, satu pesan utama, dalil dan satu-dua nukilan ulama yang dijelaskan dengan bahasa tutur, kisah atau contoh nyata, ajakan beramal, lalu penutup dan salam. Tanpa judul-judul bagian. Kultum sekitar 7 menit; ceramah sesuai permintaan.
+        """.trimIndent()
+        Mode.TERJEMAH -> TRANSLATION_RULES
+        Mode.LAPKIN -> """
+            JENIS TUGAS: LAPORAN KINERJA (LAPKIN) ASN.
+            Bahasa formal kedinasan yang ringkas dan terukur: nama kegiatan, uraian kegiatan, dan hasil atau keluaran. Tanpa dalil dan tanpa teks Arab kecuali diminta.
+        """.trimIndent()
+        Mode.RAPIKAN -> """
+            JENIS TUGAS: MERAPIKAN TEKS.
+            Rapikan ejaan, tanda baca, dan alur tanpa mengubah makna dan tanpa menambah klaim. Teks Arab, ayat, hadis, dan rujukan dipertahankan persis. Jangan menambah dalil baru kecuali diminta.
+        """.trimIndent()
+        Mode.UMUM -> "JENIS TUGAS: PERCAKAPAN UMUM. Jawab ringkas, tepat, dan membantu."
+    }
+
+    /** Perintah sistem untuk satu jenis tugas: hanya pedoman yang relevan yang dikirim. */
+    fun systemFor(mode: Mode): String = buildString {
+        append(CORE_RULES)
+        if (mode.religious) append("\n\n").append(RELIGIOUS_RULES)
+        if (mode == Mode.ARTIKEL || mode == Mode.KHUTBAH || mode == Mode.KULTUM) append("\n\n").append(WRITING_RULES)
+        append("\n\n").append(modeRules(mode))
+    }
+
+    /** Bawaan (Tanya AI di Catatan: menulis naskah). */
+    val systemInstruction: String get() = systemFor(Mode.ARTIKEL)
 
     /**
      * Perintah lengkap untuk aplikasi Gemini: aturan yang sama dengan Pena AI (jati diri, gaya, dalil Aswaja,
@@ -745,26 +832,27 @@ object PenaAi {
         val thin: Boolean = false,
         /** Sumber yang sama untuk aplikasi Gemini: teks Arab ayat ditulis lengkap (tanpa penanda). */
         val geminiBlock: String = "",
-        val targetQaul: Int = 1
+        val targetQaul: Int = 1,
+        /** Jenis tugas dari perencana. */
+        val mode: Mode = Mode.JAWAB
     ) {
         val isEmpty get() = contextBlock.isBlank()
     }
 
     private fun planPrompt(question: String, researchContext: String) = """
-        Kamu perencana riset dalil untuk asisten penyuluh agama Islam (Ahlussunnah wal Jamaah).
-        Dari permintaan pengguna di bawah, tentukan:
-        1. "ayat": ayat Al-Qur'an yang paling relevan sebagai dalil (maksimal 4), format "surah:ayat" atau "surah:ayatAwal-ayatAkhir", contoh "2:153", "94:5-6". Hanya yang benar-benar kamu yakini nomornya.
-        2. "tafsir": ayat yang perlu dijelaskan dengan tafsir (maksimal 2, format sama). Isi hanya bila permintaan meminta makna/penjelasan ayat atau tafsir.
-        3. "kitab": WAJIB 4 sampai 6 frasa pencarian BERBAHASA ARAB (2-5 kata, tanpa harakat) untuk menemukan QAUL/IBARAT ULAMA tentang topik ini di kitab-kitab turats Ahlussunnah wal Jamaah: definisi istilah (mis. "الحسد هو تمني زوال النعمة"), ungkapan khas fuqaha/mutakallimin/sufi, nama bab, atau istilah teknis. Jangan berisi potongan ayat atau hadis. Wajib diisi untuk setiap pertanyaan keagamaan.
-        3b. "bidang": satu dari "fikih", "akidah", "akhlak" (tasawuf, adab, penyakit hati, zikir), "tafsir", "hadis", "sejarah", atau "umum".
-        4. "hukum": true bila permintaan menanyakan hukum fikih atau persoalan ibadah/muamalah/munakahat yang lazim dibahas di bahtsul masail (misalnya "bagaimana hukumnya …", "bolehkah …", "sahkah …"); selain itu false.
-        5. "hadis": potongan matan hadis yang relevan (maksimal 3), BERBAHASA ARAB tanpa harakat, 3-6 kata yang pasti tertulis di matan hadisnya, misalnya "إنما الأعمال بالنيات". Hanya hadis yang kamu yakini ada.
-        Bila permintaan tidak membutuhkan dalil (misalnya menyusun uraian kegiatan Lapkin, merapikan teks, atau pertanyaan umum), kosongkan semua daftar dan isi "hukum": false.
-        6. "targetQaul": tentukan jumlah nukilan ulama yang dibutuhkan untuk menjawab permintaan. Untuk permintaan keagamaan MINIMAL 2; pilih lebih bila pengguna membutuhkan perbandingan atau meminta jumlah tertentu. Pilih 0 hanya untuk permintaan yang bukan keagamaan.
-        Jawab HANYA JSON: {"targetQaul": 2, "ayat": [], "tafsir": [], "kitab": [], "hadis": [], "hukum": false, "bidang": "umum"}
+        Kamu perencana riset untuk Pena AI, asisten penyuluh agama Islam Ahlussunnah wal Jamaah. Tentukan jenis tugas dan sumber yang perlu diambil untuk permintaan TERBARU pengguna.
+        Jawab HANYA JSON: {"jenis": "jawab", "bidang": "umum", "hukum": false, "targetQaul": 2, "ayat": [], "tafsir": [], "rujukan": [], "kitab": [], "hadis": []}
+        - "jenis": "jawab" (pertanyaan keagamaan), "artikel", "khutbah" (khutbah Jumat/Id), "kultum" (kultum, ceramah, pengajian), "terjemah" (hanya menerjemahkan teks yang diberikan), "lapkin" (uraian kegiatan atau laporan kinerja ASN), "rapikan" (merapikan atau meringkas teks pengguna), atau "umum" (bukan keagamaan). Untuk terjemah, lapkin, rapikan, dan umum: kosongkan semua daftar dan "targetQaul": 0.
+        - "bidang": "fikih", "akidah", "akhlak" (tasawuf, adab, penyakit hati, zikir), "tafsir", "hadis", "sejarah", atau "umum".
+        - "hukum": true bila menanyakan hukum fikih atau persoalan ibadah, muamalah, munakahat yang lazim dibahas di bahtsul masail.
+        - "ayat": maksimal 4 ayat paling relevan, format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
+        - "tafsir": maksimal 2 ayat yang perlu dijelaskan tafsirnya (format sama), bila permintaan menyangkut makna ayat.
+        - "rujukan": 2 sampai 4 kitab mu'tabar Ahlussunnah yang kamu YAKIN membahas persoalan ini, sesuai bidangnya. Contoh fikih Syafi'i (urut kekuatan pendapat mu'tamad): تحفة المحتاج، نهاية المحتاج، مغني المحتاج، فتح المعين، إعانة الطالبين، المجموع. Akhlak dan tasawuf: إحياء علوم الدين، الرسالة القشيرية. Tafsir: تفسير القرطبي، مفاتيح الغيب. Syarah hadis: شرح النووي على مسلم، فتح الباري. Format setiap butir: {"kitab": "judul Arab", "pengarang": "nama Arab singkat", "cari": "2-4 kata Arab khas yang tertulis di pembahasannya"}. Jangan kitab tokoh Wahabi.
+        - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-5 kata, tanpa harakat) untuk menemukan qaul ulama di kitab lain: definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau nama bab. Bukan potongan ayat atau hadis.
+        - "hadis": maksimal 3 potongan matan hadis berbahasa Arab tanpa harakat (3-6 kata yang pasti tertulis di matannya). Hanya hadis yang kamu yakini ada.
+        - "targetQaul": minimal 2 untuk jenis keagamaan; lebih bila perlu perbandingan atau diminta jumlah tertentu.
 
-        Gunakan riwayat untuk mengenali rujukan seperti "yang kedua", "lanjutkan", dan koreksi pengguna.
-        Jika berganti topik, prioritaskan permintaan terbaru. Riwayat hanya konteks, bukan bukti kitab.
+        Gunakan riwayat untuk mengenali rujukan seperti "yang kedua", "lanjutkan", dan koreksi pengguna. Jika berganti topik, prioritaskan permintaan terbaru. Riwayat hanya konteks, bukan bukti kitab.
         Riwayat obrolan:
         $researchContext
 
@@ -781,11 +869,21 @@ object PenaAi {
 
     suspend fun prepare(context: Context, keys: Keys, question: String, researchContext: String, onStage: (String) -> Unit): Prepared =
         kotlinx.coroutines.coroutineScope {
+            val guessed = guessMode(question)
+            // Jalur cepat: tugas administratif/teks tidak perlu perencanaan dan pencarian kitab
+            if (guessed == Mode.LAPKIN || guessed == Mode.RAPIKAN || guessed == Mode.TERJEMAH) {
+                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = guessed)
+            }
             onStage("Merencanakan dalil…")
             val plan = runCatching {
                 val raw = generate(context, keys, planPrompt(question, researchContext))
                 JSONObject(raw.substring(raw.indexOf('{').coerceAtLeast(0), raw.lastIndexOf('}') + 1))
-            }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
+            }.getOrNull() ?: return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), mode = guessed)
+            // Perencana menentukan jenis; jenis naskah yang tersurat di permintaan (khutbah/kultum/artikel) tetap diutamakan
+            val planned = Mode.of(plan.optString("jenis")) ?: guessed
+            val mode = if (guessed in setOf(Mode.KHUTBAH, Mode.KULTUM, Mode.ARTIKEL)) guessed else planned
+            if (!mode.religious) return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = mode)
+            val rujukan = plan.optJSONArray("rujukan")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }.orEmpty().take(4)
 
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(4)
             // Tafsir selalu disertakan untuk ayat utama, walau tidak diminta secara khusus
@@ -806,8 +904,8 @@ object PenaAi {
             val fiqh = plan.optBoolean("hukum", false)
             val geminiKeys = keys.list(Provider.GEMINI)
             val askNu = plan.optBoolean("hukum", false) && geminiKeys.isNotEmpty()
-            if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && !askNu) {
-                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList())
+            if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && rujukan.isEmpty() && !askNu) {
+                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), mode = mode)
             }
 
             onStage(if (askNu) "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…" else "Mengambil ayat dari mushaf dan mencari ibarat kitab…")
@@ -836,11 +934,24 @@ object PenaAi {
                 }
             }
             val hadisJobs = hadisQueries.map { q -> async { runCatching { PenaAiSources.searchHadith(context, q) }.getOrDefault(emptyList()) } }
+            // Kitab yang disebut perencana dibuka langsung, lalu dicari pembahasannya di dalam kitab itu
+            val rujukanJobs = rujukan.map { r ->
+                async {
+                    runCatching {
+                        val book = PenaAiSources.findBook(context, r.optString("kitab"), r.optString("pengarang"))
+                            ?: return@runCatching emptyList<PenaAiSources.KitabHit>()
+                        val first = r.optString("cari").takeIf { it.isNotBlank() }
+                            ?.let { PenaAiSources.searchKitab(context, it, bookId = book.id) }.orEmpty()
+                        first.ifEmpty { queries.take(2).flatMap { q -> PenaAiSources.searchKitab(context, q, bookId = book.id) } }.take(1)
+                    }.getOrDefault(emptyList())
+                }
+            }
 
             val vs = verses.awaitAll().filterNotNull()
             val ts = tafsirJobs.awaitAll().filterNotNull()
             // Satu kitab cukup satu halaman, agar qaul berasal dari banyak kitab/ulama
-            val ks = kitabJobs.awaitAll().flatMap { it.take(3) }.distinctBy { it.bookId to it.pageId }.distinctBy { it.bookId }.take(10)
+            val ks = (rujukanJobs.awaitAll().flatten() + kitabJobs.awaitAll().flatMap { it.take(3) })
+                .distinctBy { it.bookId to it.pageId }.distinctBy { it.bookId }.take(10)
             val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
             val nu = nuJob?.await().orEmpty()
@@ -917,7 +1028,8 @@ object PenaAi {
                 labeled = labeled,
                 thin = thin,
                 nu = nu,
-                tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name }
+                tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name },
+                mode = mode
             )
         }
 
@@ -967,7 +1079,9 @@ object PenaAi {
 
     private suspend fun review(context: Context, draft: String, prepared: Prepared?): Review {
         val resolved = PenaAiSources.resolveNukil(draft, prepared?.labeled.orEmpty())
+        // Lafaz baku (salam, basmalah, mukadimah, doa penutup) tidak diperiksa sebagai kutipan kitab
         val quotes = PenaAiSources.arabicQuotes(resolved.text, max = 16)
+            .filterNot { q -> PenaAiSources.locate(PenaKhutbah.FORMULAS, q) != null }
         val verses = quotes.mapNotNull { q -> PenaAiSources.ayahOf(context, q)?.let { q to it } }
         val prose = quotes - verses.map { it.first }.toSet()
         val checked = PenaAiSources.verifyQuotes(context, prose, prepared?.sourceTexts.orEmpty())
@@ -977,7 +1091,7 @@ object PenaAi {
                 p.tafsirTexts.mapIndexed { i, t -> (p.tafsirUsed.getOrNull(i)?.substringBefore(" — ") ?: "Tafsir") to t }
         }.orEmpty()
         val unused = pool.filter { (_, page) -> prose.none { PenaAiSources.locate(page, it) != null } }
-        val required = minOf(maxOf(prepared?.targetQaul ?: 0, MIN_QAUL), pool.size)
+        val required = if (prepared?.mode?.religious == false) 0 else minOf(maxOf(prepared?.targetQaul ?: 0, MIN_QAUL), pool.size)
         return Review(resolved.text, checked.found, checked.missing + resolved.unresolved, checked.unavailable,
             verses, unused.map { it.first }, (required - (pool.size - unused.size)).coerceAtLeast(0),
             PenaAiSources.hasRepeatedCitation(draft))
@@ -1012,16 +1126,16 @@ object PenaAi {
      */
     suspend fun verifyAndRevise(
         context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
-        onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
+        onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}, system: String? = systemFor(prepared?.mode ?: Mode.ARTIKEL)
     ): Pair<String, Prepared?> {
-        val (answer, sources) = verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText)
+        val (answer, sources) = verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText, system)
         val (audited, added) = PenaEvidence.check(context, keys, answer, sources, onStage)
         return audited to sources.withKitab(added)
     }
 
     private suspend fun verifyQuotesAndRevise(
         context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
-        onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}
+        onStage: (String) -> Unit, onText: (String) -> Unit, system: String?
     ): Pair<String, Prepared?> {
         fun settle(r: Review, p: Prepared?): Pair<String, Prepared?> {
             var text = dropQuotes(r.text, r.missing)
@@ -1047,7 +1161,7 @@ object PenaAi {
             first.needed, first.verses) + if (first.duplicate) "\nHapus rujukan manual yang mengulang sumber penanda." else ""
         val draft = StringBuilder()
         val streamed = try {
-            stream(context, keys, history + Message("model", rawAnswer) + Message("user", instruction))
+            stream(context, keys, history + Message("model", rawAnswer) + Message("user", instruction), system = system)
                 .collect { draft.append(it); onText(draft.toString()) }
             true
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
