@@ -20,12 +20,19 @@ import com.penagaya.R
  */
 object AppFonts {
     @OptIn(ExperimentalTextApi::class)
-    private fun family(res: Int, vararg weights: FontWeight) = FontFamily(weights.map { w ->
-        Font(res, weight = w, variationSettings = FontVariation.Settings(FontVariation.weight(w.weight)))
+    private fun family(res: Int, vararg weights: Pair<FontWeight, Int>) = FontFamily(weights.map { (w, thickness) ->
+        Font(res, weight = w, variationSettings = FontVariation.Settings(FontVariation.weight(thickness)))
     })
 
-    val ui = family(R.font.inter, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold)
-    val reading = family(R.font.source_serif, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+    /**
+     * Antarmuka tidak memakai Inter Bold: permintaan tebal ditampilkan sebagai semi-bold (600), dan semi-bold sebagai
+     * medium (500). Judul tetap menonjol dari tulisan biasa tanpa terasa berat. Diatur di sini agar berlaku di semua layar.
+     */
+    val ui = family(
+        R.font.inter, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 500,
+        FontWeight.Bold to 600, FontWeight.ExtraBold to 600, FontWeight.Black to 600
+    )
+    val reading = family(R.font.source_serif, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 600, FontWeight.Bold to 700)
 }
 
 // Inter sedikit lebih lebar dari huruf bawaan HP, jadi jarak hurufnya dibuat rapat
