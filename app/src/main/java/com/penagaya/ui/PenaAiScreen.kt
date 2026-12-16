@@ -165,6 +165,7 @@ fun PenaAiScreen(
         streaming = scope.launch {
             val sb = StringBuilder()
             var prepared: PenaAi.Prepared? = null
+            var checkedAnswer = false
             try {
                 // Tahap 1-2: cari ayat (mushaf), tafsir, dan ibarat kitab mu'tabar sebelum menulis
                 val question = history.last().text
@@ -189,12 +190,12 @@ fun PenaAiScreen(
                     // Tahap pemeriksaan: kutipan Arab dicocokkan ke kitab; yang tidak ditemukan diganti
                     val (checked, p2) = PenaAi.verifyAndRevise(
                         context, key, apiHistory, sb.toString(), prepared,
-                        onStage = { stage = it },
-                        onText = { t -> messages[idx] = PenaAi.Message("model", t) }
+                        onStage = { stage = it }
                     )
                     sb.setLength(0); sb.append(checked)
                     messages[idx] = PenaAi.Message("model", checked)
                     prepared = p2
+                    checkedAnswer = true
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // dihentikan pengguna: simpan jawaban sejauh ini
@@ -205,7 +206,8 @@ fun PenaAiScreen(
                 if (sb.isBlank()) messages.removeAt(idx)
                 else {
                     // Tahap 3: tandai kutipan Arab yang tak terverifikasi + daftar sumber, lalu muat ayat
-                    val final = PenaAi.finalize(sb.toString(), prepared)
+                    val final = if (checkedAnswer) PenaAi.finalize(sb.toString(), prepared)
+                    else "Draf belum selesai diperiksa.\n\n" + sb.toString()
                     messages[idx] = PenaAi.Message("model", final)
                     scope.launch { PenaAi.loadVerses(context, final); versesTick++ }
                 }

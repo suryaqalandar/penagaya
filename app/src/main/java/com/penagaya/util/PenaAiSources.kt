@@ -304,7 +304,14 @@ object PenaAiSources {
         return BANNED_AUTHORS.none { n.contains(it) }
     }
 
-    private val LATIN_READING = Regex("""[\p{IsLatin}\p{M} ʿʾ'’.-]+""")
+    // Pasangkan judul dengan pengarang; edisi atau pengarang lain tetap memakai metadata Arab.
+    private val catalogReadings = mapOf(
+        // Chester Beatty, A Handlist of the Arabic Manuscripts, vol. I.
+        ("حسن التنبه لما ورد في التشبه" to "نجم الدين الغزي") to
+            ("Ḥusn al-Tanabbuh limā Warada fī al-Tasyabbuh" to "Najm al-Dīn al-Ghazzī"),
+        // Alessandro Gori, p. 358 (Library of Congress, item 2021758906).
+        ("رياض الصالحين" to "النووي") to ("Riyāḍ al-ṣāliḥīn" to "al-Nawawī")
+    )
 
     data class KitabHit(
         val bookId: Int, val pageId: Int, val book: String, val author: String, val authorId: Int,
@@ -319,22 +326,9 @@ object PenaAiSources {
             if (vol.isNotBlank() && vol != "0") append(", juz $vol")
             if (page.isNotBlank() && page != "0") append(", hlm. $page")
         }
-        // Ejaan judul dan pengarang dicocokkan dengan katalog manuskrip Chester Beatty.
         val readerCitation: String get() {
-            if (book.trim() != "حسن التنبه لما ورد في التشبه" || author.trim() != "نجم الدين الغزي") return arabicCitation
-            return latinCitation("Najm al-Dīn al-Ghazzī", "Ḥusn al-Tanabbuh limā Warada fī al-Tasyabbuh")
-        }
-
-        internal fun checkedLatinCitation(row: JSONObject): String? {
-            if (row.optString("kitab") != book || row.optString("pengarang") != author) return null
-            fun reading(key: String, original: String): String? {
-                val value = row.optString(key).trim()
-                if (value.length !in 2..(original.length * 4 + 10)) return null
-                return value.takeIf { LATIN_READING.matches(it) && it.any(Char::isLetter) }
-            }
-            val title = reading("kitabLatin", book) ?: return null
-            val name = reading("pengarangLatin", author) ?: return null
-            return latinCitation(name, title)
+            val reading = catalogReadings[wordKey(book) to wordKey(author)] ?: return arabicCitation
+            return latinCitation(reading.second, reading.first)
         }
 
         private fun latinCitation(name: String, title: String) = buildString {
@@ -371,56 +365,24 @@ object PenaAiSources {
         .replace(Regex("""[ \t]{2,}"""), " ")
         .trim().trim(':', '،', '؛', ',', ';', '-', ' ').trim()
 
+    // Bandingkan kata berurutan; pertahankan posisi agar teks hasil berasal dari halaman asli.
+    private val quoteWord = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}ـ]*""")
+    private val vocalization = Regex("""[\p{M}ـ]""")
+    private fun comparisonWord(word: String) = word.replace(vocalization, "").replace('ٱ', 'ا')
+    private fun wordKey(text: String) = quoteWord.findAll(text).joinToString(" ") { comparisonWord(it.value) }
+    private val negators = setOf("لا", "لم", "لن", "ليس", "ما", "غير")
+
     internal fun locate(page: String, quote: String): String? {
-        val q = normalizeArabic(quote).split(' ').filter { it.isNotBlank() }
-        if (q.size < 3) return null
-        val toks = Regex("""\S+""").findAll(page).map { it to normalizeArabic(it.value).replace(" ", "") }
-            .filter { it.second.isNotBlank() }.toList()
-        if (toks.size < 3) return null
-        val w = toks.map { it.second }
-        var span: Pair<Int, Int>? = null
-        // 1) Awal & akhir kutipan cocok persis
-        val head = q.take(3); val tail = q.takeLast(3)
-        loop@ for (i in 0..(w.size - 3)) {
-            if (w[i] != head[0] || w[i + 1] != head[1] || w[i + 2] != head[2]) continue
-            val maxEnd = minOf(w.size - 1, i + (q.size * 3) / 2 + 6)
-            for (j in (i + 2)..maxEnd) {
-                if (w[j] == tail[2] && w[j - 1] == tail[1] && w[j - 2] == tail[0]) { span = i to j; break@loop }
-            }
+        val wanted = quoteWord.findAll(quote).map { comparisonWord(it.value) }.toList()
+        if (wanted.size < 3) return null
+        val tokens = quoteWord.findAll(page).toList()
+        val words = tokens.map { comparisonWord(it.value) }
+        for (i in 0..(words.size - wanted.size)) {
+            if (words.getOrNull(i - 1) in negators) continue
+            if (!wanted.indices.all { words[i + it] == wanted[it] }) continue
+            return page.substring(tokens[i].range.first, tokens[i + wanted.lastIndex].range.last + 1)
         }
-        // 2) Tidak persis (AI melompati/mengubah kata): cari jendela halaman yang paling mirip (≥ 70% kata sama)
-        if (span == null) {
-            val win = q.size + 4
-            var best = -1; var bestScore = 0
-            for (i in 0..maxOf(0, w.size - q.size)) {
-                val bag = w.subList(i, minOf(w.size, i + win)).groupingBy { it }.eachCount().toMutableMap()
-                var score = 0
-                for (x in q) { val c = bag[x] ?: 0; if (c > 0) { score++; bag[x] = c - 1 } }
-                if (score > bestScore) { bestScore = score; best = i }
-            }
-            if (best < 0 || bestScore * 10 < q.size * 7) return null
-            val end = minOf(w.size, best + win)
-            val firstSet = q.take(3).toSet(); val lastSet = q.takeLast(3).toSet()
-            val a = (best until end).firstOrNull { w[it] in firstSet } ?: best
-            val b = (end - 1 downTo a).firstOrNull { w[it] in lastSet } ?: (end - 1)
-            span = a to b
-        }
-        val (i, j) = span
-        var start = toks[i].first.range.first
-        var stop = toks[j].first.range.last + 1
-        // 3) Rapikan ke batas klausa TERDEKAT saja (paling jauh 4 kata), agar nukilan tetap sepadan
-        //    dengan bagian yang diterjemahkan AI — tidak menyeret kalimat lain yang tak diterjemahkan.
-        val marks = charArrayOf('.', '؟', '!', '،', '؛', ':', ',', ';', '\n')
-        fun words(t: String) = t.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
-        val back = page.lastIndexOfAny(marks, (start - 1).coerceAtLeast(0))
-        val before = if (back >= 0) page.substring(back + 1, start) else page.substring(0, start)
-        if (words(before) in 1..4) start = if (back >= 0) back + 1 else 0
-        if (stop > 0 && page[stop - 1] !in marks) {
-            val fwd = page.indexOfAny(marks, stop)
-            val after = if (fwd >= 0) page.substring(stop, fwd) else page.substring(stop)
-            if (words(after) <= 4) stop = if (fwd < 0) page.length else if (page[fwd] in ".؟!") fwd + 1 else fwd
-        }
-        return cleanQuote(page.substring(start, stop))
+        return null
     }
 
     private val translatedQuote = Regex(NUKIL_TAG.pattern + """(?:[ \t]*\r?\n[ \t]*Artinya:[ \t]*([^\r\n]+))?""")
@@ -474,7 +436,7 @@ object PenaAiSources {
             .replace(Regex("[ \\t]{2,}"), " ").trim()
 
     internal fun parseTurath(raw: String): List<KitabHit> {
-        val arr = JSONObject(raw).optJSONArray("data") ?: return emptyList()
+        val arr = JSONObject(raw).getJSONArray("data")
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
             val meta = runCatching { JSONObject(o.optString("meta")) }.getOrNull() ?: return@mapNotNull null
@@ -513,10 +475,11 @@ object PenaAiSources {
     /** Tahun wafat (Hijriah) pengarang dari Turath; 0 bila tidak tercatat/masih hidup. */
     private suspend fun deathYear(context: Context, authorId: Int): Int {
         authorDeath[authorId]?.let { return it }
-        val y = runCatching {
+        val y = try {
             val raw = get(context, listOf("https://api.turath.io/author?id=$authorId&ver=3"), "a_$authorId.json")
             arabicDigits(JSONObject(raw).optString("death")) ?: 0
-        }.getOrDefault(-1)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { -1 }
         if (y >= 0) authorDeath[authorId] = y
         return y
     }
@@ -559,13 +522,14 @@ object PenaAiSources {
         }
     }
 
-    suspend fun searchKitab(context: Context, query: String, catId: Int? = null): List<KitabHit> = coroutineScope {
+    suspend fun searchKitab(context: Context, query: String, catId: Int? = null, strict: Boolean = false): List<KitabHit> = coroutineScope {
         val q = URLEncoder.encode(query, "UTF-8")
         val cat = catId?.let { "&cat_id=$it" }.orEmpty()
         val raw = get(context, listOf("https://api.turath.io/search?q=$q&ver=3$cat"), "k_${catId ?: 0}_$q".take(120), persist = false)
         val hits = parseTurath(raw).take(16)
         val deaths = hits.map { it.authorId }.distinct()
             .map { id -> async { id to deathYear(context, id) } }.awaitAll().toMap()
+        if (strict && deaths.values.any { it < 0 }) throw java.io.IOException("Metadata pengarang belum dapat diperiksa")
         rank(hits.filter { h -> deaths[h.authorId]?.let { it >= 0 && authorOk(h.author, it) } ?: false })
     }
 
@@ -591,7 +555,7 @@ object PenaAiSources {
         val arr = JSONObject(raw).getJSONArray("quran")
         val list = (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
-            Triple(o.getInt("chapter"), o.getInt("verse"), normalizeArabic(o.getString("text")))
+            Triple(o.getInt("chapter"), o.getInt("verse"), wordKey(o.getString("text")))
         }
         quranIndex = list
         return list
@@ -599,17 +563,15 @@ object PenaAiSources {
 
     /** Bila [quote] adalah (potongan) ayat Al-Qur'an, kembalikan "surah:ayat"; selain itu null. */
     suspend fun ayahOf(context: Context, quote: String): String? {
-        val pr = probe(quote)
-        if (pr.split(' ').size < 3) return null
-        val idx = runCatching { quranIndex(context) }.getOrNull() ?: return null
-        // Ulama sering menyelipkan potongan ayat di tengah penjelasannya: baru dianggap ayat bila
-        // hampir seluruh kata kutipan (≥ 80%) berasal dari ayat itu (atau ayat sesudahnya)
-        val words = normalizeArabic(quote).split(' ').filter { it.isNotBlank() }
+        val key = wordKey(quote)
+        if (key.count { it == ' ' } < 2) return null
+        val idx = quranIndex(context)
+        val target = " $key "
         for ((i, v) in idx.withIndex()) {
-            if (!v.third.contains(pr)) continue
-            val pool = (v.third + " " + (idx.getOrNull(i + 1)?.third ?: "")).split(' ').toSet()
-            val inAyah = words.count { it in pool }
-            if (inAyah * 10 >= words.size * 8) return "${v.first}:${v.second}"
+            if (" ${v.third} ".contains(target)) return "${v.first}:${v.second}"
+            val next = idx.getOrNull(i + 1) ?: continue
+            if (next.first == v.first && " ${v.third} ${next.third} ".contains(target) &&
+                !(" ${next.third} ".contains(target))) return "${v.first}:${v.second}-${next.second}"
         }
         return null
     }
@@ -629,9 +591,9 @@ object PenaAiSources {
                 if (line.startsWith("(") && line.endsWith(")")) return@filter false // baris rujukan
                 val letters = line.count { it.isLetter() }
                 val arabic = line.count { it in '\u0600'..'\u06FF' }
-                letters > 0 && arabic * 10 >= letters * 7 && normalizeArabic(line).split(' ').count { it.length > 1 } >= 4
+                letters > 0 && arabic * 10 >= letters * 7 && wordKey(line).count { it == ' ' } >= 2
             }
-            .distinctBy { normalizeArabic(it) }
+            .distinctBy { wordKey(it) }
             .take(max)
 
     /** Potongan 5 kata dari tengah kutipan (bagian yang paling khas). */
@@ -642,35 +604,34 @@ object PenaAiSources {
         return w.subList(start, start + 5).joinToString(" ")
     }
 
-    data class QuoteCheck(val found: List<KitabHit>, val missing: List<String>)
+    data class QuoteCheck(
+        val found: List<KitabHit>, val missing: List<String>, val unavailable: List<String>
+    )
 
-    /**
-     * Periksa setiap kutipan Arab di [answer]: sudah ada di sumber yang dibaca ([known]) → aman;
-     * bila belum, cari di Turath (kitab umum dan kitab hadis). Yang ketemu ditambahkan sebagai rujukan,
-     * yang tidak ketemu dikembalikan sebagai [QuoteCheck.missing].
-     */
-    suspend fun verifyQuotes(context: Context, answer: String, known: List<String>): QuoteCheck = coroutineScope {
-        val knownNorm = known.map { normalizeArabic(it) }
-        val quotes = arabicQuotes(answer)
-        val results = quotes.map { q ->
-            async {
-                val pr = probe(q)
-                if (pr.isBlank() || knownNorm.any { it.contains(pr) }) return@async q to (true to null)
-                val hits = runCatching {
-                    val a = async { runCatching { searchKitab(context, pr) }.getOrDefault(emptyList()) }
-                    val b = async { runCatching { searchHadith(context, pr) }.getOrDefault(emptyList()) }
-                    rank(b.await() + a.await())
-                }.getOrDefault(emptyList())
-                val hit = hits.firstOrNull { normalizeArabic(it.full).contains(pr) }
-                q to ((hit != null) to hit)
+    private suspend fun verificationSearch(context: Context, query: String, category: Int?): List<KitabHit>? =
+        try { searchKitab(context, query, category, strict = true) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { null }
+
+    suspend fun verifyQuotes(context: Context, quotes: List<String>, known: List<String>): QuoteCheck {
+        val found = mutableListOf<KitabHit>()
+        val missing = mutableListOf<String>()
+        val unavailable = mutableListOf<String>()
+        for (quote in quotes) {
+            if (known.any { locate(it, quote) != null }) continue
+            val query = probe(quote)
+            val searches = coroutineScope {
+                listOf(null, CAT_SUNNAH).map { cat -> async { verificationSearch(context, query, cat) } }.awaitAll()
             }
-        }.awaitAll()
-        QuoteCheck(
-            found = results.mapNotNull { it.second.second }.distinctBy { it.bookId to it.pageId },
-            missing = results.filter { !it.second.first }.map { it.first }
-        )
+            val hit = rank(searches.filterNotNull().flatten()).firstOrNull { locate(it.full, quote) != null }
+            when {
+                hit != null -> found.add(hit)
+                searches.any { it == null } -> unavailable.add(quote)
+                else -> missing.add(quote)
+            }
+        }
+        return QuoteCheck(found.distinctBy { it.bookId to it.pageId }, missing, unavailable)
     }
-
 
     /** Laman utama rujukan: Maktabah Syamilah (ID buku & halaman sama dengan Turath). */
     fun shamelaUrl(bookId: Int, pageId: Int) = "https://shamela.ws/book/$bookId/$pageId"

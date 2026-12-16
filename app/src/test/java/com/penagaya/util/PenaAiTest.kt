@@ -183,9 +183,10 @@ class PenaAiTest {
 
     @Test fun nukilPresisiAwalAkhirKalimat() {
         val page = "بابٌ في الحسد. قال الإمام: الْحَسَدُ هُوَ تَمَنِّي زَوَالِ النِّعْمَةِ عَنِ الْمُنْعَمِ عَلَيْهِ، وَهُوَ حَرَامٌ بِالْإِجْمَاعِ. ثم ذكر الأدلة."
-        // AI memotong di tengah kalimat dan melompati kata → aplikasi mengambil kalimat utuh dari halaman
-        val got = PenaAiSources.locate(page, "تمني زوال النعمة عن المنعم وهو حرام")
-        assertEquals("الْحَسَدُ هُوَ تَمَنِّي زَوَالِ النِّعْمَةِ عَنِ الْمُنْعَمِ عَلَيْهِ، وَهُوَ حَرَامٌ بِالْإِجْمَاعِ.", got)
+        assertEquals(null, PenaAiSources.locate(page, "تمني زوال النعمة عن المنعم وهو حرام"))
+        assertEquals(null, PenaAiSources.locate("هذا الفعل لا يجوز في الصلاة", "هذا الفعل يجوز في الصلاة"))
+        assertEquals(null, PenaAiSources.locate("لا يجوز في الصلاة", "يجوز في الصلاة"))
+        assertEquals("تَمَنِّي زَوَالِ النِّعْمَةِ", PenaAiSources.locate(page, "تمني زوال النعمة"))
         // spasi keliru tanwin–alif di data mushaf
         assertEquals("قِيَٰمࣰا وَقُعُودࣰا", PenaAiSources.fixUthmani("قِيَٰمࣰ ا وَقُعُودࣰ ا"))
     }
@@ -211,5 +212,12 @@ class PenaAiTest {
         val quote = "{{NUKIL T1|قال أهل العلم}}\nArtinya: Para ahli ilmu berkata."
         assertTrue(PenaAiSources.hasRepeatedCitation(quote + "\n\n(Tafsir Al-Jalalain, QS. 3:190)"))
         assertTrue(!PenaAiSources.hasRepeatedCitation(quote + "\n\nPembahasan berikutnya."))
+    }
+
+    @Test fun rujukanLatinMemerlukanPasanganJudulDanPengarangKatalog() {
+        val hit = PenaAiSources.KitabHit(1, 2, "رياض الصالحين", "النووي", 3, "1", "20", "teks")
+        assertEquals("(al-Nawawī, Riyāḍ al-ṣāliḥīn, juz 1, hlm. 20)", hit.readerCitation)
+        val other = hit.copy(author = "مجهول")
+        assertEquals(other.arabicCitation, other.readerCitation)
     }
 }
