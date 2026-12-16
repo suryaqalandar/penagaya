@@ -442,7 +442,8 @@ object PenaAiSources {
     internal fun cleanIbarat(s: String): String =
         s.lines()
             // Penilaian Al-Albani yang disisipkan di sebagian cetakan kitab hadis (mis. "[حكم الألباني] : صحيح") dibuang
-            .filterNot { it.contains("الألباني") || it.contains("الالباني") }
+            // Catatan kaki penyunting Wahabi di sebagian cetakan (mis. ta'liq Bin Baz pada Fath al-Bari cetakan Salafiyah) juga dibuang
+            .filterNot { l -> listOf("الألباني", "الالباني", "ابن باز", "بن باز", "العثيمين", "الفوزان").any { l.contains(it) } }
             .joinToString("\n") { line ->
             line.replace(Regex("""^\s*(?:[(\[]?[0-9\u0660-\u0669]+[)\]]?\s*[-–—/.:]\s*)+"""), "").trimEnd()
         }.replace(Regex("\n{3,}"), "\n\n").trim()
