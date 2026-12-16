@@ -89,6 +89,8 @@ object PenaAi {
             - Jika dua rujukan sama masuk akal atau potongan riwayat tidak cukup, ajukan satu pertanyaan singkat.
             - Jawaban lama membantu memahami maksud pengguna; verifikasi kembali klaim agama terhadap sumber.
 
+            ${PenaKhutbah.RULE}
+
             PERTANYAAN LANJUTAN:
             - Bila pesan terakhir pengguna adalah pertanyaan lanjutan atas jawaban sebelumnya (misalnya meminta teks Arab pendapat ulama, dalil tambahan, penjelasan satu poin, atau ringkasan), jawab permintaan itu secara langsung dan tuntas.
             - Jangan mengulang atau menulis ulang artikel/jawaban sebelumnya, dan jangan membuat judul artikel baru kecuali diminta.
@@ -1121,7 +1123,7 @@ object PenaAi {
 
     /** Tahap 3 (setelah jawaban selesai): tambahkan daftar sumber yang dibaca. */
     fun finalize(answer: String, prepared: Prepared?): String {
-        val marked = answer.trimEnd()
+        val marked = PenaKhutbah.expand(answer).trimEnd()
         val p = prepared ?: return marked
         if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.nu.isEmpty()) return marked
         return buildString {

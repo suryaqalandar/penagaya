@@ -310,4 +310,11 @@ class PenaAiTest {
         assertEquals(null, PenaScopedEdit.target("Perbaiki kesimpulan hukumnya, sebenarnya boleh atau tidak?"))
         assertEquals(PenaScopedEdit.Part.TITLE, PenaScopedEdit.target("Ganti judulnya"))
     }
+
+    @Test fun penandaKhutbahDiisiTeksBaku() {
+        val t = PenaKhutbah.expand("Judul\n\nKHUTBAH PERTAMA\n{{KHUTBAH PEMBUKA I}}\nIsi\n{{KHUTBAH PENUTUP I}}\n\nKHUTBAH KEDUA\n{{KHUTBAH PEMBUKA II}}\nInti\n{{KHUTBAH PENUTUP II}}")
+        assertTrue(!PenaKhutbah.hasTags(t))
+        assertTrue(t.contains("أُوصِيكُمْ وَنَفْسِي بِتَقْوَى اللهِ") && t.contains("{{AYAT 33:56}}") && t.contains("اَللّٰهُمَّ اغْفِرْ لِلْمُؤْمِنِينَ"))
+        assertEquals(listOf("33:56", "16:90"), PenaAiSources.refsIn(t).map { it.key })
+    }
 }

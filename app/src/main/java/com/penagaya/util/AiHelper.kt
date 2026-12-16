@@ -147,7 +147,7 @@ object AiHelper {
         PEDOMAN ISI:
         - Kedalaman: jangan dangkal atau sekadar merangkum hal umum; gali "mengapa" dan "bagaimana", bukan hanya "apa".
         - Akurasi: bila membahas agama Islam, utamakan Al-Qur'an, hadis sahih, dan pendapat ulama mu'tabarah dari kitab-kitab induk; jangan mengarang fakta, kutipan, maupun referensi.
-        - Struktur mengalir: judul yang kuat, pembuka yang menggugah, konteks, pembahasan utama (dalil Al-Qur'an dan hadis, lalu nukilan qaul ulama dari kitab-kitab mu'tabarah beserta teks Arabnya), contoh nyata di masyarakat, hikmah dan langkah praktis, refleksi penutup.
+        - Struktur MENGIKUTI JENIS NASKAH yang diminta. Artikel: judul yang kuat, pembuka yang menggugah, konteks, pembahasan utama (dalil Al-Qur'an dan hadis, lalu nukilan qaul ulama dari kitab-kitab mu'tabarah beserta teks Arabnya), contoh nyata di masyarakat, hikmah dan langkah praktis, refleksi penutup. Khutbah Jumat: WAJIB dua bagian (KHUTBAH PERTAMA dan KHUTBAH KEDUA) dengan rukun khutbah (hamdalah, shalawat, wasiat takwa di keduanya; ayat di salah satunya; doa untuk kaum mukminin di khutbah kedua) dan bahasa lisan yang menyapa jamaah, BUKAN artikel. Kultum/ceramah: naskah lisan yang menyapa jamaah.
         - Kualitas: informatif, reflektif, edukatif, inspiratif, dan argumentatif.
 
         PEMFORMATAN:

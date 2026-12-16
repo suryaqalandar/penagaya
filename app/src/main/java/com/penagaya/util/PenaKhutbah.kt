@@ -1,0 +1,62 @@
+package com.penagaya.util
+
+/**
+ * Rukun khutbah Jumat (mazhab Syafi'i) yang berbahasa Arab dipasang aplikasi dari teks baku,
+ * bukan ditulis AI: hamdalah, syahadat, shalawat, wasiat takwa, ayat, dan doa untuk kaum mukminin.
+ * AI cukup menulis penanda {{KHUTBAH PEMBUKA I}} dan seterusnya; isi khutbah berbahasa Indonesia ditulis AI.
+ */
+object PenaKhutbah {
+    private val TAG = Regex("""\{\{\s*KHUTBAH\s+(PEMBUKA|PENUTUP)\s+(II|I|2|1)\s*\}\}""", RegexOption.IGNORE_CASE)
+
+    private val PEMBUKA_1 = """
+        اَلْحَمْدُ لِلّٰهِ نَحْمَدُهُ وَنَسْتَعِينُهُ وَنَسْتَغْفِرُهُ، وَنَعُوذُ بِاللهِ مِنْ شُرُورِ أَنْفُسِنَا وَمِنْ سَيِّئَاتِ أَعْمَالِنَا، مَنْ يَهْدِهِ اللهُ فَلَا مُضِلَّ لَهُ، وَمَنْ يُضْلِلْ فَلَا هَادِيَ لَهُ.
+        أَشْهَدُ أَنْ لَا إِلٰهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ سَيِّدَنَا مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ.
+        اَللّٰهُمَّ صَلِّ وَسَلِّمْ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ.
+        أَمَّا بَعْدُ، فَيَا عِبَادَ اللهِ، أُوصِيكُمْ وَنَفْسِي بِتَقْوَى اللهِ، فَقَدْ فَازَ الْمُتَّقُونَ.
+    """.trimIndent()
+
+    private val PENUTUP_1 = """
+        بَارَكَ اللهُ لِي وَلَكُمْ فِي الْقُرْآنِ الْعَظِيمِ، وَنَفَعَنِي وَإِيَّاكُمْ بِمَا فِيهِ مِنَ الْآيَاتِ وَالذِّكْرِ الْحَكِيمِ، وَتَقَبَّلَ مِنِّي وَمِنْكُمْ تِلَاوَتَهُ، إِنَّهُ هُوَ السَّمِيعُ الْعَلِيمُ.
+        أَقُولُ قَوْلِي هٰذَا وَأَسْتَغْفِرُ اللهَ الْعَظِيمَ لِي وَلَكُمْ وَلِسَائِرِ الْمُسْلِمِينَ وَالْمُسْلِمَاتِ، فَاسْتَغْفِرُوهُ إِنَّهُ هُوَ الْغَفُورُ الرَّحِيمُ.
+    """.trimIndent()
+
+    private val PEMBUKA_2 = """
+        اَلْحَمْدُ لِلّٰهِ عَلَى إِحْسَانِهِ، وَالشُّكْرُ لَهُ عَلَى تَوْفِيقِهِ وَامْتِنَانِهِ، وَأَشْهَدُ أَنْ لَا إِلٰهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ تَعْظِيمًا لِشَأْنِهِ، وَأَشْهَدُ أَنَّ سَيِّدَنَا مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ الدَّاعِي إِلَى رِضْوَانِهِ.
+        اَللّٰهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِهِ وَأَصْحَابِهِ وَسَلِّمْ تَسْلِيمًا كَثِيرًا.
+        أَمَّا بَعْدُ، فَيَا أَيُّهَا النَّاسُ، اتَّقُوا اللهَ فِيمَا أَمَرَ، وَانْتَهُوا عَمَّا نَهَى عَنْهُ وَزَجَرَ.
+    """.trimIndent()
+
+    private val PENUTUP_2 = """
+        وَاعْلَمُوا أَنَّ اللهَ أَمَرَكُمْ بِأَمْرٍ بَدَأَ فِيهِ بِنَفْسِهِ، وَثَنَّى بِمَلَائِكَتِهِ الْمُسَبِّحَةِ بِقُدْسِهِ، فَقَالَ تَعَالَى:
+        {{AYAT 33:56}}
+        اَللّٰهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِ سَيِّدِنَا مُحَمَّدٍ، كَمَا صَلَّيْتَ عَلَى سَيِّدِنَا إِبْرَاهِيمَ وَعَلَى آلِ سَيِّدِنَا إِبْرَاهِيمَ، وَبَارِكْ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِ سَيِّدِنَا مُحَمَّدٍ، كَمَا بَارَكْتَ عَلَى سَيِّدِنَا إِبْرَاهِيمَ وَعَلَى آلِ سَيِّدِنَا إِبْرَاهِيمَ، فِي الْعَالَمِينَ إِنَّكَ حَمِيدٌ مَجِيدٌ.
+        وَارْضَ اللّٰهُمَّ عَنِ الْخُلَفَاءِ الرَّاشِدِينَ، سَادَاتِنَا أَبِي بَكْرٍ وَعُمَرَ وَعُثْمَانَ وَعَلِيٍّ، وَعَنْ سَائِرِ الصَّحَابَةِ وَالتَّابِعِينَ وَتَابِعِي التَّابِعِينَ لَهُمْ بِإِحْسَانٍ إِلَى يَوْمِ الدِّينِ.
+        اَللّٰهُمَّ اغْفِرْ لِلْمُؤْمِنِينَ وَالْمُؤْمِنَاتِ، وَالْمُسْلِمِينَ وَالْمُسْلِمَاتِ، الْأَحْيَاءِ مِنْهُمْ وَالْأَمْوَاتِ، إِنَّكَ سَمِيعٌ قَرِيبٌ مُجِيبُ الدَّعَوَاتِ.
+        اَللّٰهُمَّ ادْفَعْ عَنَّا الْبَلَاءَ وَالْوَبَاءَ وَالزَّلَازِلَ وَالْمِحَنَ، وَسُوءَ الْفِتْنَةِ مَا ظَهَرَ مِنْهَا وَمَا بَطَنَ، عَنْ بَلَدِنَا إِنْدُونِيسِيَّا خَاصَّةً وَعَنْ سَائِرِ بُلْدَانِ الْمُسْلِمِينَ عَامَّةً، يَا رَبَّ الْعَالَمِينَ.
+        رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ.
+        عِبَادَ اللهِ،
+        {{AYAT 16:90}}
+        فَاذْكُرُوا اللهَ الْعَظِيمَ يَذْكُرْكُمْ، وَاشْكُرُوهُ عَلَى نِعَمِهِ يَزِدْكُمْ، وَلَذِكْرُ اللهِ أَكْبَرُ.
+    """.trimIndent()
+
+    fun hasTags(text: String) = TAG.containsMatchIn(text)
+
+    /** Ganti penanda khutbah dengan teks Arab bakunya (penanda ayat di dalamnya diisi dari mushaf seperti biasa). */
+    fun expand(text: String): String = TAG.replace(text) { m ->
+        val second = m.groupValues[2] == "II" || m.groupValues[2] == "2"
+        when (m.groupValues[1].uppercase()) {
+            "PEMBUKA" -> if (second) PEMBUKA_2 else PEMBUKA_1
+            else -> if (second) PENUTUP_2 else PENUTUP_1
+        }
+    }
+
+    const val RULE = """KHUTBAH JUMAT (WAJIB diikuti bila diminta khutbah Jumat, atau "khutbah pertama dan kedua"):
+- Ini NASKAH KHUTBAH yang dibacakan khatib di mimbar, BUKAN artikel. Jangan memakai struktur artikel (judul bagian seperti "Pendahuluan", "Pendapat Para Ulama", "Kesimpulan"), jangan menulis seperti esai.
+- Baris pertama: judul khutbah. Lalu dua bagian berlabel persis: "KHUTBAH PERTAMA" dan "KHUTBAH KEDUA".
+- Rukun khutbah (mazhab Syafi'i): hamdalah, shalawat, dan wasiat takwa di kedua khutbah; membaca ayat di salah satunya (letakkan di khutbah pertama); doa untuk kaum mukminin di khutbah kedua. Bagian Arab rukun ini DIPASANG APLIKASI, jadi JANGAN menulis sendiri teks Arab mukadimah, shalawat, atau doa penutup. Tulis penanda pada barisnya sendiri:
+  KHUTBAH PERTAMA: {{KHUTBAH PEMBUKA I}} → isi khutbah → {{KHUTBAH PENUTUP I}}
+  KHUTBAH KEDUA: {{KHUTBAH PEMBUKA II}} → isi singkat → {{KHUTBAH PENUTUP II}}
+- Khutbah pertama: sapaan jamaah ("Ma'asyiral muslimin rahimakumullah," / "Jamaah Jumat yang dirahmati Allah,"), ajakan takwa, lalu satu gagasan utama yang runtut dengan dalil ({{AYAT}}, hadis, dan nukilan qaul ulama sesuai aturan penanda), kalimat lisan yang mudah didengar, contoh nyata, dan ajakan amal. Panjang wajar dibaca 10–15 menit.
+- Khutbah kedua: singkat (1–2 paragraf), mengulang inti pesan dan wasiat takwa dalam bahasa Indonesia, lalu penanda penutup kedua (shalawat dan doa).
+- Untuk kultum atau ceramah: tetap naskah lisan dengan sapaan jamaah, bukan artikel."""
+}
