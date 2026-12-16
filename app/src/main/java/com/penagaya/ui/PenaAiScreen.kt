@@ -35,12 +35,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
@@ -591,93 +591,125 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
         try { text = S.tafsir(context, edition.slug, ref.surah, ayah).ifBlank { "(Tafsir untuk ayat ini tidak tersedia pada kitab ini.)" } }
         catch (e: Exception) { failed = "Tafsir gagal dimuat. Periksa internet lalu coba lagi." }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-        shape = RoundedCornerShape(26.dp),
-        title = {
-            Column {
-                Text("Tafsir", fontSize = 12.sp, color = penaAccent(isDarkTheme), fontWeight = FontWeight.SemiBold)
-                Text("QS. ${S.SURAH[ref.surah - 1]} [${ref.surah}]: $ayah", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
-        },
-        text = {
-            Column {
-                if (refs.size > 1 || ref.from != ref.to) {
-                    Text("Ayat", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)
-                    Spacer(Modifier.height(4.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        refs.forEach { r ->
-                            (r.from..r.to).forEach { a ->
-                                val sel = r == ref && a == ayah
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (sel) PenaGreen else Color.Transparent,
-                                    modifier = Modifier.border(1.dp, PenaGreen, RoundedCornerShape(12.dp)).clickable { ref = r; ayah = a }
-                                ) { Text("${r.surah}:$a", fontSize = 12.sp, color = if (sel) Color.White else penaAccent(isDarkTheme), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
-                Text("Kitab tafsir", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)
-                Spacer(Modifier.height(4.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    S.TAFSIR.forEach { e ->
-                        val sel = e == edition
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (sel) PenaGreen else Color.Transparent,
-                            modifier = Modifier.border(1.dp, PenaGreen.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).clickable { edition = e }
-                        ) { Text(e.name.removePrefix("Tafsir "), fontSize = 12.sp, maxLines = 1, softWrap = false, color = if (sel) Color.White else penaAccent(isDarkTheme), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier.heightIn(min = 160.dp, max = 420.dp).fillMaxWidth()
-                        .background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC), RoundedCornerShape(14.dp))
-                        .padding(12.dp)
-                ) {
-                    when {
-                        failed != null -> Text(failed!!, color = Color(0xFFDC2626), fontSize = 13.sp)
-                        text == null -> CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.Center), color = penaAccent(isDarkTheme))
-                        else -> androidx.compose.foundation.lazy.LazyColumn {
-                            item {
-                                SelectionContainer {
-                                    if (edition.arabic) {
-                                        androidx.compose.runtime.CompositionLocalProvider(
-                                            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-                                        ) {
-                                            Text(
-                                                text!!, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 17.sp, lineHeight = 32.sp,
-                                                textAlign = androidx.compose.ui.text.style.TextAlign.Start, modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-                                    } else Text(text!!, fontSize = 14.sp, lineHeight = 21.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text("Sumber: ${edition.name}", fontSize = 11.sp, color = Color.Gray)
-            }
-        },
-        confirmButton = {
-            Row {
-                val t = text
-                if (t != null) TextButton(onClick = {
+    val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    PenaPage(
+        title = "Tafsir QS. ${S.SURAH[ref.surah - 1]}: $ayah", subtitle = edition.name, isDarkTheme = isDarkTheme, onClose = onDismiss,
+        actions = {
+            text?.let { t ->
+                PageAction(Icons.Default.ContentCopy, "Salin tafsir", textColor) {
                     copy(context, "${edition.name}, ${S.SURAH[ref.surah - 1]} [${ref.surah}]: $ayah\n\n$t")
-                }) { Text("Salin") }
-                S.tafsirUrl(edition.slug, ref.surah, ayah)?.let { link ->
-                    TextButton(onClick = {
-                        openSourceInBrowser(context, link)
-                    }) { Text("Sumber ↗") }
                 }
-                TextButton(onClick = onDismiss) { Text("Tutup") }
+            }
+            S.tafsirUrl(edition.slug, ref.surah, ayah)?.let { link ->
+                PageAction(Icons.Default.OpenInBrowser, "Buka sumber tafsir", textColor) { openSourceInBrowser(context, link) }
             }
         }
-    )
+    ) {
+        if (refs.size > 1 || ref.from != ref.to) {
+            ChoiceRow(refs.flatMap { r -> (r.from..r.to).map { a -> r to a } }, { (r, a) -> r == ref && a == ayah }, { (r, a) -> "Ayat ${r.surah}:$a" }, isDarkTheme) { (r, a) -> ref = r; ayah = a }
+            Spacer(Modifier.height(8.dp))
+        }
+        ChoiceRow(S.TAFSIR, { it == edition }, { it.name.removePrefix("Tafsir ") }, isDarkTheme) { edition = it }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                failed != null -> Text(failed!!, color = subColor, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
+                text == null -> LoadingNote("Memuat tafsir…", isDarkTheme, subColor, Modifier.align(Alignment.Center))
+                else -> SelectionContainer {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
+                        if (edition.arabic) androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+                        ) {
+                            Text(text!!, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 20.sp, lineHeight = 38.sp, color = textColor,
+                                textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
+                        } else Text(text!!, fontSize = 15.5.sp, lineHeight = 25.sp, color = textColor)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Halaman penuh di atas obrolan (sumber web, tafsir): judul, keterangan, dan paling banyak dua tombol. Ditutup dengan tombol kembali HP. */
+@Composable
+private fun PenaPage(
+    title: String, subtitle: String, isDarkTheme: Boolean, onClose: () -> Unit, arabicTitle: Boolean = false,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD)
+    val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        DialogStatusBar(isDarkTheme)
+        Surface(Modifier.fillMaxSize(), color = bg) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(letterSpacing = 0.sp)
+            ) {
+                Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                title, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontFamily = if (arabicTitle) com.penagaya.util.ArabicText.amiri else null,
+                                fontSize = if (arabicTitle) 18.sp else 17.sp, lineHeight = if (arabicTitle) 27.sp else 23.sp,
+                                fontWeight = if (arabicTitle) FontWeight.Bold else FontWeight.SemiBold
+                            )
+                            Text(subtitle, fontSize = 13.sp, color = subColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        actions()
+                    }
+                    content()
+                }
+            }
+        }
+    }
+}
+
+/** Ikon jam/baterai di jendela dialog mengikuti tema. */
+@Composable
+internal fun DialogStatusBar(isDarkTheme: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let {
+            androidx.core.view.WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !isDarkTheme
+        }
+    }
+}
+
+@Composable
+private fun PageAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun LoadingNote(text: String, isDarkTheme: Boolean, subColor: Color, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(Modifier.size(28.dp), color = penaAccent(isDarkTheme), strokeWidth = 2.5.dp)
+        Text(text, fontSize = 14.sp, color = subColor, modifier = Modifier.padding(top = 14.dp))
+    }
+}
+
+/** Pilihan berjajar yang bisa digeser ke samping. */
+@Composable
+private fun <T> ChoiceRow(items: List<T>, selected: (T) -> Boolean, label: (T) -> String, isDarkTheme: Boolean, onPick: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEach { x ->
+            val on = selected(x)
+            Box(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) PenaGreen else penaSoft(isDarkTheme)).clickable { onPick(x) }
+                    .heightIn(min = 40.dp).padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(label(x), fontSize = 14.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) Color.White else if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF334155))
+            }
+        }
+    }
 }
 
 /** Logo resmi Pena AI. */
@@ -707,19 +739,6 @@ private fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         Spacer(Modifier.width(6.dp))
         Text(label, fontSize = 13.sp, color = tint, maxLines = 1, softWrap = false)
     }
-}
-
-/** Tombol bulat lembut di bilah atas. */
-@Composable
-private fun HeaderButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, isDarkTheme: Boolean, tint: Color, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp)) }
 }
 
 /** Pengaturan kunci API: tiga baris ringkas (Claude → Gemini → ChatGPT); ketuk baris untuk mengisi. */
@@ -1268,10 +1287,10 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
     var failed by remember(url) { mutableStateOf(!valid) }
     var attempt by remember(url) { mutableStateOf(0) }
     var autoRetries by remember(url) { mutableStateOf(0) }
-    val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    var web by remember(url) { mutableStateOf<android.webkit.WebView?>(null) }
+    var canGoBack by remember(url) { mutableStateOf(false) }
     val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
     val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-    val border = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
     // Situs cadangan untuk laman yang gagal: Syamilah ↔ Turath
     val backup = remember(current) {
         com.penagaya.util.PenaAiSources.bookRef(current)?.let { (b, pg) ->
@@ -1287,48 +1306,25 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
         }
     }
 
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Surface(Modifier.fillMaxSize(), color = bg) {
-            Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali ke daftar sumber", tint = textColor)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        if (item.arabic) {
-                            androidx.compose.runtime.CompositionLocalProvider(
-                                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-                            ) {
-                                Text(item.title, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 16.sp, lineHeight = 24.sp,
-                                    color = textColor, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth())
-                            }
-                        } else Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = textColor, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Text(
-                            listOf(siteName(current), item.detail).filter { it.isNotBlank() }.joinToString(" · "),
-                            fontSize = 11.sp, color = subColor, maxLines = 1
-                        )
-                    }
-                    if (valid) HeaderButton(Icons.Default.Share, "Bagikan tautan", isDarkTheme, textColor) {
-                        val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, current) }
-                        runCatching { context.startActivity(Intent.createChooser(i, "Bagikan tautan sumber").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    if (valid) TextButton(onClick = { openSourceInBrowser(context, current) }) {
-                        Text("Peramban", color = penaAccent(isDarkTheme), fontWeight = FontWeight.SemiBold)
-                    }
+    PenaPage(
+        title = item.title, arabicTitle = item.arabic, isDarkTheme = isDarkTheme, onClose = onClose,
+        subtitle = listOf(siteName(current), item.detail).filter { it.isNotBlank() }.joinToString(" · "),
+        actions = {
+            if (valid) {
+                PageAction(Icons.Default.Share, "Bagikan tautan", textColor) {
+                    val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, current) }
+                    runCatching { context.startActivity(Intent.createChooser(i, "Bagikan tautan sumber").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
-                Text(current, Modifier.padding(horizontal = 16.dp), fontSize = 10.sp, color = subColor, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
+                PageAction(Icons.Default.OpenInBrowser, "Buka di peramban", textColor) { openSourceInBrowser(context, current) }
+            }
+        }
+    ) {
+                // Tombol kembali HP: mundur dulu di dalam situs, lalu kembali ke daftar sumber
+                BackHandler(enabled = canGoBack && !failed) { web?.goBack() }
                 if (!failed && progress in 0..99) androidx.compose.material3.LinearProgressIndicator(
                     progress = { (progress.coerceAtLeast(8)) / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp),
                     color = penaAccent(isDarkTheme), trackColor = Color.Transparent
-                ) else Box(Modifier.fillMaxWidth().height(2.dp).background(border))
+                ) else Box(Modifier.fillMaxWidth().height(2.dp).background(penaSoft(isDarkTheme)))
                 if (failed && (autoRetries >= 2 || !valid)) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.height(32.dp))
@@ -1337,11 +1333,11 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Default.ErrorOutline, null, tint = Color(0xFFF59E0B)) }
                         Spacer(Modifier.height(12.dp))
-                        Text("Halaman sumber gagal dimuat.", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                        Text("Halaman belum bisa dibuka", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = textColor)
                         Text(
                             "Biasanya karena sinyal sedang lemah atau situsnya sibuk. Rujukannya tetap ada; coba lagi atau buka lewat situs lain.",
-                            fontSize = 13.sp, color = subColor, lineHeight = 19.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp)
+                            fontSize = 15.sp, color = subColor, lineHeight = 22.sp,
+                            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)
                         )
                         Spacer(Modifier.height(18.dp))
                         if (valid) Button(
@@ -1359,8 +1355,9 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
                         if (valid) TextButton(onClick = { openSourceInBrowser(context, current) }) { Text("Buka di peramban", color = subColor) }
                     }
                 } else if (!failed) androidx.compose.runtime.key(current, attempt) {
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
                     androidx.compose.ui.viewinterop.AndroidView(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             android.webkit.WebView(ctx).apply {
                                 settings.allowFileAccess = false
@@ -1369,6 +1366,9 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
                                 settings.domStorageEnabled = true
                                 settings.loadWithOverviewMode = true
                                 settings.useWideViewPort = true
+                                // Bisa dicubit untuk memperbesar tulisan Arab
+                                settings.builtInZoomControls = true
+                                settings.displayZoomControls = false
                                 settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
                                 // Tampil seperti Chrome biasa (sebagian situs memperlambat/menolak penanda "wv")
                                 settings.userAgentString = settings.userAgentString.replace("; wv", "")
@@ -1380,26 +1380,28 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
                                         request: android.webkit.WebResourceRequest): Boolean =
                                         request.url.scheme !in listOf("https", "http")
                                     override fun onPageFinished(view: android.webkit.WebView, address: String) { progress = 100 }
+                                    override fun doUpdateVisitedHistory(view: android.webkit.WebView, address: String?, isReload: Boolean) { canGoBack = view.canGoBack() }
                                     override fun onReceivedError(view: android.webkit.WebView,
                                         request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
                                         // Hanya gangguan jaringan pada laman utama yang dianggap gagal
                                         if (request.isForMainFrame) failed = true
                                     }
                                 }
+                                web = this
                                 loadUrl(current)
                             }
                         },
-                        onRelease = { it.stopLoading(); it.destroy() },
+                        onRelease = { if (web === it) { web = null; canGoBack = false }; it.stopLoading(); it.destroy() },
                         update = {}
                     )
-                } else {
-                    Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.size(26.dp), color = penaAccent(isDarkTheme), strokeWidth = 2.5.dp)
-                        Text("Menyambung ulang…", fontSize = 12.sp, color = subColor, modifier = Modifier.padding(top = 10.dp))
+                    // Sebelum isi situs tampil: keterangan memuat, bukan layar kosong
+                    if (progress < 40) Box(Modifier.fillMaxSize().background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD)), contentAlignment = Alignment.Center) {
+                        LoadingNote("Membuka ${siteName(current)}…", isDarkTheme, subColor)
                     }
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { LoadingNote("Menyambung ulang…", isDarkTheme, subColor) }
                 }
-            }
-        }
     }
 }
 

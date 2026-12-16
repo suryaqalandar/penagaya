@@ -75,7 +75,7 @@ private val UjiRed = Color(0xFFDC2626)
 fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD)
     val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
     val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
     val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
@@ -114,14 +114,20 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
         }
     }
 
-    Dialog(onDismissRequest = { if (!running) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = {
+            if (!running) onDismiss()
+            else Toast.makeText(context, "Uji masih berjalan. Ketuk Hentikan dulu bila ingin keluar.", Toast.LENGTH_SHORT).show()
+        },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        DialogStatusBar(isDarkTheme)
         Column(Modifier.fillMaxSize().background(bg).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Uji Mutu Pena AI", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = textColor)
-                    Text("${PenaUji.CASES.size} soal tetap · dinilai otomatis", fontSize = 12.sp, color = subColor)
+                    Text("Uji mutu", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                    Text("${PenaUji.CASES.size} soal tetap · dinilai otomatis", fontSize = 13.sp, color = subColor)
                 }
-                IconButton(onClick = { job?.cancel(); onDismiss() }) { Icon(Icons.Default.Close, "Tutup", tint = textColor) }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(border))
 

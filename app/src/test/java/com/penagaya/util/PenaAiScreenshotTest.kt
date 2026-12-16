@@ -58,6 +58,9 @@ class PenaAiScreenshotTest {
         • Tafsir Al-Jalalain atas QS. Al-Baqarah [2]: 153
     """.trimIndent()
 
+    /** Tafsir al-Jalalain atas QS. Al-Baqarah: 153, dari data yang sama dengan aplikasi. */
+    private val TAFSIR_CONTOH = "﴿يا أيّها الَّذِينَ آمَنُوا اسْتَعِينُوا﴾ عَلى الآخِرَة ﴿بِالصَّبْرِ﴾ عَلى الطّاعَة والبَلاء ﴿والصَّلاة﴾ خَصَّها بِالذِّكْرِ لِتَكَرُّرِها وعِظَمها ﴿إنّ اللَّه مَعَ الصّابِرِينَ﴾ بِالعَوْنِ"
+
     @Before fun siapkan() = runBlocking {
         PenaAi.Store.clear(context)
         AiPreferences.saveKey(context, PenaAi.Provider.GEMINI, "")
@@ -152,9 +155,39 @@ class PenaAiScreenshotTest {
         simpan("3_obrolan")
         rule.onNodeWithText("Salin").assertExists(); rule.onNodeWithText("Ulangi").assertExists()
         rule.onNodeWithText("Lihat sumber (2)").performClick(); tunggu(); simpan("4_sumber")
+        rule.onNode(hasText("Buka kitab ↗"), useUnmergedTree = true).performClick(); tunggu()
+        rule.onNodeWithText("Membuka Maktabah Syamilah…").assertIsDisplayed()
+        listOf("Bagikan tautan", "Buka di peramban").forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
+        simpan("16_web")
+        kembaliDialog()
         rule.onNodeWithContentDescription("Tutup").performClick(); tunggu()
         rule.onNodeWithContentDescription("Obrolan baru").performClick(); tunggu()
         rule.onNodeWithText("ada yang bisa dibantu?", substring = true).assertIsDisplayed()
+    }
+
+    private fun kembaliDialog() {
+        rule.runOnIdle { (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        tunggu()
+    }
+
+    @Test fun halamanUjiMutu() {
+        isi(); tampilkan(); bukaPanel(); rule.onNodeWithText("Uji mutu").performClick(); tunggu()
+        rule.onNodeWithText("Mulai uji (30 soal)").assertIsDisplayed(); simpan("17_uji")
+        kembaliDialog()
+        rule.onAllNodesWithText("Mulai uji (30 soal)").assertCountEquals(0)
+    }
+
+    @Test fun halamanTafsir() {
+        isi()
+        // Tafsir contoh ditaruh di cache agar tidak bergantung internet
+        File(context.cacheDir, "pena_ai_sumber").mkdirs()
+        File(context.cacheDir, "pena_ai_sumber/t_ar-tafsir-al-jalalayn_2_153.json").writeText(org.json.JSONObject().put("text", TAFSIR_CONTOH).toString())
+        PenaAi.Store.save(context, PenaAi.Conversation("t", "Ayat tentang sabar", System.currentTimeMillis() + 1000,
+            listOf(PenaAi.Message("user", "Ayat tentang sabar"), PenaAi.Message("model", "Allah memerintahkan sabar dan shalat.\n\n{{AYAT 2:153}}"))))
+        tampilkan(); bukaPanel(); rule.onNodeWithText("Ayat tentang sabar").performClick(); tunggu()
+        rule.onNodeWithText("Tafsir").performScrollTo().performClick(); tunggu()
+        rule.onNodeWithText("Tafsir QS. Al-Baqarah: 153").assertIsDisplayed()
+        simpan("18_tafsir")
     }
 
     @Test fun mengetikMengaktifkanTombolKirim() {

@@ -38,13 +38,15 @@ class PenaAiSourceLinksTest {
         }
         compose.onNodeWithText("Lihat sumber (8)").performScrollTo().performTouchInput { click() }
         fun openReader(url: String) {
-            compose.onNodeWithText(url).assertIsDisplayed()
+            compose.onNodeWithText(if ("turath" in url) "Membuka Turath…" else "Membuka Maktabah Syamilah…").assertIsDisplayed()
             compose.runOnIdle {
                 val dialog = ShadowDialog.getLatestDialog()
                 val webView = (dialog.window!!.decorView as android.view.ViewGroup).descendants.filterIsInstance<WebView>().single()
                 assertEquals(url, shadowOf(webView).lastLoadedUrl)
             }
-            compose.onNodeWithContentDescription("Kembali ke daftar sumber").performTouchInput { click() }
+            // Tanpa panah kembali: tombol kembali HP membawa pengguna ke daftar sumber
+            compose.runOnIdle { (ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
         }
         for ((index, source) in sources.withIndex()) {
             compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToIndex(index)
