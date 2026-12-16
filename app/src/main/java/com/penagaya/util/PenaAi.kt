@@ -864,6 +864,20 @@ object PenaAi {
         $question
     """.trimIndent()
 
+    /**
+     * Tahap kerja untuk pengguna: cukup "Berpikir", "Menulis", "Memeriksa", atau "Menyunting". Rincian teknis
+     * (dalil, kitab, situs, penyedia AI) hanya tampil di uji mutu.
+     */
+    fun simpleStage(stage: String?): String {
+        val s = stage.orEmpty().lowercase()
+        return when {
+            listOf("memeriksa", "menelusuri", "sumber sibuk", "menyempurnakan", "memperbaiki", "melengkapi", "mengganti", "merevisi", "membetulkan", "merapikan").any { it in s } -> "Memeriksa jawaban…"
+            "menyunting" in s -> "Menyunting…"
+            "menulis" in s -> "Menulis…"
+            else -> "Berpikir…"
+        }
+    }
+
     /** Petunjuk bila sumber kitab gagal diambil: jangan menulis penanda nukilan. */
     const val NO_SOURCE_RULE = "CATATAN APLIKASI: sumber kitab untuk pertanyaan ini belum berhasil diambil, jadi tidak ada SUMBER TERVERIFIKASI. Jangan menulis penanda NUKIL atau penanda lain. Tulis teks Arab hanya yang kamu yakin redaksinya persis; aplikasi akan memeriksanya ke kitab."
 

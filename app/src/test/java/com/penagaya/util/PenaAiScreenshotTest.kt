@@ -170,6 +170,20 @@ class PenaAiScreenshotTest {
         tunggu()
     }
 
+    @Test fun tahapKerjaSederhana() {
+        rule.setContent {
+            PenagayaTheme(darkTheme = false, forceFontDark = false) {
+                androidx.compose.foundation.layout.Column {
+                    listOf("Merencanakan dalil…", "Menulis jawaban (Gemini)…", "Memeriksa kutipan di kitab…").forEach { com.penagaya.ui.ThinkingLine(it, false) }
+                }
+                com.penagaya.ui.PenaWritingDialog(false, "Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online…", "", null, {}, {})
+            }
+        }
+        rule.waitForIdle()
+        listOf("dalil", "kitab", "NU Online", "Gemini", "mushaf").forEach { rule.onAllNodesWithText(it, substring = true, ignoreCase = true).assertCountEquals(0) }
+        simpan("19_berpikir")
+    }
+
     @Test fun halamanUjiMutu() {
         isi(); tampilkan(); bukaPanel(); rule.onNodeWithText("Uji mutu").performClick(); tunggu()
         rule.onNodeWithText("Mulai uji (30 soal)").assertIsDisplayed(); simpan("17_uji")

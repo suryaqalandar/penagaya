@@ -105,7 +105,9 @@ import com.penagaya.data.AiPreferences
 import com.penagaya.util.MarkdownUtils
 import com.penagaya.util.PenaAi
 import com.penagaya.util.PenaAiUsage
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -447,11 +449,7 @@ fun PenaAiScreen(
                                 )
                             }
                         }
-                        if (isLive) Row(Modifier.padding(top = if (m.text.isEmpty()) 2.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
-                            Spacer(Modifier.width(10.dp))
-                            Text(stage ?: "Menulis jawaban…", fontSize = 14.sp, color = subColor)
-                        }
+                        if (isLive) ThinkingLine(stage, isDarkTheme, Modifier.padding(top = if (m.text.isEmpty()) 2.dp else 14.dp))
                         if (sources.isNotEmpty()) SourcesCard(sources, isDarkTheme, textColor, subColor, border)
                         if (!isLive && m.text.isNotEmpty()) {
                             Row(
@@ -573,6 +571,23 @@ fun PenaAiScreen(
             },
             confirmButton = { TextButton(onClick = { showKeyDialog = false }) { Text("Selesai", color = accent, fontWeight = FontWeight.SemiBold) } }
         )
+    }
+}
+
+/** Tanda Pena AI sedang bekerja: logo berdenyut pelan dan satu kata kerja sederhana. */
+@Composable
+internal fun ThinkingLine(stage: String?, isDarkTheme: Boolean, modifier: Modifier = Modifier) {
+    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "pena")
+    val alpha by pulse.animateFloat(
+        initialValue = 1f, targetValue = 0.35f, label = "denyut",
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse
+        )
+    )
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        PenaLogo(Modifier.size(22.dp).graphicsLayer { this.alpha = alpha }, bright = isDarkTheme)
+        Spacer(Modifier.width(10.dp))
+        Text(PenaAi.simpleStage(stage), fontSize = 15.sp, color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B))
     }
 }
 
@@ -1550,12 +1565,11 @@ fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, err
     val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
     val border = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
     val red = Color(0xFFDC2626)
-    val provider = stage?.let { Regex("""\(([^)]+)\)""").find(it)?.groupValues?.get(1) }?.removePrefix("untuk ")
+    val label = PenaAi.simpleStage(stage)
     val step = when {
-        stage == null -> if (preview.isBlank()) 0 else 2
-        stage.contains("Merencanakan") -> 0
-        stage.contains("Mengambil") || stage.contains("mencari") -> 1
-        else -> 2
+        label.startsWith("Memeriksa") -> 2
+        label.startsWith("Menulis") || (stage == null && preview.isNotBlank()) -> 1
+        else -> 0
     }
     val shown = remember(preview) { com.penagaya.util.PenaAiSources.expand(preview).let { PenaAi.withoutSources(it) } }
     val words = remember(shown) { shown.split(Regex("\\s+")).count { it.isNotBlank() } }
@@ -1587,7 +1601,7 @@ fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, err
                         )
                         Text(
                             if (error != null) "Naskah belum ditempel ke catatan"
-                            else listOfNotNull(provider, "Naskah ditempel otomatis setelah selesai").joinToString(" · "),
+                            else "Naskah ditempel otomatis setelah selesai",
                             fontSize = 12.sp, color = subColor, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
@@ -1604,7 +1618,7 @@ fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, err
                 }
                 // Tahapan
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    listOf("Rencana dalil", "Ambil sumber", "Menulis").forEachIndexed { i, label ->
+                    listOf("Berpikir", "Menulis", "Memeriksa").forEachIndexed { i, label ->
                         val done = i < step; val now = i == step
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -1639,7 +1653,7 @@ fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, err
                     if (shown.isBlank()) {
                         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                when (step) { 0 -> "Merencanakan ayat, hadis, dan kitab…"; 1 -> "Mengambil ayat dari mushaf dan ibarat kitab…"; else -> "Menyiapkan naskah…" },
+                                label,
                                 fontSize = 13.sp, color = subColor, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 24.dp)
                             )

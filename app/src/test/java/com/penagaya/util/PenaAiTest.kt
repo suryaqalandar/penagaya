@@ -444,4 +444,16 @@ class PenaAiTest {
         assertEquals(9, S.matchBook(books, "جامع العلوم والحكم", "ابن رجب")?.id)
         assertEquals(null, S.matchBook(books, "كلمة الإخلاص", "ابن رجب"))
     }
+
+    @Test fun tahapUntukPenggunaTanpaIstilahTeknis() {
+        assertEquals("Berpikir…", PenaAi.simpleStage(null))
+        assertEquals("Berpikir…", PenaAi.simpleStage("Merencanakan dalil…"))
+        assertEquals("Berpikir…", PenaAi.simpleStage("Mengambil ayat, ibarat kitab, dan bahtsul masail NU Online… (untuk Gemini)"))
+        assertEquals("Menulis…", PenaAi.simpleStage("Menulis jawaban (Claude)…"))
+        assertEquals("Memeriksa jawaban…", PenaAi.simpleStage("Memeriksa klaim dan nisbat terhadap halaman sumber…"))
+        assertEquals("Memeriksa jawaban…", PenaAi.simpleStage("Menelusuri rujukan tambahan…"))
+        assertEquals("Memeriksa jawaban…", PenaAi.simpleStage("Membetulkan nukilan yang ternyata ayat…"))
+        assertEquals("Memeriksa jawaban…", PenaAi.simpleStage("Merapikan rujukan ganda…"))
+        assertEquals("Menyunting…", PenaAi.simpleStage("Menyunting bagian yang diminta…"))
+    }
 }
