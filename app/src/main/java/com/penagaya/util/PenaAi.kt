@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -637,8 +638,9 @@ object PenaAi {
             }
             val (lite, best) = names.ifEmpty { FALLBACK_MODELS }.partition { it.contains("lite") }
             val list = best.take(4) + lite.take(2)
-            orderFor(task, geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) || PenaAiUsage.isCooling(m) }) { PenaAiUsage.get(context, Provider.GEMINI, key = it).requests }
-                .ifEmpty { geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) }) { 0 } })
+            orderFor(task, geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) }) { PenaAiUsage.get(context, Provider.GEMINI, key = it).requests }
+                // Model yang sedang istirahat ditaruh di belakang, tetapi tetap tersedia sebagai jalan terakhir
+                .sortedBy { (_, m) -> if (PenaAiUsage.isCooling(m)) 1 else 0 })
                 .map { (k, m) -> Attempt(Provider.GEMINI, k, m) }
                 // Semuanya tercatat penuh: tetap dicoba paling akhir, catatannya bisa saja sudah basi
                 .ifEmpty { stale += geminiKeys.map { Attempt(Provider.GEMINI, it, list.last()) }; emptyList() }
