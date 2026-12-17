@@ -264,7 +264,7 @@ class PenaAiScreenshotTest {
     @Test fun namaPanggilanUntukSapaan() {
         isi(); tampilkan(); rule.onNodeWithText("Assalamu'alaikum,\nada yang bisa dibantu?").assertIsDisplayed()
         bukaPanel(); rule.onNodeWithText("Pengaturan").performClick(); tunggu()
-        rule.onNodeWithText("Misalnya: Gus Surya").performTextInput("Gus Surya"); tunggu(); simpan("30_pengaturan")
+        rule.onNodeWithText("Misalnya: Ustaz Ahmad").performTextInput("Gus Surya"); tunggu(); simpan("30_pengaturan")
         rule.onNodeWithText("Selesai").performClick(); tunggu()
         rule.onNodeWithText("Assalamu'alaikum, Gus Surya.\nAda yang bisa dibantu?").assertIsDisplayed(); simpan("31_sapaan")
     }

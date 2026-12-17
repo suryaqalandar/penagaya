@@ -633,7 +633,7 @@ private fun SettingsContent(
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = nickname, onValueChange = { onNickname(it.replace('\n', ' ').take(24)) },
-            placeholder = { Text("Misalnya: Gus Surya", fontSize = 15.sp, color = subColor) },
+            placeholder = { Text("Misalnya: Ustaz Ahmad", fontSize = 15.sp, color = subColor) },
             singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
             textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 16.sp, color = textColor),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
