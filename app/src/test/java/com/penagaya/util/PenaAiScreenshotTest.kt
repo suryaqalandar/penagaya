@@ -96,6 +96,11 @@ class PenaAiScreenshotTest {
 
     private fun tunggu() { repeat(6) { rule.waitForIdle(); Thread.sleep(60) }; rule.mainClock.advanceTimeBy(800); rule.waitForIdle() }
 
+    private fun bukaKunci() {
+        rule.onNodeWithText("Pengaturan").performClick(); tunggu()
+        rule.onNodeWithText("Kunci API").performClick()
+    }
+
     private fun bukaPanel() {
         rule.onNodeWithContentDescription("Menu dan riwayat").performClick()
         tunggu()
@@ -142,7 +147,7 @@ class PenaAiScreenshotTest {
         isi(); tampilkan { keluar++ }
         bukaPanel()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Uraian kegiatan Bimwin").fetchSemanticsNodes().isNotEmpty() }
-        listOf("Kunci API", "Hapus riwayat").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        listOf("Pengaturan", "Hapus riwayat").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         // Alat pengembang dan ikon hapus per baris tidak tampil untuk pengguna umum
         rule.onAllNodesWithText("Uji mutu").assertCountEquals(0)
         rule.onAllNodesWithContentDescription("Hapus obrolan").assertCountEquals(0)
@@ -256,8 +261,18 @@ class PenaAiScreenshotTest {
 
     @Test fun pengaturanAwalKunci() { isi(kunci = false, riwayat = false); tampilkan(); rule.onNodeWithText("Aktifkan Pena AI").assertIsDisplayed(); simpan("6_aktifkan") }
 
+    @Test fun namaPanggilanUntukSapaan() {
+        isi(); tampilkan(); rule.onNodeWithText("Assalamu'alaikum,\nada yang bisa dibantu?").assertIsDisplayed()
+        bukaPanel(); rule.onNodeWithText("Pengaturan").performClick(); tunggu()
+        rule.onNodeWithText("Misalnya: Gus Surya").performTextInput("Gus Surya"); tunggu(); simpan("30_pengaturan")
+        rule.onNodeWithText("Selesai").performClick(); tunggu()
+        rule.onNodeWithText("Assalamu'alaikum, Gus Surya.\nAda yang bisa dibantu?").assertIsDisplayed(); simpan("31_sapaan")
+    }
+
+    @Test fun gelapPengaturan() { isi(); tampilkan(gelap = true); bukaPanel(); simpan("32_gelap_panel"); rule.onNodeWithText("Pengaturan").performClick(); tunggu(); simpan("33_gelap_pengaturan") }
+
     @Test fun dialogKunci() {
-        isi(); tampilkan(); bukaPanel(); rule.onNodeWithText("Kunci API").performClick(); tunggu()
+        isi(); tampilkan(); bukaPanel(); bukaKunci(); tunggu()
         rule.onNodeWithText("Selesai").assertIsDisplayed(); simpan("7_kunci")
     }
 
@@ -265,7 +280,7 @@ class PenaAiScreenshotTest {
     @Test fun urutanPenyediaBisaDigeser() {
         isi(); kotlinx.coroutines.runBlocking { AiPreferences.saveKey(context, PenaAi.Provider.SANDBASE, "sk-contoh-sandbase-0001"); AiPreferences.saveKey(context, PenaAi.Provider.CLAUDE, "sk-ant-contoh-0002"); AiPreferences.saveOrder(context, listOf(PenaAi.Provider.GEMINI, PenaAi.Provider.SANDBASE, PenaAi.Provider.CLAUDE)) }
         try {
-            tampilkan(); bukaPanel(); rule.onNodeWithText("Kunci API").performClick(); tunggu(); simpan("26_urutan_awal")
+            tampilkan(); bukaPanel(); bukaKunci(); tunggu(); simpan("26_urutan_awal")
             rule.onNode(hasContentDescription("Geser urutan SandBase")).performTouchInput { down(center); repeat(14) { moveBy(androidx.compose.ui.geometry.Offset(0f, -height / 5f)) } }; tunggu(); simpan("27_sedang_digeser")
             rule.onNode(hasContentDescription("Geser urutan SandBase")).performTouchInput { up() }; tunggu(); simpan("28_urutan_digeser")
             try { rule.waitUntil(5_000) { kotlinx.coroutines.runBlocking { AiPreferences.currentKeys(context) }.providers().first() == PenaAi.Provider.SANDBASE } }
@@ -296,7 +311,7 @@ class PenaAiScreenshotTest {
         assertEquals(listOf("c0", "c2", "c3", "c4"), PenaAi.Store.all(context).map { it.id }.sorted())
     }
 
-    @Test fun gelapAwalDanKunci() { isi(); tampilkan(gelap = true); simpan("21_gelap_awal"); bukaPanel(); rule.onNodeWithText("Kunci API").performClick(); tunggu(); simpan("22_gelap_kunci") }
+    @Test fun gelapAwalDanKunci() { isi(); tampilkan(gelap = true); simpan("21_gelap_awal"); bukaPanel(); bukaKunci(); tunggu(); simpan("22_gelap_kunci") }
 
     @Test fun gelapSumber() { isi(); tampilkan(gelap = true); bukaObrolan(); rule.onNodeWithText("Lihat sumber (2)").performScrollTo().performClick(); tunggu(); simpan("23_gelap_sumber") }
 

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -161,6 +162,10 @@ fun PenaAiScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var showUji by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    // Hanya untuk sapaan di layar awal; tidak pernah dikirim ke AI
+    val namePrefs = remember { context.getSharedPreferences(PENA_UI_PREFS, Context.MODE_PRIVATE) }
+    var nickname by remember { mutableStateOf(namePrefs.getString(NICKNAME, null).orEmpty()) }
     var stage by remember { mutableStateOf<String?>(null) } // tahap kerja saat menyiapkan dalil
     var versesTick by remember { mutableStateOf(0) } // naik saat ayat selesai dimuat dari mushaf
     var tafsirRefs by remember { mutableStateOf<List<com.penagaya.util.PenaAiSources.Ref>?>(null) }
@@ -346,7 +351,7 @@ fun PenaAiScreen(
                 },
                 onDeleted = { id -> if (id == conversationId) { leaveConversation(false); messages.clear(); conversationId = PenaAi.Store.newId() } },
                 onNew = { newChat(); scope.launch { drawer.close() } },
-                onKeys = { scope.launch { drawer.close() }; showKeyDialog = true },
+                onSettings = { scope.launch { drawer.close() }; showSettings = true },
                 onUji = { scope.launch { drawer.close() }; showUji = true },
                 onClearAll = { scope.launch { drawer.close() }; confirmClear = true }
             )
@@ -427,7 +432,7 @@ fun PenaAiScreen(
                 PenaLogo(Modifier.size(64.dp), bright = isDarkTheme)
                 Spacer(Modifier.height(20.dp))
                 Text(
-                    "Assalamu'alaikum,\nada yang bisa dibantu?", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp,
+                    greeting(nickname), fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp,
                     color = textColor, textAlign = TextAlign.Center
                 )
             }
@@ -584,6 +589,18 @@ fun PenaAiScreen(
         TafsirDialog(refs = refs, isDarkTheme = isDarkTheme, onDismiss = { tafsirRefs = null })
     }
 
+    if (showSettings) {
+        PenaPage(
+            title = "Pengaturan", subtitle = "Pena AI", isDarkTheme = isDarkTheme, onClose = { showSettings = false },
+            actions = { TextButton(onClick = { showSettings = false }) { Text("Selesai", color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+        ) {
+            SettingsContent(
+                nickname, { nickname = it; namePrefs.edit().putString(NICKNAME, it.trim()).apply() },
+                keys?.ordered()?.size ?: 0, isDarkTheme, textColor, subColor
+            ) { showKeyDialog = true }
+        }
+    }
+
     if (showKeyDialog) {
         PenaPage(
             title = "Kunci API", subtitle = "Atur AI mana yang dipakai duluan", isDarkTheme = isDarkTheme, onClose = { showKeyDialog = false },
@@ -594,6 +611,50 @@ fun PenaAiScreen(
                 textColor = textColor, subColor = subColor, border = Color.Transparent,
                 onSaved = { showKeyDialog = false }, compact = true
             )
+        }
+    }
+}
+
+private const val NICKNAME = "nama_panggilan"
+
+/** Sapaan layar awal, dengan nama panggilan bila diisi. */
+internal fun greeting(nickname: String): String =
+    nickname.trim().let { if (it.isEmpty()) "Assalamu'alaikum,\nada yang bisa dibantu?" else "Assalamu'alaikum, $it.\nAda yang bisa dibantu?" }
+
+@Composable
+private fun SettingsContent(
+    nickname: String, onNickname: (String) -> Unit, keyCount: Int, isDarkTheme: Boolean, textColor: Color, subColor: Color, onKeys: () -> Unit
+) {
+    val line = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+    val rowBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text("Nama panggilan", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = nickname, onValueChange = { onNickname(it.replace('\n', ' ').take(24)) },
+            placeholder = { Text("Misalnya: Gus Surya", fontSize = 15.sp, color = subColor) },
+            singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+            textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 16.sp, color = textColor),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus() }),
+            trailingIcon = if (nickname.isEmpty()) null else { { IconButton(onClick = { onNickname("") }) { Icon(Icons.Default.Close, "Kosongkan nama", tint = subColor, modifier = Modifier.size(20.dp)) } } },
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PenaGreen, unfocusedBorderColor = line, focusedContainerColor = rowBg, unfocusedContainerColor = rowBg, cursorColor = PenaGreen)
+        )
+        Text(
+            "Hanya untuk sapaan di layar awal. Disimpan di HP ini dan tidak dikirim ke AI.",
+            fontSize = 13.sp, color = subColor, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp, bottom = 26.dp)
+        )
+        Surface(onClick = onKeys, shape = RoundedCornerShape(16.dp), color = rowBg, border = androidx.compose.foundation.BorderStroke(1.dp, line), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Key, null, tint = penaAccent(isDarkTheme), modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Kunci API", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                    Text(if (keyCount > 0) "$keyCount kunci tersimpan" else "Belum diisi", fontSize = 13.sp, lineHeight = 18.sp, color = subColor)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = subColor)
+            }
         }
     }
 }
@@ -1602,7 +1663,7 @@ private fun PenaDrawer(
     onOpen: (PenaAi.Conversation) -> Unit,
     onDeleted: (String) -> Unit,
     onNew: () -> Unit,
-    onKeys: () -> Unit,
+    onSettings: () -> Unit,
     onUji: () -> Unit,
     onClearAll: () -> Unit
 ) {
@@ -1712,7 +1773,10 @@ private fun PenaDrawer(
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(border))
             Spacer(Modifier.height(6.dp))
-            DrawerRow(Icons.Default.Key, "Kunci API", textColor, badge = if (activeKeys > 0) "$activeKeys aktif" else "Belum diisi", badgeColor = if (activeKeys > 0) accent else subColor, onClick = onKeys)
+            DrawerRow(
+                Icons.Default.Settings, "Pengaturan", textColor, badge = if (activeKeys > 0) null else "Kunci belum diisi",
+                badgeColor = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFB45309), onClick = onSettings
+            )
             if (showUji) DrawerRow(Icons.Default.FactCheck, "Uji mutu", textColor, onClick = onUji)
             if (all.isNotEmpty()) DrawerRow(Icons.Default.DeleteOutline, "Hapus riwayat", if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626), onClick = onClearAll)
             Spacer(Modifier.height(8.dp))
