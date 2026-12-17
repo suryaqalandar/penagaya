@@ -90,6 +90,8 @@ object PenaAiPiss {
             PenaAiSources.stripHtml(html.replace(Regex("""(?i)<br\s*/?>|</p>|</div>|</li>|</h\d>"""), "\n")), java.text.Normalizer.Form.NFKC)
             .replace(Regex("""&#(x?)([0-9A-Fa-f]{1,6});""")) { m -> m.groupValues[2].toIntOrNull(if (m.groupValues[1].isEmpty()) 10 else 16)?.takeIf { it in 32..0xFFFF }?.toChar()?.toString().orEmpty() }
             .replace(Regex("[\u200B-\u200F\u202A-\u202E\u2066-\u2069]"), "").substringBefore("LINK ASAL")
+            // "> Nama Penanya" dan "Oleh Nama" pada artikel lama
+            .replace(Regex("""(?m)^[ \t\u00A0]*(?:>|Oleh\b)[^\n.:?]{2,45}$"""), "")
         // Baris yang dipatahkan di tengah kalimat disatukan; baris kosong memisahkan paragraf
         val paragraphs = plain.split(Regex("""\n[ \t\u00A0]*\n+""")).map { it.replace(Regex("""\s+"""), " ").trim() }.filter { it.isNotEmpty() }
         val ibarat = paragraphs.filter { p -> isArabic(p) && p.split(' ').size >= 10 && !PenaAiSources.bannedVoice(p) }
@@ -98,6 +100,18 @@ object PenaAiPiss {
             .map { p -> p.replace(Regex("""\[[^\]\u0600-\u06FF]{2,160}\]\s*\.?"""), "").replace(Regex("""[\u0600-\u06FF][\u0600-\u06FF\s،؛.:«»()]{12,}"""), "… ").trim() }
             .filter { it.length > 2 }
         return Article(title.replace(Regex("""^\s*[A-Z]?\d+\s*[.:]\s*"""), ""), url, prose.joinToString("\n"), ibarat)
+    }
+
+    /**
+     * Pilih artikel yang judulnya paling tepat. Judul yang membahas hal lain (banyak kata di luar persoalan) turun peringkat,
+     * dan artikel kedua hanya dipakai bila hampir setepat yang pertama.
+     */
+    internal fun pick(found: List<Entry>, wanted: List<List<String>>, max: Int): List<Entry> {
+        val ranked = found.filter { e -> wanted.any { t -> score(e, t) >= minOf(2, t.size) } }.map { e ->
+            e to wanted.maxOf { t -> val s = score(e, t).toDouble(); s / t.size + s / 4 + 2 * s / terms(e.title).size.coerceAtLeast(3) }
+        }.sortedByDescending { it.second }
+        val top = ranked.firstOrNull()?.second ?: return emptyList()
+        return ranked.filter { it.second >= top * 0.7 }.take(max).map { it.first }
     }
 
     /** Cari paling banyak [max] artikel yang judulnya memang membahas persoalan ini. */
@@ -111,9 +125,7 @@ object PenaAiPiss {
             // Semua kata harus ada; bila kosong, coba dua kata pertama saja
             entries(t).ifEmpty { if (t.size > 2) entries(t.take(2)) else emptyList() }
         } }.awaitAll().flatten().distinctBy { it.id }
-        val best = found.map { e -> e to wanted.maxOf { t -> score(e, t) * 10 / t.size + score(e, t) } }
-            .filter { (e, _) -> wanted.any { t -> score(e, t) >= minOf(2, t.size) } }
-            .sortedByDescending { it.second }.take(max).map { it.first }
+        val best = pick(found, wanted, max)
         best.map { e -> async {
             runCatching {
                 val o = JSONObject(PenaAiSources.fetchFeed(context, "$FEED/default/${e.id}?alt=json", "k_piss_${e.id}")).getJSONObject("entry")

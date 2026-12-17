@@ -26,6 +26,18 @@ class PenaAiPissTest {
         assertEquals(0, P.score(e("Pandangan Ibnu Taimiyah tentang wudhu istri"), t))
     }
 
+    @Test fun artikelYangMelencengTidakDipilih() {
+        fun e(id: String, t: String) = PenaAiPiss.Entry(id, t, "https://www.piss-ktb.com/$id", emptyList())
+        val harta = P.pick(listOf(e("b", "6028. STATUS ISTRI JIKA SUAMI LAMA TIDAK DIKETAHUI KEBERADAANNYA"), e("a", "5941. SUAMI TIDAK PUNYA HAQ ATAS HARTA ISTRI")),
+            listOf(P.terms("harta istri suami"), P.terms("utang suami istri")), 2)
+        assertEquals("a", harta.first().id)
+        val safar = P.pick(listOf(e("x", "6296. BENARKAH SHOLAT JUMAT NYA MUSAFIR HARUS NUNGGU TAKBIRNYA 40 MUSTAUTHIN ?"),
+            e("y", "1728. SAFAR SEBELUM FAJAR MENGGUGURKAN KEWAJIBAN SHOLAT JUM'AT")), listOf(P.terms("safar hari jumat"), P.terms("bepergian jumat")), 2)
+        assertEquals("y", safar.first().id)
+        assertTrue(P.pick(listOf(e("z", "INILAH DO'A BUAT PARA PETANI")), listOf(P.terms("tawassul nabi")), 2).isEmpty())
+        assertFalse(P.parseArticle("x", "u", "PERTANYAAN :<br /><br />> Polem Useuman<br />Mohon penjelasan tentang penyakit hati.").text.contains("Polem"))
+    }
+
     @Test fun isiArtikelDipisah() {
         val html = """<p>PERTANYAAN :</p><br /><p>Apakah gigi suami dan istri bertemu membatalkan wudhu ? [Eray].</p><br /><p>JAWABAN :</p><br />
             <p>Tidak batal. Gigi, kuku dan rambut menurut pendapat yang raajih tidak batal. [Umronuddin, Abi Nadhif].</p><br />
