@@ -18,7 +18,7 @@ class PenaAiPissTest {
     }
 
     @Test fun hanyaArtikelYangJudulnyaMembahas() {
-        fun e(t: String, vararg l: String) = P.Entry("1", t, "https://www.piss-ktb.com/x", l.toList())
+        fun e(t: String, vararg l: String) = PenaAiPiss.Entry("1", t, "https://www.piss-ktb.com/x", l.toList())
         val t = P.terms("batal wudu istri")
         assertTrue(P.score(e("5751. APAKAH PERSENTUHAN GIGI ANTARA SUAMI DAN ISTRI MEMBATALKAN WUDHU ?", "Fiqih Thoharoh"), t) == 3)
         assertEquals(0, P.score(e("1186. DAFTAR ISI DOCUMENT WUDHU ISTRI BATAL", "Daftar Isi Dokumen"), t))
