@@ -30,6 +30,9 @@ object PenaPesantren {
     private const val REST = 15 * 60_000L
     private val resting = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** Situs yang sedang menolak permintaan (untuk laporan uji mutu). */
+    fun refusing(): List<String> = resting.filterValues { it > System.currentTimeMillis() }.keys.sorted()
+
     private fun isJson(s: String) = s.trimStart().firstOrNull().let { it == '[' || it == '{' }
 
     /** Judul WordPress memuat entitas HTML ("Jama&#8217;") dan penanda bahasa lama ("<!--:id-->"). */
