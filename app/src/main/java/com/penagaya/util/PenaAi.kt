@@ -813,6 +813,8 @@ object PenaAi {
         val sourceTexts: List<String>,
         val kitab: List<PenaAiSources.KitabHit>,
         val tafsirUsed: List<String>,
+        /** Tanya jawab bahtsul masail PISS-KTB yang dibaca (sumber prioritas). */
+        val piss: List<PenaAiPiss.Article> = emptyList(),
         /** Topik untuk tautan "Baca juga di NU Online" (kosong = tanpa tautan). */
         val nuTopic: String = "",
         /** Situs kitab sedang membatasi sehingga rujukan kitab belum lengkap. */
@@ -836,11 +838,12 @@ object PenaAi {
 
     private fun planPrompt(question: String, researchContext: String) = """
         Kamu perencana riset untuk Pena AI, asisten penyuluh agama Islam Ahlussunnah wal Jamaah. Tentukan jenis tugas dan sumber yang perlu diambil untuk permintaan TERBARU pengguna.
-        Jawab HANYA JSON: {"jenis": "jawab", "bidang": "umum", "hukum": false, "topik": "", "targetQaul": 2, "ayat": [], "tafsir": [], "rujukan": [], "kitab": [], "hadis": []}
+        Jawab HANYA JSON: {"jenis": "jawab", "bidang": "umum", "hukum": false, "topik": "", "masail": [], "targetQaul": 2, "ayat": [], "tafsir": [], "rujukan": [], "kitab": [], "hadis": []}
         - "jenis": "jawab" (pertanyaan keagamaan), "artikel" (artikel atau materi keagamaan), "artikel_umum" (artikel atau materi yang topiknya bukan keagamaan), "khutbah" (khutbah Jumat/Id), "kultum" (kultum, ceramah, pengajian), "terjemah" (hanya menerjemahkan teks yang diberikan), "lapkin" (uraian kegiatan atau laporan kinerja ASN), "rapikan" (merapikan atau meringkas teks pengguna), atau "umum" (bukan keagamaan). Untuk artikel_umum, terjemah, lapkin, rapikan, dan umum: kosongkan semua daftar dan "targetQaul": 0.
         - "bidang": "fikih", "akidah", "akhlak" (tasawuf, adab, penyakit hati, zikir), "tafsir", "hadis", "sejarah", atau "umum".
         - "hukum": true bila menanyakan hukum fikih atau persoalan ibadah, muamalah, munakahat yang lazim dibahas di bahtsul masail.
         - "topik": pokok persoalan dalam 2 sampai 5 kata Indonesia, misalnya "menyentuh istri batal wudu".
+        - "masail": untuk jenis keagamaan, 2 sampai 3 frasa Indonesia (masing-masing 2-3 kata benda atau kata dasar, tanpa kata "hukum") untuk mencari tanya jawab bahtsul masail persoalan ini, misalnya ["batal wudu istri", "sentuh lawan jenis"].
         - "ayat": ayat yang paling relevan, biasanya 1 sampai 4; sampai 8 bila permintaan menuntut dalil untuk banyak butir, format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
         - "tafsir": maksimal 2 ayat yang perlu dijelaskan tafsirnya (format sama), bila permintaan menyangkut makna ayat.
         - "rujukan": 2 sampai 4 kitab mu'tabar Ahlussunnah yang kamu YAKIN membahas persoalan ini, sesuai bidangnya. Contoh fikih Syafi'i (urut kekuatan pendapat mu'tamad): تحفة المحتاج، نهاية المحتاج، مغني المحتاج، فتح المعين، إعانة الطالبين، المجموع. Akhlak dan tasawuf: إحياء علوم الدين، الرسالة القشيرية. Tafsir: تفسير القرطبي، مفاتيح الغيب. Syarah hadis: شرح النووي على مسلم، فتح الباري. Format setiap butir: {"kitab": "judul Arab", "pengarang": "nama Arab singkat", "cari": "2-4 kata Arab khas yang tertulis di pembahasannya"}. Jangan kitab tokoh Wahabi, asy-Syaukani, Ibnu al-Wazir, atau al-Qasimi; jangan Ibnu Rajab untuk akidah atau Ibnu Hazm untuk fikih.
@@ -1024,6 +1027,14 @@ object PenaAi {
             }
 
             onStage("Mengambil ayat dari mushaf dan mencari ibarat kitab…")
+            // Bahtsul masail PISS-KTB: sumber prioritas; ibarat di artikelnya dilacak ke kitab aslinya
+            val pissJob = async {
+                val phrases = jsonList(plan, "masail") + PenaAiNuOnline.topic(plan.optString("topik"), question)
+                kotlinx.coroutines.withTimeoutOrNull(40_000) {
+                    val found = PenaAiPiss.search(context, phrases)
+                    found to PenaAiPiss.trace(context, found)
+                } ?: (emptyList<PenaAiPiss.Article>() to emptyList())
+            }
             val verses = ayat.map { r -> async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
             val tafsirJobs = tafsirRefs.flatMap { r ->
                 listOf("ar-tafsir-al-jalalayn", "ar-tafsir-al-tabari").map { slug ->
@@ -1073,7 +1084,8 @@ object PenaAi {
                 PenaAiSources.searchCore(context, bidang, (rujukan.map { it.optString("cari") } + queries).filter { it.isNotBlank() }.distinct().take(3),
                     ks0.map { it.bookId }.toSet(), need = 4)
             else emptyList()
-            val ks1 = (rujukanHits.flatten() + core + ks0).distinctBy { it.bookId }.take(10)
+            val (piss, traced) = pissJob.await()
+            val ks1 = (traced.distinctBy { it.bookId }.take(5) + rujukanHits.flatten() + core + ks0).distinctBy { it.bookId }.take(10)
             // Kitab yang terbaca masih kurang dari dua: tunggu bila situsnya sedang membatasi, lalu cari lagi dengan frasa lain
             val extra = if (ks1.count { !it.isHadith } >= MIN_QAUL) emptyList() else {
                 // Istirahat sebentar ditunggu; istirahat panjang tidak (pengguna tidak dibiarkan menunggu bermenit-menit)
@@ -1097,7 +1109,7 @@ object PenaAi {
             val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
             // Pertanyaan hukum dengan rujukan kitab (non-hadis) yang terlalu sedikit → jawab jujur, jangan dipaksakan
-            val thin = fiqh && ks.count { !it.isHadith } < 2
+            val thin = fiqh && ks.count { !it.isHadith } < 2 && piss.isEmpty()
             val labeled = buildMap {
                 ts.forEachIndexed { i, (name, v) ->
                     put("T${i + 1}", PenaAiSources.Labeled("($name)", v.first, v.second))
@@ -1108,6 +1120,10 @@ object PenaAi {
 
             val block = buildString {
                 appendLine("SUMBER TERVERIFIKASI DARI APLIKASI (gunakan yang relevan saja):")
+                if (piss.isNotEmpty()) {
+                    appendLine("BAHTSUL MASAIL PISS-KTB (PRIORITAS):")
+                    piss.forEachIndexed { i, a -> appendLine("[P${i + 1}] ${a.title}:\n${a.text.take(3000)}") }
+                }
                 if (vs.isNotEmpty()) {
                     appendLine("AYAT AL-QUR'AN (tulis penandanya saja, teks Arab & terjemah diisi aplikasi):")
                     vs.forEach { v -> appendLine("- {{AYAT ${v.ref.key}}} = ${v.ref.label}: ${v.translation.take(400)}") }
@@ -1125,11 +1141,17 @@ object PenaAi {
                     hs.forEachIndexed { i, k -> appendLine("[H${i + 1}] ${k.citation}:\n${PenaAiSources.withoutSanad(k.text)}") }
                 }
                 appendLine()
+                if (piss.isNotEmpty()) appendLine(PenaAiPiss.RULE)
                 append(IBARAT_RULE); append(" "); append(NUKIL_RULE)
                 if (thin) { appendLine(); append(THIN_RULE) }
             }
             val geminiBlock = buildString {
                 appendLine("SUMBER TERVERIFIKASI (gunakan yang relevan; salin teks Arab persis):")
+                if (piss.isNotEmpty()) {
+                    appendLine("BAHTSUL MASAIL PISS-KTB (PRIORITAS):")
+                    piss.forEachIndexed { i, a -> appendLine("[P${i + 1}] ${a.title} (${a.url}):\n${a.text.take(3000)}") }
+                    appendLine(PenaAiPiss.RULE)
+                }
                 if (vs.isNotEmpty()) {
                     appendLine("AYAT AL-QUR'AN (Rasm Utsmani, terjemah Kemenag RI):")
                     vs.forEach { v -> appendLine("${v.ref.label}\n${v.arabic}\n${v.translation}\n") }
@@ -1158,11 +1180,12 @@ object PenaAi {
                 tafsirTexts = ts.map { it.second.first },
                 labeled = labeled,
                 thin = thin,
+                piss = piss,
                 nuTopic = if (fiqh && mode in setOf(Mode.JAWAB, Mode.ARTIKEL)) PenaAiNuOnline.topic(plan.optString("topik"), question) else "",
                 busy = busy,
                 tafsirUsed = ts.map { (name, v) -> v.second?.let { "$name — $it" } ?: name },
                 mode = mode,
-                note = "sumber: ${vs.size} ayat, ${ts.size} tafsir, ${ks.size} kitab (${rujukanFound} dari ${rujukan.size} kitab usulan dibuka, ${core.size} dari kitab inti${if (extra.isNotEmpty()) ", ${extra.size} dari pencarian ulang" else ""}), ${hs.size} hadis" + (if (busy) " (situs kitab sedang membatasi)" else "")
+                note = "sumber: ${vs.size} ayat, ${ts.size} tafsir, ${ks.size} kitab (${rujukanFound} dari ${rujukan.size} kitab usulan dibuka, ${core.size} dari kitab inti${if (extra.isNotEmpty()) ", ${extra.size} dari pencarian ulang" else ""}), ${hs.size} hadis, ${piss.size} PISS-KTB (${traced.size} ibarat terlacak ke kitab)" + (if (busy) " (situs kitab sedang membatasi)" else "")
             )
         }
 
@@ -1558,10 +1581,11 @@ object PenaAi {
         val marked = (if (religious) addCitations(dropOrphans(tidied), prepared!!.labeled) else tidied) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")
         val p = prepared ?: return marked
-        if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.nuTopic.isBlank()) return marked
+        if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.piss.isEmpty() && p.nuTopic.isBlank()) return marked
         return buildString {
             append(marked)
             append("\n\n").append(SOURCES_HEADER)
+            p.piss.forEach { append("\n• ").append(it.source) }
             p.tafsirUsed.forEach { append("\n• ").append(it) }
             p.kitab.forEach { k -> append("\n• ").append(k.citation).append(" — ").append(k.url) }
             PenaAiNuOnline.sourceLine(p.nuTopic)?.let { append("\n• ").append(it) }

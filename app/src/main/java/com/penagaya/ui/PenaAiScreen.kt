@@ -1119,6 +1119,7 @@ private fun share(context: Context, text: String) {
 /** Label tombol utama untuk satu rujukan. */
 private fun openLabel(url: String) = when {
     url.contains("nu.or.id") -> "Baca di NU Online ↗"
+    url.contains("piss-ktb.com") -> "Baca di PISS-KTB ↗"
     url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
     else -> "Buka kitab ↗"
 }
@@ -1132,6 +1133,7 @@ private fun siteName(url: String): String {
         host.contains("tafsir.app") -> "Al-Bāḥits al-Qurʾānī"
         host.contains("quran.com") -> "Quran.com"
         host.contains("nu.or.id") -> "NU Online"
+        host.contains("piss-ktb") -> "PISS-KTB"
         host.contains("waqfeya") -> "Maktabah Waqfiyyah"
         host.contains("ketabonline") -> "Jāmiʿ al-Kutub"
         host.contains("nyu.edu") -> "Arabic Collections Online"
@@ -1149,8 +1151,9 @@ internal fun SourcesCard(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-    val kitabCount = items.count { it.url?.let { u -> !u.contains("tafsir.app") && !u.contains("quran.com") && !u.contains("nu.or.id") } ?: false }
+    val kitabCount = items.count { it.url?.let { u -> !u.contains("tafsir.app") && !u.contains("quran.com") && !u.contains("nu.or.id") && !u.contains("piss-ktb.com") } ?: false }
     val summary = listOfNotNull(
+        items.count { it.url?.contains("piss-ktb.com") == true }.takeIf { it > 0 }?.let { "$it PISS-KTB" },
         kitabCount.takeIf { it > 0 }?.let { "$it kitab" },
         items.count { it.url?.contains("tafsir.app") == true || it.url?.contains("quran.com") == true || it.title.startsWith("Tafsir") }.takeIf { it > 0 }?.let { "$it tafsir" },
         items.count { it.url?.contains("nu.or.id") == true }.takeIf { it > 0 }?.let { "NU Online" }

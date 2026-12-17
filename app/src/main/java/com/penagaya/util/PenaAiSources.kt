@@ -782,6 +782,26 @@ object PenaAiSources {
         }
     }
 
+    /** Umpan artikel (PISS-KTB): disimpan di cache seperti hasil pencarian. */
+    internal suspend fun fetchFeed(context: Context, url: String, key: String): String = get(context, listOf(url), key)
+
+    /** Cari halaman kitab yang memuat [quote] (ibarat yang dikutip sebuah artikel). Null bila tidak ada di kitab yang boleh dipakai. */
+    suspend fun traceQuote(context: Context, quote: String): KitabHit? {
+        val w = quoteWord.findAll(quote).map { it.value }.toList()
+        if (w.size < 10) return null
+        // Tengah kutipan paling aman (awalnya sering berupa judul); kutipan panjang dicoba juga di seperempat awal
+        for (at in if (w.size >= 24) listOf(w.size / 2, w.size / 4) else listOf(w.size / 2)) {
+            val window = w.subList((at - 4).coerceAtLeast(0), (at + 4).coerceAtMost(w.size)).joinToString(" ")
+            val hits = searchKitab(context, probe(window))
+            for (h in hits) {
+                val match = locate(h.full, window) ?: continue
+                val start = h.full.indexOf(match)
+                return h.copy(text = h.full.substring((start - 500).coerceAtLeast(0), (start + 900).coerceAtMost(h.full.length)))
+            }
+        }
+        return null
+    }
+
     @Volatile private var prunedAt = 0L
 
     /** Hasil pencarian disimpan di cache HP agar pertanyaan serupa tidak memakan jatah lagi; yang lama dibuang. */
