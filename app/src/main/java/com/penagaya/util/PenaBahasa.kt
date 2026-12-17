@@ -1,0 +1,128 @@
+package com.penagaya.util
+
+/**
+ * Bahasa jawaban Pena AI. Bawaannya Indonesia; bahasa lain dipakai bila pengguna memintanya atau menulis dalam bahasa itu.
+ * Di dalam alur, baris terjemah selalu berawalan "Artinya:" agar pemeriksaan kutipan seragam; awalan itu baru diganti
+ * sesuai bahasanya di akhir ([localize]).
+ */
+object PenaBahasa {
+    const val ID = "Indonesia"
+    const val JAWA = "Jawa"
+    const val ARAB = "Arab"
+    const val INGGRIS = "Inggris"
+
+    private val NAMES = linkedMapOf(
+        """jaw[ai]|jowo|javanese|jv""" to JAWA, """inggris|english|en""" to INGGRIS, """arab|arabic|ar""" to ARAB,
+        """sunda|sundanese""" to "Sunda", """madura|madurese""" to "Madura", """bali|balinese""" to "Bali", """banjar""" to "Banjar",
+        """bugis""" to "Bugis", """minang\w*""" to "Minangkabau", """aceh""" to "Aceh", """melayu|malay""" to "Melayu",
+        """mandarin|tionghoa|cina|chinese""" to "Mandarin", """jepang|japanese""" to "Jepang", """korea|korean""" to "Korea",
+        """turki|turkish""" to "Turki", """urdu""" to "Urdu", """persia|parsi|farsi""" to "Persia", """prancis|perancis|french""" to "Prancis",
+        """jerman|german""" to "Jerman", """belanda|dutch""" to "Belanda", """spanyol|spanish""" to "Spanyol", """rusia|russian""" to "Rusia",
+        """thailand|thai""" to "Thailand", """hindi""" to "Hindi", """tagalog|filipina""" to "Tagalog", """indonesia\w*|id""" to ID
+    )
+    private val ANY = NAMES.keys.joinToString("|") { it.replace("|jv", "").replace("|en", "").replace("|ar", "").replace("|id", "") }
+
+    /** Nama bahasa baku dari jawaban perencana ("jawa krama alus" → Jawa). Bahasa yang tidak terdaftar dipakai apa adanya. */
+    fun normalize(raw: String?): String? {
+        val t = raw?.trim()?.lowercase()?.removePrefix("bahasa ")?.trim().orEmpty()
+        if (t.isEmpty() || t == "null" || t.length > 40) return null
+        val first = t.split(Regex("""[^\p{L}]+""")).first()
+        NAMES.entries.firstOrNull { Regex(it.key).matches(first) }?.let { return it.value }
+        return first.replaceFirstChar(Char::uppercase).takeIf { it.length >= 3 }
+    }
+
+    private val ASKED = listOf(
+        // "terjemahkan ke bahasa Jawa", "tulis dengan bahasa Inggris", "versi bahasa Arab"
+        Regex("""\b(?:ke|ke dalam|dalam|dengan|pakai|memakai|menggunakan|gunakan|versi)\s+bahasa\s+($ANY)\b"""),
+        // "khutbah Jumat bahasa Jawa", "kultum berbahasa Jawa krama"
+        Regex("""\b(?:khutbah|kultum|ceramah|pidato|sambutan|artikel|naskah|doa)(?:\s+(?:jum'?at|idul\s+\w+|id|subuh|nikah|singkat|pendek))*\s+(?:ber)?bahasa\s+($ANY)\b"""),
+        Regex("""\b(?:khutbah|kultum|ceramah|pidato|sambutan|artikel|naskah)\b[^.?\n]{0,90}\bberbahasa\s+($ANY)\b"""),
+        Regex("""\b(?:in|into|to)\s+(english|arabic|javanese|malay|french|german|dutch|turkish|japanese|chinese)\b""")
+    )
+
+    /** Bahasa jawaban yang disebut tegas di permintaan; null bila tidak disebut. Cadangan bila perencana tidak menyebutkannya. */
+    fun asked(question: String): String? {
+        // Teks yang hendak diterjemahkan atau dirapikan bukan perintah: cukup awal permintaan
+        val q = question.take(400).lowercase()
+        return ASKED.firstNotNullOfOrNull { it.find(q) }?.groupValues?.get(1)?.let(::normalize)
+    }
+
+    /** Bahasa yang ditulis dengan huruf Arab: jawabannya sendiri bukan kutipan, jadi tidak boleh diperiksa sebagai ibarat. */
+    fun arabicScript(bahasa: String) = bahasa in setOf(ARAB, "Urdu", "Persia", "Pegon", "Jawi")
+
+    private val LABEL = mapOf(
+        JAWA to "Tegesipun:", INGGRIS to "Meaning:", "Sunda" to "Hartosna:", "Melayu" to "Maksudnya:",
+        "Prancis" to "Traduction :", "Jerman" to "Übersetzung:", "Belanda" to "Vertaling:", "Spanyol" to "Traducción:", "Turki" to "Anlamı:",
+        "Mandarin" to "译文：", "Jepang" to "訳：", "Korea" to "번역:", "Rusia" to "Перевод:"
+    )
+
+    /** "Artinya:" → awalan terjemah dalam bahasa jawaban. */
+    fun localize(text: String, bahasa: String): String {
+        val label = LABEL[bahasa] ?: return text
+        return text.replace(Regex("""(?m)^([\s\u2060\u2063]*)Artinya:"""), "$1$label")
+    }
+
+    private val PLAIN_AYAT = Regex("""\{\{\s*AYAT\s+([0-9:\s.-]+?)\s*\}\}""", RegexOption.IGNORE_CASE)
+    private val TRANSLATED_AYAT = Regex(PLAIN_AYAT.pattern + """(?=[ \t]*\r?\n\s*Artinya:)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Jawaban bukan bahasa Indonesia tidak memakai terjemah Kemenag: ayat yang sudah diterjemahkan AI di bawahnya
+     * cukup menampilkan teks Arab dan rujukannya. Tanpa terjemahan AI, terjemah Kemenag tetap dipasang.
+     */
+    fun prepareTags(text: String, bahasa: String): String = when {
+        bahasa == ID -> text
+        arabicScript(bahasa) -> PLAIN_AYAT.replace(text) { "{{AYAT ${it.groupValues[1].trim()} ARAB}}" }
+        else -> TRANSLATED_AYAT.replace(text) { "{{AYAT ${it.groupValues[1].trim()} ARAB}}" }
+    }
+
+    /** Bagian yang diapit «…» di jawaban berhuruf Arab = kutipan; selebihnya tulisan Pena AI sendiri. */
+    internal fun quotedSegments(text: String): List<String> =
+        Regex("""«([^«»\n]{12,900})»""").findAll(text).map { it.groupValues[1].trim() }.filter { it.split(' ').size >= 4 }.distinct().take(16).toList()
+
+    /** Buang kalimat yang memuat kutipan yang tidak ditemukan sumbernya (untuk jawaban berhuruf Arab). */
+    internal fun dropSentences(text: String, quotes: List<String>): String {
+        if (quotes.isEmpty()) return text
+        return text.lines().mapNotNull { line ->
+            if (quotes.none { "«$it»" in line }) return@mapNotNull line
+            var rest = line
+            for (q in quotes) {
+                val at = rest.indexOf("«$q»"); if (at < 0) continue
+                val start = rest.substring(0, at).lastIndexOfAny(charArrayOf('.', '؟', '!')).let { if (it < 0) 0 else it + 1 }
+                val close = at + q.length + 2
+                val end = rest.indexOfAny(charArrayOf('.', '؟', '!'), close).let { if (it < 0) rest.length else it + 1 }
+                rest = rest.substring(0, start) + rest.substring(end)
+            }
+            rest.trim().ifEmpty { null }
+        }.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
+    private const val EXPERT = "Kamu menguasai bahasa Indonesia, Jawa, Inggris, Arab, bahasa-bahasa daerah Nusantara, dan bahasa dunia lainnya setara penutur asli yang terpelajar: " +
+        "tata bahasa, pilihan kata, ungkapan, tingkat tutur, dan rasa bahasanya. Susun gagasan langsung dalam bahasa tujuan, jangan menerjemahkan mentah dari bahasa lain. " +
+        "Bila ragu pada sebuah kata, pakai kata lain yang pasti lazim; jangan mengarang kata."
+
+    /** Pedoman bahasa untuk satu jawaban. */
+    fun rule(bahasa: String, spoken: Boolean): String = buildString {
+        append("BAHASA JAWABAN: ").append(if (bahasa == ID) "Indonesia." else "$bahasa. Seluruh jawaban, termasuk judul dan penjelasan, ditulis dalam bahasa ini, bukan bahasa Indonesia.")
+        append("\n").append(EXPERT)
+        when (bahasa) {
+            ID -> append("\nBahasa Indonesia baku sesuai EYD, hangat, lugas, dan alami; kalimat efektif dengan subjek dan predikat yang jelas.")
+            JAWA -> {
+                append("\nBahasa Jawa: ")
+                append(if (spoken) "pakai krama alus yang pantas untuk mimbar dan pengajian" else "pakai krama yang santun")
+                append(", kecuali pengguna meminta ngoko, krama madya, atau dialek tertentu. Jaga unggah-ungguh secara ajek:")
+                append("\n- Untuk Gusti Allah, Kanjeng Nabi, para ulama, dan jamaah pakai krama inggil (ngendika, dhawuh, maringi, kagungan, rawuh, mirsani, panjenengan). Untuk diri sendiri pakai krama andhap (matur, nyuwun, kula, sowan), jangan krama inggil.")
+                append("\n- Imbuhan krama: dipun-, -ipun/-nipun, -aken (bukan di-, -e/-ne, -ake). Kata tugas krama: ingkang, saha, dhateng, wonten ing, kaliyan, awit, supados, boten, sampun, badhe, punika/menika. Jangan mencampur ngoko atau bahasa Indonesia di tengah kalimat krama.")
+                append("\n- Ejaan Latin Jawa baku: bedakan d/dh dan t/th (dhateng, kathah), tulis a jejeg sebagai a (sedaya, bukan sedoyo).")
+                if (spoken) append("\n- Sapaan dan ajakan terasa hidup untuk didengar, misalnya \"Para jamaah ingkang dipun rahmati Allah\" dan \"Sumangga kita sami ngindhakaken raos takwa\". Paribasan Jawa boleh dipakai bila tepat.")
+            }
+            ARAB -> {
+                append("\nBahasa Arab: fusha yang fasih dengan nahwu, sharaf, dan imla' yang benar (hamzah, ta' marbuthah, 'adad-ma'dud, i'rab). Beri harakat penuh untuk khutbah, doa, dan pelajaran; selain itu cukup pada kata yang rawan salah baca.")
+                append("\nJangan menulis \"Artinya:\" atau terjemahan. Kutipan selain penanda AYAT dan NUKIL diapit «…» dan disebut sumbernya.")
+            }
+            INGGRIS -> append("\nEnglish: idiomatic, precise, and natural in a consistent variety. Keep established Islamic terms (salah, zakat, taqwa) and gloss them briefly at first use.")
+            else -> append("\nPakai tingkat tutur yang sopan dan aksara yang lazim untuk bahasa itu. Untuk bahasa daerah, pakai ragam halusnya kecuali diminta lain.")
+        }
+        if (bahasa != ID && !arabicScript(bahasa)) append("\nAYAT DAN NUKILAN: di bawah setiap penanda AYAT dan NUKIL tetap tulis satu baris berawalan persis \"Artinya:\" yang diikuti terjemahannya dalam bahasa $bahasa " +
+            "(untuk ayat, berpeganglah pada makna terjemah Kemenag yang diberikan). Aplikasi menyesuaikan awalan itu.")
+    }
+}
