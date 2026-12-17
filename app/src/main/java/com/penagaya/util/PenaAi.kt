@@ -219,7 +219,7 @@ object PenaAi {
     private fun today(): String = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", java.util.Locale.forLanguageTag("id-ID")).format(java.util.Date())
 
     /** Perintah sistem untuk satu jenis tugas: hanya pedoman yang relevan yang dikirim. */
-    fun systemFor(mode: Mode, bahasa: String = PenaBahasa.ID): String = buildString {
+    fun systemFor(mode: Mode, bahasa: String = PenaBahasa.ID, panjang: PenaPanjang = PenaPanjang.PENDEK): String = buildString {
         append(CORE_RULES)
         append("\n\nHARI INI: ").append(today()).append(".")
         append("\n\n").append(if (mode == Mode.RAPIKAN && bahasa == PenaBahasa.ID) "BAHASA JAWABAN: sama dengan bahasa teks yang dirapikan." else PenaBahasa.rule(bahasa, spoken = mode == Mode.KHUTBAH || mode == Mode.KULTUM))
@@ -230,6 +230,7 @@ object PenaAi {
         if (mode == Mode.ARTIKEL || mode == Mode.NASKAH || mode == Mode.KHUTBAH || mode == Mode.KULTUM) append("\n\n").append(WRITING_RULES)
         append("\n\n").append(modeRules(mode))
         if (mode == Mode.TERJEMAH) append("\nBAHASA SASARAN: $bahasa.")
+        panjang.rule(mode).takeIf { it.isNotEmpty() }?.let { append("\n\n").append(it) }
     }
 
     /** Bawaan (Tanya AI di Catatan: menulis naskah). */
@@ -1020,9 +1021,9 @@ object PenaAi {
 
     /** Tahap 1–2: rencanakan lalu ambil ayat, tafsir, dan ibarat kitab. Gagal sebagian tidak menggagalkan jawaban. */
     suspend fun prepare(context: Context, keys: Keys, question: String, onStage: (String) -> Unit = {}): Prepared =
-        prepare(context, keys, question, "", onStage)
+        prepare(context, keys, question, "", onStage = onStage)
 
-    suspend fun prepare(context: Context, keys: Keys, question: String, researchContext: String, onStage: (String) -> Unit): Prepared =
+    suspend fun prepare(context: Context, keys: Keys, question: String, researchContext: String, panjang: PenaPanjang = PenaPanjang.PENDEK, onStage: (String) -> Unit): Prepared =
         kotlinx.coroutines.coroutineScope {
             val guessed = guessMode(question)
             // Jalur cepat: tugas administratif/teks tidak perlu perencanaan dan pencarian kitab
@@ -1034,7 +1035,7 @@ object PenaAi {
             var plan: JSONObject? = null
             for (attempt in 0..2) {
                 try {
-                    val raw = generate(context, keys, if (attempt < 2) planPrompt(question, researchContext) else simplePlanPrompt(question, researchContext), json = true)
+                    val raw = generate(context, keys, if (attempt < 2) planPrompt(question + panjang.planNote, researchContext) else simplePlanPrompt(question, researchContext), json = true)
                     val candidate = parsePlan(raw)
                     // Tugas keagamaan tanpa satu pun sumber = rencana gagal; minta lagi
                     if (planIsEmpty(candidate) && !(guessed == Mode.ARTIKEL && !looksReligious(question)) && (Mode.of(candidate.optString("jenis")) ?: guessed).religious) {

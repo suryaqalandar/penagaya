@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -165,6 +166,7 @@ fun PenaAiScreen(
         )
     }
 
+    var panjang by remember { mutableStateOf(com.penagaya.util.PenaPanjang.load(context)) }
     var pulpit by remember { mutableStateOf<String?>(null) }
     var report by remember { mutableStateOf<Pair<String, String>?>(null) }
     var replyVersion by remember { mutableStateOf(0L) }
@@ -189,6 +191,7 @@ fun PenaAiScreen(
         error = null
         val previousAnswer = messages.lastOrNull { it.role == "model" }?.text
         val thread = messages.toList()
+        val length = panjang // pilihan saat dikirim; perubahan sesudahnya berlaku untuk jawaban berikutnya
         val version = ++replyVersion
         messages.add(PenaAi.Message("model", ""))
         val idx = messages.lastIndex
@@ -213,13 +216,13 @@ fun PenaAiScreen(
                     }
                 }
                 prepared = try {
-                    PenaAi.prepare(context, key, question, memory.researchContext) { if (version == replyVersion) stage = it }
+                    PenaAi.prepare(context, key, question, memory.researchContext, length) { if (version == replyVersion) stage = it }
                 } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
                 catch (_: Exception) { null }
                 if (version != replyVersion) return@launch
                 stage = "Menulis jawaban…"
                 val system = PenaAi.systemFor(prepared?.mode ?: PenaAi.guessMode(question),
-                    prepared?.bahasa ?: com.penagaya.util.PenaBahasa.asked(question) ?: com.penagaya.util.PenaBahasa.ID)
+                    prepared?.bahasa ?: com.penagaya.util.PenaBahasa.asked(question) ?: com.penagaya.util.PenaBahasa.ID, length)
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
                 PenaAi.stream(context, key, apiHistory, system = system, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
@@ -509,20 +512,19 @@ fun PenaAiScreen(
             ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.ArrowDownward, "Ke bagian bawah", tint = textColor, modifier = Modifier.size(20.dp)) } }
         }
 
-        // Kotak tanya: kolom ketik dan tombol kirim menyatu
-        Row(
+        // Kotak tanya: kolom ketik, lalu pilihan panjang jawaban dan tombol kirim di bawahnya
+        Column(
             modifier = Modifier
                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(soft)
-                .border(1.dp, border, RoundedCornerShape(28.dp)),
-            verticalAlignment = Alignment.Bottom
+                .border(1.dp, border, RoundedCornerShape(28.dp))
         ) {
             TextField(
                 value = input,
                 onValueChange = { input = it },
-                modifier = Modifier.weight(1f).heightIn(min = 56.dp, max = 168.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 168.dp),
                 placeholder = { Text("Tanya Pena AI…", fontSize = 16.sp, color = subColor) },
                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, fontSize = 16.sp, lineHeight = 23.sp),
                 colors = TextFieldDefaults.colors(
@@ -531,6 +533,9 @@ fun PenaAiScreen(
                     cursorColor = accent, focusedTextColor = textColor, unfocusedTextColor = textColor
                 )
             )
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            LengthPicker(panjang, isDarkTheme, card, border, textColor, subColor) { panjang = it; com.penagaya.util.PenaPanjang.save(context, it) }
+            Spacer(Modifier.weight(1f))
             val busy = streaming != null
             val ready = input.isNotBlank()
             Box(
@@ -551,6 +556,7 @@ fun PenaAiScreen(
                         tint = if (isDarkTheme && !busy && !ready) subColor else Color.White, modifier = Modifier.size(22.dp)
                     )
                 }
+            }
             }
         }
     }
@@ -584,6 +590,40 @@ fun PenaAiScreen(
             },
             confirmButton = { TextButton(onClick = { showKeyDialog = false }) { Text("Selesai", color = accent, fontWeight = FontWeight.SemiBold) } }
         )
+    }
+}
+
+/** Pilihan panjang jawaban: Pendek, Sedang, Panjang, lalu (di bawah garis tipis) Detail dan mendalam. */
+@Composable
+private fun LengthPicker(value: com.penagaya.util.PenaPanjang, isDarkTheme: Boolean, card: Color, border: Color, textColor: Color, subColor: Color, onPick: (com.penagaya.util.PenaPanjang) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val accent = penaAccent(isDarkTheme)
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Pilih panjang jawaban") { open = true }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(value.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (value == com.penagaya.util.PenaPanjang.PENDEK) subColor else accent)
+            Icon(Icons.Default.ExpandMore, null, tint = subColor, modifier = Modifier.padding(start = 2.dp).size(18.dp))
+        }
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = card,
+            border = androidx.compose.foundation.BorderStroke(1.dp, border), modifier = Modifier.widthIn(min = 260.dp)
+        ) {
+            com.penagaya.util.PenaPanjang.entries.forEach { p ->
+                if (p == com.penagaya.util.PenaPanjang.MENDALAM) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = border.copy(alpha = 0.6f))
+                DropdownMenuItem(
+                    text = {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text(p.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (p == value) accent else textColor)
+                            Text(p.note, fontSize = 13.sp, color = subColor)
+                        }
+                    },
+                    trailingIcon = if (p == value) ({ Icon(Icons.Default.Check, "Dipilih", tint = accent, modifier = Modifier.size(20.dp)) }) else null,
+                    onClick = { open = false; onPick(p) }
+                )
+            }
+        }
     }
 }
 

@@ -209,6 +209,16 @@ class PenaAiScreenshotTest {
         simpan("18_tafsir")
     }
 
+    @Test fun pilihanPanjangJawaban() {
+        isi(); tampilkan(); rule.onNodeWithText("Pendek").performClick(); tunggu()
+        listOf("Sedang", "Panjang", "Detail dan mendalam").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        simpan("32_panjang"); rule.onNodeWithText("Detail dan mendalam").performClick(); tunggu()
+        rule.onNodeWithText("Detail dan mendalam").assertIsDisplayed(); simpan("33_panjang_dipilih")
+        assertEquals(PenaPanjang.MENDALAM, PenaPanjang.load(context))
+    }
+
+    @Test fun pilihanPanjangGelap() { isi(); tampilkan(gelap = true); rule.onNodeWithText("Pendek").performClick(); tunggu(); simpan("34_gelap_panjang") }
+
     private fun bukaKhutbah(gelap: Boolean) {
         isi()
         val naskah = "Menjaga Lisan dan Tutur Kata\n\nKHUTBAH PERTAMA\n\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA I}}") +

@@ -303,7 +303,7 @@ object PenaUji {
                 if (case.turns.size > 1) onStage("Giliran ${i + 1}/${case.turns.size}")
                 val memory = PenaConversationMemory.from(thread)
                 val history = memory.messages
-                val prepared = try { PenaAi.prepare(context, keys, turn, memory.researchContext, onStage) }
+                val prepared = try { PenaAi.prepare(context, keys, turn, memory.researchContext, onStage = onStage) }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 val mode = prepared?.mode ?: PenaAi.guessMode(turn)
                 diag.setLength(0); diag.append(prepared?.note?.ifBlank { null } ?: if (prepared == null) "perencanaan gagal" else "")

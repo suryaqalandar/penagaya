@@ -77,6 +77,17 @@ class PenaNukilanTest {
         assertTrue(out, out.indexOf("Isi.") < out.indexOf("NUKILAN") && out.indexOf("NUKILAN") < out.indexOf("PENUTUP I"))
     }
 
+    @Test fun panjangJawabanSesuaiPilihan() {
+        val M = PenaAi.Mode.JAWAB
+        assertEquals(PenaAi.systemFor(M), PenaAi.systemFor(M, panjang = PenaPanjang.PENDEK))
+        val rules = PenaPanjang.entries.map { it.rule(M) }
+        assertEquals(4, rules.toSet().size)
+        assertTrue(PenaAi.systemFor(M, panjang = PenaPanjang.MENDALAM).endsWith(rules.last()))
+        listOf(PenaAi.Mode.TERJEMAH, PenaAi.Mode.RAPIKAN, PenaAi.Mode.LAPKIN).forEach { assertEquals("", PenaPanjang.MENDALAM.rule(it)) }
+        assertFalse(PenaPanjang.MENDALAM.rule(PenaAi.Mode.UMUM).contains("qaul"))
+        assertTrue(PenaPanjang.SEDANG.rule(PenaAi.Mode.KHUTBAH).contains("15 menit"))
+    }
+
     @Test fun tanggalHariIniDanKlaimSepakat() {
         assertTrue(PenaAi.systemFor(PenaAi.Mode.UMUM).contains("HARI INI: ") && PenaAi.systemFor(PenaAi.Mode.UMUM).contains("[tanggal]"))
         assertTrue(PenaEvidence.needsEvidence("Hal ini dianjurkan serta disepakati oleh para ulama."))
