@@ -20,7 +20,7 @@ object PenaBahasa {
         """jerman|german""" to "Jerman", """belanda|dutch""" to "Belanda", """spanyol|spanish""" to "Spanyol", """rusia|russian""" to "Rusia",
         """thailand|thai""" to "Thailand", """hindi""" to "Hindi", """tagalog|filipina""" to "Tagalog", """indonesia\w*|id""" to ID
     )
-    private val ANY = NAMES.keys.joinToString("|") { it.replace("|jv", "").replace("|en", "").replace("|ar", "").replace("|id", "") }
+    private val ANY = NAMES.keys.flatMap { it.split('|') }.filter { it.length > 2 }.joinToString("|")
 
     /** Nama bahasa baku dari jawaban perencana ("jawa krama alus" → Jawa). Bahasa yang tidak terdaftar dipakai apa adanya. */
     fun normalize(raw: String?): String? {

@@ -359,7 +359,7 @@ class PenaAiTest {
         val c = PenaUji.CASES.first { it.id == "H1" }
         val good = "Menjaga Lisan\n\nKHUTBAH PERTAMA\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA I}}") +
             "\nMa'asyiral muslimin, jagalah lisan dari ghibah.\n{{AYAT 49:12}}\n" + PenaKhutbah.expand("{{KHUTBAH PENUTUP I}}") +
-            "\n\nKHUTBAH KEDUA\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA II}}\nTakwa.\n{{KHUTBAH PENUTUP II}}")
+            "\n\nKHUTBAH KEDUA\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA II}}\n{{KHUTBAH PENUTUP II}}")
         val r = PenaUji.evaluate(c, good, PenaAi.Mode.KHUTBAH, qaul = 2, pool = 4)
         assertTrue(r.filterNot { it.ok }.toString(), r.all { it.ok })
         val bad = PenaUji.evaluate(c, "# Judul\n**tebal** {{NUKIL K1|قال}}\nقال الإمام ابن تيمية رحمه الله tentang ini sangat penting", PenaAi.Mode.ARTIKEL, 0, 3)
