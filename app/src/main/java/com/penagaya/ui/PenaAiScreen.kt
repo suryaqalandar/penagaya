@@ -132,6 +132,21 @@ fun PenaAiScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val importBook = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val message = try {
+                com.penagaya.util.PenaPissBook.install(context, uri)
+                "Sumber PISS-KTB 2015 siap digunakan"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Impor gagal. Pilih berkas Pena-AI-PISS-KTB-2015.sqlite."
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
     val keys by AiPreferences.getKeys(context).collectAsState(initial = null)
     val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD) // sama dengan latar aplikasi, agar menyatu di tablet
     val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
@@ -332,6 +347,7 @@ fun PenaAiScreen(
                 onDeleted = { id -> if (id == conversationId) { leaveConversation(false); messages.clear(); conversationId = PenaAi.Store.newId() } },
                 onNew = { newChat(); scope.launch { drawer.close() } },
                 onKeys = { scope.launch { drawer.close() }; showKeyDialog = true },
+                onImportBook = { scope.launch { drawer.close() }; importBook.launch(arrayOf("*/*")) },
                 onUji = { scope.launch { drawer.close() }; showUji = true },
                 onClearAll = { scope.launch { drawer.close() }; confirmClear = true }
             )
@@ -1128,6 +1144,7 @@ private fun share(context: Context, text: String) {
 private fun openLabel(url: String) = when {
     com.penagaya.util.PenaAiNuOnline.isSearch(url) -> "Buka di peramban ↗"
     url.contains("nu.or.id") -> "Baca di NU Online ↗"
+    url.startsWith("https://www.facebook.com/groups/piss.ktb/") -> "Buka diskusi PISS-KTB ↗"
     url.contains("piss-ktb.com") -> "Baca di PISS-KTB ↗"
     com.penagaya.util.PenaPesantren.siteOf(url) != null -> "Baca artikel ↗"
     url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
@@ -1162,9 +1179,9 @@ internal fun SourcesCard(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-    val kitabCount = items.count { it.url?.let { u -> !u.contains("tafsir.app") && !u.contains("quran.com") && !u.contains("nu.or.id") && !u.contains("piss-ktb.com") && com.penagaya.util.PenaPesantren.siteOf(u) == null } ?: false }
+    val kitabCount = items.count { it.url?.let { u -> !u.contains("tafsir.app") && !u.contains("quran.com") && !u.contains("nu.or.id") && !u.contains("piss-ktb.com") && !u.startsWith("https://www.facebook.com/groups/piss.ktb/") && com.penagaya.util.PenaPesantren.siteOf(u) == null } ?: false }
     val summary = listOfNotNull(
-        items.count { it.url?.contains("piss-ktb.com") == true }.takeIf { it > 0 }?.let { "$it PISS-KTB" },
+        items.count { it.url?.contains("piss-ktb.com") == true || it.url?.startsWith("https://www.facebook.com/groups/piss.ktb/") == true }.takeIf { it > 0 }?.let { "$it PISS-KTB" },
         items.count { it.url?.let(com.penagaya.util.PenaPesantren::siteOf) != null }.takeIf { it > 0 }?.let { "$it pesantren" },
         kitabCount.takeIf { it > 0 }?.let { "$it kitab" },
         items.count { it.url?.contains("tafsir.app") == true || it.url?.contains("quran.com") == true || it.title.startsWith("Tafsir") }.takeIf { it > 0 }?.let { "$it tafsir" },
@@ -1230,7 +1247,7 @@ internal fun SourcesCard(
                             onClickLabel = "Buka sumber asli"
                         ) {
                             // Laman pencarian NU Online tampil putih di pembaca bawaan: langsung ke peramban HP
-                            if (com.penagaya.util.PenaAiNuOnline.isSearch(target)) openInBrowserApp(context, target)
+                            if (com.penagaya.util.PenaAiNuOnline.isSearch(target) || target.startsWith("https://www.facebook.com/groups/piss.ktb/")) openInBrowserApp(context, target)
                             else selected = it to target
                         }
                         Row(
@@ -1458,6 +1475,7 @@ private fun PenaDrawer(
     onDeleted: (String) -> Unit,
     onNew: () -> Unit,
     onKeys: () -> Unit,
+    onImportBook: () -> Unit,
     onUji: () -> Unit,
     onClearAll: () -> Unit
 ) {
@@ -1568,6 +1586,7 @@ private fun PenaDrawer(
             Box(Modifier.fillMaxWidth().height(1.dp).background(border))
             Spacer(Modifier.height(6.dp))
             DrawerRow(Icons.Default.Key, "Kunci API", textColor, badge = if (activeKeys > 0) "$activeKeys aktif" else "Belum diisi", badgeColor = if (activeKeys > 0) accent else subColor, onClick = onKeys)
+            DrawerRow(Icons.Default.OpenInBrowser, "Impor sumber PISS-KTB 2015", textColor, onClick = onImportBook)
             if (showUji) DrawerRow(Icons.Default.FactCheck, "Uji mutu", textColor, onClick = onUji)
             if (all.isNotEmpty()) DrawerRow(Icons.Default.DeleteOutline, "Hapus riwayat", if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626), onClick = onClearAll)
             Spacer(Modifier.height(8.dp))

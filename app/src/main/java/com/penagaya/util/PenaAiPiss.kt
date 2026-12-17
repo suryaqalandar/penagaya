@@ -152,6 +152,6 @@ object PenaAiPiss {
     private val HADITH_MARK = Regex("رواه|اخرجه|حدثنا|قال رسول|سمعت رسول|عن النبي")
 
     const val RULE = "SUMBER PRIORITAS [P] adalah tanya jawab bahtsul masail PISS-KTB dan tulisan di situs pondok pesantren. Bila [P] benar-benar membahas persoalan yang sama, jadikan kesimpulannya acuan utama dan sebutkan asalnya sesuai labelnya, " +
-        "misalnya \"Menurut bahtsul masail PISS-KTB, …\" atau \"Dalam tulisan di situs Pondok Pesantren Lirboyo dijelaskan …\" (jangan menyebutnya keputusan resmi pondok). Tulis dengan kalimat sendiri, jangan menyalin paragrafnya, dan jangan menulis penanda NUKIL untuk [P]: teks Arabnya dinukil dari kitab [K], " +
+        "untuk entri edisi 2015 cantumkan nomor halaman yang diberikan. Tanda […] menunjukkan bagian yang dilewati saat ekstraksi; jangan merekonstruksi teks Arab atau menyimpulkan hal yang bergantung pada bagian itu. Misalnya \"Menurut bahtsul masail PISS-KTB, …\" atau \"Dalam tulisan di situs Pondok Pesantren Lirboyo dijelaskan …\" (jangan menyebutnya keputusan resmi pondok). Tulis dengan kalimat sendiri, jangan menyalin paragrafnya, dan jangan menulis penanda NUKIL untuk [P]: teks Arabnya dinukil dari kitab [K], " +
         "karena ibarat yang dirujuk artikel itu sudah diambilkan dari kitab aslinya. Bila [P] berbeda dengan kitab mu'tabar [K], dahulukan kitab. Bila [P] tidak membahas persoalan yang sama, abaikan."
 }

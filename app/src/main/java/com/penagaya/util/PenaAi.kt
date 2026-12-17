@@ -1047,11 +1047,17 @@ object PenaAi {
             // Bahtsul masail PISS-KTB dan situs pesantren: sumber prioritas; ibarat di artikelnya dilacak ke kitab aslinya
             val pissJob = async {
                 val phrases = jsonList(plan, "masail") + PenaAiNuOnline.topic(plan.optString("topik"), question)
+                val book = try {
+                    PenaPissBook.search(context, phrases)
+                } catch (e: android.database.sqlite.SQLiteException) {
+                    emptyList()
+                }
                 kotlinx.coroutines.withTimeoutOrNull(40_000) {
                     val pesantren = async { kotlinx.coroutines.withTimeoutOrNull(18_000) { PenaPesantren.search(context, phrases) }.orEmpty() }
-                    val found = PenaAiPiss.search(context, phrases) + pesantren.await()
+                    val web = PenaAiPiss.search(context, phrases)
+                    val found = book + web.filter { article -> book.none { it.title.endsWith(article.title, ignoreCase = true) } } + pesantren.await()
                     found to PenaAiPiss.trace(context, found)
-                } ?: (emptyList<PenaAiPiss.Article>() to emptyList())
+                } ?: (book to emptyList())
             }
             val verses = ayat.map { r -> async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
             val tafsirJobs = tafsirRefs.flatMap { r ->
