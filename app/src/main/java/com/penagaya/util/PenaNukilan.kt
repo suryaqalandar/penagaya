@@ -18,7 +18,13 @@ internal object PenaNukilan {
 
     private fun isCitation(t: String) = t.startsWith("(") && t.endsWith(")") && t.length > 12
     private fun isArabic(t: String) = "{{" !in t && t.count { it in '\u0600'..'\u06FF' } * 2 > t.count { it.isLetter() } && t.any { it in '\u0621'..'\u064A' }
-    private val NAMED = Regex("""(?i)\b(?:imam|syekh|syaikh|syeikh|kitab|tafsir\w*|al-\p{L}+)\b""")
+    private val NAMED = Regex("""^(?:Imam|Syekh|Syaikh|Syeikh)\b""")
+
+    /** Kalimat terakhir paragraf (pengantar nukilan) dan sisanya yang tetap dipertahankan. */
+    private fun splitIntro(line: String): Pair<String, String> {
+        val parts = line.trim().split(Regex("""(?<=[.!?])\s+(?=\p{Lu})"""))
+        return parts.dropLast(1).joinToString(" ") to parts.last()
+    }
 
     fun blocks(text: String): List<Block> {
         val lines = text.lines().map { it.trim() }
@@ -43,7 +49,7 @@ internal object PenaNukilan {
             if (meaning.isNotEmpty() || citation.isNotEmpty()) {
                 val before = (i - 1 downTo 0).firstOrNull { lines[it].isNotEmpty() }?.takeIf { b ->
                     val p = lines[b]
-                    "{{" !in p && !isArabic(p) && !isCitation(p) && !p.startsWith("Artinya:") && p.length in 10..420 && (p.endsWith(":") || NAMED.containsMatchIn(p))
+                    "{{" !in p && !isArabic(p) && !isCitation(p) && !p.startsWith("Artinya:") && p.length >= 10 && (p.endsWith(":") || (NAMED.containsMatchIn(p) && p.length <= 250))
                 }
                 out += Block(i, end, arabic.joinToString("\n"), meaning, citation, before)
             }
@@ -58,10 +64,10 @@ internal object PenaNukilan {
         for (v in verdicts) {
             val b = blocks.getOrNull(v.no - 1) ?: continue
             when (v.status) {
-                "melenceng" -> { for (i in b.from..b.to) lines[i] = null; b.intro?.let { lines[it] = null } }
+                "melenceng" -> { for (i in b.from..b.to) lines[i] = null; b.intro?.let { i -> lines[i] = splitIntro(lines[i].orEmpty()).first.ifEmpty { null } } }
                 "salah_nisbat" -> {
                     val intro = v.intro.replace('\n', ' ').trim()
-                    if (b.intro != null && intro.length in 10..420 && intro.none { it in '\u0600'..'\u06FF' } && "{{" !in intro) lines[b.intro] = intro
+                    if (b.intro != null && intro.length in 10..420 && intro.none { it in '\u0600'..'\u06FF' } && "{{" !in intro) lines[b.intro] = (splitIntro(lines[b.intro].orEmpty()).first + " " + intro).trim()
                 }
             }
         }

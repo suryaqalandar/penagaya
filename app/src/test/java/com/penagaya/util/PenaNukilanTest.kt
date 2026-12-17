@@ -39,6 +39,11 @@ class PenaNukilanTest {
         assertTrue(fixed, "Dalam al-Minhaj al-Qawim disebutkan:" in fixed && "Ibnu Hajar menjelaskan" !in fixed)
     }
 
+    @Test fun isiParagrafTidakIkutTerbuang() {
+        val t = "Hukumnya haram menurut mazhab Syafi'i. Imam al-Khatib menjelaskan:\n\nأن من ترك رخصة رغبة عن السنة كره له تركها\nArtinya: Makruh.\n(Kitab, juz 1, hlm. 5)"
+        assertEquals("Hukumnya haram menurut mazhab Syafi'i.", N.apply(t, N.blocks(t), listOf(PenaNukilan.Verdict(1, "melenceng", ""))))
+    }
+
     @Test fun jsonCacatTetapTerbacaSebagian() {
         val rows = PenaEvidence.looseRows("""{"klaim":[{"kalimat":"a","status":"didukung"},{"kalimat":"b "c"","status":"x"},{"kalimat":"d","status":"kurang"}]}""", "klaim")
         assertEquals(listOf("a", "d"), rows.map { it.optString("kalimat") })
