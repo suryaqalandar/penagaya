@@ -8,7 +8,7 @@ enum class PenaPanjang(val label: String, val note: String) {
     PENDEK("Pendek", "Inti jawaban dan dalilnya"),
     SEDANG("Sedang", "Penjelasan lebih lengkap"),
     PANJANG("Panjang", "Rincian, perbandingan, dan contoh"),
-    MENDALAM("Detail dan mendalam", "Pembahasan tuntas, butuh waktu lebih lama");
+    MENDALAM("Detail dan mendalam", "Tuntas, tetapi lebih lama");
 
     /** Petunjuk panjang untuk satu jenis tugas; kosong bila tidak berlaku (terjemah, merapikan teks, Lapkin). */
     fun rule(mode: Mode): String {
