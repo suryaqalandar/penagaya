@@ -11,7 +11,8 @@ import org.json.JSONObject
 internal object PenaNukilan {
     /** Satu nukilan di jawaban: baris [from]..[to] (teks Arab, terjemah, rujukan) dan baris pengantarnya bila ada. */
     data class Block(val from: Int, val to: Int, val arabic: String, val meaning: String, val citation: String, val intro: Int?)
-    data class Verdict(val no: Int, val status: String, val intro: String)
+    data class Verdict(val no: Int, val status: String, val intro: String, val meaning: String = "")
+    data class Fix(val old: String, val new: String)
 
     /** Catatan untuk laporan uji mutu. */
     @Volatile var lastNote: String = ""
@@ -65,6 +66,11 @@ internal object PenaNukilan {
             val b = blocks.getOrNull(v.no - 1) ?: continue
             when (v.status) {
                 "melenceng" -> { for (i in b.from..b.to) lines[i] = null; b.intro?.let { i -> lines[i] = splitIntro(lines[i].orEmpty()).first.ifEmpty { null } } }
+                "salah_terjemah" -> {
+                    val meaning = v.meaning.replace('\n', ' ').trim().removePrefix("Artinya:").trim()
+                    val at = (b.from..b.to).firstOrNull { lines[it]?.trim()?.startsWith("Artinya:") == true }
+                    if (at != null && meaning.length >= 12 && meaning.none { it in '\u0600'..'\u06FF' } && "{{" !in meaning) lines[at] = "Artinya: $meaning"
+                }
                 "salah_nisbat" -> {
                     val intro = v.intro.replace('\n', ' ').trim()
                     if (b.intro != null && intro.length in 10..420 && intro.none { it in '\u0600'..'\u06FF' } && "{{" !in intro) lines[b.intro] = (splitIntro(lines[b.intro].orEmpty()).first + " " + intro).trim()
@@ -81,24 +87,46 @@ internal object PenaNukilan {
     }
 
     internal fun parse(raw: String): List<Verdict> = PenaEvidence.looseRows(raw, "nukilan").map {
-        Verdict(it.optInt("no"), it.optString("status").trim().lowercase().replace(' ', '_'), it.optString("pengantar"))
+        Verdict(it.optInt("no"), it.optString("status").trim().lowercase().replace(' ', '_'), it.optString("pengantar"), it.optString("artinya"))
     }.distinctBy { it.no }
 
+    internal fun fixes(raw: String): List<Fix> = runCatching { PenaEvidence.looseRows(raw, "koreksi") }.getOrDefault(emptyList())
+        .filter { it.has("kalimat") }.map { Fix(it.optString("kalimat").trim(), it.optString("menjadi").replace('\n', ' ').trim()) }
+
+    /** Kalimat yang bertentangan dengan nukilan diganti; hanya kalimat prosa yang tersalin persis dan unik. */
+    internal fun applyFixes(text: String, fixes: List<Fix>): Pair<String, Int> {
+        var out = text; var n = 0
+        for (f in fixes.take(4)) {
+            val unique = f.old.length >= 20 && out.indexOf(f.old).let { it >= 0 && it == out.lastIndexOf(f.old) }
+            if (!unique || f.new.length !in (f.old.length / 3)..(f.old.length * 5 / 2) || !PenaEvidence.isProse(f.old) || !PenaEvidence.isProse(f.new) || f.new == f.old) continue
+            val line = out.lines().first { f.old in it }
+            if (line.trim().startsWith("Artinya:")) continue
+            out = out.replace(f.old, f.new); n++
+        }
+        return out to n
+    }
+
     /** Hasil: teks yang sudah dibersihkan dan rujukan yang tidak boleh dipilih lagi sebagai pengganti. */
-    suspend fun check(context: Context, keys: PenaAi.Keys, text: String, prepared: PenaAi.Prepared?): Pair<String, Set<String>> {
-        lastNote = ""
-        val p = prepared ?: return text to emptySet()
-        if (!p.mode.religious || p.labeled.isEmpty()) return text to emptySet()
+    suspend fun check(context: Context, keys: PenaAi.Keys, original: String, prepared: PenaAi.Prepared?, skip: String? = null): Pair<String, Set<String>> {
+        if (skip == null) lastNote = ""
+        val p = prepared ?: return original to emptySet()
+        if (!p.mode.religious || p.labeled.isEmpty()) return original to emptySet()
+        // Judul bab dan kalimat terpotong tidak perlu ditanyakan ke AI: langsung dibuang
+        val first = blocks(original)
+        val plain = first.indices.filter { PenaAiSources.isHeading(first[it].arabic) || PenaAiSources.isHanging(first[it].arabic) }
+        val text = if (plain.isEmpty()) original else apply(original, first, plain.map { Verdict(it + 1, "melenceng", "") })
+        val gone = plain.mapNotNull { i -> p.labeled.values.firstOrNull { PenaAiSources.locate(it.text, first[i].arabic.lines().first()) != null }?.citation }.toSet()
         val all = blocks(text)
         // Hadis tidak dinilai di sini; hanya qaul dari kitab dan tafsir yang dibaca
         val sources = all.map { b -> p.labeled.entries.firstOrNull { (k, s) -> !k.startsWith("H") && PenaAiSources.locate(s.text, b.arabic.lines().maxBy { it.length }) != null }?.value }
-        val known = all.indices.filter { sources[it] != null }
-        if (known.isEmpty()) return text to emptySet()
+        // Pemeriksaan kedua hanya untuk nukilan yang baru ditambahkan
+        val known = all.indices.filter { sources[it] != null && (skip == null || all[it].arabic !in skip) }
+        if (known.isEmpty()) return text to gone
         val lines = text.lines()
         val rows = JSONArray()
         known.forEach { i ->
             val b = all[i]; val s = sources[i]!!
-            rows.put(JSONObject().put("no", i + 1).put("pengantar", b.intro?.let { lines[it].trim() }.orEmpty()).put("teks", b.arabic)
+            rows.put(JSONObject().put("no", i + 1).put("pengantar", b.intro?.let { lines[it].trim() }.orEmpty()).put("teks", b.arabic).put("artinya", b.meaning)
                 .put("rujukan", s.citation).put("halaman", contextOf(s.text, b.arabic.lines().maxBy { it.length })))
         }
         val prompt = """
@@ -107,27 +135,42 @@ internal object PenaNukilan {
             - "tepat": isinya menjelaskan atau mendukung jawaban atas pertanyaan itu, walau hanya sebagian.
             - "melenceng": isinya membahas bab atau persoalan lain; hanya judul bab, sanad, atau pujian kitab; atau berupa potongan yang membicarakan keadaan lain sehingga maknanya menyesatkan bila dipakai di sini.
             - "salah_nisbat": isinya tepat, tetapi "pengantar" menyebut ulama atau kitab yang berbeda dari "rujukan". Tulis "pengantar" yang benar: satu kalimat berbahasa ${p.bahasa}, huruf Latin, diakhiri titik dua.
-            Bila ragu, pilih "tepat". Balas HANYA JSON {"nukilan":[{"no":1,"status":"tepat","pengantar":""}]}.
+            - "salah_terjemah": isinya tepat, tetapi "artinya" bukan terjemah "teks" itu, memuat hal yang tidak tertulis di "teks", atau salah makna. Tulis "artinya" yang benar dalam bahasa ${p.bahasa}, hanya untuk "teks" yang ditampilkan.
+            Periksa berurutan: melenceng dulu, lalu salah_nisbat, lalu salah_terjemah. Bila ragu, pilih "tepat".
+            Lalu periksa "jawaban": bila ada kalimat penjelasan yang JELAS bertentangan dengan nukilan yang ditampilkan atau dengan kalimat lain di jawaban itu, masukkan ke "koreksi" dengan menyalin kalimat itu persis dan menulis gantinya yang sesuai nukilan. Kosongkan bila tidak ada.
+            Balas HANYA JSON {"nukilan":[{"no":1,"status":"tepat","pengantar":"","artinya":""}],"koreksi":[{"kalimat":"","menjadi":""}]}.
         """.trimIndent()
-        val verdicts = try {
-            parse(PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("pertanyaan", p.sourceTexts.firstOrNull().orEmpty().take(900)).put("nukilan", rows), json = true))
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text to emptySet() }
-        val usable = verdicts.filter { it.no - 1 in known && it.status in setOf("melenceng", "salah_nisbat") }
-        if (usable.isEmpty()) return text to emptySet()
+        val raw = try {
+            (PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("pertanyaan", p.sourceTexts.firstOrNull().orEmpty().take(900)).put("jawaban", PenaAi.withoutSources(text).take(9000)).put("nukilan", rows), json = true))
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text to gone }
+        val verdicts = runCatching { parse(raw) }.getOrDefault(emptyList())
+        val usable = verdicts.filter { it.no - 1 in known && it.status in setOf("melenceng", "salah_nisbat", "salah_terjemah") }
         val off = usable.filter { it.status == "melenceng" }
-        lastNote = listOfNotNull(off.size.takeIf { it > 0 }?.let { "$it nukilan melenceng dibuang" }, (usable.size - off.size).takeIf { it > 0 }?.let { "$it pengantar dibetulkan" }).joinToString(", ")
-        return apply(text, all, usable) to off.mapNotNull { sources[it.no - 1]?.citation }.toSet()
+        val (fixed, corrected) = applyFixes(apply(text, all, usable), if (skip == null) fixes(raw) else emptyList())
+        fun count(n: Int, what: String) = if (n > 0) "$n $what" else null
+        lastNote = listOfNotNull(lastNote.ifEmpty { null }, count(off.size + plain.size, "nukilan melenceng dibuang"), count(usable.count { it.status == "salah_nisbat" }, "pengantar dibetulkan"),
+            count(usable.count { it.status == "salah_terjemah" }, "terjemah dibetulkan"), count(corrected, "kalimat dikoreksi")).joinToString(", ")
+        return fixed to off.mapNotNull { sources[it.no - 1]?.citation }.toSet() + gone
     }
 
-    private val SAYS = Regex("""(?i)\b(?:imam|syekh|syaikh|syeikh)\b.*\b(?:menjelaskan|berkata|mengatakan|menyatakan|menegaskan|menuturkan)\b[^:]{0,60}:$""")
+    private val POINTS = Regex("""(?i)\b(?:imam|syekh|syaikh|syeikh|rasulullah|nabi|ulama|sabda|bersabda|firman|berfirman|menjelaskan|menegaskan|menyebutkan|as follows|said|states)\b""")
+    private val TAIL = Regex("""\s*[,;]?\s*\b(?:sebagaimana|seperti|berdasarkan|menurut|as)\b[^,;.]{0,90}:$""", RegexOption.IGNORE_CASE)
 
-    /** "Imam X dalam tafsirnya menjelaskan:" yang diikuti uraian tanpa teks Arab: pengantarnya dibuang, uraiannya tinggal sebagai penjelasan umum. */
+    /**
+     * Kalimat pengantar yang menjanjikan kutipan ("Imam X menjelaskan:", "… sebagaimana sabda Rasulullah:") padahal
+     * di bawahnya tidak ada teks Arab: janji itu dipotong, isi kalimat selebihnya dipertahankan.
+     */
     fun dropEmptyAttribution(text: String): String {
         val lines = text.lines()
-        return lines.filterIndexed { i, l ->
-            if (!SAYS.containsMatchIn(l.trim())) return@filterIndexed true
-            val next = (i + 1 until lines.size).firstOrNull { lines[it].isNotBlank() }?.let { lines[it].trim() } ?: return@filterIndexed false
-            isArabic(next) || next.startsWith("{{") || Regex("""^\d+[.)]""").containsMatchIn(next)
+        return lines.mapIndexedNotNull { i, l ->
+            val t = l.trim()
+            if (!t.endsWith(":") || isArabic(t)) return@mapIndexedNotNull l
+            val (rest, last) = splitIntro(t)
+            if (!POINTS.containsMatchIn(last)) return@mapIndexedNotNull l
+            val next = (i + 1 until lines.size).firstOrNull { lines[it].isNotBlank() }?.let { lines[it].trim() }
+            if (next != null && (isArabic(next) || next.startsWith("{{") || Regex("""^(?:\d+|[a-z])[.)]""").containsMatchIn(next))) return@mapIndexedNotNull l
+            val kept = TAIL.replace(last, "").takeIf { it != last && it.length >= 30 }?.let { it.trimEnd('.', ' ') + "." }.orEmpty()
+            (rest + " " + kept).trim().ifEmpty { null }
         }.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
     }
 

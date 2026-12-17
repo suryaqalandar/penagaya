@@ -96,6 +96,36 @@ object PenaBahasa {
         }.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
+    private val ID_WORDS = setOf("yang", "dan", "dengan", "untuk", "adalah", "ini", "itu", "dari", "pada", "atau", "tidak", "kamu", "engkau", "kepada", "mereka", "jika", "maka", "kami", "karena", "sesungguhnya", "bahwa", "telah", "akan", "barangsiapa", "kalian")
+
+    /** Baris yang masih berbahasa Indonesia di naskah berbahasa lain. */
+    internal fun looksIndonesian(line: String): Boolean {
+        val words = Regex("[A-Za-z]+").findAll(line).map { it.value.lowercase() }.toList()
+        val hits = words.count { it in ID_WORDS }
+        return hits >= 2 && hits * 100 >= words.size * 12
+    }
+
+    /** Terjemah ayat dan nukilan yang disalin begitu saja dalam bahasa Indonesia dialihkan ke bahasa jawaban. */
+    internal suspend fun translateLeftovers(context: android.content.Context, keys: PenaAi.Keys, text: String, bahasa: String): String {
+        if (bahasa == ID || bahasa == "Melayu" || arabicScript(bahasa)) return text
+        val lines = PenaAi.withoutSources(text).lines().map { it.trim() }
+            .filter { it.startsWith("Artinya:") && looksIndonesian(it) }.map { it.removePrefix("Artinya:").trim() }.distinct().take(12)
+        if (lines.isEmpty()) return text
+        val level = if (bahasa == JAWA) " krama alus (krama inggil untuk Gusti Allah, Nabi, dan ulama)" else ""
+        val out = try {
+            val raw = PenaAi.generate(context, keys, "Terjemahkan setiap butir ke bahasa $bahasa$level. Maknanya tetap utuh, tanpa tambahan dan tanpa teks Arab. " +
+                "Balas HANYA JSON {\"baris\": [\"…\"]} dengan jumlah dan urutan yang sama.\n" + org.json.JSONObject().put("baris", org.json.JSONArray(lines)), json = true)
+            org.json.JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).getJSONArray("baris")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text }
+        if (out.length() != lines.size) return text
+        var result = text
+        lines.forEachIndexed { i, old ->
+            val new = out.optString(i).replace('\n', ' ').trim()
+            if (new.length >= old.length / 3 && !looksIndonesian(new)) result = result.replace(old, new)
+        }
+        return result
+    }
+
     private const val EXPERT = "Kamu menguasai bahasa Indonesia, Jawa, Inggris, Arab, bahasa-bahasa daerah Nusantara, dan bahasa dunia lainnya setara penutur asli yang terpelajar: " +
         "tata bahasa, pilihan kata, ungkapan, tingkat tutur, dan rasa bahasanya. Susun gagasan langsung dalam bahasa tujuan, jangan menerjemahkan mentah dari bahasa lain. " +
         "Bila ragu pada sebuah kata, pakai kata lain yang pasti lazim; jangan mengarang kata."

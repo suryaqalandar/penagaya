@@ -564,9 +564,9 @@ class PenaAiTest {
         val a = PenaAiSources.Labeled("(الحاوي الكبير — الماوردي، ج ١، ص ١)", "x", null); val b = PenaAiSources.Labeled("(المجموع — النووي، ج ٢، ص ٢)", "y", null)
         val options = listOf(a to "يجب قضاء الفائتة على الفور", a to "كلام آخر", b to "قال أصحابنا يستحب الترتيب")
         val rows = org.json.JSONArray("""[{"no":9,"pengantar":"Tidak ada nomornya:","artinya":"tidak dipakai sama sekali"},
-            {"no":1,"pengantar":"Imam al-Mawardi menegaskan.","artinya":"Wajib mengqadha salat yang terlewat dengan segera."},
-            {"no":2,"pengantar":"Al-Mawardi lagi:","artinya":"Sumber yang sama tidak dipakai dua kali."},
-            {"no":3,"pengantar":"Imam an-Nawawi menjelaskan:","artinya":"Sahabat kami berkata, disunahkan berurutan."}]""")
+            {"no":1,"awal":"يجب قضاء الفائتة","pengantar":"Imam al-Mawardi menegaskan.","artinya":"Wajib mengqadha salat yang terlewat dengan segera."},
+            {"no":2,"awal":"كلام آخر","pengantar":"Al-Mawardi lagi:","artinya":"Sumber yang sama tidak dipakai dua kali."},
+            {"no":3,"awal":"قال أصحابنا يستحب","pengantar":"Imam an-Nawawi menjelaskan:","artinya":"Sahabat kami berkata, disunahkan berurutan."}]""")
         val out = PenaAi.insertChosen("Wajib qadha.\n\nPenutup.", options, rows, 2)
         assertTrue(out, out.contains("Imam al-Mawardi menegaskan:\n\nيجب قضاء الفائتة على الفور\n(الحاوي الكبير — الماوردي، ج ١، ص ١)\nArtinya: Wajib mengqadha"))
         assertTrue(out, out.contains("قال أصحابنا يستحب الترتيب")); assertTrue(out, !out.contains("كلام آخر"))

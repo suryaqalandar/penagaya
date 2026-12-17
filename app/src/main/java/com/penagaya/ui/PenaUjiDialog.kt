@@ -89,26 +89,40 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
     var job by remember { mutableStateOf<Job?>(null) }
     var current by remember { mutableStateOf<PenaUji.Case?>(null) }
     var stage by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf(0) }
     var total by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<PenaUji.Result?>(null) }
     val selected = PenaUji.CASES.filter { it.kategori in chosen }
     val running = job != null
 
     fun reportText() = PenaUji.report(results.toList(), appVersion(context),
-        SimpleDateFormat("d MMM yyyy HH:mm", Locale("id")).format(Date()))
+        SimpleDateFormat("d MMM yyyy HH:mm", Locale("id")).format(Date()), PenaAi.ModelLog.summary(keys))
 
-    fun start() {
+    var one by remember { mutableStateOf<Job?>(null) }
+
+    /** [only] = ulangi soal tertentu saja; hasil soal lain dipertahankan. */
+    fun start(only: List<PenaUji.Case>? = null) {
         val k = keys?.takeIf { it.any } ?: run {
             Toast.makeText(context, "Isi kunci API dulu", Toast.LENGTH_SHORT).show(); return
         }
-        results.clear(); total = selected.size
+        val list = only ?: selected
+        if (only == null) { results.clear(); PenaAi.ModelLog.reset() }
+        total = list.size; done = 0
         job = scope.launch {
             try {
-                for ((i, case) in selected.withIndex()) {
+                for ((i, case) in list.withIndex()) {
                     // Jeda antarsoal agar kuota per menit AI dan situs kitab tidak terlampaui
                     if (i > 0) { stage = "Jeda sebentar…"; kotlinx.coroutines.delay(8_000) }
                     current = case; stage = "Merencanakan…"
-                    results += PenaUji.runPatient(context, k, case) { stage = it }
+                    // Dijalankan sebagai pekerjaan sendiri agar satu soal bisa dilewati tanpa menghentikan seluruh uji
+                    var r: PenaUji.Result? = null
+                    val began = System.currentTimeMillis()
+                    val task = launch { r = PenaUji.runPatient(context, k, case) { stage = it } }
+                    one = task; task.join(); one = null
+                    val result = r ?: PenaUji.Result(case, "", null, emptyList(), ((System.currentTimeMillis() - began) / 1000).toInt(), "Dilewati oleh penguji")
+                    val at = results.indexOfFirst { it.case.id == case.id }
+                    if (at >= 0) results[at] = result else results += result
+                    done++
                     runCatching { File(context.filesDir, "pena_uji_laporan.txt").writeText(reportText()) }
                 }
             } finally {
@@ -169,7 +183,6 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                 }
                 if (running || results.isNotEmpty()) {
                     item {
-                        val done = results.size
                         val checks = results.flatMap { it.checks }
                         Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(14.dp)).border(1.dp, border, RoundedCornerShape(14.dp)).padding(14.dp)) {
                             Text(if (running) "Menguji $done/$total…" else "Selesai: ${results.count { it.ok }}/${results.size} soal lulus penuh",
@@ -217,9 +230,14 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
             Box(Modifier.fillMaxWidth().height(1.dp).background(border))
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {
-                    running -> OutlinedButton(onClick = { job?.cancel() }, modifier = Modifier.weight(1f)) { Text("Hentikan") }
+                    running -> {
+                        OutlinedButton(onClick = { job?.cancel() }, modifier = Modifier.weight(1f)) { Text("Hentikan") }
+                        OutlinedButton(onClick = { one?.cancel() }, enabled = one != null, modifier = Modifier.weight(1f)) { Text("Lewati soal ini") }
+                    }
                     results.isNotEmpty() -> {
-                        OutlinedButton(onClick = { results.clear() }, modifier = Modifier.weight(1f)) { Text("Uji lagi") }
+                        val unfinished = results.filter { it.error != null }.map { it.case }
+                        if (unfinished.isEmpty()) OutlinedButton(onClick = { results.clear() }, modifier = Modifier.weight(1f)) { Text("Uji lagi") }
+                        else OutlinedButton(onClick = { start(unfinished) }, modifier = Modifier.weight(1f)) { Text("Ulangi ${unfinished.size} soal") }
                         Button(onClick = { shareReport(context, reportText()) }, modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = UjiGreen, contentColor = Color.White)) {
                             Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Bagikan laporan")

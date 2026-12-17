@@ -163,5 +163,6 @@ object PenaAiPiss {
 
     const val RULE = "SUMBER PRIORITAS [P] adalah tanya jawab bahtsul masail PISS-KTB dan tulisan di situs pondok pesantren. Bila [P] benar-benar membahas persoalan yang sama, jadikan kesimpulannya acuan utama dan sebutkan asalnya sesuai labelnya, " +
         "misalnya \"Menurut bahtsul masail PISS-KTB, …\" atau \"Dalam tulisan di situs Pondok Pesantren Lirboyo dijelaskan …\" (jangan menyebutnya keputusan resmi pondok). Tulis dengan kalimat sendiri, jangan menyalin paragrafnya, dan jangan menulis penanda NUKIL untuk [P]: teks Arabnya dinukil dari kitab [K], " +
-        "karena ibarat yang dirujuk artikel itu sudah diambilkan dari kitab aslinya. Bila [P] berbeda dengan kitab mu'tabar [K], dahulukan kitab. Bila [P] tidak membahas persoalan yang sama, abaikan."
+        "karena ibarat yang dirujuk artikel itu sudah diambilkan dari kitab aslinya. Bila [P] berbeda dengan kitab mu'tabar [K], dahulukan kitab. Bila [P] tidak membahas persoalan yang sama, abaikan. " +
+        "Keadaan penanya di [P] (rumahnya, keluarganya, kasusnya) BUKAN keadaan pengguna: jangan menyebutnya seolah-olah keadaan pengguna."
 }

@@ -221,6 +221,12 @@ object PenaUji {
             Mode.TERJEMAH -> checks += Check("Ringkas, tidak jadi artikel", body.length <= 1500, "${body.length} huruf")
             else -> {}
         }
+        if (case.bahasa != PenaBahasa.ID) {
+            val left = lines.firstOrNull { Regex("""^(?:Artinya|Tegesipun|Meaning):""").containsMatchIn(it) && PenaBahasa.looksIndonesian(it) }
+            checks += Check("Terjemah dalil memakai bahasa jawaban", left == null, left?.take(60).orEmpty())
+        }
+        val heading = lines.firstOrNull { it.firstOrNull(Char::isLetter)?.let { c -> c in '\u0600'..'\u06FF' } == true && PenaAiSources.isHeading(it) }
+        checks += Check("Nukilan bukan sekadar judul bab", heading == null, heading?.take(50).orEmpty())
         checks += Check("Bahasa jawaban sesuai (${case.bahasa})", inLanguage(body, case.bahasa))
         if (case.kunci.isNotEmpty()) {
             val plain = plainLetters(body)
@@ -256,7 +262,8 @@ object PenaUji {
         return listOf(Check("Membahas poin kedua jawaban sebelumnya", words.isNotEmpty() && hit >= minOf(2, words.size), "butir 2: ${item.take(80)}"))
     }
 
-    private const val MAX_WAIT = 45 * 60_000L
+    /** Batas menunggu situs kitab untuk satu soal. Jeda yang diminta situs bisa 15 menit; lebih baik soalnya dilewati. */
+    private const val MAX_WAIT = 2 * 60_000L
 
     /** Situs kitab membatasi jumlah permintaan; uji menunggu sampai dibuka lagi agar yang dinilai mutu jawaban, bukan jaringan. */
     private suspend fun waitForSources(onStage: (String) -> Unit) {
@@ -271,16 +278,17 @@ object PenaUji {
 
     /** [run], tetapi sabar: menunggu situs kitab, dan mengulang bila gagal karena jaringan atau penolakan situs kitab. */
     suspend fun runPatient(context: Context, keys: PenaAi.Keys, case: Case, onStage: (String) -> Unit): Result {
-        if (case.mode.religious) waitForSources(onStage)
+        fun skipped() = Result(case, "", null, emptyList(), 0, "Dilewati: situs kitab sedang membatasi permintaan. Ulangi soal ini nanti.", PenaAiSources.TurathPace.summary())
+        if (case.mode.religious) { waitForSources(onStage); if (PenaAiSources.TurathPace.restLeft() > 0) return skipped() }
         var r = run(context, keys, case, onStage)
         var tries = 0
-        while (!r.ok && tries < 3) {
+        while (!r.ok && tries < 1) {
             val offline = r.error?.contains("koneksi internet") == true || r.error?.contains("tidak dapat dihubungi") == true
             val refused = case.mode.religious && PenaAiSources.TurathPace.refusals() > 0
             if (!offline && !refused) break
             tries++
             if (offline) { onStage("Menunggu jaringan…"); kotlinx.coroutines.delay(10_000) }
-            if (case.mode.religious) waitForSources(onStage)
+            if (case.mode.religious) { waitForSources(onStage); if (PenaAiSources.TurathPace.restLeft() > 0) return r }
             r = run(context, keys, case, onStage).let { it.copy(diag = "${it.diag} · diulang $tries kali") }
         }
         return r
@@ -332,12 +340,13 @@ object PenaUji {
     }
 
     /** Laporan teks untuk dibagikan (ringkasan + jawaban lengkap). */
-    fun report(results: List<Result>, appVersion: String, date: String): String = buildString {
+    fun report(results: List<Result>, appVersion: String, date: String, models: String = ""): String = buildString {
         val checks = results.flatMap { it.checks }
         appendLine("LAPORAN UJI MUTU PENA AI")
         appendLine("Tanggal: $date · Penagaya $appVersion")
         appendLine("Soal: ${results.size} · Lulus penuh: ${results.count { it.ok }} · Pemeriksaan lulus: ${checks.count { it.ok }}/${checks.size}" +
             " · Rata-rata waktu: ${if (results.isEmpty()) 0 else results.sumOf { it.seconds } / results.size} detik")
+        if (models.isNotBlank()) { appendLine(); appendLine(models) }
         appendLine()
         appendLine("RINGKASAN")
         results.forEach { r ->

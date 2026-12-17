@@ -40,6 +40,26 @@ object PenaAi {
     private val FALLBACK_MODELS = listOf("gemini-flash-latest", "gemini-flash-lite-latest")
     private const val KEY_DEAD = "dead_models"
 
+    /** Model dan kunci yang benar-benar menjawab, serta sebab model lain menolak (untuk laporan uji mutu; tanpa isi kunci). */
+    object ModelLog {
+        private val ok = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        private val no = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        private val perKey = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        fun reset() { ok.clear(); no.clear(); perKey.clear() }
+        internal fun answered(model: String, key: String) { ok.merge(model, 1, Int::plus); perKey.merge(PenaAiUsage.fingerprint(key), 1, Int::plus) }
+        internal fun refused(model: String, code: Int, body: String) {
+            val quota = Regex("\"quotaId\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
+            val limit = Regex("(?:\"quotaValue\"\\s*:\\s*\"|limit: )(\\d+)").find(body)?.groupValues?.get(1)
+            no.merge("$model: $code" + (quota?.let { " $it" } ?: "") + (limit?.let { " (batas $it)" } ?: ""), 1, Int::plus)
+        }
+        fun summary(keys: Keys?): String = buildString {
+            appendLine("MODEL DAN KUNCI")
+            appendLine("Menjawab: " + ok.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} ${it.value}×" }.ifEmpty { "-" })
+            appendLine("Menolak: " + no.entries.sortedByDescending { it.value }.joinToString("; ") { "${it.key} ${it.value}×" }.ifEmpty { "-" })
+            keys?.list(Provider.GEMINI)?.let { l -> if (l.isNotEmpty()) appendLine("Kunci Gemini: " + l.mapIndexed { i, k -> "ke-${i + 1} ${perKey[PenaAiUsage.fingerprint(k)] ?: 0}×" }.joinToString(", ")) }
+        }.trimEnd()
+    }
+
     data class Message(val role: String, val text: String) // role: "user" | "model"
 
     /** Alasan jawaban berhenti (diisi oleh tiap penyedia); null = aliran putus tanpa keterangan. */
@@ -438,6 +458,7 @@ object PenaAi {
                     // Kunci salah / izin: tidak ada gunanya mencoba model lain
                     if (code == 400 || code == 401 || code == 403) throw e
                     lastError = e
+                    ModelLog.refused(m, code, err)
                     e.usageState?.let { PenaAiUsage.blockModel(context, apiKey, m, it) }
                     if (code == 404) {
                         // Model dihentikan: ingat, lalu coba model pengganti yang disarankan Google
@@ -480,6 +501,7 @@ object PenaAi {
                 }
                 if (emitted) {
                     lastModel = m
+                    ModelLog.answered(m, apiKey)
                     if (only == null && mi > 0) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                         .putString(KEY_MODEL, m).putLong(KEY_MODEL_AT, System.currentTimeMillis() - DAY + FALLBACK_KEEP).apply()
                     return@flow
@@ -918,7 +940,7 @@ object PenaAi {
         - "ayat": ayat yang paling relevan, biasanya 1 sampai 4; sampai 8 bila permintaan menuntut dalil untuk banyak butir, format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
         - "tafsir": maksimal 2 ayat yang perlu dijelaskan tafsirnya (format sama), bila permintaan menyangkut makna ayat.
         - "rujukan": 2 sampai 4 kitab mu'tabar Ahlussunnah yang kamu YAKIN membahas persoalan ini, sesuai bidangnya. Contoh fikih Syafi'i (urut kekuatan pendapat mu'tamad): تحفة المحتاج، نهاية المحتاج، مغني المحتاج، فتح المعين، إعانة الطالبين، المجموع. Akhlak dan tasawuf: إحياء علوم الدين، الرسالة القشيرية. Tafsir: تفسير القرطبي، مفاتيح الغيب. Syarah hadis: شرح النووي على مسلم، فتح الباري. Format setiap butir: {"kitab": "judul Arab", "pengarang": "nama Arab singkat", "cari": "2-4 kata Arab khas yang tertulis di pembahasannya"}. Jangan kitab tokoh Wahabi, asy-Syaukani, Ibnu al-Wazir, atau al-Qasimi; jangan Ibnu Rajab untuk akidah atau Ibnu Hazm untuk fikih.
-        - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-3 kata inti, tanpa harakat; semua kata harus muncul di satu halaman, jadi makin panjang makin sering kosong) untuk menemukan qaul ulama di kitab lain (WAJIB diisi untuk jenis keagamaan): definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau nama bab. Bukan potongan ayat atau hadis.
+        - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-3 kata inti, tanpa harakat; semua kata harus muncul di satu halaman, jadi makin panjang makin sering kosong) untuk menemukan qaul ulama di kitab lain (WAJIB diisi untuk jenis keagamaan): definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau pokok bahasannya. Bukan potongan ayat atau hadis. Pakai istilah kitab klasik; tema masa kini dicari lewat padanannya (moderasi atau kerukunan: حق الجار، المداراة، إصلاح ذات البين; kesehatan mental: الهم والحزن، الصبر; bukan الوسطية atau التسامح, karena istilah itu hanya ada di tulisan modern).
         - "hadis": maksimal 3 potongan matan hadis berbahasa Arab tanpa harakat (3-6 kata yang pasti tertulis di matannya). Hanya hadis yang kamu yakini ada.
         - "targetQaul": minimal 2 untuk jenis keagamaan; lebih bila perlu perbandingan atau diminta jumlah tertentu.
 
@@ -994,7 +1016,7 @@ object PenaAi {
     private fun simplePlanPrompt(question: String, researchContext: String) = """
         Untuk permintaan keagamaan di bawah, balas HANYA JSON singkat: {"bidang": "akhlak", "hukum": false, "targetQaul": 2, "ayat": ["14:7"], "kitab": ["حقيقة الشكر", "شكر النعمة", "أركان الشكر"]}
         "bidang": fikih, akidah, akhlak, tafsir, hadis, sejarah, atau umum. "ayat": 1 sampai 3 ayat yang kamu yakini nomornya.
-        "kitab": WAJIB 3 sampai 5 frasa Arab pendek (2-3 kata, tanpa harakat) untuk mencari pembahasan ulama di kitab. Jangan dikosongkan.
+        "kitab": WAJIB 3 sampai 5 frasa Arab pendek (2-3 kata, tanpa harakat) untuk mencari pembahasan ulama di kitab, memakai istilah kitab klasik (moderasi atau kerukunan: حق الجار، المداراة). Jangan dikosongkan.
         Riwayat obrolan: ${researchContext.take(1500)}
         Permintaan: $question
     """.trimIndent()
@@ -1011,7 +1033,7 @@ object PenaAi {
     /** Frasa pengganti bila pencarian pertama hampir tidak menemukan kitab. */
     private fun morePhrasesPrompt(question: String, tried: List<String>) = """
         Pencarian di kitab-kitab ulama untuk permintaan di bawah hampir tidak menemukan apa pun. Balas HANYA JSON {"kitab": ["frasa", "frasa"]}
-        berisi 4 frasa Arab LAIN yang lazim tertulis di kitab fikih, akidah, tafsir, atau tasawuf untuk persoalan ini: 2 kata inti saja, tanpa harakat, memakai istilah ulama terdahulu (bukan istilah modern).
+        berisi 4 frasa Arab LAIN yang lazim tertulis di kitab fikih, akidah, tafsir, atau tasawuf untuk persoalan ini: 2 kata inti saja, tanpa harakat, memakai istilah ulama terdahulu (bukan istilah modern). Tema masa kini dicari lewat padanannya di kitab, misalnya moderasi dan kerukunan: حق الجار، حسن العشرة، العدل، المداراة، إصلاح ذات البين.
         Sudah dicoba: ${tried.joinToString("، ").take(400)}
         Permintaan: ${question.take(800)}
     """.trimIndent()
@@ -1399,7 +1421,10 @@ object PenaAi {
         var clean = addMissingQaul(context, keys, checked, sources, onStage, rejected)
         // Semua nukilan dinilai melenceng dan tidak ada gantinya: jangan sampai jawaban kehilangan seluruh qaul ulama
         if (rejected.isNotEmpty() && qaulCount(clean, sources).first == 0) clean = repaired
+        // Nukilan tambahan belum pernah dinilai: periksa juga ketepatan dan terjemahnya
+        if (clean != checked && clean != repaired) clean = PenaNukilan.check(context, keys, clean, sources, skip = checked).first
         clean = PenaNukilan.dropEmptyAttribution(clean)
+        if (bahasa != PenaBahasa.ID) clean = PenaBahasa.translateLeftovers(context, keys, clean, bahasa)
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
         if (bahasa != PenaBahasa.ID) return clean to sources
@@ -1430,7 +1455,7 @@ object PenaAi {
             val rows = try {
                 val raw = generate(context, keys, buildString {
                     appendLine("Jawaban di bawah masih kurang $need nukilan ulama. Dari daftar kalimat bernomor, pilih ${need + 1} kalimat yang paling menjelaskan pertanyaannya, masing-masing dari kitab yang berbeda.")
-                    appendLine("Balas HANYA JSON: {\"pilihan\": [{\"no\": 12, \"pengantar\": \"satu kalimat berbahasa ${p.bahasa} yang menyebut ulama atau kitabnya (huruf Latin) dan diakhiri titik dua\", \"artinya\": \"terjemahan lengkap kalimat Arab itu dalam bahasa ${p.bahasa}\"}]}")
+                    appendLine("Balas HANYA JSON: {\"pilihan\": [{\"no\": 12, \"awal\": \"empat kata Arab pertama kalimat nomor itu, disalin persis\", \"pengantar\": \"satu kalimat berbahasa ${p.bahasa} yang menyebut ulama atau kitabnya (huruf Latin) dan diakhiri titik dua\", \"artinya\": \"terjemahan lengkap kalimat Arab itu dalam bahasa ${p.bahasa}\"}]}")
                     appendLine("Jangan memilih kalimat yang hanya judul, sanad, potongan ayat, atau tidak membahas pertanyaannya. Urutkan dari yang paling tepat. Bila pertanyaannya menyebut seorang ulama, dahulukan kitab ulama itu. Bila benar-benar tidak ada yang cocok, kosongkan daftarnya.")
                     appendLine("\nPERTANYAAN: ${p.sourceTexts.firstOrNull().orEmpty().take(800)}")
                     appendLine("\nJAWABAN SAAT INI:\n${out.take(2500)}\n\nKALIMAT:")
@@ -1452,7 +1477,11 @@ object PenaAi {
         val used = mutableSetOf<String>()
         val blocks = (0 until rows.length()).mapNotNull { i ->
             val o = rows.optJSONObject(i) ?: return@mapNotNull null
-            val (src, arabic) = options.getOrNull(o.optInt("no") - 1) ?: return@mapNotNull null
+            // Model ringan kadang salah nomor: terjemahnya milik kalimat lain. Kata awalnya harus cocok dengan kalimat yang dipasang.
+            val start = PenaAiSources.normalizeArabic(o.optString("awal")).trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(4).joinToString(" ")
+            if (start.split(' ').size < 2) return@mapNotNull null
+            fun fits(t: String) = PenaAiSources.normalizeArabic(t).replace(Regex("""[^\p{L}\s]"""), " ").replace(Regex("\\s+"), " ").trim().startsWith(start.replace(Regex("""[^\p{L}\s]"""), " ").replace(Regex("\\s+"), " ").trim())
+            val (src, arabic) = options.getOrNull(o.optInt("no") - 1)?.takeIf { fits(it.second) } ?: options.singleOrNull { fits(it.second) } ?: return@mapNotNull null
             val intro = o.optString("pengantar").replace('\n', ' ').trim()
             val meaning = o.optString("artinya").replace('\n', ' ').trim().removePrefix("Artinya:").trim()
             if (meaning.length < 15 || intro.length < 10 || (intro + meaning).any { it in '\u0621'..'\u064A' } || !used.add(src.citation)) return@mapNotNull null

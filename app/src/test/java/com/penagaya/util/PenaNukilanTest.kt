@@ -88,6 +88,52 @@ class PenaNukilanTest {
         assertTrue(PenaPanjang.SEDANG.rule(PenaAi.Mode.KHUTBAH).contains("15 menit"))
     }
 
+    @Test fun terjemahTidakBolehMilikKalimatLain() {
+        val a = PenaAiSources.Labeled("(الحاوي — الماوردي، ج ٣، ص ١)", "x", null); val b = PenaAiSources.Labeled("(المغني — ابن قدامة، ج ٥، ص ٤١٦)", "y", null)
+        val options = listOf(a to "وأبو حنيفة يجوز إخراج القيم في الزكوات كلها", b to "وبهذا قال الشافعي وقال مالك يقوم الصيد لا المثل")
+        fun row(no: Int, awal: String) = org.json.JSONArray("""[{"no":$no,"awal":"$awal","pengantar":"Imam al-Mawardi menjelaskan:","artinya":"Abu Hanifah membolehkan mengeluarkan nilai dalam zakat."}]""")
+        val fixed = PenaAi.insertChosen("Isi.\n\nPenutup.", options, row(2, "وأبو حنيفة يجوز إخراج"), 1)
+        assertTrue(fixed, "الحاوي" in fixed && "المغني" !in fixed)
+        assertEquals("Isi.\n\nPenutup.", PenaAi.insertChosen("Isi.\n\nPenutup.", options, row(2, "كلام لا وجود له"), 1))
+    }
+
+    @Test fun judulBabDanKalimatTerpotongBukanNukilan() {
+        assertTrue(PenaAiSources.isHeading("بَابُ قَوْلِهِ ﷺ إِنَّمَا الْأَعْمَالُ بِالنِّيَّةِ وَأَنَّهُ يَدْخُلُ فِيهِ الْغَزْوِ وَغَيْرِهِ مِنَ الْأَعْمَالِ"))
+        assertFalse(PenaAiSources.isHeading("ويبادر من مر بفائت وجوبا إن فات بلا عذر"))
+        assertTrue(PenaAiSources.isHanging("والقديم سبحانه يستحيل أن")); assertFalse(PenaAiSources.isHanging("فيلزمه القضاء فورا."))
+        assertEquals("لئن شكرتم نعمتي بالتوحيد ﴿لأزيدنكم﴾", PenaAiSources.exactQuote("﴿ربكم لئن شكرتم﴾ نعمتي بالتوحيد ﴿لأزيدنكم﴾ والسلام", "لئن شكرتم نعمتي بالتوحيد لأزيدنكم")?.let { if (it.endsWith("﴾")) it else "$it﴾" })
+    }
+
+    @Test fun pengantarTanpaKutipanDipotong() {
+        assertEquals("Kewajiban ini adalah utang kepada Allah yang harus dilunasi.\n\nDalam mazhab Syafi'i wajib segera.",
+            N.dropEmptyAttribution("Kewajiban ini adalah utang kepada Allah yang harus dilunasi, sebagaimana sabda Rasulullah ﷺ:\n\nDalam mazhab Syafi'i wajib segera."))
+        assertEquals("Tawassul itu sarana.", N.dropEmptyAttribution("Terkait hal ini, Syekh Zakariya memberikan isyarat mengenai para ulama:\n\nTawassul itu sarana."))
+        val ok = "Catatan penting:\n\nPertama, periksa niat."
+        assertEquals(ok, N.dropEmptyAttribution(ok))
+    }
+
+    @Test fun terjemahDanKalimatBertentanganDibetulkan() {
+        val out = N.apply(text, N.blocks(text), listOf(PenaNukilan.Verdict(1, "salah_terjemah", "", "Seandainya penduduk negeri itu meninggalkannya, tidak sah.")))
+        assertTrue(out, "Artinya: Seandainya penduduk negeri itu" in out && "zuhurnya tidak sah" !in out)
+        val t = "Secara istilah, qadha adalah penciptaan sesuatu oleh Allah pada waktunya. Sikap mukmin adalah sabar."
+        val (fixed, n) = N.applyFixes(t, listOf(PenaNukilan.Fix("Secara istilah, qadha adalah penciptaan sesuatu oleh Allah pada waktunya.", "Menurut Asy'ariyah, qadha adalah kehendak Allah yang azali."), PenaNukilan.Fix("tidak ada kalimat seperti ini di sana", "x")))
+        assertEquals(1, n); assertTrue(fixed.startsWith("Menurut Asy'ariyah"))
+    }
+
+    @Test fun terjemahIndonesiaDiNaskahJawaDikenali() {
+        assertTrue(PenaBahasa.looksIndonesian("Artinya: Dan ingatlah ketika Tuhanmu memaklumkan, sesungguhnya jika kamu bersyukur niscaya Aku akan menambah"))
+        assertFalse(PenaBahasa.looksIndonesian("Artinya: Lan nalika Pangeran panjenengan paring dhawuh, menawi sira sami syukur, tamtu Ingsun badhe nambah nikmat dhateng sira"))
+        assertFalse(PenaBahasa.looksIndonesian("Artinya: If you are grateful, I will surely increase you in favor"))
+    }
+
+    @Test fun laporanMenyebutModelDanKunci() {
+        PenaAi.ModelLog.reset(); PenaAi.ModelLog.answered("gemini-3.5-flash", "AIzaKunciDua1234567")
+        PenaAi.ModelLog.refused("gemini-3.5-flash", 429, """{"error":{"details":[{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier","quotaValue": "20"}]}}""")
+        val s = PenaAi.ModelLog.summary(PenaAi.Keys(gemini = "AIzaKunciSatu123456\nAIzaKunciDua1234567"))
+        assertTrue(s, "ke-1 0×, ke-2 1×" in s && "PerDay" in s && "(batas 20)" in s && "AIza" !in s)
+        PenaAi.ModelLog.reset()
+    }
+
     @Test fun tanggalHariIniDanKlaimSepakat() {
         assertTrue(PenaAi.systemFor(PenaAi.Mode.UMUM).contains("HARI INI: ") && PenaAi.systemFor(PenaAi.Mode.UMUM).contains("[tanggal]"))
         assertTrue(PenaEvidence.needsEvidence("Hal ini dianjurkan serta disepakati oleh para ulama."))

@@ -551,7 +551,7 @@ object PenaAiSources {
         }
         flush()
         return out.map { cleanQuote(it) }.filter { t ->
-            t.length in 60..450 && !bannedVoice(t) && !SANAD.containsMatchIn(t) && t.none { it in 'A'..'z' } && wordKey(t).split(' ').size >= 8
+            t.length in 60..450 && !isHeading(t) && !isHanging(t) && !bannedVoice(t) && !SANAD.containsMatchIn(t) && t.none { it in 'A'..'z' } && wordKey(t).split(' ').size >= 8
         }
     }
 
@@ -586,19 +586,46 @@ object PenaAiSources {
     internal fun exactQuote(page: String, quote: String): String? {
         val r = locateRange(page, quote) ?: return null
         var start = r.first; var end = r.last + 1
+        val orphans = mutableSetOf<Char>()
         for ((open, close) in listOf('(' to ')', '﴿' to '﴾', '[' to ']', '«' to '»')) {
             val part = page.substring(start, end)
             var depth = 0; var openerMissing = false
             for (c in part) { if (c == open) depth++ else if (c == close) { if (depth == 0) openerMissing = true else depth-- } }
             if (openerMissing && start > 0 && page[start - 1] == open) start--
+            // Kurung pembukanya jauh di depan: buang kurung penutup yatimnya saja
+            else if (openerMissing) orphans += close
             if (depth > 0) {
                 // penutupnya hanya beberapa huruf lagi: ikutkan sampai penutup
                 val i = page.indexOf(close, end)
                 if (i in end..(end + 2)) end = i + 1
             }
         }
-        return page.substring(start, end).replace(Regex("""(?<=[\p{L}\p{M}])[٠-٩]{1,2}(?=[\s.,،؛:)]|$)"""), "")
+        return dropOrphanClosers(page.substring(start, end), orphans).replace(Regex("""^[*•\-\s]+"""), "").replace(Regex("""(?<=[\p{L}\p{M}])[٠-٩]{1,2}(?=[\s.,،؛:)]|$)"""), "")
     }
+
+    private fun dropOrphanClosers(text: String, closers: Set<Char>): String {
+        if (closers.isEmpty()) return text
+        val pairs = mapOf(')' to '(', '﴾' to '﴿', ']' to '[', '»' to '«')
+        val depth = mutableMapOf<Char, Int>()
+        return buildString {
+            for (c in text) {
+                if (c in pairs.values) depth[c] = (depth[c] ?: 0) + 1
+                val opener = pairs[c]
+                if (opener != null && c in closers) { if ((depth[opener] ?: 0) <= 0) continue; depth[opener] = depth[opener]!! - 1 }
+                append(c)
+            }
+        }
+    }
+
+    private val HEADING = Regex("""^(?:باب|كتاب|فصل|مسألة|تنبيه|فرع)(?: |$)""")
+    private val HANGING = setOf("ان", "في", "من", "على", "الي", "الى", "عن", "او", "ثم", "قال", "لان", "اذا", "اي", "وهو", "وان", "ما", "لا", "بل")
+
+    /** Hanya judul bab ("باب قوله …"), bukan penjelasan ulama. */
+    internal fun isHeading(arabic: String): Boolean = normalizeArabic(arabic).trim().let { HEADING.containsMatchIn(it) && it.split(' ').size <= 24 && Regex("[.؛؟]").findAll(arabic.trim().dropLast(1)).none() }
+
+    /** Kalimat yang terpotong di akhir halaman ("… يستحيل أن"). */
+    internal fun isHanging(arabic: String): Boolean = arabic.trim().lastOrNull()?.let { it.isLetter() || it in '\u064B'..'\u0652' } == true &&
+        normalizeArabic(arabic).trim().substringAfterLast(' ') in HANGING
 
     private fun locateRange(page: String, quote: String): IntRange? {
         val wanted = quoteWord.findAll(quote).map { comparisonWord(it.value) }.toList()
