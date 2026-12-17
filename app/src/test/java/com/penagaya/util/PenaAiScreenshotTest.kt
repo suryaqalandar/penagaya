@@ -209,6 +209,31 @@ class PenaAiScreenshotTest {
         simpan("18_tafsir")
     }
 
+    private fun bukaKhutbah(gelap: Boolean) {
+        isi()
+        val naskah = "Menjaga Lisan dan Tutur Kata\n\nKHUTBAH PERTAMA\n\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA I}}") +
+            "\n\nMa'asyiral muslimin rahimakumullah, marilah kita tingkatkan takwa dengan menjaga lisan dari ghibah dan dusta.\n\nKHUTBAH KEDUA\n\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA II}}")
+        PenaAi.Store.save(context, PenaAi.Conversation("k", "Khutbah lisan", System.currentTimeMillis() + 1000,
+            listOf(PenaAi.Message("user", "Khutbah lisan"), PenaAi.Message("model", naskah))))
+        tampilkan(gelap = gelap); bukaPanel(); rule.onNodeWithText("Khutbah lisan").performClick(); tunggu()
+    }
+
+    @Test fun modeMimbar() {
+        bukaKhutbah(false); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tunggu()
+        rule.onNodeWithText("Mode Mimbar").assertIsDisplayed(); rule.onNodeWithText("Khutbah kedua").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Perbesar huruf").performClick(); tunggu(); simpan("27_mimbar")
+        rule.onNodeWithText("Khutbah kedua").performClick(); tunggu(); simpan("28_mimbar_kedua")
+    }
+
+    @Test fun modeMimbarGelap() { bukaKhutbah(true); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tunggu(); simpan("29_gelap_mimbar") }
+
+    @Test fun laporkanJawaban() {
+        bukaKhutbah(false); rule.onNodeWithText("Laporkan").performScrollTo().performClick(); tunggu()
+        rule.onNodeWithText("Laporkan jawaban").assertIsDisplayed()
+        rule.onNodeWithText("Terjemahan keliru").performClick(); tunggu(); simpan("30_laporkan")
+        rule.onNodeWithText("Buka email").performScrollTo().assertIsEnabled(); simpan("31_laporkan_bawah")
+    }
+
     @Test fun mengetikMengaktifkanTombolKirim() {
         isi(); tampilkan()
         val kirim = hasClickAction() and hasAnyDescendant(hasContentDescription("Kirim"))

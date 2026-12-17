@@ -416,9 +416,9 @@ object PenaAi {
         runCatching { JSONObject(json).optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L }.getOrDefault(0L)
 
     /** Jawaban mengalir (per potongan teks). Dibatalkan otomatis bila coroutine dibatalkan (tombol Berhenti). */
-    private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false): Flow<String> = flow {
+    private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, only: String? = null): Flow<String> = flow {
         if (apiKey.isBlank()) throw PenaAiException("Kunci API belum diisi.")
-        val candidates = models(context, apiKey).toMutableList()
+        val candidates = (only?.let { listOf(it) } ?: models(context, apiKey)).toMutableList()
         var lastError: PenaAiException? = null
         var mi = -1
         while (++mi < candidates.size && mi < 8) {
@@ -437,6 +437,7 @@ object PenaAi {
                     // Kunci salah / izin: tidak ada gunanya mencoba model lain
                     if (code == 400 || code == 401 || code == 403) throw e
                     lastError = e
+                    e.usageState?.let { PenaAiUsage.blockModel(context, apiKey, m, it) }
                     if (code == 404) {
                         // Model dihentikan: ingat, lalu coba model pengganti yang disarankan Google
                         markDead(context, m)
@@ -478,7 +479,7 @@ object PenaAi {
                 }
                 if (emitted) {
                     lastModel = m
-                    if (mi > 0) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    if (only == null && mi > 0) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                         .putString(KEY_MODEL, m).putLong(KEY_MODEL_AT, System.currentTimeMillis() - DAY + FALLBACK_KEEP).apply()
                     return@flow
                 }
@@ -538,16 +539,54 @@ object PenaAi {
     internal fun usableOrder(context: Context, keys: Keys): List<Pair<Provider, String>> =
         keys.ordered().sortedBy { (p, k) -> if (PenaAiUsage.isBlocked(context, p, k)) 1 else 0 }
 
-    private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false): Flow<String> =
+    /** Satu percobaan: penyedia, kunci, dan (untuk Gemini) model. */
+    internal data class Attempt(val provider: Provider, val key: String, val model: String? = null)
+
+    /**
+     * Urutan percobaan Gemini: model terbaik dicoba di SEMUA kunci dulu, baru turun ke model berikutnya; Flash-Lite
+     * paling akhir. (Dulu kunci pertama langsung turun ke Flash-Lite, sehingga kunci lain tidak pernah terpakai.)
+     * Pada model yang sama, kunci yang hari ini paling sedikit dipakai didahulukan.
+     */
+    internal fun geminiOrder(keys: List<String>, models: List<String>, blocked: (String, String) -> Boolean, used: (String) -> Int): List<Pair<String, String>> {
+        val (lite, full) = models.distinct().partition { it.contains("lite") }
+        val byUse = keys.sortedBy(used)
+        return (full + lite).flatMap { m -> byUse.map { it to m } }.filterNot { (k, m) -> blocked(k, m) }
+    }
+
+    /** Semua percobaan menurut urutan: Claude → Gemini → ChatGPT; yang sedang penuh dilewati atau ditaruh paling akhir. */
+    internal suspend fun attempts(context: Context, keys: Keys): List<Attempt> {
+        val (free, full) = usableOrder(context, keys).partition { (p, k) -> !PenaAiUsage.isBlocked(context, p, k) }
+        val geminiKeys = keys.list(Provider.GEMINI)
+        val gemini = if (geminiKeys.isEmpty()) emptyList() else {
+            var names = emptyList<String>()
+            for (k in geminiKeys) {
+                names = try { models(context, k) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+                if (names.isNotEmpty()) break
+            }
+            val (lite, best) = names.ifEmpty { FALLBACK_MODELS }.partition { it.contains("lite") }
+            val list = best.take(4) + lite.take(2)
+            geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) }) { PenaAiUsage.get(context, Provider.GEMINI, key = it).requests }
+                // Semuanya tercatat penuh: tetap coba sekali, catatannya bisa saja sudah basi
+                .ifEmpty { geminiKeys.map { it to list.last() } }
+        }.map { (k, m) -> Attempt(Provider.GEMINI, k, m) }
+        fun of(l: List<Pair<Provider, String>>, p: Provider) = l.filter { it.first == p }.map { Attempt(it.first, it.second) }
+        return of(free, Provider.CLAUDE) + gemini + of(free, Provider.OPENAI) + of(full, Provider.CLAUDE) + of(full, Provider.OPENAI)
+    }
+
+    private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, model: String? = null): Flow<String> =
         when (p) {
-            Provider.GEMINI -> streamGemini(context, key, history, system, finish, json)
+            Provider.GEMINI -> streamGemini(context, key, history, system, finish, json, model)
             Provider.CLAUDE -> streamClaude(context, key, history, system, finish)
             Provider.OPENAI -> streamOpenAi(context, key, history, system, finish)
         }.catch { e ->
             // Catat status kuota agar tampil di bawah kolom kunci
-            if (e is PenaAiException && e.usageState != null) PenaAiUsage.block(context, p, e.usageState, key = key)
+            if (e is PenaAiException && e.usageState != null && (p != Provider.GEMINI || geminiExhausted(context, key))) PenaAiUsage.block(context, p, e.usageState, key = key)
             throw e
         }
+
+    /** Kunci Gemini baru disebut penuh bila semua modelnya menolak, bukan hanya model terbaiknya. */
+    private suspend fun geminiExhausted(context: Context, key: String): Boolean =
+        runCatching { models(context, key).all { PenaAiUsage.isModelBlocked(context, key, it) } }.getOrDefault(false)
 
     /**
      * Jawaban mengalir. Bila penyedia pertama gagal sebelum menjawab (kuota habis, kunci salah, server sibuk),
@@ -557,17 +596,21 @@ object PenaAi {
         context: Context, keys: Keys, history: List<Message>, system: String? = systemInstruction,
         onProvider: (Provider) -> Unit = {}, json: Boolean = false
     ): Flow<String> = flow {
-        val list = usableOrder(context, keys)
-        if (list.isEmpty()) throw PenaAiException("Kunci API belum diisi.")
+        if (!keys.any) throw PenaAiException("Kunci API belum diisi.")
+        val list = attempts(context, keys)
         var last: Throwable? = null
-        for ((index, pk) in list.withIndex()) {
-            val (p, k) = pk
+        val badKeys = mutableSetOf<String>()
+        val badModels = mutableSetOf<String>()
+        for ((index, item) in list.withIndex()) {
+            val (p, k, model) = item
+            // Kunci yang ditolak atau model yang sedang gangguan tidak dicoba berulang-ulang
+            if (k in badKeys || (model != null && model in badModels)) continue
             onProvider(p)
             var emitted = false
             val acc = StringBuilder()
             try {
                 val finish = Finish()
-                providerStream(context, p, k, history, system, finish, json).collect { emit(it); acc.append(it); emitted = true }
+                providerStream(context, p, k, history, system, finish, json, model).collect { emit(it); acc.append(it); emitted = true }
                 if (emitted) {
                     // Jawaban terpotong (batas panjang / koneksi putus): minta lanjutan otomatis, maksimal 3 kali
                     var reason = finish.reason
@@ -579,9 +622,9 @@ object PenaAi {
                         val more = Finish()
                         val cont = history + Message("model", acc.toString()) + Message("user", CONTINUE_PROMPT)
                         var got = false
-                        val (cp, ck) = list[next % list.size]
+                        val (cp, ck, cm) = list[next % list.size]
                         try {
-                            providerStream(context, cp, ck, cont, system, more).collect { emit(it); acc.append(it); got = true }
+                            providerStream(context, cp, ck, cont, system, more, model = cm).collect { emit(it); acc.append(it); got = true }
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) { Logger.info("Pena AI: lanjutan gagal: ${e.message}", "PenaAi") }
                         // Gagal melanjutkan: coba kunci/penyedia berikutnya, bukan langsung menyerah
@@ -595,11 +638,14 @@ object PenaAi {
             } catch (e: Exception) {
                 if (emitted) return@flow // sudah ada sebagian jawaban: simpan yang ada
                 Logger.info("Pena AI: ${p.label} gagal, pindah ke kunci/penyedia berikutnya: ${e.message}", "PenaAi")
+                val code = (e as? PenaAiException)?.code ?: 0
+                if (code == 400 || code == 401 || code == 403) badKeys += k
+                if (model != null && (code == 404 || code >= 500)) badModels += model
                 last = e
             }
         }
         val msg = friendlyError(last ?: PenaAiException("Server AI tidak dapat dihubungi."))
-        throw PenaAiException(if (list.size > 1) "Semua AI gagal. Terakhir: $msg" else msg)
+        throw PenaAiException(if (keys.ordered().size > 1) "Semua AI gagal. Terakhir: $msg" else msg)
     }
 
     /** Satu jawaban utuh (mis. rencana pencarian JSON), memakai urutan penyedia yang sama. */

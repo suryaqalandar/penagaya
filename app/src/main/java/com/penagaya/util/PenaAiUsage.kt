@@ -55,6 +55,18 @@ object PenaAiUsage {
     fun isBlocked(context: Context, p: PenaAi.Provider, key: String, now: Long = System.currentTimeMillis()): Boolean =
         get(context, p, now, key).state != State.OK
 
+    // Kuota Gemini dihitung per model: Flash bisa habis sementara Flash-Lite di kunci yang sama masih bisa dipakai
+    private fun modelSlot(key: String, model: String) = "m_${fingerprint(key)}_$model"
+
+    fun isModelBlocked(context: Context, key: String, model: String, now: Long = System.currentTimeMillis()): Boolean =
+        prefs(context).getLong(modelSlot(key, model), 0) > now
+
+    fun blockModel(context: Context, key: String, model: String, state: State, now: Long = System.currentTimeMillis()) {
+        val until = if (state == State.PER_MINUTE) now + 60_000L else nextReset(PenaAi.Provider.GEMINI, now)
+        prefs(context).edit().putLong(modelSlot(key, model), until).apply()
+        _changes.value++
+    }
+
     /** Catat satu jawaban yang berhasil; sekaligus menghapus status "habis/penuh". */
     fun record(context: Context, p: PenaAi.Provider, tokens: Long, now: Long = System.currentTimeMillis(), key: String? = null) {
         val sp = prefs(context)

@@ -113,12 +113,12 @@ import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private val PenaGreen = Color(0xFF06706C) // hijau toska logo Pena AI
+internal val PenaGreen = Color(0xFF06706C) // hijau toska logo Pena AI
 
 /** Hijau untuk teks dan ikon: lebih terang di tema gelap agar tetap terbaca. */
-private fun penaAccent(isDarkTheme: Boolean) = if (isDarkTheme) Color(0xFF5EC9C1) else PenaGreen
+internal fun penaAccent(isDarkTheme: Boolean) = if (isDarkTheme) Color(0xFF5EC9C1) else PenaGreen
 /** Latar lembut untuk elemen di atas latar utama (kotak ketik, balon pertanyaan, baris sumber). */
-private fun penaSoft(isDarkTheme: Boolean) = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F5)
+internal fun penaSoft(isDarkTheme: Boolean) = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F5)
 
 /**
  * Layar obrolan Pena AI. [onSaveAsNote] menerima teks jawaban untuk dibuka di editor Catatan
@@ -163,6 +163,8 @@ fun PenaAiScreen(
         )
     }
 
+    var pulpit by remember { mutableStateOf<String?>(null) }
+    var report by remember { mutableStateOf<Pair<String, String>?>(null) }
     var replyVersion by remember { mutableStateOf(0L) }
 
     fun leaveConversation(saveDraft: Boolean) {
@@ -467,6 +469,10 @@ fun PenaAiScreen(
                                 if (refs.isNotEmpty()) {
                                     SmallAction(Icons.Default.MenuBook, "Tafsir", subColor) { tafsirRefs = refs }
                                 }
+                                if (isPulpitText(m.text)) SmallAction(Icons.Default.RecordVoiceOver, "Mimbar", subColor) { pulpit = PenaAi.withoutSources(full()) }
+                                SmallAction(Icons.Default.Flag, "Laporkan", subColor) {
+                                    report = messages.take(i).lastOrNull { it.role == "user" }?.text.orEmpty() to full()
+                                }
                                 if (i == messages.lastIndex) {
                                     SmallAction(Icons.Default.Refresh, "Ulangi", subColor) {
                                         messages.removeAt(i); runReply()
@@ -554,6 +560,9 @@ fun PenaAiScreen(
         messages.filter { it.role == "model" }.forEach { PenaAi.loadVerses(context, it.text) }
         versesTick++
     }
+
+    pulpit?.let { MimbarPage(it, isDarkTheme) { pulpit = null } }
+    report?.let { (q, a) -> ReportPage(q, a, isDarkTheme) { report = null } }
 
     tafsirRefs?.let { refs ->
         TafsirDialog(refs = refs, isDarkTheme = isDarkTheme, onDismiss = { tafsirRefs = null })
@@ -650,7 +659,7 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
 
 /** Halaman penuh di atas obrolan (sumber web, tafsir): judul, keterangan, dan paling banyak dua tombol. Ditutup dengan tombol kembali HP. */
 @Composable
-private fun PenaPage(
+internal fun PenaPage(
     title: String, subtitle: String, isDarkTheme: Boolean, onClose: () -> Unit, arabicTitle: Boolean = false,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
@@ -699,7 +708,7 @@ internal fun DialogStatusBar(isDarkTheme: Boolean) {
 }
 
 @Composable
-private fun PageAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+internal fun PageAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp)) }
 }
 
