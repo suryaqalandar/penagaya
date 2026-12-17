@@ -734,7 +734,7 @@ private fun injectLocationPickerScript(
 
             function styleChip(chip, isSelected) {
                 chip.style.cssText = 'display: inline-flex; align-items: center; padding: 6px 13px; font-size: 11.5px; border-radius: 14px; cursor: pointer; transition: all 0.15s ease; outline: none; -webkit-tap-highlight-color: transparent; text-align: left; max-width: 100%; white-space: normal; line-height: 1.3; margin: 0; box-sizing: border-box; ' +
-                    (isSelected ? 'background: linear-gradient(135deg, #4f46e5 0%, #2563eb 50%, #06b6d4 100%) !important; color: #ffffff !important; border: 1px solid #2563eb !important; font-weight: 700; box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35) !important;' 
+                    (isSelected ? 'background: linear-gradient(135deg, #4f46e5 0%, #2563eb 50%, #06b6d4 100%) !important; color: #ffffff !important; border: 1px solid #2563eb !important; font-weight: 500; box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35) !important;' 
                                : 'background: #f8fafc !important; color: #334155 !important; border: 1px solid #cbd5e1 !important; font-weight: 500;');
             }
 
@@ -1828,7 +1828,7 @@ val clearBrowserCache = {
                             Text(
                                 text = "e-PA",
                                 color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 17.sp,
                                 letterSpacing = 0.4.sp
                             )
@@ -1842,7 +1842,7 @@ val clearBrowserCache = {
                                     text = "SIMPENAIS",
                                     color = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
                                     fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
                                     maxLines = 1,
                                     softWrap = false,
@@ -1973,7 +1973,7 @@ val clearBrowserCache = {
                                     Text(
                                         text = "MENU e-PA",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 1.sp,
                                         color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
                                     )
@@ -1996,7 +1996,7 @@ val clearBrowserCache = {
                                         Text(
                                             text = if (isIncognitoMode) "INCOGNITO" else "NORMAL",
                                             fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = if (isIncognitoMode) {
                                                 if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
                                             } else {
@@ -2018,7 +2018,7 @@ val clearBrowserCache = {
                                 Text(
                                     text = "AKUN & TEMPLATE",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
                                     color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
@@ -2123,7 +2123,7 @@ val clearBrowserCache = {
                                 Text(
                                     text = "TAMPILAN & SESI",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
                                     color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
@@ -2284,7 +2284,7 @@ val clearBrowserCache = {
                                 Text(
                                     text = "DOKUMEN & PEMELIHARAAN",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
                                     color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
@@ -2333,7 +2333,7 @@ val clearBrowserCache = {
                                             Text(
                                                 text = "PDF",
                                                 fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
@@ -2472,7 +2472,7 @@ val clearBrowserCache = {
                         Text(
                             text = "Tidak ada koneksi internet",
                             color = Color.White,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp
                         )
                     }
@@ -2921,7 +2921,7 @@ val clearBrowserCache = {
                         Text(
                             text = "Sampun ngopi, Dulur?",
                             fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = if (isDarkTheme) Color.White
                                     else primaryColor
                         )
@@ -2960,7 +2960,7 @@ val clearBrowserCache = {
                         Text(
                             text = "Gagal Memuat e-PA",
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = if (isDarkTheme) Color.White else Color(0xFF212121)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -3068,7 +3068,7 @@ val clearBrowserCache = {
 
                         Text(
                             text = "Akun e-PA / SIMPENAIS",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 17.5.sp,
                             color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
                             modifier = Modifier.weight(1f)
@@ -3254,7 +3254,7 @@ val clearBrowserCache = {
                             Text(
                                 "Isi Otomatis Sekarang (Autofill)",
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.5.sp
                             )
                         }
@@ -3350,7 +3350,7 @@ val clearBrowserCache = {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Simpan",
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.5.sp,
                                     color = Color.White
                                 )
@@ -3438,7 +3438,7 @@ val clearBrowserCache = {
 
                         Text(
                             text = "Template Form Kegiatan",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 17.5.sp,
                             color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
                             modifier = Modifier.weight(1f)
@@ -3499,7 +3499,7 @@ val clearBrowserCache = {
                             Spacer(modifier = Modifier.width(9.dp))
                             Text(
                                 text = "Deskripsi Kegiatan",
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,
                                 color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
                             )
@@ -3684,7 +3684,7 @@ val clearBrowserCache = {
                                             }
                                             .padding(horizontal = 16.dp, vertical = 7.dp)
                                     ) {
-                                        Text("Simpan", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text("Simpan", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                                     }
                                 }
                             }
@@ -3822,7 +3822,7 @@ val clearBrowserCache = {
                             Spacer(modifier = Modifier.width(9.dp))
                             Text(
                                 text = "Lokasi Kegiatan",
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,
                                 color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
                             )
@@ -3950,7 +3950,7 @@ val clearBrowserCache = {
                                             }
                                             .padding(horizontal = 16.dp, vertical = 7.dp)
                                     ) {
-                                        Text("Simpan", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text("Simpan", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                                     }
                                 }
                             }
@@ -4098,7 +4098,7 @@ val clearBrowserCache = {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Simpan Template",
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.5.sp,
                                     color = Color.White
                                 )
@@ -4165,7 +4165,7 @@ val clearBrowserCache = {
 
                         Text(
                             text = "Pilih Lokasi Kegiatan",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 17.sp,
                             color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
                             modifier = Modifier.weight(1f)
@@ -4258,7 +4258,7 @@ val clearBrowserCache = {
                                         Text(
                                             text = loc,
                                             fontSize = 13.5.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                             color = if (isSelected) {
                                                 if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0369A1)
                                             } else {
@@ -4355,7 +4355,7 @@ val clearBrowserCache = {
                                 colors = ButtonDefaults.buttonColors(containerColor = skyBrand, contentColor = Color.White),
                                 modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Simpan & Pakai", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Simpan & Pakai", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     } else {

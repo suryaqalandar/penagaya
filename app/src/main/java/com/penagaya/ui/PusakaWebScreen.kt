@@ -1018,7 +1018,7 @@ fun PusakaWebScreen(
                                 Text(
                                     text = "Pusaka",
                                     color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 16.sp,
                                     letterSpacing = 0.3.sp
                                 )
@@ -1032,7 +1032,7 @@ fun PusakaWebScreen(
                                         text = "v3",
                                         color = if (isDarkTheme) Color(0xFFBAE6FD) else Color(0xFF0284C7),
                                         fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                     )
                                 }
@@ -1175,7 +1175,7 @@ fun PusakaWebScreen(
                                                     Text(
                                                         text = "Pusaka SuperApps",
                                                         fontSize = 13.sp,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.SemiBold,
                                                         color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
                                                     )
                                                     Text(
@@ -1206,7 +1206,7 @@ fun PusakaWebScreen(
                                                     Text(
                                                         text = if (isIncognitoMode) "INCOGNITO" else "NORMAL",
                                                         fontSize = 9.sp,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.SemiBold,
                                                         color = if (isIncognitoMode) {
                                                             if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
                                                         } else {
@@ -1253,7 +1253,7 @@ fun PusakaWebScreen(
                                                         Text(
                                                             text = "Ciluk Ba",
                                                             fontSize = 12.sp,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontWeight = FontWeight.SemiBold,
                                                             color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
                                                         )
                                                         Text(
@@ -1298,7 +1298,7 @@ fun PusakaWebScreen(
                                     Text(
                                         text = "AKUN & PENGATURAN",
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 0.8.sp,
                                         color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1494,7 +1494,7 @@ fun PusakaWebScreen(
                                     Text(
                                         text = "TAMPILAN & SESI",
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 0.8.sp,
                                         color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -1646,7 +1646,7 @@ fun PusakaWebScreen(
                                     Text(
                                         text = "DOKUMEN & PERAWATAN",
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 0.8.sp,
                                         color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -2116,7 +2116,7 @@ fun PusakaWebScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             "Gagal Memuat Pusaka",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 18.sp,
                             color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
                         )
@@ -2212,7 +2212,7 @@ fun PusakaWebScreen(
 
                         Text(
                             text = "Akun Pusaka SuperApps",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 17.5.sp,
                             color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
                             modifier = Modifier.weight(1f)
@@ -2393,7 +2393,7 @@ fun PusakaWebScreen(
                             Text(
                                 "Isi Otomatis Sekarang (Autofill)",
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.5.sp
                             )
                         }
@@ -2486,7 +2486,7 @@ fun PusakaWebScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Simpan",
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.5.sp,
                                     color = Color.White
                                 )
@@ -2529,7 +2529,7 @@ fun PusakaWebScreen(
                     Column {
                         Text(
                             "Pengaturan Lanjutan",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 17.sp,
                             color = Color(0xFFF8FAFC)
                         )
@@ -2638,7 +2638,7 @@ fun PusakaWebScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         "Pengaturan Ciluk Ba",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 17.sp,
                         color = Color(0xFFF8FAFC)
                     )
@@ -2682,7 +2682,7 @@ fun PusakaWebScreen(
                             Text(
                                 "Buka Peta Penyelaras (Interaktif)",
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = Color(0xFFF8FAFC),
                                 modifier = Modifier.weight(1f)
                             )
@@ -2776,7 +2776,7 @@ fun PusakaWebScreen(
                         Text(
                             "Daftar Profil Tersimpan",
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = Color(0xFFE2E8F0)
                         )
 
@@ -2804,7 +2804,7 @@ fun PusakaWebScreen(
                         ) {
                             Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Simpan ke Profil", fontSize = 11.sp, color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold)
+                            Text("Simpan ke Profil", fontSize = 11.sp, color = Color(0xFFF59E0B), fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -2840,7 +2840,7 @@ fun PusakaWebScreen(
                                 }
                                 Text(
                                     "Belum Ada Profil Tersimpan",
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.5.sp,
                                     color = Color(0xFFF1F5F9)
                                 )
@@ -2906,7 +2906,7 @@ fun PusakaWebScreen(
                                             Text(
                                                 "Pakai",
                                                 fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = Color(0xFF38BDF8),
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
@@ -3159,7 +3159,7 @@ fun PusakaWebScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             "Pilih Koordinat Presisi",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 16.sp,
                             color = Color(0xFFF8FAFC)
                         )
@@ -3213,7 +3213,7 @@ fun PusakaWebScreen(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("LAT", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8))
+                                        Text("LAT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF38BDF8))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(latStr, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF1F5F9))
                                     }
@@ -3229,7 +3229,7 @@ fun PusakaWebScreen(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("LNG", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8))
+                                        Text("LNG", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF38BDF8))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(lngStr, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF1F5F9))
                                     }
@@ -3371,7 +3371,7 @@ fun PusakaWebScreen(
                                     Text(
                                         "Pilih Hasil Lokasi (${locationResults.size} ditemukan):",
                                         fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFF38BDF8)
                                     )
                                     IconButton(
@@ -3451,7 +3451,7 @@ fun PusakaWebScreen(
                                                                 text = place.category,
                                                                 color = catTextColor,
                                                                 fontSize = 9.5.sp,
-                                                                fontWeight = FontWeight.Bold,
+                                                                fontWeight = FontWeight.SemiBold,
                                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                                             )
                                                         }
@@ -3476,7 +3476,7 @@ fun PusakaWebScreen(
                                                 Text(
                                                     place.title,
                                                     color = Color.White,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     fontSize = 13.sp,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
@@ -3834,7 +3834,7 @@ fun PusakaWebScreen(
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Terapkan Koordinat Ini", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    Text("Terapkan Koordinat Ini", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                 }
             },
             dismissButton = {

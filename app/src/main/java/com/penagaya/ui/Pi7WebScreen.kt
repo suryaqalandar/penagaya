@@ -736,7 +736,7 @@ fun Pi7WebScreen(
                                 Text(
                                     text = "Pi7 Image",
                                     color = headerText,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 16.sp,
                                     letterSpacing = 0.3.sp
                                 )
@@ -750,7 +750,7 @@ fun Pi7WebScreen(
                                         text = "RESIZER",
                                         color = if (isDarkTheme) Color(0xFFC7D2FE) else Color(0xFF4338CA),
                                         fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 0.8.sp,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                     )
@@ -865,7 +865,7 @@ fun Pi7WebScreen(
                                                         Text(
                                                             text = "Pi7 Image Compressor",
                                                             fontSize = 13.sp,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontWeight = FontWeight.SemiBold,
                                                             color = itemTitleColor
                                                         )
                                                         Text(
@@ -1044,7 +1044,7 @@ fun Pi7WebScreen(
                                         Text(
                                             text = "NAVIGASI & TAUTAN",
                                             fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.SemiBold,
                                             letterSpacing = 0.8.sp,
                                             color = Color(0xFF64748B),
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -1195,7 +1195,7 @@ fun Pi7WebScreen(
                                         Text(
                                             text = "PERAWATAN SISTEM",
                                             fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.SemiBold,
                                             letterSpacing = 0.8.sp,
                                             color = Color(0xFF64748B),
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -1542,7 +1542,7 @@ fun Pi7WebScreen(
                             Text(
                                 text = "Gagal Memuat Halaman",
                                 fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = textColor
                             )
                             Spacer(modifier = Modifier.height(8.dp))

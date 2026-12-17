@@ -27,6 +27,7 @@ object AppFonts {
     /**
      * Antarmuka tidak memakai Inter Bold: permintaan tebal ditampilkan sebagai semi-bold (600), dan semi-bold sebagai
      * medium (500). Judul tetap menonjol dari tulisan biasa tanpa terasa berat. Diatur di sini agar berlaku di semua layar.
+     * Layar fitur web (*WebScreen) paling tebal memakai SemiBold, jadi tampil medium (500).
      */
     val ui = family(
         R.font.inter, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 500,

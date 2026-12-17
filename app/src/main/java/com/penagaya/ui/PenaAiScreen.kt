@@ -1451,7 +1451,7 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
                             android.webkit.WebView(ctx).apply {
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
-                                settings.javaScriptEnabled = true
+                                settings.javaScriptEnabled = com.penagaya.util.PenaAdBlock.scriptsAllowed(current)
                                 settings.domStorageEnabled = true
                                 settings.loadWithOverviewMode = true
                                 settings.useWideViewPort = true
@@ -1466,8 +1466,20 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
                                 }
                                 webViewClient = object : android.webkit.WebViewClient() {
                                     override fun shouldOverrideUrlLoading(view: android.webkit.WebView,
-                                        request: android.webkit.WebResourceRequest): Boolean =
-                                        request.url.scheme !in listOf("https", "http")
+                                        request: android.webkit.WebResourceRequest): Boolean {
+                                        val target = request.url.toString()
+                                        if (request.url.scheme !in listOf("https", "http") || com.penagaya.util.PenaAdBlock.isAd(target)) return true
+                                        if (request.isForMainFrame) view.settings.javaScriptEnabled = com.penagaya.util.PenaAdBlock.scriptsAllowed(target)
+                                        return false
+                                    }
+                                    override fun onPageStarted(view: android.webkit.WebView, address: String, favicon: android.graphics.Bitmap?) {
+                                        view.settings.javaScriptEnabled = com.penagaya.util.PenaAdBlock.scriptsAllowed(address)
+                                    }
+                                    // Jaringan iklan dijawab kosong
+                                    override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? =
+                                        if (!request.isForMainFrame && com.penagaya.util.PenaAdBlock.isAd(request.url.toString()))
+                                            android.webkit.WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                                        else null
                                     override fun onPageFinished(view: android.webkit.WebView, address: String) { progress = 100 }
                                     override fun doUpdateVisitedHistory(view: android.webkit.WebView, address: String?, isReload: Boolean) { canGoBack = view.canGoBack() }
                                     override fun onReceivedError(view: android.webkit.WebView,

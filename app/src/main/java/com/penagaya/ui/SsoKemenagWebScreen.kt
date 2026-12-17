@@ -633,7 +633,7 @@ fun SsoKemenagWebScreen(
                                 Text(
                                     text = "SSO",
                                     color = headerText,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 16.sp,
                                     letterSpacing = 0.3.sp
                                 )
@@ -647,7 +647,7 @@ fun SsoKemenagWebScreen(
                                         text = "Kemenag",
                                         color = if (isDarkTheme) Color(0xFFBAE6FD) else Color(0xFF0369A1),
                                         fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                     )
                                 }
@@ -757,7 +757,7 @@ fun SsoKemenagWebScreen(
                                     Text(
                                         text = "MENU SSO KEMENAG",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 1.sp,
                                         color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
                                     )
@@ -777,7 +777,7 @@ fun SsoKemenagWebScreen(
                                         Text(
                                             text = if (isIncognitoMode) "INCOGNITO" else "NORMAL",
                                             fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = if (isIncognitoMode) {
                                                 if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
                                             } else {
@@ -799,7 +799,7 @@ fun SsoKemenagWebScreen(
                                 Text(
                                     text = "AKUN & PRIVASI",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
                                     color = Color(0xFF64748B),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
@@ -966,7 +966,7 @@ fun SsoKemenagWebScreen(
                                 Text(
                                     text = "TAMPILAN & DOKUMEN",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
                                     color = Color(0xFF64748B),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
@@ -1104,7 +1104,7 @@ fun SsoKemenagWebScreen(
                                             Text(
                                                 text = "PDF",
                                                 fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFB91C1C),
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
@@ -1161,7 +1161,7 @@ fun SsoKemenagWebScreen(
                                             Text(
                                                 text = "Auto",
                                                 fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF047857),
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
@@ -1194,7 +1194,7 @@ fun SsoKemenagWebScreen(
                                 Text(
                                     text = "TAUTAN & PEMELIHARAAN",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
                                     color = Color(0xFF64748B),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
@@ -1660,7 +1660,7 @@ fun SsoKemenagWebScreen(
                         Text(
                             text = "Gagal Memuat SSO Kemenag",
                             fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1748,7 +1748,7 @@ fun SsoKemenagWebScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Akun SSO Kemenag",
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 17.sp,
                                 color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
                             )
@@ -1919,7 +1919,7 @@ fun SsoKemenagWebScreen(
                             Text(
                                 "Isi Otomatis Sekarang (Autofill)",
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
                         }
@@ -2003,7 +2003,7 @@ fun SsoKemenagWebScreen(
                             ) {
                                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Simpan", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                                Text("Simpan", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
                             }
                         }
                     }

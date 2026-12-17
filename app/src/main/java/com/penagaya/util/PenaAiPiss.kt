@@ -161,8 +161,29 @@ object PenaAiPiss {
 
     private val HADITH_MARK = Regex("رواه|اخرجه|حدثنا|قال رسول|سمعت رسول|عن النبي")
 
-    const val RULE = "SUMBER PRIORITAS [P] adalah tanya jawab bahtsul masail PISS-KTB dan tulisan di situs pondok pesantren. Bila [P] benar-benar membahas persoalan yang sama, jadikan kesimpulannya acuan utama dan sebutkan asalnya sesuai labelnya, " +
-        "misalnya \"Menurut bahtsul masail PISS-KTB, …\" atau \"Dalam tulisan di situs Pondok Pesantren Lirboyo dijelaskan …\" (jangan menyebutnya keputusan resmi pondok). Tulis dengan kalimat sendiri, jangan menyalin paragrafnya, dan jangan menulis penanda NUKIL untuk [P]: teks Arabnya dinukil dari kitab [K], " +
+    private const val SITES = """(?:PISS[- ]?KTB|Pustaka Ilmu Sunni Salafiyah(?: KTB)?|(?:situs|laman|website|web)(?: resmi| web)?(?: pondok)?(?: pesantren)? (?:Lirboyo|Sidogiri|Tebuireng|An-Nur II|Langitan))"""
+    // Pengantar yang juga menyebut sumber lain ("PISS-KTB dan kitab …") tidak disentuh
+    private const val GAP = """(?:(?! dan | serta | maupun )[^,.:;\n]){0,80}?"""
+    private const val TOLD = """(?:dijelaskan|disebutkan|diterangkan|ditegaskan|dinyatakan|disimpulkan|dibahas)"""
+    private val LEAD = Regex("""(^|[.!?]\s+)(?:menurut|berdasarkan|dalam|di|merujuk|mengacu|sebagaimana|sesuai|dari|pada)\b$GAP$SITES$GAP(?:,\s*(?:$TOLD\s+)?(?:bahwa\s+)?|\s+$TOLD\s+(?:bahwa\s+)?)(\S)""", RegexOption.IGNORE_CASE)
+    private val SUBJECT = Regex("""(^|[.!?]\s+)(?:(?:kesimpulan|hasil|pembahasan|forum|tim|keputusan|bahtsul|masail|tulisan|artikel|di|dari)\s+){0,5}$SITES\s+(?:menyatakan|menjelaskan|menyebutkan|menyimpulkan|menegaskan|menerangkan)\s+(?:bahwa\s+)?(\S)""", RegexOption.IGNORE_CASE)
+    private val INNER = Regex(""",?\s+(?:menurut|sebagaimana|seperti|sesuai|berdasarkan)\b$GAP$SITES$GAP(?=[,.;])""", RegexOption.IGNORE_CASE)
+    private val PAREN = Regex("""\s*\([^()\n]{0,60}$SITES[^()\n]{0,40}\)""", RegexOption.IGNORE_CASE)
+
+    /** Nama situs tidak perlu disebut di kalimat jawaban; tautannya sudah ada di daftar sumber. Dilewati bila pengguna sendiri menanyakannya. */
+    fun dropMentions(text: String, question: String): String {
+        if (Regex(SITES, RegexOption.IGNORE_CASE).containsMatchIn(question)) return text
+        return text.lines().joinToString("\n") { l ->
+            if (l.trim().startsWith("Artinya:") || l.trim().startsWith("{{") || "http" in l) return@joinToString l
+            fun capital(m: MatchResult) = m.groupValues[1] + m.groupValues[2].uppercase()
+            var t = LEAD.replace(l, ::capital)
+            t = SUBJECT.replace(t, ::capital)
+            PAREN.replace(INNER.replace(t, ""), "")
+        }
+    }
+
+    const val RULE = "SUMBER PRIORITAS [P] adalah tanya jawab bahtsul masail PISS-KTB dan tulisan di situs pondok pesantren. Bila [P] benar-benar membahas persoalan yang sama, jadikan kesimpulannya acuan utama. " +
+        "JANGAN menyebut nama situsnya di jawaban (misalnya \"Menurut bahtsul masail PISS-KTB\" atau \"Dalam tulisan di situs Pondok Pesantren Lirboyo\"): langsung sampaikan isinya, karena tautannya sudah dicantumkan aplikasi di daftar sumber. Tulis dengan kalimat sendiri, jangan menyalin paragrafnya, dan jangan menulis penanda NUKIL untuk [P]: teks Arabnya dinukil dari kitab [K], " +
         "karena ibarat yang dirujuk artikel itu sudah diambilkan dari kitab aslinya. Bila [P] berbeda dengan kitab mu'tabar [K], dahulukan kitab. Bila [P] tidak membahas persoalan yang sama, abaikan. " +
         "Keadaan penanya di [P] (rumahnya, keluarganya, kasusnya) BUKAN keadaan pengguna: jangan menyebutnya seolah-olah keadaan pengguna."
 }

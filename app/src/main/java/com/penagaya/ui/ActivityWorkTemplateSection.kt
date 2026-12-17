@@ -676,6 +676,7 @@ private fun TemplateItemCard(
                 Text(
                     text = template.activityName,
                     fontSize = 13.5.sp,
+                    lineHeight = 18.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = titleColor,
                     modifier = Modifier.weight(1f)

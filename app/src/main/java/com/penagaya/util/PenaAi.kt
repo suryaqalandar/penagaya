@@ -1425,6 +1425,7 @@ object PenaAi {
         if (clean != checked && clean != repaired) clean = PenaNukilan.check(context, keys, clean, sources, skip = checked).first
         clean = PenaNukilan.dropEmptyAttribution(clean)
         if (bahasa != PenaBahasa.ID) clean = PenaBahasa.translateLeftovers(context, keys, clean, bahasa)
+        clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
         if (bahasa != PenaBahasa.ID) return clean to sources

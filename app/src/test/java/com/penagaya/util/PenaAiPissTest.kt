@@ -68,4 +68,26 @@ class PenaAiPissTest {
         assertEquals("https://www.piss-ktb.com/2015/01/4888.html", items.first().url)
         assertTrue(items.last().title.startsWith("Baca juga di NU Online"))
     }
+
+    @Test fun namaSitusTidakDisebutDiJawaban() {
+        fun d(t: String, q: String = "Hukum haid membaca Al-Qur'an?") = PenaAiPiss.dropMentions(t, q)
+        assertEquals("Wanita haid haram membaca Al-Qur'an.", d("Menurut pembahasan bahtsul masail PISS-KTB, wanita haid haram membaca Al-Qur'an."))
+        assertEquals("Hukumnya boleh. Jamak sah bila hujan.", d("Hukumnya boleh. Dalam tulisan di situs Pondok Pesantren Lirboyo dijelaskan bahwa jamak sah bila hujan."))
+        assertEquals("Niat itu wajib.", d("Niat itu wajib, sebagaimana dijelaskan dalam bahtsul masail PISS-KTB."))
+        assertEquals("Niat itu wajib.", d("Kesimpulan bahtsul masail PISS-KTB menyatakan bahwa niat itu wajib."))
+        assertEquals("Niat itu wajib.", d("Niat itu wajib (bahtsul masail PISS-KTB)."))
+        val both = "Menurut PISS-KTB dan kitab Fathul Mu'in, niat itu wajib."
+        assertEquals(both, d(both))
+        val asked = "Menurut PISS-KTB, hukumnya boleh."
+        assertEquals(asked, d(asked, "Apa pendapat PISS-KTB?"))
+        val other = "Menurut Imam an-Nawawi, hukumnya haram."
+        assertEquals(other, d(other))
+    }
+
+    @Test fun iklanDiblokir() {
+        assertFalse(PenaAdBlock.scriptsAllowed("https://www.piss-ktb.com/2012/02/363.html?m=1"))
+        assertTrue(PenaAdBlock.scriptsAllowed("https://shamela.ws/book/1/2"))
+        assertTrue(PenaAdBlock.isAd("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js")); assertTrue(PenaAdBlock.isAd("http://st-n.ads1-adnow.com/js/a.js"))
+        assertFalse(PenaAdBlock.isAd("https://lirboyo.net/a?x=doubleclick.net")); assertFalse(PenaAdBlock.isAd("https://api.turath.io/page"))
+    }
 }
