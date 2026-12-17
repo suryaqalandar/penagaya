@@ -273,7 +273,7 @@ class PenaAiScreenshotTest {
 
     @Test fun dialogKunci() {
         isi(); tampilkan(); bukaPanel(); bukaKunci(); tunggu()
-        rule.onNodeWithText("Selesai").assertIsDisplayed(); simpan("7_kunci")
+        rule.onNodeWithText("Urutan pemakaian").assertIsDisplayed(); simpan("7_kunci")
     }
 
     /** SandBase digeser ke atas Gemini: urutannya tersimpan dan langsung berlaku. */
