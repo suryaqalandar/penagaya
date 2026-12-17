@@ -209,6 +209,15 @@ class PenaAiScreenshotTest {
         simpan("18_tafsir")
     }
 
+    /** Robolectric menunda tata letak jendela dialog sampai jam utamanya dimajukan. */
+    private fun tungguDialog(judul: String) {
+        repeat(10) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); tunggu()
+            if (runCatching { rule.onNodeWithText(judul).assertIsDisplayed() }.isSuccess) return
+        }
+        rule.onNodeWithText(judul).assertIsDisplayed()
+    }
+
     private fun bukaKhutbah(gelap: Boolean) {
         isi()
         val naskah = "Menjaga Lisan dan Tutur Kata\n\nKHUTBAH PERTAMA\n\n" + PenaKhutbah.expand("{{KHUTBAH PEMBUKA I}}") +
@@ -219,17 +228,15 @@ class PenaAiScreenshotTest {
     }
 
     @Test fun modeMimbar() {
-        bukaKhutbah(false); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tunggu()
-        rule.onNodeWithText("Mode Mimbar").assertIsDisplayed(); rule.onNodeWithText("Khutbah kedua").assertIsDisplayed()
+        bukaKhutbah(false); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tungguDialog("Mode Mimbar"); rule.onNodeWithText("Khutbah kedua").assertIsDisplayed()
         rule.onNodeWithContentDescription("Perbesar huruf").performClick(); tunggu(); simpan("27_mimbar")
         rule.onNodeWithText("Khutbah kedua").performClick(); tunggu(); simpan("28_mimbar_kedua")
     }
 
-    @Test fun modeMimbarGelap() { bukaKhutbah(true); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tunggu(); simpan("29_gelap_mimbar") }
+    @Test fun modeMimbarGelap() { bukaKhutbah(true); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tungguDialog("Mode Mimbar"); simpan("29_gelap_mimbar") }
 
     @Test fun laporkanJawaban() {
-        bukaKhutbah(false); rule.onNodeWithText("Laporkan").performScrollTo().performClick(); tunggu()
-        rule.onNodeWithText("Laporkan jawaban").assertIsDisplayed()
+        bukaKhutbah(false); rule.onNodeWithText("Laporkan").performScrollTo().performClick(); tungguDialog("Laporkan jawaban")
         rule.onNodeWithText("Terjemahan keliru").performClick(); tunggu(); simpan("30_laporkan")
         rule.onNodeWithText("Buka email").performScrollTo().assertIsEnabled(); simpan("31_laporkan_bawah")
     }
