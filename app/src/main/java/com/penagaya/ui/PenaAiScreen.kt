@@ -996,6 +996,7 @@ private fun KeyRow(
                     Text(
                         when {
                             !active && provider == PenaAi.Provider.GEMINI -> "Gratis, dengan batas harian per akun Google"
+                            !active && provider == PenaAi.Provider.SANDBASE -> "Model DeepSeek, ada versi gratisnya"
                             !active -> "Berbayar, isi saldo di situsnya"
                             ready == saved.size -> "${saved.size} kunci · siap dipakai"
                             ready == 0 -> "${saved.size} kunci · sedang habis"
@@ -1031,7 +1032,7 @@ private fun KeyRow(
             if (expanded) {
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                     if (active) Text(
-                        if (provider == PenaAi.Provider.GEMINI) "Tambah kunci dari akun Google lain agar bisa bergantian saat satu kunci habis kuotanya." else "Tambah kunci lain bila perlu. Semuanya dipakai bergantian.",
+                        if (provider == PenaAi.Provider.GEMINI) "Tambah kunci dari akun Google lain agar bisa bergantian saat satu kunci habis kuotanya." else "Boleh menambah kunci lain sebagai cadangan bila kunci pertama gagal.",
                         fontSize = 12.sp, color = subColor, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 6.dp)
                     )
                     OutlinedTextField(
@@ -1081,7 +1082,7 @@ private fun KeyRow(
                         when (provider) {
                             PenaAi.Provider.GEMINI -> "Pilih akun → ketuk Create API key → Salin. Kembali ke sini, kunci ditempel otomatis."
                             PenaAi.Provider.CLAUDE -> "Ketuk Create Key → beri nama → Salin. Kembali ke sini, kunci ditempel otomatis."
-                            PenaAi.Provider.DEEPSEEK -> "Isi saldo di menu Top up, lalu API keys → Create new API key → Salin. Kembali ke sini, kunci ditempel otomatis."
+                            PenaAi.Provider.SANDBASE -> "Masuk → ketuk New key → Salin. Kembali ke sini, kunci ditempel otomatis. Yang dipakai DeepSeek versi gratis dulu, lalu versi berbayar dari saldo Anda bila yang gratis sedang penuh."
                             PenaAi.Provider.OPENAI -> "Ketuk Create new secret key → Salin. Kembali ke sini, kunci ditempel otomatis."
                         },
                         fontSize = 11.sp, color = subColor, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)

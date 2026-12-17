@@ -261,20 +261,20 @@ class PenaAiScreenshotTest {
         rule.onNodeWithText("Selesai").assertIsDisplayed(); simpan("7_kunci")
     }
 
-    /** DeepSeek digeser ke atas Gemini: urutannya tersimpan dan langsung berlaku. */
+    /** SandBase digeser ke atas Gemini: urutannya tersimpan dan langsung berlaku. */
     @Test fun urutanPenyediaBisaDigeser() {
-        isi(); kotlinx.coroutines.runBlocking { AiPreferences.saveKey(context, PenaAi.Provider.DEEPSEEK, "sk-contoh-deepseek-0001"); AiPreferences.saveKey(context, PenaAi.Provider.CLAUDE, "sk-ant-contoh-0002"); AiPreferences.saveOrder(context, listOf(PenaAi.Provider.GEMINI, PenaAi.Provider.DEEPSEEK, PenaAi.Provider.CLAUDE)) }
+        isi(); kotlinx.coroutines.runBlocking { AiPreferences.saveKey(context, PenaAi.Provider.SANDBASE, "sk-contoh-sandbase-0001"); AiPreferences.saveKey(context, PenaAi.Provider.CLAUDE, "sk-ant-contoh-0002"); AiPreferences.saveOrder(context, listOf(PenaAi.Provider.GEMINI, PenaAi.Provider.SANDBASE, PenaAi.Provider.CLAUDE)) }
         try {
             tampilkan(); bukaPanel(); rule.onNodeWithText("Kunci API").performClick(); tunggu(); simpan("26_urutan_awal")
-            rule.onNode(hasContentDescription("Geser urutan DeepSeek")).performTouchInput { down(center); repeat(14) { moveBy(androidx.compose.ui.geometry.Offset(0f, -height / 5f)) } }; tunggu(); simpan("27_sedang_digeser")
-            rule.onNode(hasContentDescription("Geser urutan DeepSeek")).performTouchInput { up() }; tunggu(); simpan("28_urutan_digeser")
-            try { rule.waitUntil(5_000) { kotlinx.coroutines.runBlocking { AiPreferences.currentKeys(context) }.providers().first() == PenaAi.Provider.DEEPSEEK } }
+            rule.onNode(hasContentDescription("Geser urutan SandBase")).performTouchInput { down(center); repeat(14) { moveBy(androidx.compose.ui.geometry.Offset(0f, -height / 5f)) } }; tunggu(); simpan("27_sedang_digeser")
+            rule.onNode(hasContentDescription("Geser urutan SandBase")).performTouchInput { up() }; tunggu(); simpan("28_urutan_digeser")
+            try { rule.waitUntil(5_000) { kotlinx.coroutines.runBlocking { AiPreferences.currentKeys(context) }.providers().first() == PenaAi.Provider.SANDBASE } }
             catch (e: Throwable) { println("URUTAN=" + kotlinx.coroutines.runBlocking { AiPreferences.currentKeys(context) }.order); throw e }
             val order = kotlinx.coroutines.runBlocking { PenaAi.usableOrder(context, AiPreferences.currentKeys(context)) }.map { it.first }
-            assertEquals(listOf(PenaAi.Provider.DEEPSEEK, PenaAi.Provider.GEMINI, PenaAi.Provider.CLAUDE), order)
-            rule.onNodeWithText("DeepSeek").performClick(); tunggu(); simpan("29_urutan_rincian")
+            assertEquals(listOf(PenaAi.Provider.SANDBASE, PenaAi.Provider.GEMINI, PenaAi.Provider.CLAUDE), order)
+            rule.onNodeWithText("SandBase").performClick(); tunggu(); simpan("29_urutan_rincian")
         } finally {
-            kotlinx.coroutines.runBlocking { AiPreferences.saveKey(context, PenaAi.Provider.DEEPSEEK, ""); AiPreferences.saveKey(context, PenaAi.Provider.CLAUDE, ""); AiPreferences.saveOrder(context, emptyList()) }
+            kotlinx.coroutines.runBlocking { AiPreferences.saveKey(context, PenaAi.Provider.SANDBASE, ""); AiPreferences.saveKey(context, PenaAi.Provider.CLAUDE, ""); AiPreferences.saveOrder(context, emptyList()) }
         }
     }
 

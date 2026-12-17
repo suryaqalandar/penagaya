@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
 /**
  * Pemakaian Pena AI per penyedia, dihitung sendiri oleh aplikasi (penyedia tidak memberi tahu sisa kuota
  * lewat API key). Gemini memakai hari kuota Google (tengah malam waktu Pasifik, ±15.00 WIB);
- * Claude, DeepSeek, dan ChatGPT memakai hari kalender setempat.
+ * Claude, SandBase, dan ChatGPT memakai hari kalender setempat.
  */
 object PenaAiUsage {
     private const val PREFS = "pena_ai_usage"
@@ -134,6 +134,6 @@ object PenaAiUsage {
         PenaAi.Provider.GEMINI -> "https://aistudio.google.com/usage"
         PenaAi.Provider.CLAUDE -> "https://console.anthropic.com/settings/billing"
         PenaAi.Provider.OPENAI -> "https://platform.openai.com/usage"
-        PenaAi.Provider.DEEPSEEK -> "https://platform.deepseek.com/usage"
+        PenaAi.Provider.SANDBASE -> "https://www.sandbase.ai/console/usage"
     }
 }

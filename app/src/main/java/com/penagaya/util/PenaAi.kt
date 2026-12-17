@@ -547,7 +547,7 @@ object PenaAi {
     enum class Provider(val label: String, val keyUrl: String) {
         CLAUDE("Claude", "https://platform.claude.com/keys/api-keys"),
         GEMINI("Gemini", "https://aistudio.google.com/apikey"),
-        DEEPSEEK("DeepSeek", "https://platform.deepseek.com/api_keys"),
+        SANDBASE("SandBase", "https://www.sandbase.ai/console/keys"),
         OPENAI("ChatGPT", "https://platform.openai.com/api-keys");
 
         /**
@@ -566,8 +566,8 @@ object PenaAi {
             return when (this) {
                 GEMINI -> t.startsWith("AIza") || t.startsWith("AQ.")
                 CLAUDE -> t.startsWith("sk-ant-")
-                DEEPSEEK -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !t.startsWith("sk-proj-")
-                OPENAI -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !Regex("sk-[0-9a-f]{32}").matches(t)
+                SANDBASE -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !t.startsWith("sk-proj-")
+                OPENAI -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !Regex("sk-[0-9a-f]+").matches(t)
             }
         }
     }
@@ -577,13 +577,13 @@ object PenaAi {
      * semuanya dipakai bergiliran: bila satu kunci limit/gagal, otomatis pindah ke kunci berikutnya.
      */
     data class Keys(
-        val claude: String? = null, val gemini: String? = null, val openai: String? = null, val deepseek: String? = null,
+        val claude: String? = null, val gemini: String? = null, val openai: String? = null, val sandbase: String? = null,
         /** Urutan pakai pilihan pengguna; penyedia yang tidak disebut menyusul di belakang. */
         val order: List<Provider> = emptyList()
     ) {
         fun providers(): List<Provider> = (order + Provider.entries).distinct()
         fun list(p: Provider): List<String> = splitKeys(
-            when (p) { Provider.CLAUDE -> claude; Provider.GEMINI -> gemini; Provider.OPENAI -> openai; Provider.DEEPSEEK -> deepseek }
+            when (p) { Provider.CLAUDE -> claude; Provider.GEMINI -> gemini; Provider.OPENAI -> openai; Provider.SANDBASE -> sandbase }
         )
         fun ordered(): List<Pair<Provider, String>> =
             providers().flatMap { p -> list(p).map { p to it } }
@@ -640,7 +640,7 @@ object PenaAi {
             Provider.GEMINI -> streamGemini(context, key, history, system, finish, json, model)
             Provider.CLAUDE -> streamClaude(context, key, history, system, finish)
             Provider.OPENAI -> streamOpenAi(context, key, history, system, finish)
-            Provider.DEEPSEEK -> streamDeepSeek(context, key, history, system, finish, json)
+            Provider.SANDBASE -> streamSandBase(context, key, history, system, finish, json)
         }.catch { e ->
             // Catat status kuota agar tampil di bawah kolom kunci
             if (e is PenaAiException && e.usageState != null && (p != Provider.GEMINI || geminiExhausted(context, key))) PenaAiUsage.block(context, p, e.usageState, key = key)
@@ -732,7 +732,7 @@ object PenaAi {
             Provider.GEMINI -> "$BASE/models?pageSize=1" to mapOf("x-goog-api-key" to k)
             Provider.CLAUDE -> "https://api.anthropic.com/v1/models?limit=1" to mapOf("x-api-key" to k, "anthropic-version" to "2023-06-01")
             Provider.OPENAI -> "https://api.openai.com/v1/models" to mapOf("Authorization" to "Bearer $k")
-            Provider.DEEPSEEK -> "https://api.deepseek.com/models" to mapOf("Authorization" to "Bearer $k")
+            Provider.SANDBASE -> "https://api.sandbase.ai/v1/models" to mapOf("Authorization" to "Bearer $k")
         }
         var lastTimeout: Exception? = null
         repeat(2) { attempt ->
@@ -758,8 +758,8 @@ object PenaAi {
     }
 
     private fun httpError(p: Provider, code: Int, body: String): PenaAiException {
-        val msg = runCatching { JSONObject(body).getJSONObject("error").optString("message") }.getOrDefault("")
-        val quota = body.contains("insufficient_quota") || body.contains("credit balance") || body.contains("billing")
+        val msg = runCatching { JSONObject(body).let { o -> o.optJSONObject("error")?.optString("message") ?: o.optString("error") } }.getOrDefault("")
+        val quota = (p == Provider.SANDBASE && code == 403 && body.contains("spending limit", true)) || body.contains("insufficient_quota") || body.contains("credit balance") || body.contains("billing")
         val text = when {
             code == 401 || (code == 400 && msg.contains("key", true) && p != Provider.CLAUDE) -> "Kunci API ${p.label} tidak valid."
             quota || code == 402 -> "Saldo/kuota ${p.label} habis. Isi ulang di dasbor ${p.label}."
@@ -840,19 +840,22 @@ object PenaAi {
         /** Isi hitungan token: [0] = token masuk, [1] = token keluar. */
         usageOf: (JSONObject, LongArray) -> Unit,
         finishOf: (JSONObject) -> String?,
-        finish: Finish
+        finish: Finish,
+        /** Isi permintaan tanpa pengaturan tambahan, bila server menolak yang lengkap (400). */
+        plainBody: ((String) -> String)? = null
     ): Flow<String> = flow {
         var last: PenaAiException? = null
-        for (m in models()) {
+        for (m in models().let { l -> l.filter { !PenaAiUsage.isCooling(it) }.ifEmpty { l } }) {
             currentCoroutineContext().ensureActive()
-            val c = open(m)
-            c.doOutput = true
-            c.outputStream.use { it.write(bodyFor(m).toByteArray(Charsets.UTF_8)) }
-            val code = c.responseCode
+            fun send(body: String) = open(m).also { it.doOutput = true; it.outputStream.use { o -> o.write(body.toByteArray(Charsets.UTF_8)) } }
+            var c = send(bodyFor(m))
+            var code = try { c.responseCode } catch (e: java.net.SocketTimeoutException) { c.disconnect(); last = stalled(m); continue }
+            if (code == 400 && plainBody != null) { c.disconnect(); c = send(plainBody(m)); code = c.responseCode }
             if (code !in 200..299) {
                 val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
                 c.disconnect()
                 ModelLog.refused(m, code, "")
+                if (code == 429 || code >= 500) PenaAiUsage.cool(m)
                 val e = httpError(p, code, err)
                 if (code == 401 || code == 402 || e.message?.contains("habis") == true) throw e
                 last = e
@@ -918,19 +921,21 @@ object PenaAi {
         finish = finish
     )
 
-    /** DeepSeek: model "flash" terbaru, lalu "pro" sebagai cadangan. */
-    internal fun rankDeepSeek(ids: List<String>): List<String> {
-        val own = ids.filter { it.startsWith("deepseek") && !it.contains("vision") && !it.contains("exp") }
-        return (own.filter { it.contains("flash") }.sortedBy { it.length }.take(1) + own.filter { it.contains("pro") }.sortedDescending().take(1))
+    /** SandBase (perantara banyak model): DeepSeek Flash versi terbaru, yang gratis dulu, lalu versi berbayarnya. */
+    internal fun rankSandBase(ids: List<String>): List<String> {
+        val rx = Regex("""^deepseek/deepseek-v(\d+(?:\.\d+)?)-flash(:free)?$""")
+        val own = ids.mapNotNull { id -> rx.find(id)?.let { id to (it.groupValues[1].toDoubleOrNull() ?: 0.0) } }.sortedByDescending { it.second }.map { it.first }
+        val (free, paid) = own.partition { it.endsWith(":free") }
+        return free.take(1) + paid.take(1)
     }
 
-    private suspend fun deepSeekModels(context: Context, key: String) = cachedModels(
-        context, "deepseek_models", false,
-        { rankDeepSeek(listIds("https://api.deepseek.com/models", mapOf("Authorization" to "Bearer ${key.trim()}"))) },
-        listOf("deepseek-flash", "deepseek-v4-pro")
+    private suspend fun sandBaseModels(context: Context, key: String) = cachedModels(
+        context, "sandbase_models", false,
+        { rankSandBase(listIds("https://api.sandbase.ai/v1/models", mapOf("Authorization" to "Bearer ${key.trim()}"))) },
+        listOf("deepseek/deepseek-v4.1-flash:free", "deepseek/deepseek-v4.1-flash")
     )
 
-    internal fun deepSeekBody(model: String, history: List<Message>, system: String?, json: Boolean): JSONObject {
+    internal fun sandBaseBody(model: String, history: List<Message>, system: String?, json: Boolean): JSONObject {
         val msgs = JSONArray()
         if (system != null) msgs.put(JSONObject().put("role", "system").put("content", system))
         history.filter { it.text.isNotBlank() }.forEach { msgs.put(JSONObject().put("role", if (it.role == "model") "assistant" else "user").put("content", it.text)) }
@@ -944,11 +949,12 @@ object PenaAi {
             }
     }
 
-    private fun streamDeepSeek(context: Context, key: String, history: List<Message>, system: String?, finish: Finish, json: Boolean): Flow<String> = streamSse(
-        context, Provider.DEEPSEEK, key,
-        models = { deepSeekModels(context, key) },
-        open = { postConn("https://api.deepseek.com/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")) },
-        bodyFor = { m -> deepSeekBody(m, history, system, json).toString() },
+    private fun streamSandBase(context: Context, key: String, history: List<Message>, system: String?, finish: Finish, json: Boolean): Flow<String> = streamSse(
+        context, Provider.SANDBASE, key,
+        models = { sandBaseModels(context, key) },
+        open = { postConn("https://api.sandbase.ai/v1/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")).apply { readTimeout = 75_000 } },
+        bodyFor = { m -> sandBaseBody(m, history, system, json).toString() },
+        plainBody = { m -> sandBaseBody(m, history, system, json).apply { listOf("thinking", "reasoning_effort", "response_format", "stream_options").forEach { remove(it) } }.toString() },
         // "reasoning_content" (proses berpikir) tidak ditampilkan
         textOf = { o -> o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.takeIf { !it.isNull("content") }?.optString("content").orEmpty() },
         usageOf = { o, u -> o.optJSONObject("usage")?.let { u[0] = it.optLong("prompt_tokens"); u[1] = it.optLong("completion_tokens") } },

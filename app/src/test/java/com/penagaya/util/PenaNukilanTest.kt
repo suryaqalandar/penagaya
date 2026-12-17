@@ -143,17 +143,18 @@ class PenaNukilanTest {
         assertTrue(r.any { !it.ok && it.name == "Tanpa tanggal karangan" })
     }
 
-    @Test fun deepSeekDanUrutanPenyedia() {
-        val D = PenaAi.Provider.DEEPSEEK
-        assertEquals(listOf("deepseek-flash", "deepseek-v4-pro"), PenaAi.rankDeepSeek(listOf("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-flash", "deepseek-v4-flash-vision-exp")))
+    @Test fun sandBaseDanUrutanPenyedia() {
+        val D = PenaAi.Provider.SANDBASE
+        assertEquals(listOf("deepseek/deepseek-v4.1-flash:free", "deepseek/deepseek-v4.1-flash"), PenaAi.rankSandBase(listOf("openai/gpt-6.2-sol", "deepseek/deepseek-v4-flash", "deepseek/deepseek-v4.1-flash-economy",
+            "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash:free", "deepseek/deepseek-v4-pro", "deepseek/deepseek-v4.1-flash-1214")))
         assertTrue(D.looksLikeKey("sk-0123456789abcdef0123456789abcdef")); assertFalse(D.looksLikeKey("sk-ant-0123456789abcdef0123"))
         assertFalse(PenaAi.Provider.OPENAI.looksLikeKey("sk-0123456789abcdef0123456789abcdef"))
-        val k = PenaAi.Keys(gemini = "AIzaKunciSatu123456", deepseek = "sk-deepseekKunci1", order = listOf(D))
+        val k = PenaAi.Keys(gemini = "AIzaKunciSatu123456", sandbase = "sk-sandbaseKunci1", order = listOf(D))
         assertEquals(listOf(D, PenaAi.Provider.GEMINI), k.ordered().map { it.first })
-        assertEquals(listOf(D, PenaAi.Provider.CLAUDE), com.penagaya.data.AiPreferences.parseOrder("DEEPSEEK,LAIN,CLAUDE,DEEPSEEK"))
-        val helper = PenaAi.deepSeekBody("deepseek-flash", listOf(PenaAi.Message("user", "Balas HANYA JSON")), null, true)
+        assertEquals(listOf(D, PenaAi.Provider.CLAUDE), com.penagaya.data.AiPreferences.parseOrder("SANDBASE,LAIN,CLAUDE,SANDBASE"))
+        val helper = PenaAi.sandBaseBody("deepseek/deepseek-v4.1-flash", listOf(PenaAi.Message("user", "Balas HANYA JSON")), null, true)
         assertEquals("disabled", helper.getJSONObject("thinking").getString("type")); assertEquals("json_object", helper.getJSONObject("response_format").getString("type"))
-        val answer = PenaAi.deepSeekBody("deepseek-flash", listOf(PenaAi.Message("user", "a"), PenaAi.Message("model", "b")), "s", false)
+        val answer = PenaAi.sandBaseBody("deepseek/deepseek-v4.1-flash", listOf(PenaAi.Message("user", "a"), PenaAi.Message("model", "b")), "s", false)
         assertEquals("low", answer.getString("reasoning_effort")); assertEquals("assistant", answer.getJSONArray("messages").getJSONObject(2).getString("role")); assertFalse(answer.has("response_format"))
     }
 

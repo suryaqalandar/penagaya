@@ -30,12 +30,12 @@ object AiPreferences {
     private val CLAUDE_KEY = stringPreferencesKey("claude_api_key")
     private val OPENAI_KEY = stringPreferencesKey("openai_api_key")
 
-    private val DEEPSEEK_KEY = stringPreferencesKey("deepseek_api_key")
+    private val SANDBASE_KEY = stringPreferencesKey("sandbase_api_key")
     private val ORDER = stringPreferencesKey("urutan_penyedia")
 
     /** Semua kunci Pena AI beserta urutan pakai pilihan pengguna. */
     fun getKeys(context: Context): Flow<com.penagaya.util.PenaAi.Keys> =
-        context.aiDataStore.data.map { p -> com.penagaya.util.PenaAi.Keys(p[CLAUDE_KEY], p[API_KEY], p[OPENAI_KEY], p[DEEPSEEK_KEY], parseOrder(p[ORDER])) }
+        context.aiDataStore.data.map { p -> com.penagaya.util.PenaAi.Keys(p[CLAUDE_KEY], p[API_KEY], p[OPENAI_KEY], p[SANDBASE_KEY], parseOrder(p[ORDER])) }
 
     fun parseOrder(raw: String?): List<com.penagaya.util.PenaAi.Provider> =
         raw.orEmpty().split(',').mapNotNull { n -> com.penagaya.util.PenaAi.Provider.entries.find { it.name == n.trim() } }.distinct()
@@ -51,7 +51,7 @@ object AiPreferences {
             com.penagaya.util.PenaAi.Provider.CLAUDE -> CLAUDE_KEY
             com.penagaya.util.PenaAi.Provider.GEMINI -> API_KEY
             com.penagaya.util.PenaAi.Provider.OPENAI -> OPENAI_KEY
-            com.penagaya.util.PenaAi.Provider.DEEPSEEK -> DEEPSEEK_KEY
+            com.penagaya.util.PenaAi.Provider.SANDBASE -> SANDBASE_KEY
         }
         context.aiDataStore.edit { p -> if (key.isBlank()) p.remove(k) else p[k] = key.trim() }
     }
