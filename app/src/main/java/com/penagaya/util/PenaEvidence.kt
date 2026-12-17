@@ -9,7 +9,7 @@ internal object PenaEvidence {
     data class Page(val label: String, val text: String)
     data class Finding(val claim: String, val query: String, val replacement: String)
 
-    private val consensus = Regex("""\b(ijma[’'ʿk]?|sepakat|konsensus)\b""", RegexOption.IGNORE_CASE)
+    private val consensus = Regex("""\b(ijma[’'ʿk]?|sepakat|konsensus)\b|\bdisepakati\b[^.\n]{0,40}\bulama|\bulama\b[^.\n]{0,30}\bbersepakat\b""", RegexOption.IGNORE_CASE)
     private val consensusEvidence = Regex("""أجمع|إجماع|الاجماع|اتفق العلماء|اتفقوا|لا خلاف|ijmak|ijma['’]|konsensus""", RegexOption.IGNORE_CASE)
     // Hanya klaim KUAT yang diperiksa: ijmak dan kepastian kesahihan/nisbat. "berkata"/"bersabda" biasa tidak.
     // "Shahih al-Bukhari" adalah nama kitab, dan "pasti" dalam nasihat bukan klaim nisbat.
@@ -80,6 +80,18 @@ internal object PenaEvidence {
         return page.substring((start - 600).coerceAtLeast(0), (start + match.length + 600).coerceAtMost(page.length))
     }
 
+    /** Baris JSON dari jawaban AI. Bila satu baris cacat (tanda kutip di teks Arab), baris lain tetap terbaca. */
+    internal fun looseRows(raw: String, key: String): List<JSONObject> {
+        val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
+        require(from >= 0 && to > from) { "tanpa JSON" }
+        runCatching { JSONObject(raw.substring(from, to + 1)).getJSONArray(key) }.getOrNull()?.let { a -> return (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
+        val rows = Regex("""\{[^{}]*\}""").findAll(raw.substring(from + 1)).mapNotNull { runCatching { JSONObject(it.value) }.getOrNull() }.toList()
+        require(rows.isNotEmpty()) { "JSON tidak terbaca" }
+        return rows
+    }
+
+    private val SAHIHAIN = Regex("صحيح البخاري|صحيح مسلم")
+
     private suspend fun inspect(context: Context, keys: PenaAi.Keys, body: String, pages: Map<String, Page>): List<Finding> {
         val evidence = JSONObject()
         pages.forEach { (id, page) -> evidence.put(id, JSONObject().put("sumber", page.label).put("halaman", contextFor(page.text, body))) }
@@ -95,17 +107,22 @@ internal object PenaEvidence {
             Arab alternatif berupa penggalan khas, nama bab atau tokoh. Lewati pengantar, judul dan nasihat umum.
             Balas JSON {"klaim":[{"kalimat":"...","status":"...","id":"K1","petikan":"...","cari":"..."}]}.
         """.trimIndent()
-        val raw = PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("jawaban", body).put("sumber", evidence), json = true)
-        val rows = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).getJSONArray("klaim")
+        // Model ringan kadang membalas JSON yang rusak: minta sekali lagi sebelum menyerah
+        var rows = emptyList<JSONObject>()
+        for (attempt in 0..1) {
+            try {
+                rows = looseRows(PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("jawaban", body).put("sumber", evidence), json = true), "klaim")
+                break
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { if (attempt == 1) throw e }
+        }
         val issues = mutableListOf<Finding>()
         val covered = mutableListOf<String>()
-        for (i in 0 until rows.length()) {
-            val row = rows.getJSONObject(i)
-            val claim = row.getString("kalimat").trim()
+        for (row in rows) {
+            val claim = row.optString("kalimat").trim()
             // Kalimat yang tidak tersalin persis/unik dilewati, bukan menggagalkan pemeriksaan
             if (claim.isBlank() || !isProse(claim) || !needsEvidence(claim) || body.indexOf(claim) < 0 || body.indexOf(claim) != body.lastIndexOf(claim)) continue
             covered += claim
-            assess(claim, row.getString("status"), pages[row.optString("id")],
+            assess(claim, row.optString("status"), pages[row.optString("id")],
                 row.optString("petikan"), row.optString("cari"))?.let { issues += it }
         }
         // Tanggapan kosong/parsial dari pemeriksa bukan persetujuan untuk klaim kuat.
@@ -113,7 +130,10 @@ internal object PenaEvidence {
             .filter { isProse(it) && needsEvidence(it) && covered.none { c -> it.contains(c) || c.contains(it) } }
             .forEach { issues += assess(it, "kurang", null, "", "")!! }
         val proven = quotesConsensus(body)
-        return issues.filterNot { proven && consensus.containsMatchIn(it.claim) && !attribution.containsMatchIn(it.claim) }
+        // "hadis sahih" tidak diberi keterangan bila hadisnya memang dibaca dari Shahih al-Bukhari atau Muslim
+        val sahih = pages.values.any { SAHIHAIN.containsMatchIn(it.label) }
+        return issues.filterNot { sahih && attribution.containsMatchIn(it.claim) && !consensus.containsMatchIn(it.claim) }
+            .filterNot { proven && consensus.containsMatchIn(it.claim) && !attribution.containsMatchIn(it.claim) }
     }
 
     internal fun retryQueries(findings: List<Finding>): List<String> =

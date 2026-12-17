@@ -147,6 +147,7 @@ object PenaAi {
         SEBELUM MENULIS, pikirkan dalam hati (jangan ditampilkan): apa sebenarnya yang dibutuhkan penanya dan untuk siapa; bagaimana duduk persoalannya, termasuk syarat, pengecualian, dan keadaan yang mengubah jawabannya; sumber mana yang benar-benar menjawab. Sesudah menulis, uji sekali: apakah kesimpulan, dalil, dan rinciannya saling mendukung, dan adakah kalimat yang melebihi sumbernya? Hitungan dan tanggal diperiksa ulang.
 
         PEDOMAN UMUM:
+        - Jangan mengarang data yang tidak diberikan pengguna: tanggal, nomor RT atau surat, nama orang, jabatan, alamat, atau jumlah. Tulis tempat kosong, misalnya [tanggal] atau [nama ketua RT].
         - Langsung ke inti, tanpa basa-basi ala asisten (salam pembuka naskah lisan bukan basa-basi).
         - Teks biasa tanpa markdown (tanpa *, #, atau - sebagai butir); poin boleh bernomor 1. 2. 3. Beri baris kosong antarparagraf.
         - Di dalam tulisan berhuruf Latin, teks Arab selalu di barisnya sendiri. Istilah Arab di dalam kalimat Latin ditulis dengan transliterasi Latin (tanzih, tafwid), bukan huruf Arab.
@@ -165,6 +166,10 @@ object PenaAi {
         - Nukil perkataan ulama atau matan hadisnya saja, tanpa rantai sanad, nomor, atau judul bab.
         - Setiap dalil harus menunjuk langsung hal yang didalilkan. Jangan memakai satu ayat berulang untuk banyak butir bila ada ayat lain yang lebih tepat.
         - Hadis dari SUMBER TERVERIFIKASI juga memakai penanda NUKIL, sehingga perawi dan nomornya dipasang aplikasi. Hanya hadis di luar sumber itu yang ditulis sendiri: matan Arab, terjemah, lalu perawinya bila kamu yakin.
+        - Bila penanya menyebut seorang ulama atau kitab, nukilan utamanya dari kitab ulama itu selama ada di sumber. Nama ulama dan kitab di kalimat pengantar harus sama dengan sumber yang dinukil.
+        - Jangan menulis "Imam X menjelaskan:" tanpa teks Arabnya di bawahnya.
+        - Saat membandingkan mazhab, setiap mazhab diberi satu ketentuan yang jelas beserta syaratnya; periksa agar kalimat sebelum dan sesudahnya tidak saling bertentangan.
+        - Istilah yang definisinya berbeda di kalangan Ahlussunnah disebut menurut pemiliknya. Contoh qadha dan qadar: menurut Asy'ariyah, qadha adalah kehendak Allah yang azali dan qadar adalah terwujudnya sesuatu sesuai kehendak itu; menurut Maturidiyah, penjelasannya sebaliknya.
         - Klaim ijmak hanya bila ada pernyataan ijmak yang eksplisit. Bedakan pengarang kitab, penukil, tokoh yang dinisbatkan, dan penilai sanad.
         - Bila sumber yang tersedia tidak cukup untuk memastikan jawaban, sampaikan dengan jujur.
         - Nama kitab dan ulama dalam huruf Latin memakai ejaan ilmiah (ā ī ū, ḥ ṣ ḍ ṭ ẓ, sy, ʿ ʾ).
@@ -184,7 +189,7 @@ object PenaAi {
     private fun modeRules(mode: Mode): String = when (mode) {
         Mode.JAWAB -> """
             JENIS TUGAS: MENJAWAB PERTANYAAN.
-            Kalimat pertama langsung menjawab (hukum atau inti jawaban). Sesudahnya dalil dan nukilan qaul ulama, lalu rincian, perbedaan pendapat, atau catatan bila perlu. Untuk fikih Syafi'i, sebutkan pendapat yang mu'tamad (pegangan Tuhfah dan Nihayah) sebagai jawaban utama. Bila pertanyaan menyangkut ayat tertentu, tampilkan ayatnya dengan penanda AYAT. Panjang jawaban sebanding dengan pertanyaannya; jangan menulis artikel atau judul kecuali diminta.
+            Kalimat pertama langsung menjawab (hukum atau inti jawaban), bukan ayat atau nukilan. Sesudahnya dalil dan nukilan qaul ulama, lalu rincian, perbedaan pendapat, atau catatan bila perlu. Untuk fikih Syafi'i, sebutkan pendapat yang mu'tamad (pegangan Tuhfah dan Nihayah) sebagai jawaban utama. Bila pertanyaan menyangkut ayat tertentu, tampilkan ayatnya dengan penanda AYAT. Panjang jawaban sebanding dengan pertanyaannya; jangan menulis artikel atau judul kecuali diminta.
         """.trimIndent()
         Mode.ARTIKEL -> """
             JENIS TUGAS: ARTIKEL.
@@ -211,9 +216,12 @@ object PenaAi {
         """.trimIndent()
     }
 
+    private fun today(): String = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", java.util.Locale.forLanguageTag("id-ID")).format(java.util.Date())
+
     /** Perintah sistem untuk satu jenis tugas: hanya pedoman yang relevan yang dikirim. */
     fun systemFor(mode: Mode, bahasa: String = PenaBahasa.ID): String = buildString {
         append(CORE_RULES)
+        append("\n\nHARI INI: ").append(today()).append(".")
         append("\n\n").append(if (mode == Mode.RAPIKAN && bahasa == PenaBahasa.ID) "BAHASA JAWABAN: sama dengan bahasa teks yang dirapikan." else PenaBahasa.rule(bahasa, spoken = mode == Mode.KHUTBAH || mode == Mode.KULTUM))
         if (mode.religious) {
             append("\n\n").append(RELIGIOUS_RULES)
@@ -1046,7 +1054,9 @@ object PenaAi {
             onStage("Mengambil ayat dari mushaf dan mencari ibarat kitab…")
             // Bahtsul masail PISS-KTB dan situs pesantren: sumber prioritas; ibarat di artikelnya dilacak ke kitab aslinya
             val pissJob = async {
-                val phrases = jsonList(plan, "masail") + PenaAiNuOnline.topic(plan.optString("topik"), question)
+                // Topik tebakan dari kalimat pertanyaan terlalu umum; dipakai hanya bila perencana tidak memberi apa pun
+                val masail = jsonList(plan, "masail") + listOf(plan.optString("topik")).filter { it.isNotBlank() }
+                val phrases = masail.ifEmpty { listOf(PenaAiNuOnline.topic("", question)) }
                 kotlinx.coroutines.withTimeoutOrNull(40_000) {
                     val pesantren = async { kotlinx.coroutines.withTimeoutOrNull(18_000) { PenaPesantren.search(context, phrases) }.orEmpty() }
                     val found = PenaAiPiss.search(context, phrases) + pesantren.await()
@@ -1336,7 +1346,14 @@ object PenaAi {
         val whole = if (prepared?.mode == Mode.KHUTBAH) PenaKhutbah.complete(answer, PenaKhutbah.isIdKhutbah(prepared.sourceTexts.firstOrNull().orEmpty())) else answer
         // Jawaban berhuruf Arab tidak punya baris "campuran" yang perlu dilatinkan
         if (PenaBahasa.arabicScript(bahasa)) return whole to sources
-        val clean = addMissingQaul(context, keys, repairMixedLines(context, keys, whole), sources, onStage)
+        val repaired = repairMixedLines(context, keys, whole)
+        onStage("Memeriksa ketepatan nukilan…")
+        val (checked, rejected) = PenaNukilan.check(context, keys, repaired, sources)
+        var clean = addMissingQaul(context, keys, checked, sources, onStage, rejected)
+        // Semua nukilan dinilai melenceng dan tidak ada gantinya: jangan sampai jawaban kehilangan seluruh qaul ulama
+        if (rejected.isNotEmpty() && qaulCount(clean, sources).first == 0) clean = repaired
+        clean = PenaNukilan.dropEmptyAttribution(clean)
+        if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
         if (bahasa != PenaBahasa.ID) return clean to sources
         val (audited, added) = PenaEvidence.check(context, keys, clean, sources, onStage)
@@ -1347,9 +1364,9 @@ object PenaAi {
      * Revisi kadang masih menyisakan kurang dari dua qaul ulama padahal sumbernya sudah dibaca. Daripada menulis ulang seluruh
      * jawaban, hanya bagian yang kurang diminta; dipasang bila teks Arabnya benar-benar ada di halaman kitab itu.
      */
-    private suspend fun addMissingQaul(context: Context, keys: Keys, text: String, prepared: Prepared?, onStage: (String) -> Unit): String {
+    private suspend fun addMissingQaul(context: Context, keys: Keys, text: String, prepared: Prepared?, onStage: (String) -> Unit, rejected: Set<String> = emptySet()): String {
         val p = prepared ?: return text
-        if (!p.mode.religious || p.mode == Mode.KHUTBAH) return text
+        if (!p.mode.religious) return text
         var out = text
         for (attempt in 0..1) {
             val (have, pool) = qaulCount(out, p)
@@ -1357,7 +1374,7 @@ object PenaAi {
             if (need <= 0) return out
             val hadith = p.kitab.filter { it.isHadith }.map { it.url }.toSet()
             val quotes = PenaAiSources.arabicQuotes(out, max = 40)
-            val unused = p.labeled.filter { (label, s) -> !label.startsWith("H") && s.url !in hadith && quotes.none { PenaAiSources.locate(s.text, it) != null } }
+            val unused = p.labeled.filter { (label, s) -> !label.startsWith("H") && s.url !in hadith && s.citation !in rejected && quotes.none { PenaAiSources.locate(s.text, it) != null } }
                 .values.take(8)
             // Nomor → (sumber, kalimat). Model hanya memilih nomor, jadi teks Arabnya pasti persis seperti di kitab.
             val options = unused.flatMap { s -> PenaAiSources.sentences(s.text).filter { PenaAiSources.ayahOf(context, it) == null }.take(9).map { s to it } }
@@ -1367,7 +1384,7 @@ object PenaAi {
                 val raw = generate(context, keys, buildString {
                     appendLine("Jawaban di bawah masih kurang $need nukilan ulama. Dari daftar kalimat bernomor, pilih ${need + 1} kalimat yang paling menjelaskan pertanyaannya, masing-masing dari kitab yang berbeda.")
                     appendLine("Balas HANYA JSON: {\"pilihan\": [{\"no\": 12, \"pengantar\": \"satu kalimat berbahasa ${p.bahasa} yang menyebut ulama atau kitabnya (huruf Latin) dan diakhiri titik dua\", \"artinya\": \"terjemahan lengkap kalimat Arab itu dalam bahasa ${p.bahasa}\"}]}")
-                    appendLine("Jangan memilih kalimat yang hanya judul, sanad, potongan ayat, atau tidak membahas pertanyaannya. Urutkan dari yang paling tepat. Bila benar-benar tidak ada yang cocok, kosongkan daftarnya.")
+                    appendLine("Jangan memilih kalimat yang hanya judul, sanad, potongan ayat, atau tidak membahas pertanyaannya. Urutkan dari yang paling tepat. Bila pertanyaannya menyebut seorang ulama, dahulukan kitab ulama itu. Bila benar-benar tidak ada yang cocok, kosongkan daftarnya.")
                     appendLine("\nPERTANYAAN: ${p.sourceTexts.firstOrNull().orEmpty().take(800)}")
                     appendLine("\nJAWABAN SAAT INI:\n${out.take(2500)}\n\nKALIMAT:")
                     var last: PenaAiSources.Labeled? = null
@@ -1402,7 +1419,9 @@ object PenaAi {
         val lines = text.lines()
         val last = lines.indexOfLast { l -> val t = l.trim()
             t.startsWith("Artinya:") || t.startsWith("{{AYAT") || (t.startsWith("(") && t.endsWith(")") && t.length > 12) }
-        val at = if (last >= 0) last + 1 else lines.indexOfFirst { it.isBlank() }.let { if (it < 0) lines.size else it }
+        // Khutbah tanpa nukilan: sebelum penutup khutbah pertama, bukan sesudah judul
+        val closing = lines.indexOfFirst { it.trim().startsWith("{{KHUTBAH PENUTUP I}}") }
+        val at = if (last >= 0) last + 1 else if (closing >= 0) closing else lines.indexOfFirst { it.isBlank() }.let { if (it < 0) lines.size else it }
         return (lines.take(at) + listOf("", block.trim(), "") + lines.drop(at)).joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
     }
 

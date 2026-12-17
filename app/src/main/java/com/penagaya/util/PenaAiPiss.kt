@@ -108,9 +108,19 @@ object PenaAiPiss {
      * Pilih artikel yang judulnya paling tepat. Judul yang membahas hal lain (banyak kata di luar persoalan) turun peringkat,
      * dan artikel kedua hanya dipakai bila hampir setepat yang pertama.
      */
+    /** Kata yang muncul di hampir semua judul; kecocokannya saja belum berarti membahas persoalan yang sama. */
+    private val GENERIC = setOf("shalat", "masjid", "jamaah", "allah", "nabi", "suami", "istri", "islam", "tafsir", "surah", "surat", "ayat", "makna", "arti",
+        "sifat", "wajib", "syarat", "sah", "dua", "puluh", "hari", "orang", "ulama", "kitab", "hadis", "hadits", "baca", "membaca", "amal", "manusia", "laki", "perempuan", "wanita")
+
+    /** Judul memuat kata khas persoalannya; frasa yang seluruhnya kata umum harus cocok semua. */
+    internal fun matches(e: Entry, t: List<String>): Boolean {
+        val special = t.filter { it !in GENERIC }
+        return if (special.isEmpty()) score(e, t) == t.size else score(e, special) >= 1 && score(e, t) >= minOf(2, t.size)
+    }
+
     internal fun pick(found: List<Entry>, wanted: List<List<String>>, max: Int): List<Entry> {
-        val ranked = found.filter { e -> wanted.any { t -> score(e, t) >= minOf(2, t.size) } }.map { e ->
-            e to wanted.maxOf { t -> val s = score(e, t).toDouble(); s / t.size + s / 4 + 2 * s / terms(e.title).size.coerceAtLeast(3) }
+        val ranked = found.filter { e -> wanted.any { t -> matches(e, t) } }.map { e ->
+            e to wanted.filter { matches(e, it) }.maxOf { t -> val s = score(e, t).toDouble(); s / t.size + s / 4 + 2 * s / terms(e.title).size.coerceAtLeast(3) }
         }.sortedByDescending { it.second }
         val top = ranked.firstOrNull()?.second ?: return emptyList()
         return ranked.filter { it.second >= top * 0.7 }.take(max).map { it.first }

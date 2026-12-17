@@ -20,7 +20,9 @@ object PenaUji {
         val ayat: Boolean = false,
         /** Salah satu kata ini sebaiknya muncul (poin kunci jawaban). */
         val kunci: List<String> = emptyList(),
-        val bahasa: String = PenaBahasa.ID
+        val bahasa: String = PenaBahasa.ID,
+        /** Ulama yang disebut penanya: kitabnya harus ikut dinukil. */
+        val tokoh: String? = null
     ) {
         val pertanyaan get() = turns.last()
     }
@@ -56,7 +58,7 @@ object PenaUji {
             Mode.JAWAB, kunci = listOf("wujud", "qidam", "baqa")),
         // ---------- Akhlak ----------
         Case("K1", "Akhlak", "Mengobati hasad", listOf("Bagaimana cara mengobati penyakit hasad menurut Imam al-Ghazali?"),
-            Mode.JAWAB, kunci = listOf("Ihya", "Iḥyāʾ", "ilmu", "amal", "hasad")),
+            Mode.JAWAB, kunci = listOf("Ihya", "Iḥyāʾ", "ilmu", "amal", "hasad"), tokoh = "الغزالي"),
         Case("K2", "Akhlak", "Hakikat ikhlas", listOf("Apa hakikat ikhlas dan apa saja tanda-tanda orang yang ikhlas menurut para ulama tasawuf?"),
             Mode.JAWAB, kunci = listOf("ikhlas", "riya", "Qusyairi", "Qusyairiyah")),
         Case("K3", "Akhlak", "Adab murid kepada guru", listOf("Jelaskan adab murid kepada guru menurut kitab-kitab adab para ulama."),
@@ -203,11 +205,17 @@ object PenaUji {
                 Regex("""(?i)assalamu|السلام عليكم|السَّلَامُ عَلَيْكُمْ|jamaah|hadirin|saudara""").containsMatchIn(body))
             Mode.JAWAB -> {
                 val first = lines.firstOrNull { !it.startsWith("{{AYAT") }.orEmpty()
+                val opening = lines.firstOrNull().orEmpty()
+                checks += Check("Dibuka dengan jawaban, bukan dalil", !opening.startsWith("{{") && opening.firstOrNull(Char::isLetter)?.let { it !in '\u0600'..'\u06FF' } == true, opening.take(40))
+                case.tokoh?.let { t -> checks += Check("Menukil kitab ulama yang ditanyakan", citations.any { it.contains(t) }, t) }
                 checks += Check("Langsung menjawab (bukan judul artikel)", first.length >= 60 || first.lastOrNull() in listOf('.', ':', '?'), first.take(60))
             }
             Mode.LAPKIN -> checks += Check("Tanpa teks Arab", arabicLines.isEmpty())
             Mode.UMUM, Mode.NASKAH -> {
                 val forced = body.contains("{{AYAT") || arabicLines.isNotEmpty() || sources.isNotBlank()
+                val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+                val stale = Regex("""\b\d{1,2} \p{L}+ (20\d\d)\b""").find(body)?.takeIf { it.value !in case.pertanyaan && it.groupValues[1].toInt() < year }
+                checks += Check("Tanpa tanggal karangan", stale == null, stale?.value.orEmpty())
                 checks += Check("Tidak dipaksa berdalil", !forced, if (forced) "memuat dalil atau teks Arab" else "")
             }
             Mode.TERJEMAH -> checks += Check("Ringkas, tidak jadi artikel", body.length <= 1500, "${body.length} huruf")
@@ -313,6 +321,7 @@ object PenaUji {
                 lastMode = mode
                 val counted = PenaAi.qaulCount(checked, p2)
                 qaul = counted.first; pool = counted.second
+                if (prepared?.mode?.religious == true && PenaNukilan.lastNote.isNotEmpty()) diag.append(" · ").append(PenaNukilan.lastNote)
                 if (checked.contains("belum dapat dicocokkan")) diag.append("; situs kitab tidak terjangkau saat pemeriksaan")
             }
             Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool) + memoryCheck(case, previous, last), ((System.currentTimeMillis() - started) / 1000).toInt(), diag = "$diag · ${PenaAiSources.TurathPace.summary()} · ${PenaAi.lastModel}")
