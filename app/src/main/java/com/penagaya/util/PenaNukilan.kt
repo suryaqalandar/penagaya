@@ -141,7 +141,7 @@ internal object PenaNukilan {
             Balas HANYA JSON {"nukilan":[{"no":1,"status":"tepat","pengantar":"","artinya":""}],"koreksi":[{"kalimat":"","menjadi":""}]}.
         """.trimIndent()
         val raw = try {
-            (PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("pertanyaan", p.sourceTexts.firstOrNull().orEmpty().take(900)).put("jawaban", PenaAi.withoutSources(text).take(9000)).put("nukilan", rows), json = true))
+            (PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("pertanyaan", p.sourceTexts.firstOrNull().orEmpty().take(900)).put("jawaban", PenaAi.withoutSources(text).take(9000)).put("nukilan", rows), json = true, task = PenaAi.Task.CAREFUL))
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text to gone }
         val verdicts = runCatching { parse(raw) }.getOrDefault(emptyList())
         val usable = verdicts.filter { it.no - 1 in known && it.status in setOf("melenceng", "salah_nisbat", "salah_terjemah") }
@@ -202,7 +202,7 @@ internal object PenaNukilan {
             (misalnya ayat Kursi untuk sifat Kalam), lalu tulis nomor ayat yang tepat dan lazim dipakai ulama untuk butir itu, format "surah:ayat". Hanya yang kamu yakini nomornya.
             Ayat yang sudah tepat jangan ditulis. Balas HANYA JSON {"ganti":[{"no":7,"ayat":"2:20"}]}; kosongkan bila semuanya tepat.
         """.trimIndent()
-        val raw = try { PenaAi.generate(context, keys, prompt + "\n" + rows, json = true) }
+        val raw = try { PenaAi.generate(context, keys, prompt + "\n" + rows, json = true, task = PenaAi.Task.CAREFUL) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text }
         val changes = runCatching { PenaEvidence.looseRows(raw, "ganti") }.getOrDefault(emptyList()).mapNotNull { o ->
             val ref = PenaAiSources.parseRef(o.optString("ayat")) ?: return@mapNotNull null

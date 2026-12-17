@@ -238,7 +238,7 @@ fun PenaAiScreen(
                     prepared?.bahasa ?: com.penagaya.util.PenaBahasa.asked(question) ?: com.penagaya.util.PenaBahasa.ID, length)
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
-                PenaAi.stream(context, key, apiHistory, system = system, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
+                PenaAi.stream(context, key, apiHistory, system = system, quick = length <= com.penagaya.util.PenaPanjang.SEDANG, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
                     if (version != replyVersion) return@collect
                     sb.append(part)
                     messages[idx] = PenaAi.Message("model", sb.toString())

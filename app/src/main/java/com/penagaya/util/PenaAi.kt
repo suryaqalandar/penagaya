@@ -408,8 +408,8 @@ object PenaAi {
     }
 
     /** Batas menunggu kata pertama. Lewat dari ini model dianggap macet dan langsung diganti model lain. */
-    private const val WAIT_ANSWER = 70_000
-    private const val WAIT_HELPER = 40_000
+    private const val WAIT_ANSWER = 60_000
+    private const val WAIT_HELPER = 25_000
     /** Model menolak pengaturan "berpikir singkat": jangan dikirim lagi. */
     @Volatile private var plainThinking = false
 
@@ -455,7 +455,7 @@ object PenaAi {
     }
 
     /** Jawaban mengalir (per potongan teks). Dibatalkan otomatis bila coroutine dibatalkan (tombol Berhenti). */
-    private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, only: String? = null): Flow<String> = flow {
+    private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, only: String? = null, quick: Boolean = false): Flow<String> = flow {
         if (apiKey.isBlank()) throw PenaAiException("Kunci API belum diisi.")
         val candidates = (only?.let { listOf(it) } ?: models(context, apiKey)).toMutableList()
         var lastError: PenaAiException? = null
@@ -468,10 +468,10 @@ object PenaAi {
                 val c = open("$BASE/models/$m:streamGenerateContent?alt=sse", apiKey, "POST")
                 c.doOutput = true
                 c.readTimeout = if (json) WAIT_HELPER else WAIT_ANSWER
-                // Tugas bantu (rencana, pemeriksaan) cukup berpikir singkat; jawaban tetap berpikir penuh
-                val quick = json && !plainThinking && m.startsWith("gemini-3")
+                // Tugas bantu serta jawaban pendek dan sedang cukup berpikir singkat; Flash-Lite bawaannya sudah singkat
+                val low = quick && !plainThinking && m.startsWith("gemini-3") && "lite" !in m
                 val code = try {
-                    c.outputStream.use { it.write(body(history, system, json, quick).toByteArray(Charsets.UTF_8)) }
+                    c.outputStream.use { it.write(body(history, system, json, low).toByteArray(Charsets.UTF_8)) }
                     c.responseCode
                 } catch (e: java.net.SocketTimeoutException) {
                     c.disconnect()
@@ -480,7 +480,7 @@ object PenaAi {
                 if (code !in 200..299) {
                     val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
                     c.disconnect()
-                    if (code == 400 && quick && err.contains("think", true)) { plainThinking = true; continue }
+                    if (code == 400 && low && err.contains("think", true)) { plainThinking = true; continue }
                     val e = errorFor(code, err)
                     // Kunci salah / izin: tidak ada gunanya mencoba model lain
                     if (code == 400 || code == 401 || code == 403) throw e
@@ -613,7 +613,20 @@ object PenaAi {
     }
 
     /** Semua percobaan menurut urutan pilihan pengguna; yang sedang penuh dilewati atau ditaruh paling akhir. */
-    internal suspend fun attempts(context: Context, keys: Keys): List<Attempt> {
+    /** Jenis pekerjaan: jawaban, tugas bantu yang perlu teliti (menilai dalil), atau tugas bantu ringan (rencana, memilih, merapikan). */
+    enum class Task { ANSWER, CAREFUL, FAST }
+
+    /** Tugas ringan memakai model tercepat dulu. Tugas teliti mencoba satu model terbaik, lalu langsung model cepat, agar tidak antre lama. */
+    internal fun orderFor(task: Task, pairs: List<Pair<String, String>>): List<Pair<String, String>> {
+        val best = pairs.firstOrNull { "lite" !in it.second }?.second
+        return when (task) {
+            Task.ANSWER -> pairs
+            Task.FAST -> pairs.sortedBy { if ("lite" in it.second) 0 else 1 }
+            Task.CAREFUL -> pairs.sortedBy { if (it.second == best) 0 else if ("lite" in it.second) 1 else 2 }
+        }
+    }
+
+    internal suspend fun attempts(context: Context, keys: Keys, task: Task = Task.ANSWER): List<Attempt> {
         val geminiKeys = keys.list(Provider.GEMINI)
         val stale = mutableListOf<Attempt>()
         val gemini: List<Attempt> = if (geminiKeys.isEmpty()) emptyList() else {
@@ -624,7 +637,8 @@ object PenaAi {
             }
             val (lite, best) = names.ifEmpty { FALLBACK_MODELS }.partition { it.contains("lite") }
             val list = best.take(4) + lite.take(2)
-            geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) }) { PenaAiUsage.get(context, Provider.GEMINI, key = it).requests }
+            orderFor(task, geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) || PenaAiUsage.isCooling(m) }) { PenaAiUsage.get(context, Provider.GEMINI, key = it).requests }
+                .ifEmpty { geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) }) { 0 } })
                 .map { (k, m) -> Attempt(Provider.GEMINI, k, m) }
                 // Semuanya tercatat penuh: tetap dicoba paling akhir, catatannya bisa saja sudah basi
                 .ifEmpty { stale += geminiKeys.map { Attempt(Provider.GEMINI, it, list.last()) }; emptyList() }
@@ -635,9 +649,9 @@ object PenaAi {
         return free + resting + full + stale
     }
 
-    private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, model: String? = null): Flow<String> =
+    private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, model: String? = null, quick: Boolean = false): Flow<String> =
         when (p) {
-            Provider.GEMINI -> streamGemini(context, key, history, system, finish, json, model)
+            Provider.GEMINI -> streamGemini(context, key, history, system, finish, json, model, quick)
             Provider.CLAUDE -> streamClaude(context, key, history, system, finish)
             Provider.OPENAI -> streamOpenAi(context, key, history, system, finish)
             Provider.SANDBASE -> streamSandBase(context, key, history, system, finish, json)
@@ -657,10 +671,10 @@ object PenaAi {
      */
     fun stream(
         context: Context, keys: Keys, history: List<Message>, system: String? = systemInstruction,
-        onProvider: (Provider) -> Unit = {}, json: Boolean = false
+        onProvider: (Provider) -> Unit = {}, json: Boolean = false, task: Task = Task.ANSWER, quick: Boolean = true
     ): Flow<String> = flow {
         if (!keys.any) throw PenaAiException("Kunci API belum diisi.")
-        val list = attempts(context, keys)
+        val list = attempts(context, keys, task)
         var last: Throwable? = null
         val badKeys = mutableSetOf<String>()
         val badModels = mutableSetOf<String>()
@@ -673,7 +687,7 @@ object PenaAi {
             val acc = StringBuilder()
             try {
                 val finish = Finish()
-                providerStream(context, p, k, history, system, finish, json, model).collect { emit(it); acc.append(it); emitted = true }
+                providerStream(context, p, k, history, system, finish, json, model, quick).collect { emit(it); acc.append(it); emitted = true }
                 if (emitted) {
                     // Jawaban terpotong (batas panjang / koneksi putus): minta lanjutan otomatis, maksimal 3 kali
                     var reason = finish.reason
@@ -687,7 +701,7 @@ object PenaAi {
                         var got = false
                         val (cp, ck, cm) = list[next % list.size]
                         try {
-                            providerStream(context, cp, ck, cont, system, more, model = cm).collect { emit(it); acc.append(it); got = true }
+                            providerStream(context, cp, ck, cont, system, more, model = cm, quick = quick).collect { emit(it); acc.append(it); got = true }
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) { Logger.info("Pena AI: lanjutan gagal: ${e.message}", "PenaAi") }
                         // Gagal melanjutkan: coba kunci/penyedia berikutnya, bukan langsung menyerah
@@ -712,9 +726,9 @@ object PenaAi {
     }
 
     /** Satu jawaban utuh (mis. rencana pencarian JSON), memakai urutan penyedia yang sama. */
-    suspend fun generate(context: Context, keys: Keys, prompt: String, json: Boolean = false): String {
+    suspend fun generate(context: Context, keys: Keys, prompt: String, json: Boolean = false, task: Task = Task.FAST): String {
         val sb = StringBuilder()
-        stream(context, keys, listOf(Message("user", prompt)), system = null, json = json).collect { sb.append(it) }
+        stream(context, keys, listOf(Message("user", prompt)), system = null, json = json, task = task).collect { sb.append(it) }
         return sb.toString()
     }
 
@@ -1128,6 +1142,12 @@ object PenaAi {
         o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
 
     /** Tahap 1–2: rencanakan lalu ambil ayat, tafsir, dan ibarat kitab. Gagal sebagian tidak menggagalkan jawaban. */
+    private const val SOURCE_WAIT = 16_000L
+
+    /** Hasil pekerjaan sampai batas waktu bersama; null bila belum selesai. */
+    private suspend fun <T> kotlinx.coroutines.Deferred<T>.within(deadline: Long): T? =
+        kotlinx.coroutines.withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(50L)) { await() }
+
     suspend fun prepare(context: Context, keys: Keys, question: String, onStage: (String) -> Unit = {}): Prepared =
         prepare(context, keys, question, "", onStage = onStage)
 
@@ -1152,7 +1172,7 @@ object PenaAi {
                     }
                     plan = candidate; break
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt < 2) kotlinx.coroutines.delay(2_000) }
+                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt < 2) kotlinx.coroutines.delay(500) }
             }
             if (plan == null) {
                 val religious = guessed.religious
@@ -1208,20 +1228,24 @@ object PenaAi {
 
             onStage("Mengambil ayat dari mushaf dan mencari ibarat kitab…")
             // Bahtsul masail PISS-KTB dan situs pesantren: sumber prioritas; ibarat di artikelnya dilacak ke kitab aslinya
-            val pissJob = async {
+            // Situs yang lambat tidak boleh menahan jawaban: yang belum selesai pada batas waktunya ditinggalkan
+            val bg = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+            coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { bg.cancel() }
+            val deadline = System.currentTimeMillis() + SOURCE_WAIT
+            val pissJob = bg.async {
                 // Topik tebakan dari kalimat pertanyaan terlalu umum; dipakai hanya bila perencana tidak memberi apa pun
                 val masail = jsonList(plan, "masail") + listOf(plan.optString("topik")).filter { it.isNotBlank() }
                 val phrases = masail.ifEmpty { listOf(PenaAiNuOnline.topic("", question)) }
                 kotlinx.coroutines.withTimeoutOrNull(40_000) {
-                    val pesantren = async { kotlinx.coroutines.withTimeoutOrNull(18_000) { PenaPesantren.search(context, phrases) }.orEmpty() }
+                    val pesantren = async { kotlinx.coroutines.withTimeoutOrNull(10_000) { PenaPesantren.search(context, phrases) }.orEmpty() }
                     val found = PenaAiPiss.search(context, phrases) + pesantren.await()
                     found to PenaAiPiss.trace(context, found)
                 } ?: (emptyList<PenaAiPiss.Article>() to emptyList())
             }
-            val verses = ayat.map { r -> async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
+            val verses = ayat.map { r -> bg.async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
             val tafsirJobs = tafsirRefs.flatMap { r ->
                 listOf("ar-tafsir-al-jalalayn", "ar-tafsir-al-tabari").map { slug ->
-                    async {
+                    bg.async {
                         runCatching {
                             val ed = PenaAiSources.TAFSIR.first { it.slug == slug }
                             val t = PenaAiSources.tafsir(context, slug, r.surah, r.from)
@@ -1234,16 +1258,16 @@ object PenaAi {
             // Pertanyaan fikih: cari dulu di kitab fikih Syafi'i (kitab pesantren didahulukan), lalu kitab umum sebagai pembanding
             val cats = (if (fiqh) listOf(PenaAiSources.CAT_SYAFII) else emptyList<Int>()) + bidangCats
             val kitabJobs = queries.map { q ->
-                async {
+                bg.async {
                     val khusus = cats.distinct().map { c -> async { runCatching { PenaAiSources.searchLoose(context, q, c) }.getOrDefault(emptyList()) } }
                     val umum = runCatching { PenaAiSources.searchKitab(context, q) }.getOrDefault(emptyList())
                     PenaAiSources.rank(khusus.awaitAll().flatMap { it.take(2) } + umum.filter { bidang == "sejarah" || it.catId !in PenaAiSources.CATS_OFF_TOPIC }.take(2))
                 }
             }
-            val hadisJobs = hadisQueries.map { q -> async { runCatching { PenaAiSources.searchHadith(context, q) }.getOrDefault(emptyList()) } }
+            val hadisJobs = hadisQueries.map { q -> bg.async { runCatching { PenaAiSources.searchHadith(context, q) }.getOrDefault(emptyList()) } }
             // Kitab yang disebut perencana dibuka langsung, lalu dicari pembahasannya di dalam kitab itu
             val rujukanJobs = rujukan.map { r ->
-                async {
+                bg.async {
                     runCatching {
                         val book = PenaAiSources.findBook(context, r.optString("kitab"), r.optString("pengarang"))
                             ?: return@runCatching emptyList<PenaAiSources.KitabHit>()
@@ -1254,12 +1278,12 @@ object PenaAi {
                 }
             }
 
-            val vs = verses.awaitAll().filterNotNull()
-            val ts = tafsirJobs.awaitAll().filterNotNull()
+            val vs = verses.map { it.within(deadline) }.filterNotNull()
+            val ts = tafsirJobs.map { it.within(deadline) }.filterNotNull()
             // Satu kitab cukup satu halaman, agar qaul berasal dari banyak kitab/ulama
-            val rujukanHits = rujukanJobs.awaitAll()
+            val rujukanHits = rujukanJobs.map { it.within(deadline).orEmpty() }
             val rujukanFound = rujukanHits.count { it.isNotEmpty() }
-            val ks0 = (rujukanHits.flatten() + kitabJobs.awaitAll().flatMap { it.take(3) })
+            val ks0 = (rujukanHits.flatten() + kitabJobs.map { it.within(deadline).orEmpty() }.flatMap { it.take(3) })
                 .distinctBy { it.bookId to it.pageId }.distinctBy { it.bookId }.take(10)
             // Akidah & akhlak: bila yang tersisa dari saringan terlalu sedikit, cari langsung di kitab inti bidangnya
             val trusted = ks0.count { it.bookId in PenaAiSources.PESANTREN_BOOKS || it.bookId in PenaAiSources.CORE_BOOKS[bidang].orEmpty() }
@@ -1267,7 +1291,7 @@ object PenaAi {
                 PenaAiSources.searchCore(context, bidang, (rujukan.map { it.optString("cari") } + queries).filter { it.isNotBlank() }.distinct().take(3),
                     ks0.map { it.bookId }.toSet(), need = 4)
             else emptyList()
-            val (piss, traced) = pissJob.await()
+            val (piss, traced) = pissJob.within(deadline) ?: (emptyList<PenaAiPiss.Article>() to emptyList<PenaAiSources.KitabHit>())
             val ks1 = (traced.distinctBy { it.bookId }.take(5) + rujukanHits.flatten() + core + ks0).distinctBy { it.bookId }.take(10)
             // Kitab yang terbaca masih kurang dari dua: tunggu bila situsnya sedang membatasi, lalu cari lagi dengan frasa lain
             val extra = if (ks1.count { !it.isHadith } >= MIN_QAUL) emptyList() else {
@@ -1289,7 +1313,7 @@ object PenaAi {
             // Pengarang yang tidak dipakai untuk akidah juga tidak dinukil dari kitab adabnya saat membahas akidah
             val ks = (ks1 + extra).distinctBy { it.bookId }.filter { bidang != "akidah" || PenaAiSources.authorAllowedIn(it.author, PenaAiSources.CAT_AKIDAH) }.take(10)
             val busy = ks.count { !it.isHadith } < MIN_QAUL && PenaAiSources.TurathPace.troubled()
-            val hs = hadisJobs.awaitAll().flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
+            val hs = hadisJobs.map { it.within(deadline).orEmpty() }.flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
             // Pertanyaan hukum dengan rujukan kitab (non-hadis) yang terlalu sedikit → jawab jujur, jangan dipaksakan
             val thin = fiqh && ks.count { !it.isHadith } < 2 && piss.isEmpty()
@@ -1444,7 +1468,7 @@ object PenaAi {
         val required = if (prepared?.mode?.religious == false) 0 else minOf(maxOf(prepared?.targetQaul ?: 0, MIN_QAUL), pool.size)
         return Review(resolved.text, checked.found, checked.missing + banned + resolved.unresolved, checked.unavailable,
             verses, unused.map { it.first }, (required - (pool.size - unused.size)).coerceAtLeast(0),
-            PenaAiSources.hasRepeatedCitation(draft),
+            false, // rujukan ganda sudah dibuang saat nukilan dipasang
             if (prepared?.mode == Mode.KHUTBAH) PenaKhutbah.missingParts(resolved.text) else emptyList())
     }
 
@@ -1495,14 +1519,16 @@ object PenaAi {
     suspend fun verifyAndRevise(
         context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}, system: String? = systemFor(prepared?.mode ?: Mode.ARTIKEL, prepared?.bahasa ?: PenaBahasa.ID)
-    ): Pair<String, Prepared?> {
+    ): Pair<String, Prepared?> = kotlinx.coroutines.coroutineScope {
         val (answer, sources) = verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText, system)
         val bahasa = prepared?.bahasa ?: PenaBahasa.ID
         val whole = if (prepared?.mode == Mode.KHUTBAH) PenaKhutbah.complete(answer, PenaKhutbah.isIdKhutbah(prepared.sourceTexts.firstOrNull().orEmpty())) else answer
         // Jawaban berhuruf Arab tidak punya baris "campuran" yang perlu dilatinkan
-        if (PenaBahasa.arabicScript(bahasa)) return whole to sources
+        if (PenaBahasa.arabicScript(bahasa)) return@coroutineScope whole to sources
         val repaired = repairMixedLines(context, keys, whole)
         onStage("Memeriksa ketepatan nukilan…")
+        // Pemeriksaan klaim (ijmak, nisbat) berjalan bersamaan dengan pemeriksaan nukilan, tidak mengantre sesudahnya
+        val claims = if (bahasa == PenaBahasa.ID) async { PenaEvidence.collect(context, keys, repaired, sources, onStage) } else null
         val (checked, rejected) = PenaNukilan.check(context, keys, repaired, sources)
         var clean = addMissingQaul(context, keys, checked, sources, onStage, rejected)
         // Semua nukilan dinilai melenceng dan tidak ada gantinya: jangan sampai jawaban kehilangan seluruh qaul ulama
@@ -1515,9 +1541,8 @@ object PenaAi {
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
-        if (bahasa != PenaBahasa.ID) return clean to sources
-        val (audited, added) = PenaEvidence.check(context, keys, clean, sources, onStage)
-        return audited to sources.withKitab(added)
+        val found = claims?.await() ?: return@coroutineScope clean to sources
+        PenaEvidence.apply(clean, found) to sources.withKitab(found.added)
     }
 
     /**
@@ -1683,11 +1708,15 @@ object PenaAi {
         // Sumber sempat tidak terjangkau: tunggu sebentar lalu periksa sekali lagi
         val first = if (firstTry.unavailable.isEmpty()) firstTry else {
             onStage("Sumber sibuk, memeriksa ulang…")
-            kotlinx.coroutines.delay(4_000)
+            kotlinx.coroutines.delay(1_500)
             runCatching { review(context, rawAnswer, prepared) }.getOrNull() ?: firstTry
         }
         val sources = prepared.withKitab(first.found)
         if (first.accepted || first.problems == 0) return settle(first, prepared)
+        // Menulis ulang seluruh jawaban itu lambat. Nukilan yang tidak ditemukan cukup dibuang, dan kekurangannya dilengkapi
+        // satu per satu (addMissingQaul). Tulis ulang hanya bila susunannya memang rusak atau banyak nukilan yang diminta belum ada.
+        val rewrite = first.verses.isNotEmpty() || first.structure.isNotEmpty() || first.needed > MIN_QAUL || PenaBahasa.arabicScript(prepared?.bahasa ?: PenaBahasa.ID)
+        if (!rewrite) return settle(first, prepared)
         onStage(when {
             first.verses.isNotEmpty() -> "Membetulkan nukilan yang ternyata ayat…"
             first.missing.isNotEmpty() -> "Mengganti kutipan yang tidak ditemukan…"

@@ -315,7 +315,8 @@ object PenaUji {
                 if (case.turns.size > 1) onStage("Giliran ${i + 1}/${case.turns.size}")
                 val memory = PenaConversationMemory.from(thread)
                 val history = memory.messages
-                val prepared = try { PenaAi.prepare(context, keys, turn, memory.researchContext, onStage = onStage) }
+                val t0 = System.currentTimeMillis(); var planned = 0L; var firstWord = 0L
+                val prepared = try { PenaAi.prepare(context, keys, turn, memory.researchContext) { st -> if (planned == 0L && st.startsWith("Mengambil")) planned = System.currentTimeMillis(); onStage(st) } }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 val mode = prepared?.mode ?: PenaAi.guessMode(turn)
                 diag.setLength(0); diag.append(prepared?.note?.ifBlank { null } ?: if (prepared == null) "perencanaan gagal" else "")
@@ -324,9 +325,13 @@ object PenaUji {
                     else history.dropLast(1) + PenaAi.Message("user", turn + "\n\n" + prepared.contextBlock)
                 onStage("Menulis jawaban…")
                 val sb = StringBuilder()
-                PenaAi.stream(context, keys, apiHistory, system = system).collect { sb.append(it) }
+                val t1 = System.currentTimeMillis()
+                PenaAi.stream(context, keys, apiHistory, system = system).collect { if (firstWord == 0L) firstWord = System.currentTimeMillis(); sb.append(it) }
+                val t2 = System.currentTimeMillis()
                 if (sb.isBlank()) throw IllegalStateException("Pena AI tidak memberi jawaban")
                 val (checked, p2) = PenaAi.verifyAndRevise(context, keys, apiHistory, sb.toString(), prepared, onStage = onStage, system = system)
+                fun sec(ms: Long) = (ms / 1000).coerceAtLeast(0)
+                diag.append(" · waktu: rencana ${sec((if (planned > 0) planned else t1) - t0)}, sumber ${if (planned > 0) sec(t1 - planned) else 0}, kata pertama ${sec(firstWord - t0)}, tulis ${sec(t2 - t1)}, periksa ${sec(System.currentTimeMillis() - t2)} dtk")
                 previous = last
                 last = PenaAi.finalize(checked, p2)
                 thread += PenaAi.Message("model", last)

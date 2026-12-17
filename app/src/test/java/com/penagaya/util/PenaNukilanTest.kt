@@ -176,4 +176,24 @@ class PenaNukilanTest {
         val t = "7. Qudrah\n{{AYAT 2:255}}\n\n13. Kalam\n{{AYAT 2:255}}"
         assertEquals("7. Qudrah\n{{AYAT 2:20}}\n\n13. Kalam\n{{AYAT 4:164}}", N.applyVerses(t, listOf(1, 4), mapOf(1 to "2:20", 2 to "4:164")))
     }
+
+    @Test fun tugasRinganMemakaiModelTercepat() {
+        val all = listOf("k1" to "gemini-3.8-flash", "k2" to "gemini-3.8-flash", "k1" to "gemini-3.6-flash", "k1" to "gemini-3.5-flash-lite", "k2" to "gemini-3.5-flash-lite")
+        assertEquals(all, PenaAi.orderFor(PenaAi.Task.ANSWER, all))
+        assertEquals(listOf("gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash"), PenaAi.orderFor(PenaAi.Task.FAST, all).map { it.second }.take(3))
+        assertEquals(listOf("gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.6-flash"), PenaAi.orderFor(PenaAi.Task.CAREFUL, all).map { it.second })
+    }
+
+    @Test fun keteranganKlaimDipasangPadaJawabanAkhir() {
+        val f = PenaEvidence.Finding("Para ulama sepakat bahwa ini wajib.", "", "(x)")
+        assertEquals("Pembuka.\nPara ulama sepakat bahwa ini wajib (x).", PenaEvidence.apply("Pembuka.\nPara ulama sepakat bahwa ini wajib.", PenaEvidence.Found(listOf(f))))
+        assertEquals("Kalimat itu sudah diganti.", PenaEvidence.apply("Kalimat itu sudah diganti.", PenaEvidence.Found(listOf(f))))
+        assertTrue("belum selesai" in PenaEvidence.apply("Isi.", PenaEvidence.Found(emptyList(), failed = true)))
+    }
+
+    @Test fun rujukanGandaDibuangTanpaMenulisUlang() {
+        val src = mapOf("K1" to PenaAiSources.Labeled("(فتح المعين — زين الدين المعبري، ج ١، ص ٣٧)", "ويبادر من مر بفائت وجوبا إن فات بلا عذر فيلزمه القضاء فورا", null))
+        val out = PenaAiSources.resolveNukil("{{NUKIL K1|ويبادر من مر بفائت وجوبا إن فات بلا عذر}}\nArtinya: Wajib bersegera.\n(Fathul Mu'in, juz 1, hlm. 37)\n\nPenutup.", src).text
+        assertTrue(out, "hlm. 37" !in out && "ص ٣٧" in out && "Wajib bersegera." in out && out.trim().endsWith("Penutup."))
+    }
 }

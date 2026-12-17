@@ -160,7 +160,7 @@ object PenaAiSources {
 
     private fun fetchOnce(u: String): Triple<Int, String, Int?> {
         val c = (URL(u).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12_000; readTimeout = 20_000
+            connectTimeout = 8_000; readTimeout = 12_000
             setRequestProperty("User-Agent", "Penagaya-PenaAI")
         }
         return try {
@@ -684,6 +684,8 @@ object PenaAiSources {
         // Sisa "}}" yatim dan "Artinya:" di bawah ayat (terjemah Kemenag sudah dipasang aplikasi) dibuang
         val tidy = Regex("""\{\{[^{}\n]*\}\}|\}\}""").replace(closed) { if (it.value.startsWith("{{")) it.value else "" }
             .replace(Regex("""(\{\{\s*AYAT[0-9:\s.-]*\}\})[ \t]*\n\s*Artinya:[^\n]*"""), "$1")
+            // Rujukan yang ditulis AI sendiri tepat di bawah nukilan yang sudah dirujuk aplikasi
+            .replace(Regex("""($BLOCK_END)\s*\((?:Tafsir\b[^()\n]*|[^()\n]*\b(?:juz|hlm\.)\s*\d[^()\n]*)\)[ \t]*(?=\n|$)"""), "$1")
         return NukilResult(onOwnLines(tidy).replace(Regex("\n{3,}"), "\n\n"), unresolved)
     }
 

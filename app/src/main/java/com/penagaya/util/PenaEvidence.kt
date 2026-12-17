@@ -111,7 +111,7 @@ internal object PenaEvidence {
         var rows = emptyList<JSONObject>()
         for (attempt in 0..1) {
             try {
-                rows = looseRows(PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("jawaban", body).put("sumber", evidence), json = true), "klaim")
+                rows = looseRows(PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("jawaban", body).put("sumber", evidence), json = true, task = PenaAi.Task.CAREFUL), "klaim")
                 break
             } catch (e: CancellationException) { throw e } catch (e: Exception) { if (attempt == 1) throw e }
         }
@@ -140,10 +140,16 @@ internal object PenaEvidence {
         findings.map { it.query.trim() }.filter { it.length in 3..100 && it.any { c -> c in 'ء'..'ي' } }
             .distinct().take(2)
 
-    suspend fun check(context: Context, keys: PenaAi.Keys, body: String, prepared: PenaAi.Prepared?,
-        stage: (String) -> Unit): Pair<String, List<PenaAiSources.KitabHit>> {
+    class Found(val findings: List<Finding>, val added: List<PenaAiSources.KitabHit> = emptyList(), val failed: Boolean = false)
+
+    /** Keterangan dipasang pada jawaban akhir; kalimat yang sudah berubah atau dibuang sejak diperiksa dilewati. */
+    fun apply(body: String, found: Found): String =
+        runCatching { applyFindings(body, found.findings) }.getOrDefault(body) +
+            (if (found.failed) "\n\nCatatan: pemeriksaan dukungan sumber dan nisbat belum selesai." else "")
+
+    suspend fun collect(context: Context, keys: PenaAi.Keys, body: String, prepared: PenaAi.Prepared?, stage: (String) -> Unit): Found {
         // Tidak ada klaim kuat (ijmak/kepastian nisbat) → tidak perlu panggilan AI tambahan
-        if (!needsEvidence(body)) return body to emptyList()
+        if (!needsEvidence(body)) return Found(emptyList())
         val pages = linkedMapOf<String, Page>()
         prepared?.labeled?.forEach { (id, s) -> pages[id] = Page(s.citation, s.text) }
         prepared?.piss?.forEachIndexed { i, a -> pages["P${i + 1}"] = Page(a.heading, a.text) }
@@ -168,10 +174,10 @@ internal object PenaEvidence {
                 }
             }
             val final = if (added.isEmpty()) first else inspect(context, keys, body, pages)
-            applyFindings(body, final) to added
+            Found(final, added)
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) {
-            (runCatching { applyFindings(body, pending) }.getOrDefault(body) + "\n\nCatatan: pemeriksaan dukungan sumber dan nisbat belum selesai.") to added
+            Found(pending, added, failed = true)
         }
     }
 }
