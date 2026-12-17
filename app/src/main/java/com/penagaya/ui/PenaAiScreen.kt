@@ -1086,6 +1086,13 @@ private fun UsageStrip(provider: PenaAi.Provider, isDarkTheme: Boolean, textColo
 /** Alamat utama referensi, termasuk tautan dari riwayat lama. */
 internal fun sourceWebUrl(url: String): String = com.penagaya.util.PenaAiSources.primaryUrl(url)
 
+/** Selalu ke peramban (bukan ke aplikasi lain yang ikut menangani alamat situs itu). */
+private fun openInBrowserApp(context: Context, raw: String) {
+    val view = Intent(Intent.ACTION_VIEW, Uri.parse(raw.trim())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    view.selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null)).addCategory(Intent.CATEGORY_BROWSABLE)
+    if (runCatching { context.startActivity(view) }.isFailure) openSourceInBrowser(context, raw)
+}
+
 private fun openSourceInBrowser(context: Context, raw: String) {
     val uri = Uri.parse(raw.trim())
     if (uri.host.isNullOrBlank() || uri.scheme !in listOf("https", "http")) {
@@ -1118,6 +1125,7 @@ private fun share(context: Context, text: String) {
 
 /** Label tombol utama untuk satu rujukan. */
 private fun openLabel(url: String) = when {
+    com.penagaya.util.PenaAiNuOnline.isSearch(url) -> "Buka di peramban ↗"
     url.contains("nu.or.id") -> "Baca di NU Online ↗"
     url.contains("piss-ktb.com") -> "Baca di PISS-KTB ↗"
     url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
@@ -1183,6 +1191,7 @@ internal fun SourcesCard(
     }
     if (!expanded) return
 
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     var selected by remember { mutableStateOf<Pair<PenaAi.SourceItem, String>?>(null) }
     selected?.let { (item, url) ->
@@ -1215,7 +1224,11 @@ internal fun SourcesCard(
                         val target = it.url?.takeIf(String::isNotBlank)?.let(::sourceWebUrl)
                         val openSource = if (target == null) Modifier else Modifier.clickable(
                             onClickLabel = "Buka sumber asli"
-                        ) { selected = it to target }
+                        ) {
+                            // Laman pencarian NU Online tampil putih di pembaca bawaan: langsung ke peramban HP
+                            if (com.penagaya.util.PenaAiNuOnline.isSearch(target)) openInBrowserApp(context, target)
+                            else selected = it to target
+                        }
                         Row(
                             Modifier
                                 .fillMaxWidth()

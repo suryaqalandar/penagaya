@@ -24,6 +24,10 @@ object PenaAiNuOnline {
             .distinctBy { it.lowercase() }.take(5).joinToString(" ").lowercase()
     }
 
+    /** Laman pencarian NU Online (hasilnya dimuat skrip Google, sehingga dibuka di peramban, bukan di pembaca bawaan). */
+    internal fun isSearch(url: String): Boolean =
+        Regex("""^https?://([a-z]+\.)?nu\.or\.id/search\b""", RegexOption.IGNORE_CASE).containsMatchIn(url.trim())
+
     /** Baris daftar sumber: "Baca juga di NU Online: topik — tautan". Null bila topiknya kosong. */
     internal fun sourceLine(topic: String): String? =
         topic.trim().takeIf { it.length >= 4 }?.let { "$LABEL: $it — https://islam.nu.or.id/search?q=${URLEncoder.encode(it, "UTF-8")}" }

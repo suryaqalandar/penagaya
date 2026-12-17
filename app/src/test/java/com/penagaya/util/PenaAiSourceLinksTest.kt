@@ -62,4 +62,21 @@ class PenaAiSourceLinksTest {
             }
         }
     }
+
+    @Test fun pencarianNuOnlineLangsungKePeramban() {
+        val url = "https://islam.nu.or.id/search?q=batal+wudu"
+        compose.setContent {
+            SourcesCard(listOf(PenaAi.SourceItem("Baca juga di NU Online: batal wudu", "", url, false)), false, Color.Black, Color.Gray, Color.LightGray)
+        }
+        compose.onNodeWithText("Lihat sumber (1)").performTouchInput { click() }
+        compose.onNodeWithText("Buka di peramban ↗", useUnmergedTree = true).performTouchInput { click() }
+        compose.runOnIdle {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            val sent = shadowOf(app).nextStartedActivity
+            assertEquals(android.content.Intent.ACTION_VIEW, sent.action)
+            assertEquals(url, sent.dataString)
+        }
+        org.junit.Assert.assertFalse(PenaAiNuOnline.isSearch("https://islam.nu.or.id/syariah/x"))
+        org.junit.Assert.assertFalse(PenaAiNuOnline.isSearch("https://contoh.com/?u=https://nu.or.id/search"))
+    }
 }
