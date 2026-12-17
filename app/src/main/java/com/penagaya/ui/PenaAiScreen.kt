@@ -854,6 +854,10 @@ private fun KeySetupCard(
         else if (prev != null && offset < -prev / 2) { swap(i, i - 1); offset += prev; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
     }
 
+    // Gestur yang sedang berjalan selalu memakai daftar terbaru, juga setelah urutannya berubah
+    val onMove by androidx.compose.runtime.rememberUpdatedState<(PenaAi.Provider, Float) -> Unit> { p, dy -> drag(p, dy) }
+    val onStore by androidx.compose.runtime.rememberUpdatedState<() -> Unit> { store() }
+
     @Composable fun heading(title: String, note: String) {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = textColor)
         Text(note, fontSize = 13.sp, color = subColor, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
@@ -868,7 +872,7 @@ private fun KeySetupCard(
 
     val shape = if (compact) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(20.dp)
     Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(if (compact) 0.dp else 4.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(if (compact) 0.dp else 16.dp)) {
             if (!compact) {
                 PenaLogo(Modifier.size(52.dp), bright = isDarkTheme)
                 Spacer(Modifier.height(14.dp))
@@ -899,9 +903,9 @@ private fun KeySetupCard(
                                 .pointerInput(p) {
                                     detectDragGestures(
                                         onDragStart = { dragged = p; offset = 0f; open = null; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
-                                        onDragEnd = { dragged = null; offset = 0f; store() },
-                                        onDragCancel = { dragged = null; offset = 0f; store() }
-                                    ) { change, d -> change.consume(); drag(p, d.y) }
+                                        onDragEnd = { dragged = null; offset = 0f; onStore() },
+                                        onDragCancel = { dragged = null; offset = 0f; onStore() }
+                                    ) { change, d -> change.consume(); onMove(p, d.y) }
                                 })
                         }
                         Spacer(Modifier.height(10.dp))

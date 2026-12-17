@@ -266,12 +266,13 @@ class PenaAiScreenshotTest {
         isi(); kotlinx.coroutines.runBlocking { AiPreferences.saveKey(context, PenaAi.Provider.DEEPSEEK, "sk-contoh-deepseek-0001"); AiPreferences.saveKey(context, PenaAi.Provider.CLAUDE, "sk-ant-contoh-0002"); AiPreferences.saveOrder(context, listOf(PenaAi.Provider.GEMINI, PenaAi.Provider.DEEPSEEK, PenaAi.Provider.CLAUDE)) }
         try {
             tampilkan(); bukaPanel(); rule.onNodeWithText("Kunci API").performClick(); tunggu(); simpan("26_urutan_awal")
-            rule.onNode(hasContentDescription("Geser urutan DeepSeek")).performTouchInput { down(center); repeat(14) { moveBy(androidx.compose.ui.geometry.Offset(0f, -height / 5f)) }; up() }; tunggu()
-            rule.waitUntil(5_000) { kotlinx.coroutines.runBlocking { AiPreferences.currentKeys(context) }.providers().first() == PenaAi.Provider.DEEPSEEK }
-            simpan("27_urutan_digeser")
+            rule.onNode(hasContentDescription("Geser urutan DeepSeek")).performTouchInput { down(center); repeat(14) { moveBy(androidx.compose.ui.geometry.Offset(0f, -height / 5f)) } }; tunggu(); simpan("27_sedang_digeser")
+            rule.onNode(hasContentDescription("Geser urutan DeepSeek")).performTouchInput { up() }; tunggu(); simpan("28_urutan_digeser")
+            try { rule.waitUntil(5_000) { kotlinx.coroutines.runBlocking { AiPreferences.currentKeys(context) }.providers().first() == PenaAi.Provider.DEEPSEEK } }
+            catch (e: Throwable) { println("URUTAN=" + kotlinx.coroutines.runBlocking { AiPreferences.currentKeys(context) }.order); throw e }
             val order = kotlinx.coroutines.runBlocking { PenaAi.usableOrder(context, AiPreferences.currentKeys(context)) }.map { it.first }
             assertEquals(listOf(PenaAi.Provider.DEEPSEEK, PenaAi.Provider.GEMINI, PenaAi.Provider.CLAUDE), order)
-            rule.onNodeWithText("DeepSeek").performClick(); tunggu(); simpan("28_urutan_rincian")
+            rule.onNodeWithText("DeepSeek").performClick(); tunggu(); simpan("29_urutan_rincian")
         } finally {
             kotlinx.coroutines.runBlocking { AiPreferences.saveKey(context, PenaAi.Provider.DEEPSEEK, ""); AiPreferences.saveKey(context, PenaAi.Provider.CLAUDE, ""); AiPreferences.saveOrder(context, emptyList()) }
         }
