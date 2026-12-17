@@ -142,4 +142,37 @@ class PenaNukilanTest {
         val r = PenaUji.evaluate(c, "Undangan untuk hari Minggu, 27 Oktober 2024 pukul 07.00 di balai RT.", PenaAi.Mode.UMUM, 0, 0)
         assertTrue(r.any { !it.ok && it.name == "Tanpa tanggal karangan" })
     }
+
+    @Test fun deepSeekDanUrutanPenyedia() {
+        val D = PenaAi.Provider.DEEPSEEK
+        assertEquals(listOf("deepseek-flash", "deepseek-v4-pro"), PenaAi.rankDeepSeek(listOf("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-flash", "deepseek-v4-flash-vision-exp")))
+        assertTrue(D.looksLikeKey("sk-0123456789abcdef0123456789abcdef")); assertFalse(D.looksLikeKey("sk-ant-0123456789abcdef0123"))
+        assertFalse(PenaAi.Provider.OPENAI.looksLikeKey("sk-0123456789abcdef0123456789abcdef"))
+        val k = PenaAi.Keys(gemini = "AIzaKunciSatu123456", deepseek = "sk-deepseekKunci1", order = listOf(D))
+        assertEquals(listOf(D, PenaAi.Provider.GEMINI), k.ordered().map { it.first })
+        assertEquals(listOf(D, PenaAi.Provider.CLAUDE), com.penagaya.data.AiPreferences.parseOrder("DEEPSEEK,LAIN,CLAUDE,DEEPSEEK"))
+        val helper = PenaAi.deepSeekBody("deepseek-flash", listOf(PenaAi.Message("user", "Balas HANYA JSON")), null, true)
+        assertEquals("disabled", helper.getJSONObject("thinking").getString("type")); assertEquals("json_object", helper.getJSONObject("response_format").getString("type"))
+        val answer = PenaAi.deepSeekBody("deepseek-flash", listOf(PenaAi.Message("user", "a"), PenaAi.Message("model", "b")), "s", false)
+        assertEquals("low", answer.getString("reasoning_effort")); assertEquals("assistant", answer.getJSONArray("messages").getJSONObject(2).getString("role")); assertFalse(answer.has("response_format"))
+    }
+
+    @Test fun modelMacetDiistirahatkanSebentar() {
+        PenaAiUsage.warmUp(); val now = 1_000_000L
+        assertFalse(PenaAiUsage.isCooling("gemini-x", now)); PenaAiUsage.cool("gemini-x", now)
+        assertTrue(PenaAiUsage.isCooling("gemini-x", now + 60_000)); assertFalse(PenaAiUsage.isCooling("gemini-x", now + 300_000)); PenaAiUsage.warmUp()
+    }
+
+    @Test fun temuanLaporan1928() {
+        assertEquals("5. Tiga keadaan:\n• Saat takbir.\n• Saat salam.", PenaAi.tidyFormat("5. Tiga keadaan:\n- Saat takbir.\n- Saat salam."))
+        assertEquals("وأن لا يدخل يحتاج فيه إلى استئذان", PenaAi.tidyFormat("* وأن لا يدخل يحتاج فيه إلى * استئذان"))
+        assertEquals("Imam al-Mahalli dan Imam as-Suyuthi ketika menafsirkan ayat ini.", PenaAi.tidyFormat("Imam Al-Jalalain ketika menafsirkan ayat ini."))
+        assertEquals("Melalui ketakwaan (QS. Al-Hujurat [49]: 13).\n\n{{AYAT 49:13}}", PenaAi.tidyFormat("Melalui ketakwaan {{AYAT 49:13}}.\n\n{{AYAT 49:13}}"))
+        assertTrue(PenaAiSources.isOpening("الحمد لله ربّ العالمين، والصلاة والسلام على رسوله الصادق الأمين، محمد ﷺ، وعلى آله وصحبه والتابعين"))
+        assertFalse(PenaAiSources.isOpening("الشكر قيد النعمة ومفتاح الزيادة وثمن الجنة"))
+        assertEquals("Imam Ath-Thabari menjelaskan bahwa pesan ayat ini merupakan ajakan mengambil pelajaran.\n\n2. Tafakur menambah bashirah",
+            N.dropEmptyAttribution("Imam Ath-Thabari menjelaskan bahwa pesan ayat ini merupakan ajakan mengambil pelajaran:\n\n2. Tafakur menambah bashirah"))
+        val t = "7. Qudrah\n{{AYAT 2:255}}\n\n13. Kalam\n{{AYAT 2:255}}"
+        assertEquals("7. Qudrah\n{{AYAT 2:20}}\n\n13. Kalam\n{{AYAT 4:164}}", N.applyVerses(t, listOf(1, 4), mapOf(1 to "2:20", 2 to "4:164")))
+    }
 }

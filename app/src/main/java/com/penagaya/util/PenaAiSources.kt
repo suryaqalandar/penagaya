@@ -551,7 +551,7 @@ object PenaAiSources {
         }
         flush()
         return out.map { cleanQuote(it) }.filter { t ->
-            t.length in 60..450 && !isHeading(t) && !isHanging(t) && !bannedVoice(t) && !SANAD.containsMatchIn(t) && t.none { it in 'A'..'z' } && wordKey(t).split(' ').size >= 8
+            t.length in 60..450 && !isHeading(t) && !isHanging(t) && !isOpening(t) && !bannedVoice(t) && !SANAD.containsMatchIn(t) && t.none { it in 'A'..'z' } && wordKey(t).split(' ').size >= 8
         }
     }
 
@@ -622,6 +622,11 @@ object PenaAiSources {
 
     /** Hanya judul bab ("باب قوله …"), bukan penjelasan ulama. */
     internal fun isHeading(arabic: String): Boolean = normalizeArabic(arabic).trim().let { HEADING.containsMatchIn(it) && it.split(' ').size <= 24 && Regex("[.؛؟]").findAll(arabic.trim().dropLast(1)).none() }
+
+    /** Pembuka kitab (basmalah, hamdalah, selawat): bukan penjelasan apa pun. */
+    internal fun isOpening(arabic: String): Boolean = normalizeArabic(arabic).trim().let {
+        it.startsWith("بسم الله الرحمن") || (it.startsWith("الحمد لله") && it.split(' ').size <= 40 && Regex("والصلا[ةه]|وصلى الله|والسلام").containsMatchIn(it))
+    }
 
     /** Kalimat yang terpotong di akhir halaman ("… يستحيل أن"). */
     internal fun isHanging(arabic: String): Boolean = arabic.trim().lastOrNull()?.let { it.isLetter() || it in '\u064B'..'\u0652' } == true &&

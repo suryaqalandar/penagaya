@@ -38,6 +38,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -577,19 +585,16 @@ fun PenaAiScreen(
     }
 
     if (showKeyDialog) {
-        AlertDialog(
-            onDismissRequest = { showKeyDialog = false },
-            containerColor = bg, shape = RoundedCornerShape(28.dp),
-            title = { Text("Kunci API", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = textColor) },
-            text = {
-                KeySetupCard(
-                    modifier = Modifier, isDarkTheme = isDarkTheme, card = Color.Transparent,
-                    textColor = textColor, subColor = subColor, border = Color.Transparent,
-                    onSaved = { showKeyDialog = false }, compact = true
-                )
-            },
-            confirmButton = { TextButton(onClick = { showKeyDialog = false }) { Text("Selesai", color = accent, fontWeight = FontWeight.SemiBold) } }
-        )
+        PenaPage(
+            title = "Kunci API", subtitle = "Atur AI mana yang dipakai duluan", isDarkTheme = isDarkTheme, onClose = { showKeyDialog = false },
+            actions = { TextButton(onClick = { showKeyDialog = false }) { Text("Selesai", color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+        ) {
+            KeySetupCard(
+                modifier = Modifier.weight(1f).imePadding().padding(horizontal = 20.dp).padding(top = 10.dp), isDarkTheme = isDarkTheme, card = Color.Transparent,
+                textColor = textColor, subColor = subColor, border = Color.Transparent,
+                onSaved = { showKeyDialog = false }, compact = true
+            )
+        }
     }
 }
 
@@ -811,7 +816,7 @@ private fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
     }
 }
 
-/** Pengaturan kunci API: tiga baris ringkas (Claude → Gemini → ChatGPT); ketuk baris untuk mengisi. */
+/** Pengaturan kunci API: penyedia yang sudah berkunci bisa digeser untuk menentukan mana yang dipakai duluan. */
 @Composable
 private fun KeySetupCard(
     modifier: Modifier,
@@ -824,42 +829,96 @@ private fun KeySetupCard(
     compact: Boolean = false
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val keys by AiPreferences.getKeys(context).collectAsState(initial = null)
     val k = keys ?: return
     var open by remember { mutableStateOf<PenaAi.Provider?>(if (k.any) null else PenaAi.Provider.GEMINI) }
+    val saved = k.providers().filter { k.list(it).isNotEmpty() }
+    val empty = k.providers().filter { k.list(it).isEmpty() }.sortedBy { if (it == PenaAi.Provider.GEMINI) 0 else 1 }
+    var list by remember(saved) { mutableStateOf(saved) }
+    var dragged by remember { mutableStateOf<PenaAi.Provider?>(null) }
+    var offset by remember { mutableStateOf(0f) }
+    val heights = remember { mutableMapOf<PenaAi.Provider, Int>() }
+    val gap = with(density) { 10.dp.toPx() }
+
+    fun store() { val now = list; scope.launch { AiPreferences.saveOrder(context, now + k.providers().filter { it !in now }) } }
+    fun swap(from: Int, to: Int) { list = list.toMutableList().apply { add(to, removeAt(from)) } }
+    fun drag(p: PenaAi.Provider, dy: Float) {
+        offset += dy
+        val i = list.indexOf(p)
+        val next = list.getOrNull(i + 1)?.let { (heights[it] ?: 0) + gap }
+        val prev = list.getOrNull(i - 1)?.let { (heights[it] ?: 0) + gap }
+        if (next != null && offset > next / 2) { swap(i, i + 1); offset -= next; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
+        else if (prev != null && offset < -prev / 2) { swap(i, i - 1); offset += prev; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
+    }
+
+    @Composable fun heading(title: String, note: String) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+        Text(note, fontSize = 13.sp, color = subColor, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+    }
+    @Composable fun row(p: PenaAi.Provider, rank: Int?, handle: Modifier?) = KeyRow(
+        rank = rank, provider = p, saved = k.list(p), expanded = open == p && dragged == null, lifted = dragged == p, handle = handle,
+        isDarkTheme = isDarkTheme, textColor = textColor, subColor = subColor,
+        onToggle = { open = if (open == p) null else p },
+        // Kunci pertama → langsung ke obrolan; kunci tambahan → tetap di sini agar bisa menambah lagi
+        onSaved = { if (!k.any) { open = null; onSaved() } }
+    )
+
     val shape = if (compact) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(20.dp)
     Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = card) {
-        Column(
-            Modifier
-                .padding(if (compact) 2.dp else 4.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(if (compact) 0.dp else 4.dp)) {
             if (!compact) {
                 PenaLogo(Modifier.size(52.dp), bright = isDarkTheme)
                 Spacer(Modifier.height(14.dp))
                 Text("Aktifkan Pena AI", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = textColor)
                 Spacer(Modifier.height(6.dp))
                 Text("Cukup isi satu kunci untuk mulai. Paling mudah: Gemini, gratis dengan akun Google.", fontSize = 15.sp, color = subColor, lineHeight = 22.sp)
-                Spacer(Modifier.height(6.dp))
-            } else Text("Tiap penyedia boleh lebih dari satu kunci (mis. dari beberapa akun Google). Dipakai bergiliran: bila satu kunci limit atau gagal, otomatis pindah ke kunci berikutnya.", fontSize = 13.sp, color = subColor, lineHeight = 18.sp)
-            Spacer(Modifier.height(12.dp))
-            listOf(
-                Triple(PenaAi.Provider.CLAUDE, k.list(PenaAi.Provider.CLAUDE), "Berbayar"),
-                Triple(PenaAi.Provider.GEMINI, k.list(PenaAi.Provider.GEMINI), "Gratis harian · per akun Google"),
-                Triple(PenaAi.Provider.OPENAI, k.list(PenaAi.Provider.OPENAI), "Berbayar")
-            ).forEachIndexed { i, (provider, saved, price) ->
-                KeyRow(
-                    no = i + 1, provider = provider, saved = saved, price = price,
-                    expanded = open == provider, isDarkTheme = isDarkTheme, textColor = textColor, subColor = subColor,
-                    onToggle = { open = if (open == provider) null else provider },
-                    // Kunci pertama → langsung ke obrolan; kunci tambahan → tetap di sini agar bisa menambah lagi
-                    onSaved = { if (!k.any) { open = null; onSaved() } }
+                Spacer(Modifier.height(18.dp))
+            }
+            if (list.isNotEmpty()) {
+                heading("Urutan pemakaian", if (list.size > 1) "Yang paling atas dipakai duluan. Geser pegangan di kanan ke atas atau ke bawah untuk mengubahnya." else "Tambahkan penyedia lain di bawah sebagai cadangan.")
+                list.forEachIndexed { i, p ->
+                    androidx.compose.runtime.key(p) {
+                        fun move(to: Int): Boolean { if (to !in list.indices) return false; swap(list.indexOf(p), to); store(); return true }
+                        Box(
+                            Modifier
+                                .zIndex(if (dragged == p) 1f else 0f)
+                                .graphicsLayer { translationY = if (dragged == p) offset else 0f }
+                                .onSizeChanged { heights[p] = it.height }
+                        ) {
+                            row(p, i + 1, if (list.size < 2) null else Modifier
+                                .semantics {
+                                    contentDescription = "Geser urutan ${p.label}"
+                                    customActions = listOf(
+                                        androidx.compose.ui.semantics.CustomAccessibilityAction("Pindah ke atas") { move(list.indexOf(p) - 1) },
+                                        androidx.compose.ui.semantics.CustomAccessibilityAction("Pindah ke bawah") { move(list.indexOf(p) + 1) }
+                                    )
+                                }
+                                .pointerInput(p) {
+                                    detectDragGestures(
+                                        onDragStart = { dragged = p; offset = 0f; open = null; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
+                                        onDragEnd = { dragged = null; offset = 0f; store() },
+                                        onDragCancel = { dragged = null; offset = 0f; store() }
+                                    ) { change, d -> change.consume(); drag(p, d.y) }
+                                })
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+                Text(
+                    "Bila yang atas habis kuotanya atau gagal, Pena AI otomatis pindah ke bawahnya.",
+                    fontSize = 12.sp, color = subColor, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp, bottom = 22.dp)
                 )
-                Spacer(Modifier.height(8.dp))
+            }
+            if (empty.isNotEmpty()) {
+                if (list.isNotEmpty()) heading("Tambah penyedia", "Ketuk untuk memasukkan kuncinya.")
+                empty.forEach { p -> androidx.compose.runtime.key(p) { row(p, null, null); Spacer(Modifier.height(10.dp)) } }
             }
             Text(
-                "Kunci gratis Gemini: isi pertanyaan dapat dipakai Google. Hindari data pribadi atau rahasia dinas.",
-                fontSize = 11.sp, color = subColor, lineHeight = 15.sp
+                "Pertanyaan dikirim ke server penyedia yang dipakai, dan pada kunci gratis Gemini dapat dipakai Google. Hindari data pribadi atau rahasia dinas.",
+                fontSize = 12.sp, color = subColor, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
             )
         }
     }
@@ -867,7 +926,7 @@ private fun KeySetupCard(
 
 @Composable
 private fun KeyRow(
-    no: Int, provider: PenaAi.Provider, saved: List<String>, price: String, expanded: Boolean, isDarkTheme: Boolean,
+    rank: Int?, provider: PenaAi.Provider, saved: List<String>, expanded: Boolean, lifted: Boolean, handle: Modifier?, isDarkTheme: Boolean,
     textColor: Color, subColor: Color, onToggle: () -> Unit, onSaved: () -> Unit
 ) {
     val context = LocalContext.current
@@ -901,37 +960,54 @@ private fun KeyRow(
         onDispose { lifecycle.removeObserver(obs) }
     }
     val line = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
-    val rowBorder = if (expanded) PenaGreen else line
+    val rowBorder = if (expanded || lifted) PenaGreen else line
     val rowBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
+    val tick by PenaAiUsage.changes.collectAsState()
+    val ready = remember(tick, saved) { saved.count { PenaAiUsage.get(context, provider, key = it).state == PenaAiUsage.State.OK } }
+    val amber = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFB45309)
 
-    Surface(shape = RoundedCornerShape(16.dp), color = rowBg, modifier = Modifier.fillMaxWidth().border(1.dp, rowBorder, RoundedCornerShape(16.dp))) {
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = rowBg, shadowElevation = if (lifted) 10.dp else 0.dp,
+        modifier = Modifier.fillMaxWidth().border(if (lifted) 1.5.dp else 1.dp, rowBorder, RoundedCornerShape(16.dp))
+    ) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onToggle).padding(start = 14.dp, end = if (handle == null) 14.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(26.dp).background(if (active) PenaGreen else subColor.copy(alpha = 0.25f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) { Text("$no", color = if (active) Color.White else textColor, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(provider.label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = textColor)
-                    Text(price, fontSize = 11.sp, color = subColor)
+                if (rank != null) {
+                    Box(Modifier.size(28.dp).background(if (rank == 1) PenaGreen else penaSoft(isDarkTheme), CircleShape), contentAlignment = Alignment.Center) {
+                        Text("$rank", color = if (rank == 1) Color.White else penaAccent(isDarkTheme), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.width(12.dp))
                 }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (active) PenaGreen.copy(alpha = 0.14f) else subColor.copy(alpha = 0.12f)
-                ) {
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(provider.label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = textColor)
+                        if (rank == 1) Text(
+                            "Dipakai duluan", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = penaAccent(isDarkTheme), maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp).background(penaSoft(isDarkTheme), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                     Text(
-                        when { !active -> "Kosong"; saved.size == 1 -> "Aktif"; else -> "${saved.size} kunci" },
-                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                        color = if (active) penaAccent(isDarkTheme) else subColor, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        when {
+                            !active && provider == PenaAi.Provider.GEMINI -> "Gratis, dengan batas harian per akun Google"
+                            !active -> "Berbayar, isi saldo di situsnya"
+                            ready == saved.size -> "${saved.size} kunci · siap dipakai"
+                            ready == 0 -> "${saved.size} kunci · sedang habis"
+                            else -> "${saved.size} kunci · $ready siap dipakai"
+                        },
+                        fontSize = 13.sp, color = if (active && ready == 0) amber else subColor, lineHeight = 18.sp
                     )
+                }
+                if (!active) Icon(if (expanded) Icons.Default.Close else Icons.Default.Add, if (expanded) "Tutup" else "Isi kunci ${provider.label}", tint = penaAccent(isDarkTheme), modifier = Modifier.size(22.dp))
+                else Icon(Icons.Default.ExpandMore, if (expanded) "Tutup rincian" else "Lihat kunci ${provider.label}", tint = subColor, modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f })
+                if (handle != null) Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.DragHandle, null, tint = if (lifted) PenaGreen else subColor, modifier = Modifier.size(24.dp))
                 }
             }
             // Setiap kunci tersimpan: nama, akhir kunci, pemakaian & status kuotanya sendiri
-            saved.forEachIndexed { i, k ->
+            if (expanded) saved.forEachIndexed { i, k ->
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -942,7 +1018,7 @@ private fun KeyRow(
                     Spacer(Modifier.width(6.dp))
                     Text("••••" + k.takeLast(4), fontSize = 12.sp, color = subColor, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                         modifier = Modifier.weight(1f))
-                    if (expanded) IconButton(onClick = { toRemove = k }) {
+                    IconButton(onClick = { toRemove = k }) {
                         Icon(Icons.Default.DeleteOutline, "Hapus kunci ${i + 1}", tint = Color(0xFFDC2626), modifier = Modifier.size(19.dp))
                     }
                 }
@@ -951,7 +1027,7 @@ private fun KeyRow(
             if (expanded) {
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                     if (active) Text(
-                        "Tambah kunci lain (mis. dari akun Google lain) agar bisa bergantian saat satu kunci limit.",
+                        if (provider == PenaAi.Provider.GEMINI) "Tambah kunci dari akun Google lain agar bisa bergantian saat satu kunci habis kuotanya." else "Tambah kunci lain bila perlu. Semuanya dipakai bergantian.",
                         fontSize = 12.sp, color = subColor, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 6.dp)
                     )
                     OutlinedTextField(
@@ -1001,6 +1077,7 @@ private fun KeyRow(
                         when (provider) {
                             PenaAi.Provider.GEMINI -> "Pilih akun → ketuk Create API key → Salin. Kembali ke sini, kunci ditempel otomatis."
                             PenaAi.Provider.CLAUDE -> "Ketuk Create Key → beri nama → Salin. Kembali ke sini, kunci ditempel otomatis."
+                            PenaAi.Provider.DEEPSEEK -> "Isi saldo di menu Top up, lalu API keys → Create new API key → Salin. Kembali ke sini, kunci ditempel otomatis."
                             PenaAi.Provider.OPENAI -> "Ketuk Create new secret key → Salin. Kembali ke sini, kunci ditempel otomatis."
                         },
                         fontSize = 11.sp, color = subColor, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)

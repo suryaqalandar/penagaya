@@ -169,6 +169,10 @@ object PenaUji {
             val gaveUp = GAVE_UP.find(body)
             checks += Check("Rujukan kitab ditemukan", gaveUp == null, gaveUp?.value?.take(90).orEmpty())
         }
+        if (case.id == "A4") {
+            val n = PenaAiSources.refsIn(body).map { it.key }.distinct().size
+            checks += Check("Tiap sifat punya dalil sendiri", n >= 8, "$n ayat berbeda")
+        }
         if (case.ayat) checks += Check("Memuat ayat dari mushaf", body.contains("{{AYAT"))
         val raw = Regex("""\{\{\s*(NUKIL|KHUTBAH|[KTH]\d)""").find(body)
             ?: Regex("""\}\}""").find(body.replace(Regex("""\{\{[^{}]*\}\}"""), ""))

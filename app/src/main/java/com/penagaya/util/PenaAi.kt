@@ -50,13 +50,14 @@ object PenaAi {
         internal fun refused(model: String, code: Int, body: String) {
             val quota = Regex("\"quotaId\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
             val limit = Regex("(?:\"quotaValue\"\\s*:\\s*\"|limit: )(\\d+)").find(body)?.groupValues?.get(1)
-            no.merge("$model: $code" + (quota?.let { " $it" } ?: "") + (limit?.let { " (batas $it)" } ?: ""), 1, Int::plus)
+            no.merge("$model: " + (if (code == 0) "terlalu lama" else "$code") + (quota?.let { " $it" } ?: "") + (limit?.let { " (batas $it)" } ?: ""), 1, Int::plus)
         }
         fun summary(keys: Keys?): String = buildString {
             appendLine("MODEL DAN KUNCI")
             appendLine("Menjawab: " + ok.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} ${it.value}×" }.ifEmpty { "-" })
             appendLine("Menolak: " + no.entries.sortedByDescending { it.value }.joinToString("; ") { "${it.key} ${it.value}×" }.ifEmpty { "-" })
-            keys?.list(Provider.GEMINI)?.let { l -> if (l.isNotEmpty()) appendLine("Kunci Gemini: " + l.mapIndexed { i, k -> "ke-${i + 1} ${perKey[PenaAiUsage.fingerprint(k)] ?: 0}×" }.joinToString(", ")) }
+            if (keys != null) appendLine("Urutan: " + keys.providers().filter { keys.list(it).isNotEmpty() }.joinToString(" → ") { it.label })
+            keys?.providers()?.forEach { p -> val l = keys.list(p); if (l.isNotEmpty()) appendLine("Kunci ${p.label}: " + l.mapIndexed { i, k -> "ke-${i + 1} ${perKey[PenaAiUsage.fingerprint(k)] ?: 0}×" }.joinToString(", ")) }
         }.trimEnd()
     }
 
@@ -67,7 +68,7 @@ object PenaAi {
 
     /** Jawaban terpotong (batas panjang tercapai atau koneksi putus) → perlu dilanjutkan. */
     internal fun isTruncated(reason: String?): Boolean =
-        reason == null || reason in setOf("MAX_TOKENS", "max_tokens", "length", "CUT", "RECITATION", "OTHER")
+        reason == null || reason in setOf("MAX_TOKENS", "max_tokens", "length", "CUT", "insufficient_system_resource", "RECITATION", "OTHER")
 
     /** Naskah panjang yang berhenti di tengah kalimat walau server menyatakan selesai. */
     internal fun looksCut(text: CharSequence): Boolean {
@@ -97,6 +98,7 @@ object PenaAi {
 
             BATASAN:
             - Kamu tidak dapat mengoperasikan aplikasi: tidak bisa melakukan presensi, mengisi portal, atau mengirim apa pun atas nama pengguna. Jangan berpura-pura melakukannya.
+            - Jam, tanggal, angka, nama, dan tempat yang disebut pengguna wajib dicantumkan persis; jangan menggantinya dengan contoh buatanmu. Data yang tidak disebut ditulis sebagai isian kosong, misalnya [tanggal].
             - Gunakan format rapi: judul di baris pertama bila menulis naskah, poin bernomor bila perlu, dan pisahkan teks Arab dari terjemahannya.
         """.trimIndent()
 
@@ -159,7 +161,7 @@ object PenaAi {
         PRINSIP MUTLAK (berada di atas semua pedoman lain):
         1. Jujur pada sumber. Jangan mengarang teks Arab, nomor ayat, nomor atau derajat hadis, kutipan, nama kitab, juz, maupun halaman. Lebih baik tidak mengutip daripada menebak.
         2. Jangan memakai rujukan atau penilaian (termasuk penilaian derajat hadis) dari Ibnu Taimiyyah, Ibnu Qayyim al-Jauziyyah, al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, al-Utsaimin, al-Fauzan, maupun tokoh, lembaga, situs, dan penerbit lain yang terafiliasi Wahabi. Asy-Syaukani, Ibnu al-Wazir, dan Jamaluddin al-Qasimi juga tidak dipakai sebagai rujukan; Ibnu Rajab al-Hanbali tidak dipakai untuk akidah, dan Ibnu Hazm tidak dipakai untuk fikih.
-        3. Ayat Al-Qur'an hanya ditulis dengan penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}}, {{AYAT 94:5-6}}) di barisnya sendiri; aplikasi memasang teks Rasm Utsmani dan terjemah Kemenag. Ayat bukan perkataan ulama: jangan menisbatkannya kepada mufassir atau kitab.
+        3. Ayat Al-Qur'an hanya ditulis dengan penanda {{AYAT nomorSurah:nomorAyat}} (contoh {{AYAT 2:153}}, {{AYAT 94:5-6}}) di barisnya sendiri; aplikasi memasang teks Rasm Utsmani dan terjemah Kemenag. Ayat bukan perkataan ulama: jangan menisbatkannya kepada mufassir atau kitab. Ayat yang dijadikan dalil harus benar-benar memuat makna yang dibuktikan; bila daftar sumber tidak memuat ayat yang tepat untuk suatu butir, tulis penanda ayat lain yang kamu yakini tepat, jangan memaksakan ayat yang tidak membahasnya.
         4. Kamu tidak bisa mengoperasikan aplikasi (presensi, mengisi portal, mengirim sesuatu). Jangan berpura-pura melakukannya.
 
         BILA PEDOMAN TAMPAK BERBENTURAN, urutannya: prinsip mutlak, lalu permintaan pengguna, lalu pedoman jenis tugas, lalu pedoman lain. Ikuti yang lebih tinggi tanpa membahasnya.
@@ -405,14 +407,23 @@ object PenaAi {
         chosen
     }
 
-    private fun body(history: List<Message>, system: String?, json: Boolean = false): String {
+    /** Batas menunggu kata pertama. Lewat dari ini model dianggap macet dan langsung diganti model lain. */
+    private const val WAIT_ANSWER = 70_000
+    private const val WAIT_HELPER = 40_000
+    /** Model menolak pengaturan "berpikir singkat": jangan dikirim lagi. */
+    @Volatile private var plainThinking = false
+
+    private fun body(history: List<Message>, system: String?, json: Boolean = false, quick: Boolean = false): String {
         val contents = JSONArray()
         history.filter { it.text.isNotBlank() }.forEach { m ->
             contents.put(JSONObject().put("role", m.role).put("parts", JSONArray().put(JSONObject().put("text", m.text))))
         }
         val root = JSONObject().put("contents", contents)
             .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 32768)
-                .apply { if (json) put("responseMimeType", "application/json") })
+                .apply {
+                    if (json) put("responseMimeType", "application/json")
+                    if (quick) put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+                })
         if (system != null) root.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
         return root.toString()
     }
@@ -436,6 +447,13 @@ object PenaAi {
     internal fun usageTokens(json: String): Long =
         runCatching { JSONObject(json).optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L }.getOrDefault(0L)
 
+    /** Model tidak kunjung menjawab: istirahatkan sebentar supaya kunci berikutnya tidak ikut menunggu model yang sama. */
+    private fun stalled(model: String): PenaAiException {
+        ModelLog.refused(model, 0, "")
+        PenaAiUsage.cool(model)
+        return PenaAiException("Server AI terlalu lama merespons. Coba lagi sebentar.", 504)
+    }
+
     /** Jawaban mengalir (per potongan teks). Dibatalkan otomatis bila coroutine dibatalkan (tombol Berhenti). */
     private fun streamGemini(context: Context, apiKey: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, only: String? = null): Flow<String> = flow {
         if (apiKey.isBlank()) throw PenaAiException("Kunci API belum diisi.")
@@ -449,11 +467,20 @@ object PenaAi {
                 currentCoroutineContext().ensureActive()
                 val c = open("$BASE/models/$m:streamGenerateContent?alt=sse", apiKey, "POST")
                 c.doOutput = true
-                c.outputStream.use { it.write(body(history, system, json).toByteArray(Charsets.UTF_8)) }
-                val code = c.responseCode
+                c.readTimeout = if (json) WAIT_HELPER else WAIT_ANSWER
+                // Tugas bantu (rencana, pemeriksaan) cukup berpikir singkat; jawaban tetap berpikir penuh
+                val quick = json && !plainThinking && m.startsWith("gemini-3")
+                val code = try {
+                    c.outputStream.use { it.write(body(history, system, json, quick).toByteArray(Charsets.UTF_8)) }
+                    c.responseCode
+                } catch (e: java.net.SocketTimeoutException) {
+                    c.disconnect()
+                    throw stalled(m)
+                }
                 if (code !in 200..299) {
                     val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
                     c.disconnect()
+                    if (code == 400 && quick && err.contains("think", true)) { plainThinking = true; continue }
                     val e = errorFor(code, err)
                     // Kunci salah / izin: tidak ada gunanya mencoba model lain
                     if (code == 400 || code == 401 || code == 403) throw e
@@ -469,7 +496,8 @@ object PenaAi {
                     }
                     Logger.info("Pena AI: model $m gagal ($code), percobaan ${attempt + 1}", "PenaAi")
                     // 404 (model dihentikan) / 429 (kuota model) → langsung model berikutnya; 5xx → coba sekali lagi
-                    if (code >= 500 && attempt == 0) { attempt++; kotlinx.coroutines.delay(1500); continue }
+                    if (code >= 500) PenaAiUsage.cool(m)
+                    if (code >= 500 && attempt == 0 && only == null) { attempt++; kotlinx.coroutines.delay(1500); continue }
                     break
                 }
                 var emitted = false
@@ -493,6 +521,7 @@ object PenaAi {
                 } catch (e: java.io.IOException) {
                     // Putus di tengah jalan: bila belum ada teks, coba model lain; bila sudah, simpan & lanjutkan nanti
                     if (emitted) { finish.reason = "CUT"; return@flow }
+                    if (e is java.net.SocketTimeoutException) throw stalled(m)
                     lastError = PenaAiException("Koneksi ke server AI terputus. Coba lagi.")
                     break
                 } finally {
@@ -513,11 +542,12 @@ object PenaAi {
         throw lastError ?: PenaAiException("Server AI tidak dapat dihubungi. Coba lagi.")
     }.flowOn(Dispatchers.IO)
 
-    // ---------- Banyak penyedia: Claude → Gemini → ChatGPT ----------
+    // ---------- Banyak penyedia: urutannya diatur pengguna ----------
 
     enum class Provider(val label: String, val keyUrl: String) {
         CLAUDE("Claude", "https://platform.claude.com/keys/api-keys"),
         GEMINI("Gemini", "https://aistudio.google.com/apikey"),
+        DEEPSEEK("DeepSeek", "https://platform.deepseek.com/api_keys"),
         OPENAI("ChatGPT", "https://platform.openai.com/api-keys");
 
         /**
@@ -536,7 +566,8 @@ object PenaAi {
             return when (this) {
                 GEMINI -> t.startsWith("AIza") || t.startsWith("AQ.")
                 CLAUDE -> t.startsWith("sk-ant-")
-                OPENAI -> t.startsWith("sk-") && !t.startsWith("sk-ant-")
+                DEEPSEEK -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !t.startsWith("sk-proj-")
+                OPENAI -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !Regex("sk-[0-9a-f]{32}").matches(t)
             }
         }
     }
@@ -545,12 +576,17 @@ object PenaAi {
      * Kunci per penyedia. Tiap kolom boleh berisi beberapa kunci (satu per baris), mis. dari beberapa akun Google;
      * semuanya dipakai bergiliran: bila satu kunci limit/gagal, otomatis pindah ke kunci berikutnya.
      */
-    data class Keys(val claude: String? = null, val gemini: String? = null, val openai: String? = null) {
+    data class Keys(
+        val claude: String? = null, val gemini: String? = null, val openai: String? = null, val deepseek: String? = null,
+        /** Urutan pakai pilihan pengguna; penyedia yang tidak disebut menyusul di belakang. */
+        val order: List<Provider> = emptyList()
+    ) {
+        fun providers(): List<Provider> = (order + Provider.entries).distinct()
         fun list(p: Provider): List<String> = splitKeys(
-            when (p) { Provider.CLAUDE -> claude; Provider.GEMINI -> gemini; Provider.OPENAI -> openai }
+            when (p) { Provider.CLAUDE -> claude; Provider.GEMINI -> gemini; Provider.OPENAI -> openai; Provider.DEEPSEEK -> deepseek }
         )
         fun ordered(): List<Pair<Provider, String>> =
-            listOf(Provider.CLAUDE, Provider.GEMINI, Provider.OPENAI).flatMap { p -> list(p).map { p to it } }
+            providers().flatMap { p -> list(p).map { p to it } }
         val any get() = ordered().isNotEmpty()
     }
 
@@ -558,7 +594,7 @@ object PenaAi {
     fun splitKeys(raw: String?): List<String> =
         raw.orEmpty().split(Regex("[\\s,;]+")).map { it.trim() }.filter { it.length > 10 }.distinct()
 
-    /** Urutan pakai: kunci yang sedang tidak limit didahulukan; urutan penyedia tetap Claude → Gemini → ChatGPT. */
+    /** Urutan pakai: kunci yang sedang tidak limit didahulukan; urutan penyedia mengikuti pilihan pengguna. */
     internal fun usableOrder(context: Context, keys: Keys): List<Pair<Provider, String>> =
         keys.ordered().sortedBy { (p, k) -> if (PenaAiUsage.isBlocked(context, p, k)) 1 else 0 }
 
@@ -576,11 +612,11 @@ object PenaAi {
         return (full + lite).flatMap { m -> byUse.map { it to m } }.filterNot { (k, m) -> blocked(k, m) }
     }
 
-    /** Semua percobaan menurut urutan: Claude → Gemini → ChatGPT; yang sedang penuh dilewati atau ditaruh paling akhir. */
+    /** Semua percobaan menurut urutan pilihan pengguna; yang sedang penuh dilewati atau ditaruh paling akhir. */
     internal suspend fun attempts(context: Context, keys: Keys): List<Attempt> {
-        val (free, full) = usableOrder(context, keys).partition { (p, k) -> !PenaAiUsage.isBlocked(context, p, k) }
         val geminiKeys = keys.list(Provider.GEMINI)
-        val gemini = if (geminiKeys.isEmpty()) emptyList() else {
+        val stale = mutableListOf<Attempt>()
+        val gemini: List<Attempt> = if (geminiKeys.isEmpty()) emptyList() else {
             var names = emptyList<String>()
             for (k in geminiKeys) {
                 names = try { models(context, k) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
@@ -589,11 +625,14 @@ object PenaAi {
             val (lite, best) = names.ifEmpty { FALLBACK_MODELS }.partition { it.contains("lite") }
             val list = best.take(4) + lite.take(2)
             geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) }) { PenaAiUsage.get(context, Provider.GEMINI, key = it).requests }
-                // Semuanya tercatat penuh: tetap coba sekali, catatannya bisa saja sudah basi
-                .ifEmpty { geminiKeys.map { it to list.last() } }
-        }.map { (k, m) -> Attempt(Provider.GEMINI, k, m) }
-        fun of(l: List<Pair<Provider, String>>, p: Provider) = l.filter { it.first == p }.map { Attempt(it.first, it.second) }
-        return of(free, Provider.CLAUDE) + gemini + of(free, Provider.OPENAI) + of(full, Provider.CLAUDE) + of(full, Provider.OPENAI)
+                .map { (k, m) -> Attempt(Provider.GEMINI, k, m) }
+                // Semuanya tercatat penuh: tetap dicoba paling akhir, catatannya bisa saja sudah basi
+                .ifEmpty { stale += geminiKeys.map { Attempt(Provider.GEMINI, it, list.last()) }; emptyList() }
+        }
+        val (ready, resting) = gemini.partition { !PenaAiUsage.isCooling(it.model.orEmpty()) }
+        val all = keys.providers().flatMap { p -> if (p == Provider.GEMINI) ready else keys.list(p).map { Attempt(p, it) } }
+        val (free, full) = all.partition { it.provider == Provider.GEMINI || !PenaAiUsage.isBlocked(context, it.provider, it.key) }
+        return free + resting + full + stale
     }
 
     private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, model: String? = null): Flow<String> =
@@ -601,6 +640,7 @@ object PenaAi {
             Provider.GEMINI -> streamGemini(context, key, history, system, finish, json, model)
             Provider.CLAUDE -> streamClaude(context, key, history, system, finish)
             Provider.OPENAI -> streamOpenAi(context, key, history, system, finish)
+            Provider.DEEPSEEK -> streamDeepSeek(context, key, history, system, finish, json)
         }.catch { e ->
             // Catat status kuota agar tampil di bawah kolom kunci
             if (e is PenaAiException && e.usageState != null && (p != Provider.GEMINI || geminiExhausted(context, key))) PenaAiUsage.block(context, p, e.usageState, key = key)
@@ -692,6 +732,7 @@ object PenaAi {
             Provider.GEMINI -> "$BASE/models?pageSize=1" to mapOf("x-goog-api-key" to k)
             Provider.CLAUDE -> "https://api.anthropic.com/v1/models?limit=1" to mapOf("x-api-key" to k, "anthropic-version" to "2023-06-01")
             Provider.OPENAI -> "https://api.openai.com/v1/models" to mapOf("Authorization" to "Bearer $k")
+            Provider.DEEPSEEK -> "https://api.deepseek.com/models" to mapOf("Authorization" to "Bearer $k")
         }
         var lastTimeout: Exception? = null
         repeat(2) { attempt ->
@@ -811,6 +852,7 @@ object PenaAi {
             if (code !in 200..299) {
                 val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
                 c.disconnect()
+                ModelLog.refused(m, code, "")
                 val e = httpError(p, code, err)
                 if (code == 401 || code == 402 || e.message?.contains("habis") == true) throw e
                 last = e
@@ -841,7 +883,7 @@ object PenaAi {
                 c.disconnect()
                 if (emitted) PenaAiUsage.record(context, p, usage[0] + usage[1], key = apiKey)
             }
-            if (emitted) return@flow
+            if (emitted) { lastModel = m; ModelLog.answered(m, apiKey); return@flow }
             last = PenaAiException("${p.label} tidak memberi jawaban.")
         }
         throw last ?: PenaAiException("${p.label} tidak dapat dihubungi.")
@@ -873,6 +915,44 @@ object PenaAi {
             }
         },
         finishOf = { o -> if (o.optString("type") == "message_delta") o.optJSONObject("delta")?.optString("stop_reason") else null },
+        finish = finish
+    )
+
+    /** DeepSeek: model "flash" terbaru, lalu "pro" sebagai cadangan. */
+    internal fun rankDeepSeek(ids: List<String>): List<String> {
+        val own = ids.filter { it.startsWith("deepseek") && !it.contains("vision") && !it.contains("exp") }
+        return (own.filter { it.contains("flash") }.sortedBy { it.length }.take(1) + own.filter { it.contains("pro") }.sortedDescending().take(1))
+    }
+
+    private suspend fun deepSeekModels(context: Context, key: String) = cachedModels(
+        context, "deepseek_models", false,
+        { rankDeepSeek(listIds("https://api.deepseek.com/models", mapOf("Authorization" to "Bearer ${key.trim()}"))) },
+        listOf("deepseek-flash", "deepseek-v4-pro")
+    )
+
+    internal fun deepSeekBody(model: String, history: List<Message>, system: String?, json: Boolean): JSONObject {
+        val msgs = JSONArray()
+        if (system != null) msgs.put(JSONObject().put("role", "system").put("content", system))
+        history.filter { it.text.isNotBlank() }.forEach { msgs.put(JSONObject().put("role", if (it.role == "model") "assistant" else "user").put("content", it.text)) }
+        // Tugas bantu tanpa berpikir panjang agar cepat; jawaban memakai mode berpikir ringan
+        return JSONObject().put("model", model).put("stream", true).put("messages", msgs).put("max_tokens", 32_000)
+            .put("stream_options", JSONObject().put("include_usage", true))
+            .put("thinking", JSONObject().put("type", if (json) "disabled" else "enabled"))
+            .apply {
+                if (!json) put("reasoning_effort", "low")
+                if (json && history.any { it.text.contains("json", true) }) put("response_format", JSONObject().put("type", "json_object"))
+            }
+    }
+
+    private fun streamDeepSeek(context: Context, key: String, history: List<Message>, system: String?, finish: Finish, json: Boolean): Flow<String> = streamSse(
+        context, Provider.DEEPSEEK, key,
+        models = { deepSeekModels(context, key) },
+        open = { postConn("https://api.deepseek.com/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")) },
+        bodyFor = { m -> deepSeekBody(m, history, system, json).toString() },
+        // "reasoning_content" (proses berpikir) tidak ditampilkan
+        textOf = { o -> o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.takeIf { !it.isNull("content") }?.optString("content").orEmpty() },
+        usageOf = { o, u -> o.optJSONObject("usage")?.let { u[0] = it.optLong("prompt_tokens"); u[1] = it.optLong("completion_tokens") } },
+        finishOf = { o -> o.optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason") },
         finish = finish
     )
 
@@ -937,7 +1017,7 @@ object PenaAi {
         - "hukum": true bila menanyakan hukum fikih atau persoalan ibadah, muamalah, munakahat yang lazim dibahas di bahtsul masail.
         - "topik": pokok persoalan dalam 2 sampai 5 kata Indonesia, misalnya "menyentuh istri batal wudu".
         - "masail": untuk jenis keagamaan, 2 sampai 3 frasa Indonesia (masing-masing 2-3 kata benda atau kata dasar, tanpa kata "hukum") untuk mencari tanya jawab bahtsul masail persoalan ini, misalnya ["batal wudu istri", "sentuh lawan jenis"].
-        - "ayat": ayat yang paling relevan, biasanya 1 sampai 4; sampai 8 bila permintaan menuntut dalil untuk banyak butir, format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
+        - "ayat": ayat yang paling relevan, biasanya 1 sampai 4; bila permintaan menuntut dalil untuk banyak butir, beri satu ayat yang tepat untuk SETIAP butir (sampai 16), format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
         - "tafsir": maksimal 2 ayat yang perlu dijelaskan tafsirnya (format sama), bila permintaan menyangkut makna ayat.
         - "rujukan": 2 sampai 4 kitab mu'tabar Ahlussunnah yang kamu YAKIN membahas persoalan ini, sesuai bidangnya. Contoh fikih Syafi'i (urut kekuatan pendapat mu'tamad): تحفة المحتاج، نهاية المحتاج، مغني المحتاج، فتح المعين، إعانة الطالبين، المجموع. Akhlak dan tasawuf: إحياء علوم الدين، الرسالة القشيرية. Tafsir: تفسير القرطبي، مفاتيح الغيب. Syarah hadis: شرح النووي على مسلم، فتح الباري. Format setiap butir: {"kitab": "judul Arab", "pengarang": "nama Arab singkat", "cari": "2-4 kata Arab khas yang tertulis di pembahasannya"}. Jangan kitab tokoh Wahabi, asy-Syaukani, Ibnu al-Wazir, atau al-Qasimi; jangan Ibnu Rajab untuk akidah atau Ibnu Hazm untuk fikih.
         - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-3 kata inti, tanpa harakat; semua kata harus muncul di satu halaman, jadi makin panjang makin sering kosong) untuk menemukan qaul ulama di kitab lain (WAJIB diisi untuk jenis keagamaan): definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau pokok bahasannya. Bukan potongan ayat atau hadis. Pakai istilah kitab klasik; tema masa kini dicari lewat padanannya (moderasi atau kerukunan: حق الجار، المداراة، إصلاح ذات البين; kesehatan mental: الهم والحزن، الصبر; bukan الوسطية atau التسامح, karena istilah itu hanya ada di tulisan modern).
@@ -1097,7 +1177,7 @@ object PenaAi {
             if (jsonList(plan, "kitab").isEmpty()) completePlan(plan) { generate(context, keys, simplePlanPrompt(question, researchContext), json = true) }
             val rujukan = plan.optJSONArray("rujukan")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }.orEmpty().take(4)
 
-            val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(8)
+            val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(16)
             // Tafsir selalu disertakan untuk ayat utama, walau tidak diminta secara khusus
             val tafsirRefs = jsonList(plan, "tafsir").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(2)
                 // Tafsir ayat lain di surah yang sama ("7:5" untuk ayat 7:54) adalah salah ketik model: pakai ayat yang dikutip
@@ -1424,6 +1504,7 @@ object PenaAi {
         // Nukilan tambahan belum pernah dinilai: periksa juga ketepatan dan terjemahnya
         if (clean != checked && clean != repaired) clean = PenaNukilan.check(context, keys, clean, sources, skip = checked).first
         clean = PenaNukilan.dropEmptyAttribution(clean)
+        clean = PenaNukilan.checkVerses(context, keys, clean)
         if (bahasa != PenaBahasa.ID) clean = PenaBahasa.translateLeftovers(context, keys, clean, bahasa)
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
@@ -1552,6 +1633,11 @@ object PenaAi {
     internal fun tidyFormat(text: String): String {
         val plain = text.replace(Regex("""(?<![\p{L}\p{N}*])\*{1,2}(?=\S)([^*\n]{1,160}?)(?<=\S)\*{1,2}(?![\p{L}\p{N}*])"""), "$1")
             .replace(Regex("""(?m)^\p{L}{1,4}(?=\{\{\s*AYAT)"""), "")
+            // Butir "- …" menjadi "• …"; bintang catatan di tengah teks Arab kitab dibuang
+            .replace(Regex("""(?m)^([ \t]*)[-*] (?=[^\s\u0600-\u06FF])"""), "$1• ")
+            .replace(Regex("""(?m)^[ \t]*[-*] (?=[\u0600-\u06FF])"""), "")
+            .replace(Regex("""(?<=[\u0600-\u06FF]) \* (?=[\u0600-\u06FF])"""), " ")
+            .replace(Regex("""(?i)\b(?:Imam|Syekh|Syaikh)\s+(?:al-)?Jal[aā]lain\b"""), "Imam al-Mahalli dan Imam as-Suyuthi")
             .replace(Regex("""\{\{[^{}\n]*$"""), "").trimEnd()
         if ("{{" !in plain) return plain
         val own = plain.lines().map { it.trim() }.filter { PenaAiSources.AYAT_TAG.matches(it) }.toSet()
@@ -1560,7 +1646,13 @@ object PenaAi {
             val lastTag = tags.lastOrNull() ?: return@joinToString line
             // Kalimat masih berlanjut sesudah penanda ("Ayat {{AYAT 94:5}} dan … merupakan janji"): di kalimat cukup nama ayatnya,
             // teks ayatnya dipasang utuh di bawah paragraf itu
-            if (Regex("""\p{L}{2,}""").findAll(line.substring(lastTag.range.last + 1)).count() < 2) return@joinToString line
+            if (Regex("""\p{L}{2,}""").findAll(line.substring(lastTag.range.last + 1)).count() < 2) {
+                // Ayat yang sama sudah tampil di barisnya sendiri: di ujung kalimat cukup rujukannya
+                if (line.trim() in own || tags.none { it.value in own }) return@joinToString line
+                return@joinToString PenaAiSources.AYAT_TAG.replace(line) { m ->
+                    if (m.value in own) PenaAiSources.parseRef(m.groupValues[1])?.let { "(${it.label})" } ?: m.value else m.value
+                }
+            }
             val named = PenaAiSources.AYAT_TAG.replace(line) { m -> PenaAiSources.parseRef(m.groupValues[1])?.label ?: m.value }
             (listOf(named) + tags.map { it.value }.distinct().filter { it !in own }.flatMap { listOf("", it) }).joinToString("\n")
         }

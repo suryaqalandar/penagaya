@@ -113,7 +113,7 @@ internal object PenaNukilan {
         if (!p.mode.religious || p.labeled.isEmpty()) return original to emptySet()
         // Judul bab dan kalimat terpotong tidak perlu ditanyakan ke AI: langsung dibuang
         val first = blocks(original)
-        val plain = first.indices.filter { PenaAiSources.isHeading(first[it].arabic) || PenaAiSources.isHanging(first[it].arabic) }
+        val plain = first.indices.filter { PenaAiSources.isHeading(first[it].arabic) || PenaAiSources.isHanging(first[it].arabic) || PenaAiSources.isOpening(first[it].arabic) }
         val text = if (plain.isEmpty()) original else apply(original, first, plain.map { Verdict(it + 1, "melenceng", "") })
         val gone = plain.mapNotNull { i -> p.labeled.values.firstOrNull { PenaAiSources.locate(it.text, first[i].arabic.lines().first()) != null }?.citation }.toSet()
         val all = blocks(text)
@@ -168,10 +168,48 @@ internal object PenaNukilan {
             val (rest, last) = splitIntro(t)
             if (!POINTS.containsMatchIn(last)) return@mapIndexedNotNull l
             val next = (i + 1 until lines.size).firstOrNull { lines[it].isNotBlank() }?.let { lines[it].trim() }
-            if (next != null && (isArabic(next) || next.startsWith("{{") || Regex("""^(?:\d+|[a-z])[.)]""").containsMatchIn(next))) return@mapIndexedNotNull l
+            if (next != null && (isArabic(next) || next.startsWith("{{") || Regex("""^(?:1|a)[.)]""").containsMatchIn(next))) return@mapIndexedNotNull l
             val kept = TAIL.replace(last, "").takeIf { it != last && it.length >= 30 }?.let { it.trimEnd('.', ' ') + "." }.orEmpty()
+                // "… menjelaskan bahwa X:" tetap kalimat utuh tanpa kutipannya
+                .ifEmpty { if (Regex("""\bbahwa\b.{25,}:$""").containsMatchIn(last)) last.dropLast(1).trimEnd() + "." else "" }
             (rest + " " + kept).trim().ifEmpty { null }
         }.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
+    internal fun applyVerses(text: String, at: List<Int>, changes: Map<Int, String>): String {
+        val lines = text.lines().toMutableList()
+        changes.forEach { (no, key) -> at.getOrNull(no - 1)?.let { i -> lines[i] = "{{AYAT $key}}" } }
+        return lines.joinToString("\n")
+    }
+
+    /**
+     * Jawaban dengan banyak dalil (mis. sifat dua puluh): pastikan tiap ayat memang memuat makna butirnya. Ayat yang keliru
+     * diganti ayat yang tepat; teks dan terjemahnya tetap diambil dari mushaf, bukan dari AI.
+     */
+    suspend fun checkVerses(context: Context, keys: PenaAi.Keys, text: String): String {
+        val lines = text.lines()
+        val at = lines.indices.filter { PenaAiSources.AYAT_TAG.matches(lines[it].trim()) && "TEKS" !in lines[it] }
+        if (at.size < 4) return text
+        val rows = org.json.JSONArray()
+        at.forEachIndexed { n, i ->
+            val ref = PenaAiSources.refsIn(lines[i]).firstOrNull() ?: return@forEachIndexed
+            val v = runCatching { PenaAiSources.verse(context, ref) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: return@forEachIndexed
+            val before = (i - 1 downTo 0).filter { lines[it].isNotBlank() && !PenaAiSources.AYAT_TAG.matches(lines[it].trim()) }.take(2).reversed().joinToString(" ") { lines[it].trim() }
+            rows.put(org.json.JSONObject().put("no", n + 1).put("butir", before.take(400)).put("ayat", ref.key).put("terjemah", v.translation.take(400)))
+        }
+        val prompt = """
+            Setiap baris berisi butir pembahasan dan ayat Al-Qur'an yang dipasang sebagai dalilnya. Cari ayat yang terjemahnya TIDAK memuat makna butir itu
+            (misalnya ayat Kursi untuk sifat Kalam), lalu tulis nomor ayat yang tepat dan lazim dipakai ulama untuk butir itu, format "surah:ayat". Hanya yang kamu yakini nomornya.
+            Ayat yang sudah tepat jangan ditulis. Balas HANYA JSON {"ganti":[{"no":7,"ayat":"2:20"}]}; kosongkan bila semuanya tepat.
+        """.trimIndent()
+        val raw = try { PenaAi.generate(context, keys, prompt + "\n" + rows, json = true) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text }
+        val changes = runCatching { PenaEvidence.looseRows(raw, "ganti") }.getOrDefault(emptyList()).mapNotNull { o ->
+            val ref = PenaAiSources.parseRef(o.optString("ayat")) ?: return@mapNotNull null
+            runCatching { PenaAiSources.verse(context, ref) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: return@mapNotNull null
+            o.optInt("no") to ref.key
+        }.toMap()
+        return applyVerses(text, at, changes)
     }
 
     /** Jawaban yang dibuka dengan ayat atau nukilan: paragraf jawabannya dipindah ke awal. */

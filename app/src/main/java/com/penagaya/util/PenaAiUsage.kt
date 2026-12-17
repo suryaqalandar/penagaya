@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
 /**
  * Pemakaian Pena AI per penyedia, dihitung sendiri oleh aplikasi (penyedia tidak memberi tahu sisa kuota
  * lewat API key). Gemini memakai hari kuota Google (tengah malam waktu Pasifik, ±15.00 WIB);
- * Claude dan ChatGPT memakai hari kalender setempat.
+ * Claude, DeepSeek, dan ChatGPT memakai hari kalender setempat.
  */
 object PenaAiUsage {
     private const val PREFS = "pena_ai_usage"
@@ -53,7 +53,16 @@ object PenaAiUsage {
 
     /** Kunci sedang tidak bisa dipakai (kuota harian/saldo habis, atau batas per menit penuh). */
     fun isBlocked(context: Context, p: PenaAi.Provider, key: String, now: Long = System.currentTimeMillis()): Boolean =
-        get(context, p, now, key).state != State.OK
+        get(context, p, now, key).let { s ->
+            // Saldo habis dicoba lagi tiap 30 menit, siapa tahu sudah diisi ulang
+            if (s.state == State.EMPTY) s.until > now else s.state != State.OK
+        }
+
+    // Model yang servernya penuh atau macet diistirahatkan sebentar (hanya di memori)
+    private val cooling = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    fun cool(model: String, now: Long = System.currentTimeMillis()) { cooling[model] = now + 4 * 60_000L }
+    fun isCooling(model: String, now: Long = System.currentTimeMillis()): Boolean = (cooling[model] ?: 0L) > now
+    internal fun warmUp() = cooling.clear()
 
     // Kuota Gemini dihitung per model: Flash bisa habis sementara Flash-Lite di kunci yang sama masih bisa dipakai
     private fun modelSlot(key: String, model: String) = "m_${fingerprint(key)}_$model"
@@ -88,6 +97,7 @@ object PenaAiUsage {
         val until = when (state) {
             State.PER_MINUTE -> now + 60_000L
             State.DAILY -> nextReset(p, now)
+            State.EMPTY -> now + 30 * 60_000L
             else -> 0L
         }
         prefs(context).edit().putString("${n}_state", state.name).putLong("${n}_until", until).apply()
@@ -124,5 +134,6 @@ object PenaAiUsage {
         PenaAi.Provider.GEMINI -> "https://aistudio.google.com/usage"
         PenaAi.Provider.CLAUDE -> "https://console.anthropic.com/settings/billing"
         PenaAi.Provider.OPENAI -> "https://platform.openai.com/usage"
+        PenaAi.Provider.DEEPSEEK -> "https://platform.deepseek.com/usage"
     }
 }
