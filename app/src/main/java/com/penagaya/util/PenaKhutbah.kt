@@ -3,7 +3,7 @@ package com.penagaya.util
 /**
  * Rukun khutbah Jumat (mazhab Syafi'i) yang berbahasa Arab dipasang aplikasi dari teks baku,
  * bukan ditulis AI: hamdalah, syahadat, shalawat, wasiat takwa, ayat, dan doa untuk kaum mukminin.
- * AI cukup menulis penanda {{KHUTBAH PEMBUKA I}} dan seterusnya; isi khutbah berbahasa Indonesia ditulis AI.
+ * AI hanya menulis isi khutbah pertama (dalam bahasa yang diminta); khutbah kedua seluruhnya berbahasa Arab dan dipasang aplikasi.
  */
 object PenaKhutbah {
     private val TAG = Regex("""\{\{\s*KHUTBAH\s+(PEMBUKA|PENUTUP)\s+(II|I|2|1)\s*\}\}""", RegexOption.IGNORE_CASE)
@@ -28,14 +28,14 @@ object PenaKhutbah {
 
     private val PENUTUP_2 = """
         وَاعْلَمُوا أَنَّ اللهَ أَمَرَكُمْ بِأَمْرٍ بَدَأَ فِيهِ بِنَفْسِهِ، وَثَنَّى بِمَلَائِكَتِهِ الْمُسَبِّحَةِ بِقُدْسِهِ، فَقَالَ تَعَالَى:
-        {{AYAT 33:56}}
+        {{AYAT 33:56 TEKS}}
         اَللّٰهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِ سَيِّدِنَا مُحَمَّدٍ، كَمَا صَلَّيْتَ عَلَى سَيِّدِنَا إِبْرَاهِيمَ وَعَلَى آلِ سَيِّدِنَا إِبْرَاهِيمَ، وَبَارِكْ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِ سَيِّدِنَا مُحَمَّدٍ، كَمَا بَارَكْتَ عَلَى سَيِّدِنَا إِبْرَاهِيمَ وَعَلَى آلِ سَيِّدِنَا إِبْرَاهِيمَ، فِي الْعَالَمِينَ إِنَّكَ حَمِيدٌ مَجِيدٌ.
         وَارْضَ اللّٰهُمَّ عَنِ الْخُلَفَاءِ الرَّاشِدِينَ، سَادَاتِنَا أَبِي بَكْرٍ وَعُمَرَ وَعُثْمَانَ وَعَلِيٍّ، وَعَنْ سَائِرِ الصَّحَابَةِ وَالتَّابِعِينَ وَتَابِعِي التَّابِعِينَ لَهُمْ بِإِحْسَانٍ إِلَى يَوْمِ الدِّينِ.
         اَللّٰهُمَّ اغْفِرْ لِلْمُؤْمِنِينَ وَالْمُؤْمِنَاتِ، وَالْمُسْلِمِينَ وَالْمُسْلِمَاتِ، الْأَحْيَاءِ مِنْهُمْ وَالْأَمْوَاتِ، إِنَّكَ سَمِيعٌ قَرِيبٌ مُجِيبُ الدَّعَوَاتِ.
         اَللّٰهُمَّ ادْفَعْ عَنَّا الْبَلَاءَ وَالْوَبَاءَ وَالزَّلَازِلَ وَالْمِحَنَ، وَسُوءَ الْفِتْنَةِ مَا ظَهَرَ مِنْهَا وَمَا بَطَنَ، عَنْ بَلَدِنَا إِنْدُونِيسِيَّا خَاصَّةً وَعَنْ سَائِرِ بُلْدَانِ الْمُسْلِمِينَ عَامَّةً، يَا رَبَّ الْعَالَمِينَ.
         رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ.
         عِبَادَ اللهِ،
-        {{AYAT 16:90}}
+        {{AYAT 16:90 TEKS}}
         فَاذْكُرُوا اللهَ الْعَظِيمَ يَذْكُرْكُمْ، وَاشْكُرُوهُ عَلَى نِعَمِهِ يَزِدْكُمْ، وَلَذِكْرُ اللهِ أَكْبَرُ.
     """.trimIndent()
 
@@ -47,6 +47,7 @@ object PenaKhutbah {
         "أَعُوذُ بِاللهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
         "اَلْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِينَ، وَالصَّلَاةُ وَالسَّلَامُ عَلَى أَشْرَفِ الْأَنْبِيَاءِ وَالْمُرْسَلِينَ، سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ، أَمَّا بَعْدُ",
         "مَعَاشِرَ الْمُسْلِمِينَ رَحِمَكُمُ اللهُ",
+        "اَللهُ أَكْبَرُ، اَللهُ أَكْبَرُ، اَللهُ أَكْبَرُ",
         "وَاللهُ أَعْلَمُ بِالصَّوَابِ",
         "وَبِاللهِ التَّوْفِيقُ وَالْهِدَايَةُ",
         "سُبْحَانَكَ اللّٰهُمَّ وَبِحَمْدِكَ أَشْهَدُ أَنْ لَا إِلٰهَ إِلَّا أَنْتَ أَسْتَغْفِرُكَ وَأَتُوبُ إِلَيْكَ"
@@ -75,23 +76,27 @@ object PenaKhutbah {
         it.groupValues[1].equals(part, true) && (it.groupValues[2] in setOf("II", "ii", "2")) == second
     }
 
-    /** Label dan penanda rukun yang belum ada di naskah. */
+    /** Label dan penanda rukun yang belum ditulis AI. Khutbah kedua tidak diminta: seluruhnya dipasang aplikasi. */
     internal fun missingParts(text: String): List<String> = buildList {
         if (!has(text, "KHUTBAH PERTAMA")) add("label KHUTBAH PERTAMA")
         if (!hasTag(text, "PEMBUKA", false)) add("{{KHUTBAH PEMBUKA I}}")
         if (!hasTag(text, "PENUTUP", false)) add("{{KHUTBAH PENUTUP I}}")
-        if (!has(text, "KHUTBAH KEDUA")) add("label KHUTBAH KEDUA")
-        if (!hasTag(text, "PEMBUKA", true)) add("{{KHUTBAH PEMBUKA II}}")
-        if (!hasTag(text, "PENUTUP", true)) add("{{KHUTBAH PENUTUP II}}")
     }
 
-    /** Pengaman terakhir: rukun yang tetap tidak ditulis AI dipasang aplikasi, sehingga khutbah selalu sah dibawakan. */
-    internal fun complete(text: String): String {
-        if (missingParts(text).isEmpty()) return text
-        val secondLabel = Regex("""(?im)^[ \t]*KHUTBAH KEDUA[ \t]*:?[ \t]*$""")
-        val at = secondLabel.find(text)
-        var first = (if (at == null) text else text.substring(0, at.range.first)).trim()
-        var second = if (at == null) "" else text.substring(at.range.last + 1).trim()
+    private const val TAKBIR = "اَللهُ أَكْبَرُ"
+    private val TAKBIR_3 = List(3) { TAKBIR }.joinToString("، ")
+    private val HARI_RAYA = Regex("""(?i)\b(?:idul|iedul|eid|'?id(?:ain|ul)?)\s*(?:al-?)?(?:fitri|fithri|fitr|adha|adlha|qurban)\b|\bhari raya\b|\briyaya\b""")
+
+    internal fun isIdKhutbah(request: String) = HARI_RAYA.containsMatchIn(request.take(400)) && !Regex("""(?i)\bjum'?at\b""").containsMatchIn(request.take(400))
+
+    /**
+     * Pengaman terakhir: rukun khutbah pertama yang tidak ditulis AI dipasang, dan khutbah kedua SELURUHNYA memakai
+     * teks Arab baku (hamdalah, syahadat, shalawat, wasiat takwa, ayat, dan doa), tanpa uraian bahasa lain.
+     * [id] = khutbah hari raya: dibuka sembilan takbir, khutbah kedua tujuh takbir.
+     */
+    internal fun complete(text: String, id: Boolean = false): String {
+        val second = Regex("""(?im)^[ \t]*KHUTBAH (?:KEDUA|KAPING KALIH|KAPINDHO)[ \t]*:?[ \t]*$|\{\{\s*KHUTBAH\s+PEMBUKA\s+(?:II|2)\s*\}\}""")
+        var first = second.find(text)?.let { text.substring(0, it.range.first) }?.trim() ?: text.trim()
         if (!has(first, "KHUTBAH PERTAMA")) {
             val tag = TAG.find(first)?.range?.first
             val cut = tag ?: first.indexOf('\n').let { if (it < 0) 0 else it }
@@ -102,20 +107,24 @@ object PenaKhutbah {
             first = first.substring(0, i) + "\n\n{{KHUTBAH PEMBUKA I}}\n\n" + first.substring(i).trim()
         }
         if (!hasTag(first, "PENUTUP", false)) first += "\n\n{{KHUTBAH PENUTUP I}}"
-        if (second.isEmpty() || (TAG.replace(second, "").isBlank())) second = second.ifEmpty { "{{KHUTBAH PEMBUKA II}}" } +
-            "\n\nMa'asyiral muslimin rahimakumullah,\n\nMarilah kita tingkatkan ketakwaan kepada Allah Subhanahu wa Ta'ala, dan kita amalkan pesan khutbah tadi dalam kehidupan kita."
-        if (!hasTag(second, "PEMBUKA", true)) second = "{{KHUTBAH PEMBUKA II}}\n\n$second"
-        if (!hasTag(second, "PENUTUP", true)) second += "\n\n{{KHUTBAH PENUTUP II}}"
-        return first.trim() + "\n\nKHUTBAH KEDUA\n\n" + second.trim()
+        if (id) TAG.find(first)?.range?.first?.let { at ->
+            if (first.substring(0, at).none { it in '\u0621'..'\u064A' }) first = first.substring(0, at) + List(3) { TAKBIR_3 }.joinToString("\n") + "\n\n" + first.substring(at)
+        }
+        val opening = if (id) "$TAKBIR_3\n$TAKBIR_3\n$TAKBIR\n\n" else ""
+        return first.trim() + "\n\nKHUTBAH KEDUA\n\n" + opening + SECOND
     }
 
-    const val RULE = """KHUTBAH JUMAT (WAJIB diikuti bila diminta khutbah Jumat, atau "khutbah pertama dan kedua"):
-- Ini NASKAH KHUTBAH yang dibacakan khatib di mimbar, BUKAN artikel. Jangan memakai struktur artikel (judul bagian seperti "Pendahuluan", "Pendapat Para Ulama", "Kesimpulan"), jangan menulis seperti esai.
-- Baris pertama: judul khutbah. Lalu dua bagian berlabel persis: "KHUTBAH PERTAMA" dan "KHUTBAH KEDUA".
-- Rukun khutbah (mazhab Syafi'i): hamdalah, shalawat, dan wasiat takwa di kedua khutbah; membaca ayat di salah satunya (letakkan di khutbah pertama); doa untuk kaum mukminin di khutbah kedua. Bagian Arab rukun ini DIPASANG APLIKASI, jadi JANGAN menulis sendiri teks Arab mukadimah, shalawat, atau doa penutup. Tulis penanda pada barisnya sendiri:
-  KHUTBAH PERTAMA: {{KHUTBAH PEMBUKA I}} → isi khutbah → {{KHUTBAH PENUTUP I}}
-  KHUTBAH KEDUA: {{KHUTBAH PEMBUKA II}} → isi singkat → {{KHUTBAH PENUTUP II}}
-- Khutbah pertama: sapaan jamaah ("Ma'asyiral muslimin rahimakumullah," / "Jamaah Jumat yang dirahmati Allah,"), ajakan takwa, lalu satu gagasan utama yang runtut dengan dalil ({{AYAT}}, hadis, dan nukilan qaul ulama sesuai aturan penanda), kalimat lisan yang mudah didengar, contoh nyata, dan ajakan amal. Panjang wajar dibaca 10–15 menit.
-- Khutbah kedua: singkat (1–2 paragraf), mengulang inti pesan dan wasiat takwa dalam bahasa Indonesia, lalu penanda penutup kedua (shalawat dan doa).
-- Untuk kultum atau ceramah: tetap naskah lisan dengan sapaan jamaah, bukan artikel."""
+    private const val SECOND = "{{KHUTBAH PEMBUKA II}}\n\n{{KHUTBAH PENUTUP II}}"
+
+    /** Teks khutbah kedua untuk aplikasi Gemini (tanpa penanda). */
+    internal fun secondForGemini(): String = PenaAiSources.AYAT_TAG.replace(expand(SECOND)) { "(tulis teks Arab QS ${it.groupValues[1].trim()} sesuai mushaf, tanpa terjemahan)" }
+
+    const val RULE = """JENIS TUGAS: KHUTBAH (naskah yang dibacakan khatib di mimbar, BUKAN artikel).
+- Baris pertama: judul khutbah. Lalu label "KHUTBAH PERTAMA" pada barisnya sendiri (label ini tidak diterjemahkan).
+- Rukun khutbah yang berbahasa Arab DIPASANG APLIKASI. Jangan menulis sendiri mukadimah, shalawat, atau doa penutup; tulis penandanya pada baris sendiri:
+  KHUTBAH PERTAMA → {{KHUTBAH PEMBUKA I}} → isi khutbah → {{KHUTBAH PENUTUP I}}
+- Berhentilah sesudah {{KHUTBAH PENUTUP I}}. KHUTBAH KEDUA seluruhnya berbahasa Arab dan dipasang lengkap oleh aplikasi; jangan menulisnya, jangan merangkumnya, dan jangan menyebutkan hal ini kepada pengguna.
+- Isi khutbah pertama: sapaan jamaah, ajakan takwa, lalu satu gagasan utama yang runtut dengan ayat, hadis, dan satu-dua nukilan qaul ulama yang langsung dijelaskan, contoh nyata yang dekat dengan jamaah, dan ajakan amal yang konkret. Kalimatnya kalimat lisan: pendek, jelas, dan enak didengar.
+- Tanpa judul bagian seperti "Pendahuluan" atau "Kesimpulan". Ajakan kepada jamaah ("Marilah kita …") wajar dalam khutbah.
+- Panjangnya wajar dibaca 10 sampai 15 menit, kecuali diminta lain."""
 }

@@ -18,8 +18,10 @@ object PenaAiPiss {
     const val SITE = "https://www.piss-ktb.com"
     private const val FEED = "$SITE/feeds/posts"
 
-    data class Article(val title: String, val url: String, val text: String, val ibarat: List<String>) {
-        val source get() = "PISS-KTB: $title — $url"
+    data class Article(val title: String, val url: String, val text: String, val ibarat: List<String>, val site: String = "PISS-KTB") {
+        val source get() = "$site: $title — $url"
+        /** Label untuk AI: dari mana tulisan ini. */
+        val heading get() = (if (site == "PISS-KTB") "Bahtsul masail PISS-KTB" else "Situs $site") + ": $title"
     }
 
     internal data class Entry(val id: String, val title: String, val url: String, val labels: List<String>)
@@ -149,7 +151,7 @@ object PenaAiPiss {
 
     private val HADITH_MARK = Regex("رواه|اخرجه|حدثنا|قال رسول|سمعت رسول|عن النبي")
 
-    const val RULE = "SUMBER PRIORITAS [P] adalah tanya jawab bahtsul masail PISS-KTB. Bila [P] benar-benar membahas persoalan yang sama, jadikan kesimpulannya acuan utama dan sebutkan, " +
-        "misalnya \"Menurut bahtsul masail PISS-KTB, …\". Tulis dengan kalimat sendiri, jangan menyalin paragrafnya, dan jangan menulis penanda NUKIL untuk [P]: teks Arabnya dinukil dari kitab [K], " +
+    const val RULE = "SUMBER PRIORITAS [P] adalah tanya jawab bahtsul masail PISS-KTB dan tulisan di situs pondok pesantren. Bila [P] benar-benar membahas persoalan yang sama, jadikan kesimpulannya acuan utama dan sebutkan asalnya sesuai labelnya, " +
+        "misalnya \"Menurut bahtsul masail PISS-KTB, …\" atau \"Dalam tulisan di situs Pondok Pesantren Lirboyo dijelaskan …\" (jangan menyebutnya keputusan resmi pondok). Tulis dengan kalimat sendiri, jangan menyalin paragrafnya, dan jangan menulis penanda NUKIL untuk [P]: teks Arabnya dinukil dari kitab [K], " +
         "karena ibarat yang dirujuk artikel itu sudah diambilkan dari kitab aslinya. Bila [P] berbeda dengan kitab mu'tabar [K], dahulukan kitab. Bila [P] tidak membahas persoalan yang sama, abaikan."
 }

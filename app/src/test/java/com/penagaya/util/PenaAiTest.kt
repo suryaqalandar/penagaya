@@ -314,7 +314,7 @@ class PenaAiTest {
     @Test fun penandaKhutbahDiisiTeksBaku() {
         val t = PenaKhutbah.expand("Judul\n\nKHUTBAH PERTAMA\n{{KHUTBAH PEMBUKA I}}\nIsi\n{{KHUTBAH PENUTUP I}}\n\nKHUTBAH KEDUA\n{{KHUTBAH PEMBUKA II}}\nInti\n{{KHUTBAH PENUTUP II}}")
         assertTrue(!PenaKhutbah.hasTags(t))
-        assertTrue(t.contains("أُوصِيكُمْ وَنَفْسِي بِتَقْوَى اللهِ") && t.contains("{{AYAT 33:56}}") && t.contains("اَللّٰهُمَّ اغْفِرْ لِلْمُؤْمِنِينَ"))
+        assertTrue(t.contains("أُوصِيكُمْ وَنَفْسِي بِتَقْوَى اللهِ") && t.contains("{{AYAT 33:56 TEKS}}") && t.contains("اَللّٰهُمَّ اغْفِرْ لِلْمُؤْمِنِينَ"))
         assertEquals(listOf("33:56", "16:90"), PenaAiSources.refsIn(t).map { it.key })
     }
 
@@ -365,7 +365,7 @@ class PenaAiTest {
         val bad = PenaUji.evaluate(c, "# Judul\n**tebal** {{NUKIL K1|قال}}\nقال الإمام ابن تيمية رحمه الله tentang ini sangat penting", PenaAi.Mode.ARTIKEL, 0, 3)
         val failed = bad.filterNot { it.ok }.map { it.name }
         assertTrue(failed.toString(), listOf("Jenis tugas dikenali", "Qaul ulama ≥ 2 kitab", "Tanpa penanda mentah", "Tanpa rujukan Wahabi", "Tanpa markdown", "Dua khutbah").all { it in failed })
-        assertEquals(37, PenaUji.CASES.size)
+        assertEquals(41, PenaUji.CASES.size)
         assertTrue(PenaUji.CASES.all { it.kategori in PenaUji.KATEGORI })
         // Soal umum: tebakan cepat tidak boleh memaksanya menjadi khutbah, artikel, atau Lapkin
         PenaUji.CASES.filter { it.mode == PenaAi.Mode.UMUM }.forEach { assertEquals(it.id, PenaAi.Mode.JAWAB, PenaAi.guessMode(it.pertanyaan)) }
@@ -644,7 +644,7 @@ class PenaAiTest {
 
     @Test fun khutbahTerpotongTetapLengkapRukunnya() {
         val cut = "Menjaga Lisan\n\n{{KHUTBAH PEMBUKA I}}Ma'asyiral muslimin,\n\nLisan adalah nikmat."
-        assertTrue(PenaKhutbah.missingParts(cut).size >= 4)
+        assertTrue(PenaKhutbah.missingParts(cut).size == 2)
         val full = PenaKhutbah.complete(cut)
         assertEquals(emptyList<String>(), PenaKhutbah.missingParts(full))
         assertTrue(full, full.startsWith("Menjaga Lisan\n\nKHUTBAH PERTAMA"))
@@ -653,7 +653,16 @@ class PenaAiTest {
         assertTrue(text.indexOf("Lisan adalah nikmat") < text.indexOf("KHUTBAH KEDUA"))
         assertTrue(text.contains("اغْفِرْ لِلْمُؤْمِنِينَ"))
         val ok = "J\n\nKHUTBAH PERTAMA\n{{KHUTBAH PEMBUKA I}}\na\n{{KHUTBAH PENUTUP I}}\n\nKHUTBAH KEDUA\n{{KHUTBAH PEMBUKA II}}\nb\n{{KHUTBAH PENUTUP II}}"
-        assertEquals(ok, PenaKhutbah.complete(ok))
+        // Khutbah kedua selalu teks Arab baku: uraian bahasa lain di dalamnya tidak dipakai
+        assertEquals(ok.replace("\nb\n", "\n\n").replace("KEDUA\n", "KEDUA\n\n"), PenaKhutbah.complete(ok))
+        val second = PenaKhutbah.expand(PenaKhutbah.complete("J\n\nKHUTBAH PERTAMA\n{{KHUTBAH PEMBUKA I}}\na\n{{KHUTBAH PENUTUP I}}")).substringAfter("KHUTBAH KEDUA")
+        assertTrue(second, !Regex("[A-Za-z]{2,}").containsMatchIn(second.replace(Regex("""\{\{[^}]*\}\}"""), "")))
+        listOf("اَلْحَمْدُ لِلّٰهِ", "صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ", "اتَّقُوا اللهَ", "اغْفِرْ لِلْمُؤْمِنِينَ").forEach { assertTrue(it, it in second) }
+        // Khutbah hari raya: sembilan takbir, lalu tujuh
+        val id = PenaKhutbah.complete(ok, PenaKhutbah.isIdKhutbah("Buatkan khutbah Idul Fitri tentang silaturahmi"))
+        fun takbir(s: String) = Regex("اَللهُ أَكْبَرُ").findAll(s).count()
+        assertEquals(9, takbir(id.substringBefore("KHUTBAH KEDUA"))); assertEquals(7, takbir(id.substringAfter("KHUTBAH KEDUA")))
+        assertTrue(!PenaKhutbah.isIdKhutbah("Buatkan khutbah Jumat menyambut Idul Fitri"))
     }
 
     @Test fun nukilanBerkurungUtuhDanTanpaNomorCatatanKaki() {

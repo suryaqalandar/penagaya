@@ -126,6 +126,28 @@ object AiHelper {
         NoteAiMode.RAPIKAN_TEKS -> notePromptRapikan(input)
     }
 
+    /**
+     * Permintaan naskah Catatan untuk Pena AI di dalam aplikasi. Hanya tugas dan panjangnya: gaya, cara menulis dalil,
+     * dan susunan tiap jenis naskah sudah ada di perintah sistem ([PenaAi.systemFor]), jadi tidak diulang di sini
+     * (dulu diulang dengan cara mengutip yang berbeda, sehingga dua perintah saling bertentangan).
+     */
+    fun noteTask(input: String, mode: NoteAiMode): String = when (mode) {
+        NoteAiMode.PENDEK -> "Tulis naskah ringkas dan padat, sekitar 300 sampai 500 kata di luar teks Arab, untuk topik atau permintaan berikut:\n$input"
+        NoteAiMode.SEDANG -> "Tulis naskah dengan panjang sedang, sekitar 700 sampai 1.100 kata di luar teks Arab, untuk topik atau permintaan berikut:\n$input"
+        NoteAiMode.PANJANG -> "Tulis naskah yang panjang dan tuntas: latar belakang, sebab-akibat, tinjauan pembanding, contoh nyata, dan langkah praktis dibahas sampai selesai. Topik atau permintaannya:\n$input"
+        NoteAiMode.RAPIKAN_TEKS -> "Bersihkan dan rapikan teks salinan dari web di bawah ini. Buang iklan, navigasi, tautan \"Baca juga\", komentar, dan sisa kode. " +
+            "Sambung kalimat yang terputus dan betulkan ejaannya. Makna, data, angka, nama, kutipan, dan teks Arab tetap utuh. " +
+            "Baris pertama judul yang bersih, lalu satu baris kosong, lalu isinya. Berikan hasilnya saja.\n\nTEKS:\n$input"
+    }
+
+    /** Catatan selalu berupa naskah: topik yang terbaca sebagai pertanyaan ditulis sebagai artikel. */
+    fun noteMode(planned: PenaAi.Mode, mode: NoteAiMode): PenaAi.Mode = when {
+        mode == NoteAiMode.RAPIKAN_TEKS -> PenaAi.Mode.RAPIKAN
+        planned == PenaAi.Mode.JAWAB -> PenaAi.Mode.ARTIKEL
+        planned == PenaAi.Mode.UMUM -> PenaAi.Mode.NASKAH
+        else -> planned
+    }
+
     /** Aturan dalil untuk obrolan Pena AI. */
     val dalilRules: String get() = DALIL_RULES
 
@@ -147,7 +169,7 @@ object AiHelper {
         PEDOMAN ISI:
         - Kedalaman: jangan dangkal atau sekadar merangkum hal umum; gali "mengapa" dan "bagaimana", bukan hanya "apa".
         - Akurasi: bila membahas agama Islam, utamakan Al-Qur'an, hadis sahih, dan pendapat ulama mu'tabarah dari kitab-kitab induk; jangan mengarang fakta, kutipan, maupun referensi.
-        - Struktur MENGIKUTI JENIS NASKAH yang diminta. Artikel: judul yang kuat, pembuka yang menggugah, konteks, pembahasan utama (dalil Al-Qur'an dan hadis, lalu nukilan qaul ulama dari kitab-kitab mu'tabarah beserta teks Arabnya), contoh nyata di masyarakat, hikmah dan langkah praktis, refleksi penutup. Khutbah Jumat: WAJIB dua bagian (KHUTBAH PERTAMA dan KHUTBAH KEDUA) dengan rukun khutbah (hamdalah, shalawat, wasiat takwa di keduanya; ayat di salah satunya; doa untuk kaum mukminin di khutbah kedua) dan bahasa lisan yang menyapa jamaah, BUKAN artikel. Kultum/ceramah: naskah lisan yang menyapa jamaah.
+        - Struktur MENGIKUTI JENIS NASKAH yang diminta. Artikel: judul yang kuat, pembuka yang menggugah, konteks, pembahasan utama (dalil Al-Qur'an dan hadis, lalu nukilan qaul ulama dari kitab-kitab mu'tabarah beserta teks Arabnya), contoh nyata di masyarakat, hikmah dan langkah praktis, refleksi penutup. Khutbah Jumat: WAJIB dua bagian (KHUTBAH PERTAMA dan KHUTBAH KEDUA) dengan rukun khutbah (hamdalah, shalawat, wasiat takwa di keduanya; ayat di salah satunya; doa untuk kaum mukminin di khutbah kedua; KHUTBAH KEDUA seluruhnya berbahasa Arab) dan bahasa lisan yang menyapa jamaah, BUKAN artikel. Kultum/ceramah: naskah lisan yang menyapa jamaah.
         - Kualitas: informatif, reflektif, edukatif, inspiratif, dan argumentatif.
 
         PEMFORMATAN:

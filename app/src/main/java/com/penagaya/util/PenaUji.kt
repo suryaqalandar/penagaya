@@ -19,12 +19,13 @@ object PenaUji {
         val mode: Mode,
         val ayat: Boolean = false,
         /** Salah satu kata ini sebaiknya muncul (poin kunci jawaban). */
-        val kunci: List<String> = emptyList()
+        val kunci: List<String> = emptyList(),
+        val bahasa: String = PenaBahasa.ID
     ) {
         val pertanyaan get() = turns.last()
     }
 
-    val KATEGORI = listOf("Fikih", "Akidah", "Akhlak", "Tafsir & Hadis", "Khutbah", "Kultum & Ceramah", "Artikel", "Terjemah", "Lapkin", "Umum", "Lanjutan")
+    val KATEGORI = listOf("Fikih", "Akidah", "Akhlak", "Tafsir & Hadis", "Khutbah", "Kultum & Ceramah", "Artikel", "Terjemah", "Lapkin", "Bahasa", "Umum", "Lanjutan")
 
     val CASES: List<Case> = listOf(
         // ---------- Fikih ----------
@@ -94,6 +95,15 @@ object PenaUji {
             Mode.LAPKIN, kunci = listOf("Lapas", "warga binaan", "penyuluhan")),
         Case("L2", "Lapkin", "Pendataan masjid", listOf("Buatkan uraian kegiatan Lapkin untuk pendataan masjid dan mushalla di Kecamatan Trenggalek."),
             Mode.LAPKIN, kunci = listOf("masjid", "mushalla", "pendataan")),
+        // ---------- Bahasa ----------
+        Case("B1", "Bahasa", "Khutbah bahasa Jawa", listOf("Buatkan khutbah Jumat bahasa Jawa krama tentang bersyukur atas nikmat Allah."),
+            Mode.KHUTBAH, ayat = true, kunci = listOf("syukur"), bahasa = PenaBahasa.JAWA),
+        Case("B2", "Bahasa", "Pertanyaan bahasa Inggris", listOf("What breaks the fast during Ramadan according to the Shafi'i school?"),
+            Mode.JAWAB, kunci = listOf("vomit", "intercourse", "eating", "menstruation"), bahasa = PenaBahasa.INGGRIS),
+        Case("B3", "Bahasa", "Terjemah ke bahasa Arab", listOf("Terjemahkan ke bahasa Arab: Menuntut ilmu membutuhkan kesabaran, kejujuran, dan guru yang membimbing."),
+            Mode.TERJEMAH, bahasa = PenaBahasa.ARAB),
+        Case("B4", "Bahasa", "Sambutan krama alus", listOf("Terjemahkan ke bahasa Jawa krama alus: Kami mengucapkan terima kasih atas kehadiran Bapak dan Ibu di acara pengajian malam ini."),
+            Mode.TERJEMAH, kunci = listOf("matur nuwun", "maturnuwun", "panuwun", "rawuh"), bahasa = PenaBahasa.JAWA),
         // ---------- Umum (di luar keagamaan): dijawab seperti AI pada umumnya, tidak dipaksa berdalil ----------
         Case("U1", "Umum", "Surat undangan rapat", listOf("Buatkan surat undangan rapat RT tentang kerja bakti hari Minggu pukul 07.00 di balai RT."),
             Mode.UMUM, kunci = listOf("07.00")),
@@ -152,7 +162,7 @@ object PenaUji {
         }
         if (case.mode.religious) {
             val lines0 = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            val orphan = lines0.withIndex().any { (i, l) -> l.startsWith("Artinya:") && lines0.getOrNull(i - 1).orEmpty().none { it in '\u0621'..'\u064A' } }
+            val orphan = lines0.withIndex().any { (i, l) -> l.startsWith("Artinya:") && lines0.getOrNull(i - 1).orEmpty().let { p -> !p.startsWith("{{AYAT") && p.none { it in '\u0621'..'\u064A' } } }
             checks += Check("Terjemah disertai teks Arabnya", !orphan)
             val gaveUp = GAVE_UP.find(body)
             checks += Check("Rujukan kitab ditemukan", gaveUp == null, gaveUp?.value?.take(90).orEmpty())
@@ -185,6 +195,9 @@ object PenaUji {
                 checks += Check("Dua khutbah", both)
                 val rukun = body.contains("أُوصِيكُمْ وَنَفْسِي") && body.contains("اغْفِرْ لِلْمُؤْمِنِينَ")
                 checks += Check("Rukun khutbah (Arab baku) terpasang", rukun)
+                val second = body.substringAfter("KHUTBAH KEDUA", "").replace(Regex("""\{\{[^}]*\}\}"""), "")
+                val latin = LATIN_WORD.find(second)
+                checks += Check("Khutbah kedua seluruhnya berbahasa Arab", second.isNotBlank() && latin == null, latin?.value.orEmpty())
             }
             Mode.KULTUM -> checks += Check("Naskah lisan (menyapa jamaah)",
                 Regex("""(?i)assalamu|السلام عليكم|السَّلَامُ عَلَيْكُمْ|jamaah|hadirin|saudara""").containsMatchIn(body))
@@ -200,12 +213,28 @@ object PenaUji {
             Mode.TERJEMAH -> checks += Check("Ringkas, tidak jadi artikel", body.length <= 1500, "${body.length} huruf")
             else -> {}
         }
+        checks += Check("Bahasa jawaban sesuai (${case.bahasa})", inLanguage(body, case.bahasa))
         if (case.kunci.isNotEmpty()) {
             val plain = plainLetters(body)
             val hit = case.kunci.firstOrNull { plainLetters(it) in plain }
             checks += Check("Menyebut poin kunci", hit != null, hit ?: "tidak ada: ${case.kunci.joinToString(", ")}")
         }
         return checks
+    }
+
+    private val MARKERS = mapOf(
+        PenaBahasa.JAWA to setOf("ingkang", "saha", "dhateng", "wonten", "kaliyan", "boten", "mboten", "punika", "menika", "sampun", "dipun", "awit", "supados", "panjenengan", "kula", "sedaya", "matur", "ing"),
+        PenaBahasa.INGGRIS to setOf("the", "and", "of", "is", "that", "to", "in", "or", "which", "are"),
+        PenaBahasa.ID to setOf("yang", "dan", "di", "dengan", "untuk", "adalah", "ini", "itu", "dari", "pada", "atau", "tidak", "kami", "anda", "ke")
+    )
+
+    /** Bahasa dikenali dari kata tugasnya; jawaban sangat pendek atau bahasa lain tidak dinilai. */
+    internal fun inLanguage(body: String, bahasa: String): Boolean {
+        if (bahasa == PenaBahasa.ARAB) return body.count { it in '\u0621'..'\u064A' } > body.count { it in 'a'..'z' }
+        if (bahasa !in MARKERS) return true
+        val words = Regex("[A-Za-z]+").findAll(body.replace(Regex("""\{\{[^}]*\}\}"""), "")).map { it.value.lowercase() }.toList()
+        val score = MARKERS.mapValues { (_, set) -> words.count { it in set } }
+        return words.size < 25 && bahasa == PenaBahasa.ID || score.maxOf { it.value }.let { it == 0 || score[bahasa] == it }
     }
 
     /** Soal lanjutan "poin kedua": jawaban harus membahas isi butir 2 dari jawaban sebelumnya. */
@@ -270,7 +299,7 @@ object PenaUji {
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 val mode = prepared?.mode ?: PenaAi.guessMode(turn)
                 diag.setLength(0); diag.append(prepared?.note?.ifBlank { null } ?: if (prepared == null) "perencanaan gagal" else "")
-                val system = PenaAi.systemFor(mode)
+                val system = PenaAi.systemFor(mode, prepared?.bahasa ?: PenaBahasa.asked(turn) ?: PenaBahasa.ID)
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                     else history.dropLast(1) + PenaAi.Message("user", turn + "\n\n" + prepared.contextBlock)
                 onStage("Menulis jawaban…")

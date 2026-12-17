@@ -40,7 +40,7 @@ object PenaAiSources {
         File(File(context.cacheDir, "pena_ai_sumber").apply { mkdirs() }, key.replace(Regex("[^A-Za-z0-9._-]"), "_"))
 
     /** GET teks; disimpan di memori + berkas (mushaf & tafsir tidak berubah, jadi bisa dibaca offline). */
-    private suspend fun get(context: Context, urls: List<String>, cacheKey: String?, persist: Boolean = true): String =
+    private suspend fun get(context: Context, urls: List<String>, cacheKey: String?, persist: Boolean = true, accept: (String) -> Boolean = { true }): String =
         withContext(Dispatchers.IO) {
             cacheKey?.let { k ->
                 memory[k]?.let { return@withContext it }
@@ -55,6 +55,8 @@ object PenaAiSources {
                 try {
                     val body = if (turath) { TurathPace.await(); turathGate.withPermit { fetchOnce(u) } } else fetchOnce(u)
                     if (turath) TurathPace.record(body.first, body.third, attempt)
+                    // Halaman lain yang dikirim sebagai pengganti data (mis. pemeriksaan peramban) tidak disimpan dan tidak dicoba ulang
+                    if (body.first in 200..299 && !accept(body.second)) throw NotData()
                     if (body.first in 200..299) {
                         cacheKey?.let { k ->
                             memory[k] = body.second
@@ -66,11 +68,14 @@ object PenaAiSources {
                     retry = body.first == 429 || body.first >= 500
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: TurathBusy) { throw e }
+                catch (e: NotData) { throw e }
                 catch (e: Exception) { last = e; retry = e is java.net.SocketTimeoutException || e is java.io.IOException }
                 if (!retry) break
             }
             throw last ?: Exception("Sumber tidak tersedia")
         }
+
+    internal class NotData : Exception("Situs tidak mengirim data")
 
     /** Turath sedang beristirahat karena terus menolak permintaan; tidak perlu dicoba ulang sekarang. */
     internal class TurathBusy : Exception("Turath sedang membatasi permintaan")
@@ -265,7 +270,8 @@ object PenaAiSources {
 
     // ---------- Penanda {{AYAT s:a}} ----------
 
-    val AYAT_TAG = Regex("""\{\{\s*AYAT\s+([0-9:\s.-]+?)\s*\}\}""", RegexOption.IGNORE_CASE)
+    /** "ARAB" = teks Arab dan rujukan tanpa terjemah Kemenag; "TEKS" = teks Arab saja (khutbah kedua). */
+    val AYAT_TAG = Regex("""\{\{\s*AYAT\s+([0-9:\s.-]+?)\s*(ARAB|TEKS)?\s*\}\}""", RegexOption.IGNORE_CASE)
 
     fun refsIn(text: String): List<Ref> = AYAT_TAG.findAll(text).mapNotNull { parseRef(it.groupValues[1]) }.distinctBy { it.key }.toList()
 
@@ -273,7 +279,11 @@ object PenaAiSources {
     fun expand(text: String): String = spaceQuotationParagraphs(onOwnLines(AYAT_TAG.replace(previewNukil(PenaKhutbah.expand(text))) { m ->
         val ref = parseRef(m.groupValues[1]) ?: return@replace "(rujukan ayat tidak valid: ${m.groupValues[1].trim()})"
         val v = cachedVerse(ref) ?: return@replace "⏳ Memuat ${ref.label} dari mushaf…"
-        "$BLOCK_START${v.arabic}\n${v.translation}\n(${ref.label})$BLOCK_END"
+        when (m.groupValues[2].uppercase()) {
+            "TEKS" -> "$BLOCK_START${v.arabic}$BLOCK_END"
+            "ARAB" -> "$BLOCK_START${v.arabic}\n(${ref.label})$BLOCK_END"
+            else -> "$BLOCK_START${v.arabic}\n${v.translation}\n(${ref.label})$BLOCK_END"
+        }
     }))
 
     /** Satu baris kosong pada peralihan aksara di badan jawaban; metadata sumber tetap utuh. */
@@ -641,7 +651,7 @@ object PenaAiSources {
         val closed = UNCLOSED_TAG.replace(cleaned, "")
         // Sisa "}}" yatim dan "Artinya:" di bawah ayat (terjemah Kemenag sudah dipasang aplikasi) dibuang
         val tidy = Regex("""\{\{[^{}\n]*\}\}|\}\}""").replace(closed) { if (it.value.startsWith("{{")) it.value else "" }
-            .replace(Regex("""(\{\{\s*AYAT[^}]*\}\})[ \t]*\n\s*Artinya:[^\n]*"""), "$1")
+            .replace(Regex("""(\{\{\s*AYAT[0-9:\s.-]*\}\})[ \t]*\n\s*Artinya:[^\n]*"""), "$1")
         return NukilResult(onOwnLines(tidy).replace(Regex("\n{3,}"), "\n\n"), unresolved)
     }
 
@@ -783,7 +793,7 @@ object PenaAiSources {
     }
 
     /** Umpan artikel (PISS-KTB): disimpan di cache seperti hasil pencarian. */
-    internal suspend fun fetchFeed(context: Context, url: String, key: String): String = get(context, listOf(url), key)
+    internal suspend fun fetchFeed(context: Context, url: String, key: String, accept: (String) -> Boolean = { true }): String = get(context, listOf(url), key, accept = accept)
 
     /** Cari halaman kitab yang memuat [quote] (ibarat yang dikutip sebuah artikel). Null bila tidak ada di kitab yang boleh dipakai. */
     suspend fun traceQuote(context: Context, quote: String): KitabHit? {

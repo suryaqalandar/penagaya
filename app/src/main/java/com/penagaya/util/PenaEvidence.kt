@@ -126,7 +126,7 @@ internal object PenaEvidence {
         if (!needsEvidence(body)) return body to emptyList()
         val pages = linkedMapOf<String, Page>()
         prepared?.labeled?.forEach { (id, s) -> pages[id] = Page(s.citation, s.text) }
-        prepared?.piss?.forEachIndexed { i, a -> pages["P${i + 1}"] = Page("Bahtsul masail PISS-KTB: ${a.title}", a.text) }
+        prepared?.piss?.forEachIndexed { i, a -> pages["P${i + 1}"] = Page(a.heading, a.text) }
         PenaAiSources.refsIn(body).forEach { ref -> PenaAiSources.cachedVerse(ref)?.let {
             pages[ref.key] = Page(ref.label, it.arabic + "\n" + it.translation)
         } }

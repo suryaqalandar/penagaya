@@ -191,9 +191,9 @@ class PenaAiScreenshotTest {
 
     @Test fun halamanUjiMutu() {
         isi(); tampilkan(); bukaPanel(); munculkanUji(); rule.onNodeWithText("Uji mutu").performClick(); tunggu()
-        rule.onNodeWithText("Mulai uji (37 soal)").assertIsDisplayed(); simpan("17_uji")
+        rule.onNodeWithText("Mulai uji (41 soal)").assertIsDisplayed(); simpan("17_uji")
         kembaliDialog()
-        rule.onAllNodesWithText("Mulai uji (37 soal)").assertCountEquals(0)
+        rule.onAllNodesWithText("Mulai uji (41 soal)").assertCountEquals(0)
     }
 
     @Test fun halamanTafsir() {

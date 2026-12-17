@@ -8087,19 +8087,25 @@ fun NoteFullScreenInterface(
                                                 try {
                                                     val P = com.penagaya.util.PenaAi
                                                     // Dalil dari mushaf & kitab mu'tabar (kecuali Rapikan Teks)
-                                                    val prepared = if (mode == NoteAiMode.RAPIKAN_TEKS) null
-                                                    else runCatching { P.prepare(context, key, inputPrompt) { penaStage = it } }.getOrNull()
-                                                    val prompt = com.penagaya.util.AiHelper.notePrompt(inputPrompt, mode) +
-                                                        (if (prepared == null || prepared.isEmpty) "" else "\n\n" + prepared.contextBlock)
-                                                    P.stream(context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)),
+                                                    val H = com.penagaya.util.AiHelper
+                                                    val plain = com.penagaya.util.PenaAi.Prepared("", listOf(inputPrompt), emptyList(), emptyList(), targetQaul = 0, mode = P.guessMode(inputPrompt))
+                                                    val sources = if (mode == NoteAiMode.RAPIKAN_TEKS) plain
+                                                    else runCatching { P.prepare(context, key, inputPrompt) { penaStage = it } }
+                                                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: plain
+                                                    val prepared = sources.copy(mode = H.noteMode(sources.mode, mode))
+                                                    // Satu perintah sistem sesuai jenis naskah (khutbah, kultum, artikel, …), bukan selalu artikel
+                                                    val system = P.systemFor(prepared.mode, prepared.bahasa)
+                                                    val prompt = H.noteTask(inputPrompt, mode) +
+                                                        (if (prepared.isEmpty) "" else "\n\n" + prepared.contextBlock)
+                                                    P.stream(context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)), system = system,
                                                         onProvider = { pv -> penaStage = "Menulis naskah (${pv.label})…" })
                                                         .collect { part -> sb.append(part); penaPreview = sb.toString() }
                                                     if (sb.isNotBlank()) {
                                                         val (checked, p2) = P.verifyAndRevise(
                                                             context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)), sb.toString(), prepared,
-                                                            onStage = { penaStage = it }, onText = { penaPreview = it }
+                                                            onStage = { penaStage = it }, onText = { penaPreview = it }, system = system
                                                         )
-                                                        val final = P.finalize(checked, p2 ?: com.penagaya.util.PenaAi.Prepared("", listOf(inputPrompt), emptyList(), emptyList()))
+                                                        val final = P.finalize(checked, p2 ?: prepared)
                                                         P.loadVerses(context, final)
                                                         applyAiText(com.penagaya.util.PenaAi.withoutSources(com.penagaya.util.PenaAiSources.expand(final))); penaPreview = null
                                                     } else penaError = "Pena AI tidak memberi jawaban. Coba lagi."

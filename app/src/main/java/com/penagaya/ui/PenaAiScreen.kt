@@ -214,7 +214,8 @@ fun PenaAiScreen(
                 catch (_: Exception) { null }
                 if (version != replyVersion) return@launch
                 stage = "Menulis jawaban…"
-                val system = PenaAi.systemFor(prepared?.mode ?: PenaAi.guessMode(question))
+                val system = PenaAi.systemFor(prepared?.mode ?: PenaAi.guessMode(question),
+                    prepared?.bahasa ?: com.penagaya.util.PenaBahasa.asked(question) ?: com.penagaya.util.PenaBahasa.ID)
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
                 PenaAi.stream(context, key, apiHistory, system = system, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
@@ -1128,6 +1129,7 @@ private fun openLabel(url: String) = when {
     com.penagaya.util.PenaAiNuOnline.isSearch(url) -> "Buka di peramban ↗"
     url.contains("nu.or.id") -> "Baca di NU Online ↗"
     url.contains("piss-ktb.com") -> "Baca di PISS-KTB ↗"
+    com.penagaya.util.PenaPesantren.siteOf(url) != null -> "Baca artikel ↗"
     url.contains("tafsir.app") || url.contains("quran.com") -> "Buka tafsir ↗"
     else -> "Buka kitab ↗"
 }
@@ -1142,6 +1144,7 @@ private fun siteName(url: String): String {
         host.contains("quran.com") -> "Quran.com"
         host.contains("nu.or.id") -> "NU Online"
         host.contains("piss-ktb") -> "PISS-KTB"
+        com.penagaya.util.PenaPesantren.siteOf(url) != null -> com.penagaya.util.PenaPesantren.siteOf(url)!!.name
         host.contains("waqfeya") -> "Maktabah Waqfiyyah"
         host.contains("ketabonline") -> "Jāmiʿ al-Kutub"
         host.contains("nyu.edu") -> "Arabic Collections Online"
@@ -1159,9 +1162,10 @@ internal fun SourcesCard(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val card = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-    val kitabCount = items.count { it.url?.let { u -> !u.contains("tafsir.app") && !u.contains("quran.com") && !u.contains("nu.or.id") && !u.contains("piss-ktb.com") } ?: false }
+    val kitabCount = items.count { it.url?.let { u -> !u.contains("tafsir.app") && !u.contains("quran.com") && !u.contains("nu.or.id") && !u.contains("piss-ktb.com") && com.penagaya.util.PenaPesantren.siteOf(u) == null } ?: false }
     val summary = listOfNotNull(
         items.count { it.url?.contains("piss-ktb.com") == true }.takeIf { it > 0 }?.let { "$it PISS-KTB" },
+        items.count { it.url?.let(com.penagaya.util.PenaPesantren::siteOf) != null }.takeIf { it > 0 }?.let { "$it pesantren" },
         kitabCount.takeIf { it > 0 }?.let { "$it kitab" },
         items.count { it.url?.contains("tafsir.app") == true || it.url?.contains("quran.com") == true || it.title.startsWith("Tafsir") }.takeIf { it > 0 }?.let { "$it tafsir" },
         items.count { it.url?.contains("nu.or.id") == true }.takeIf { it > 0 }?.let { "NU Online" }
