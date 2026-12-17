@@ -893,7 +893,7 @@ private fun KeySetupCard(
                                 .onSizeChanged { heights[p] = it.height }
                         ) {
                             row(p, i + 1, if (list.size < 2) null else Modifier
-                                .semantics {
+                                .semantics(mergeDescendants = true) {
                                     contentDescription = "Geser urutan ${p.label}"
                                     customActions = listOf(
                                         androidx.compose.ui.semantics.CustomAccessibilityAction("Pindah ke atas") { move(list.indexOf(p) - 1) },
