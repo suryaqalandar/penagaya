@@ -1,0 +1,29 @@
+# Aturan proyek Penagaya (untuk semua agen AI: Codex, Claude, dan lainnya)
+
+Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek.
+
+## Repositori dan cabang
+- Cabang kerja Pena AI: `feat/pena-ai`. Push langsung ke `main` diblokir; pemilik menggabungkan PR sendiri.
+- Ambil versi terbaru (`git pull`) sebelum mulai, karena lebih dari satu agen bekerja di proyek ini.
+- APK uji: `gh workflow run android-build.yml --ref <cabang> -f build_type=release-uji`.
+  JANGAN menjalankan `build_type=release` atau `both` dari cabang (merusak rilis).
+- Rilis versi baru hanya setelah pemilik setuju.
+
+## Larangan tetap
+- Jangan membuat kode presensi otomatis dalam bentuk apa pun. Pena AI tidak boleh mengaku bisa presensi.
+- Jangan pernah meminta atau menyimpan kata sandi pengguna.
+
+## Aturan isi keagamaan Pena AI
+- Wajib menyertakan teks Arab dalil dari sumber kredibel dan menukil qaul ulama (fikih, akidah, akhlak, tafsir), bukan hanya Al-Qur'an dan hadis.
+- Ayat tidak boleh dinisbatkan sebagai perkataan ulama.
+- Dilarang memakai Ibnu Taimiyyah, Ibnu Qayyim, al-Albani, Bin Baz, dan semua yang terafiliasi Wahabi (termasuk untuk derajat hadis).
+- Jangan pakai tanda ⚠️.
+
+## Prinsip alur jawaban (jangan dilanggar saat mengoptimalkan)
+- Jawaban TIDAK BOLEH diganti seluruhnya dengan penolakan hanya karena pemeriksaan gagal, lambat, atau tidak yakin.
+  Tampilkan jawabannya dan beri catatan yang jujur (lihat `RULING_NOTE`, `UNCHECKED_NOTE`, `SKIPPED_NOTE`).
+- Kutipan Arab yang tidak ditemukan di sumber dibuang. Kutipan yang BELUM SEMPAT dinilai dibiarkan; jangan dibuang.
+- Prosa penjelasan jangan disembunyikan; yang boleh ditahan hanya kutipan Arab, penanda nukilan, dan pengantarnya.
+- Setiap langkah pemeriksaan wajib punya batas waktu; jangan ada penantian tanpa batas (pernah membuat jawaban 15 menit).
+- Pengecualian di `PenaEvidence`: hadis dari Shahih al-Bukhari/Muslim dan klaim ijmak yang dinukil teks Arabnya tidak diberi keterangan "belum dapat dipastikan".
+- Uji mutu (Pena AI → Uji mutu) adalah ukuran utama. Perubahan yang menurunkan nilainya harus dibatalkan.

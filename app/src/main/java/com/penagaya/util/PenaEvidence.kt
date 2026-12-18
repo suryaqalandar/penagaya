@@ -91,6 +91,8 @@ internal object PenaEvidence {
     }
 
 
+    private val SAHIHAIN = Regex("صحيح البخاري|صحيح مسلم")
+
     private suspend fun inspect(context: Context, keys: PenaAi.Keys, body: String, pages: Map<String, Page>): List<Finding> {
         val evidence = JSONObject()
         pages.forEach { (id, page) -> evidence.put(id, JSONObject().put("sumber", page.label).put("halaman", contextFor(page.text, body))) }
@@ -128,7 +130,12 @@ internal object PenaEvidence {
         body.lines().flatMap { it.split(Regex("""(?<=[.!?])\s+""")) }.map(String::trim)
             .filter { isProse(it) && needsEvidence(it) && covered.none { c -> it.contains(c) || c.contains(it) } }
             .forEach { issues += assess(it, "kurang", null, "", "")!! }
-        return issues
+        val proven = quotesConsensus(body)
+        // "hadis sahih" tidak diberi keterangan bila hadisnya memang dibaca dari Shahih al-Bukhari atau Muslim;
+        // klaim ijmak tidak diberi keterangan bila pernyataan ijmaknya sudah dinukil di jawaban
+        val sahih = pages.values.any { SAHIHAIN.containsMatchIn(it.label) }
+        return issues.filterNot { sahih && attribution.containsMatchIn(it.claim) && !consensus.containsMatchIn(it.claim) }
+            .filterNot { proven && consensus.containsMatchIn(it.claim) && !attribution.containsMatchIn(it.claim) }
     }
 
     internal fun retryQueries(findings: List<Finding>): List<String> =

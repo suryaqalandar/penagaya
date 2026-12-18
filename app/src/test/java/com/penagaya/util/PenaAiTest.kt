@@ -57,6 +57,15 @@ class PenaAiTest {
         assertTrue(!PenaAi.matchesArticle("Hukum bersin saat salat", article))
     }
 
+    @Test fun jawabanTetapTampilWalauPemeriksaanBelumSelesai() {
+        val raw = "Hukumnya wajib menurut ulama Syafi'iyah.\n\nImam an-Nawawi menjelaskan:\nويجب قضاء الفائتة على الفور\n(المجموع، ج ٣، ص ٦٩)\nArtinya: Wajib mengqadha segera.\n\n{{AYAT 2:43}}\n\nPenutupnya, segeralah bertobat."
+        val out = PenaAi.withoutUncheckedQuotes(raw)
+        assertTrue(out, "Hukumnya wajib menurut ulama" in out && "{{AYAT 2:43}}" in out && "segeralah bertobat" in out)
+        assertTrue(out, "ويجب" !in out && "Artinya" !in out && "المجموع" !in out && "menjelaskan:" !in out)
+        // Pratinjau saat menulis: penjelasan biasa tampil, kutipan dan pengantarnya ditahan
+        assertEquals("Menurut ulama, hukumnya wajib.", PenaAi.prosePreview("Menurut ulama, hukumnya wajib.\n\nImam an-Nawawi menjelaskan:\n\nويجب\n\nLanjut"))
+    }
+
     @Test fun sapaanMurniDijawabLokal() {
         assertTrue(PenaAi.simpleGreeting("  Assalamu’alaikum! ")!!.startsWith("Waalaikumsalam"))
         assertEquals(null, PenaAi.simpleGreeting("Assalamualaikum, bagaimana hukum mengucapkan selamat Natal?"))

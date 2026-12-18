@@ -49,6 +49,10 @@ class PenaNukilanTest {
         assertTrue(!PenaNukilan.rulingSupported(org.json.JSONObject(), mapOf("N1" to snippet)))
     }
 
+    @Test fun keteranganHadisShahihainTetapDikecualikan() {
+        assertTrue(PenaEvidence.quotesConsensus("Ulama sepakat.\nصَدَقَةٌ وَدُعَاءٌ بِالْإِجْمَاعِ"))
+    }
+
     @Test fun nukilanMelencengDibuangBesertaPengantarnya() {
         val b = N.blocks(text)
         assertEquals(2, b.size)

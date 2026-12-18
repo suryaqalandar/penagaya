@@ -164,13 +164,14 @@ object PenaAi {
     internal fun prosePreview(text: String, complete: Boolean = false): String {
         val paragraphs = text.split(Regex("\r?\n[ \t]*\r?\n"))
         val finished = if (complete) paragraphs else paragraphs.dropLast(1)
+        // Yang ditahan hanya kutipan dan pengantarnya; penjelasan biasa langsung tampil agar jawaban terasa cepat
         return finished.filterNot { block ->
-            draftCitation.containsMatchIn(block) || block.contains("{{") || PenaEvidence.needsEvidence(block)
+            draftCitation.containsMatchIn(block) || block.contains("{{") || block.trimEnd().endsWith(":")
         }.joinToString("\n\n").trim()
     }
 
     private val draftCitation = Regex(
-        """(?i)[\u0600-\u06FF«»"“”]|https?://|\b(?:ayat|kitab|ulama|imam|syaikh|syekh|menurut|mengutip|hadis|hadits|riwayat|sabda|firman|ijmak|artinya|juz|halaman|dalil|hlm|qs|hr)\b"""
+        """(?i)[\u0600-\u06FF«»]|https?://|^\s*artinya:|\b(?:juz|hlm|halaman)\b"""
     )
 
     internal fun reuseEvidence(question: String, previous: Prepared): Prepared? {
@@ -1227,6 +1228,25 @@ object PenaAi {
         return terms.size in 2..5 && title.containsAll(terms)
     }
 
+    internal const val RULING_NOTE = "Catatan: kesimpulan hukum ini belum seluruhnya dapat dicocokkan dengan petikan rujukan yang diperiksa. Untuk keputusan praktis, pastikan kepada kiai atau lembaga bahtsul masail setempat."
+
+    /** Kutipan Arab dan penanda nukilan yang belum dicocokkan ke kitab dibuang beserta terjemah dan rujukannya; prosa dan ayat tetap. */
+    internal fun withoutUncheckedQuotes(text: String): String {
+        val out = mutableListOf<String>()
+        var drop = false
+        for (line in text.lines()) {
+            val t = line.trim()
+            val arabic = t.count { it in '\u0600'..'\u06FF' } * 2 > t.count { it.isLetter() } && t.any { it in '\u0621'..'\u064A' }
+            val nukil = t.startsWith("{{") && !t.startsWith("{{AYAT")
+            if (arabic || nukil) { drop = true; continue }
+            if (drop && (t.startsWith("Artinya:") || (t.startsWith("(") && t.endsWith(")")))) continue
+            if (t.isNotEmpty()) drop = false
+            out += line
+        }
+        // Pengantar "… menjelaskan:" yang kini tanpa kutipan dirapikan
+        return PenaNukilan.dropEmptyAttribution(out.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim())
+    }
+
     private const val NO_RULING = "Rujukan yang berhasil saya periksa belum cukup untuk memastikan hukum pada kasus ini. Untuk keputusan praktis, tanyakan kepada kiai atau lembaga bahtsul masail setempat."
 
     internal fun researchLimitation(prepared: Prepared?): String? =
@@ -1731,15 +1751,14 @@ object PenaAi {
         val until = android.os.SystemClock.elapsedRealtime() + CHECK_BUDGET
         val skipped = java.util.concurrent.CopyOnWriteArrayList<String>()
         lastSkipped = skipped
-        val fallback = if (prepared?.fiqh == true && prepared.mode == Mode.JAWAB) NO_RULING else if (prepared?.mode?.religious != false) {
-            (prosePreview(rawAnswer, complete = true) + "\n\n" + UNCHECKED_NOTE).trim()
-        } else rawAnswer
+        // Pemeriksaan sumber tidak selesai: jawaban tetap ditampilkan, hanya kutipan Arab yang belum dicocokkan yang ditahan
+        val fallback = if (prepared?.mode?.religious != false) (withoutUncheckedQuotes(rawAnswer) + "\n\n" + UNCHECKED_NOTE).trim() else rawAnswer
         val (answer, sources) = timed(until, skipped, "pencocokan sumber", fallback to null) {
             verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText, system)
         }
-        if ("pencocokan sumber" in skipped || (sources == null && prepared?.fiqh == true && prepared.mode == Mode.JAWAB)) {
-            return@coroutineScope fallback to null
-        }
+        if ("pencocokan sumber" in skipped) return@coroutineScope fallback to null
+        // Pencocokan gagal di tengah jalan: verifyQuotesAndRevise sudah menahan kutipan dan memberi catatan
+        if (sources == null && prepared != null && prepared.mode.religious) return@coroutineScope answer to null
         val bahasa = prepared?.bahasa ?: PenaBahasa.ID
         val whole = if (prepared?.mode == Mode.KHUTBAH) PenaKhutbah.complete(answer, PenaKhutbah.isIdKhutbah(prepared.sourceTexts.firstOrNull().orEmpty())) else answer
         val arabicAnswer = PenaBahasa.arabicScript(bahasa)
@@ -1756,15 +1775,11 @@ object PenaAi {
         onStage("Memeriksa ketepatan nukilan…")
         // Pemeriksaan klaim (ijmak, nisbat) berjalan bersamaan dengan pemeriksaan nukilan, tidak mengantre sesudahnya
         val claims = if (bahasa == PenaBahasa.ID) async { timed(until, skipped, "klaim", null as PenaEvidence.Found?) { PenaEvidence.collect(context, keys, repaired, sources, onStage) } } else null
-        val checked = timed(until, skipped, "ketepatan nukilan", PenaNukilan.Check(
-            prosePreview(repaired, complete = true), rulingSupported = false
-        )) {
+        val checked = timed(until, skipped, "ketepatan nukilan", PenaNukilan.Check(repaired, rulingSupported = false)) {
             PenaNukilan.check(context, keys, repaired, sources)
         }
-        if (ruling && !checked.rulingSupported) {
-            claims?.cancel()
-            return@coroutineScope NO_RULING to null
-        }
+        // Kesimpulan hukum yang belum terbukti oleh petikan sumber tidak disembunyikan, tetapi diberi catatan yang jelas
+        val rulingNote = if (ruling && !checked.rulingSupported) "\n\n$RULING_NOTE" else ""
         var clean = if (ruling || arabicAnswer || "ketepatan nukilan" in skipped) checked.text else {
             timed(until, skipped, "nukilan tambahan", checked.text) {
                 addMissingQaul(context, keys, checked.text, sources, onStage, checked.rejected)
@@ -1783,7 +1798,7 @@ object PenaAi {
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
-        val note = if ("ketepatan nukilan" in skipped && sources?.mode?.religious == true) "\n\n$SKIPPED_NOTE" else ""
+        val note = (if ("ketepatan nukilan" in skipped && sources?.mode?.religious == true) "\n\n$SKIPPED_NOTE" else "").let { if (it.isEmpty()) rulingNote else it }
         val found = claims?.await()
         if (found == null) return@coroutineScope clean + note to sources
         PenaEvidence.apply(clean, found) + note to sources.withKitab(found.added)

@@ -215,6 +215,7 @@ fun PenaAiScreen(
             var prepared: PenaAi.Prepared? = null
             var checkedAnswer = false
             var previewsNeedChecking = true
+            var limited = false
             val start = android.os.SystemClock.elapsedRealtime()
             var sourceStart: Long? = null
             var writingStart: Long? = null
@@ -264,13 +265,9 @@ fun PenaAiScreen(
                 }
                 if (version != replyVersion) return@launch
                 val mode = prepared?.mode ?: PenaAi.guessMode(question)
-                PenaAi.researchLimitation(prepared)?.let { limitation ->
-                    sb.append(limitation)
-                    prepared = null
-                    checkedAnswer = true
-                    return@launch
-                }
-                val holdRuling = mode.religious && (prepared?.fiqh == true || PenaAi.asksForRuling(question))
+                // Sumber tipis tidak membuat jawaban ditolak: Pena AI tetap menjawab dengan aturan tanpa nukilan karangan,
+                // lalu catatan di akhir jawaban menjelaskan keterbatasannya
+                limited = PenaAi.researchLimitation(prepared) != null
                 previewsNeedChecking = mode.religious
                 writingStart = android.os.SystemClock.elapsedRealtime()
                 stage = "Menulis jawaban…"
@@ -281,7 +278,6 @@ fun PenaAiScreen(
                 PenaAi.stream(context, key, apiHistory, system = system, quick = !mode.religious, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
                     if (version != replyVersion) return@collect
                     sb.append(part)
-                    if (holdRuling) return@collect
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (messages[idx].text.isEmpty() || now - lastRender >= 80L) {
                         lastRender = now
@@ -316,8 +312,8 @@ fun PenaAiScreen(
                         messages.removeAt(idx)
                         previousEvidence = null
                     } else {
-                        val final = if (checkedAnswer) PenaAi.finalize(draft, prepared)
-                        else "Draf belum selesai diperiksa.\n\n" + draft
+                        val final = (if (checkedAnswer) PenaAi.finalize(draft, prepared)
+                        else "Draf belum selesai diperiksa.\n\n" + draft).let { if (limited && checkedAnswer && PenaAi.RULING_NOTE !in it) it + "\n\n" + PenaAi.RULING_NOTE else it }
                         publish(final)
                         previousEvidence = if (checkedAnswer) prepared?.let { final to it } else null
                         scope.launch { PenaAi.loadVerses(context, final); versesTick++ }

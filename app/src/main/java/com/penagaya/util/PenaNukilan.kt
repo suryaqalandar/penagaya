@@ -187,18 +187,20 @@ internal object PenaNukilan {
             if (index in examples) {
                 val expanded = examples[index]
                 val meaning = verdict?.meaning.orEmpty().trim()
-                if (verdict?.status != "konteks_dilengkapi" || expanded == null ||
+                if (verdict == null) return@mapNotNull null // belum dinilai: dibiarkan apa adanya
+                if (verdict.status != "konteks_dilengkapi" || expanded == null ||
                     (!PenaBahasa.arabicScript(p.bahasa) && (!validMeaning(meaning) || meaning == block.meaning.trim()))
                 ) return@mapNotNull drop
                 return@mapNotNull verdict.copy(meaning = meaning, expanded = expanded)
             }
             when (verdict?.status) {
-                "tepat" -> if (!PenaBahasa.arabicScript(p.bahasa) && !validMeaning(block.meaning)) drop else null
+                // Belum dinilai (pemeriksa gagal atau melewatkan baris): dibiarkan, bukan dibuang
+                null, "tepat" -> null
                 "salah_nisbat" -> verdict.takeIf { block.intro != null && it.intro.trim().length in 10..420 &&
                     it.intro.none { c -> c in '\u0600'..'\u06FF' } && "{{" !in it.intro } ?: drop
                 "salah_terjemah" -> verdict.takeIf { validMeaning(it.meaning) && block.meaning.isNotBlank() } ?: drop
                 else -> drop
-            }
+            }.takeIf { verdict != null || it == null }
         } + invalid
         val off = usable.filter { it.status == "melenceng" }
         val (fixed, corrected) = applyFixes(apply(text, all, usable), if (skip == null) fixes(raw) else emptyList())
