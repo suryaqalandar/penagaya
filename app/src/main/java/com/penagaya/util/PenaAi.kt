@@ -1760,10 +1760,13 @@ object PenaAi {
             first.needed, first.verses, prepared?.bahasa ?: PenaBahasa.ID) + if (first.duplicate) "\nHapus rujukan manual yang mengulang sumber penanda." else "" +
             if (first.structure.isNotEmpty()) "\nNaskah khutbah belum lengkap. Tulis naskah UTUH dari judul sampai selesai, termasuk yang belum ada: ${first.structure.joinToString(", ")}." else ""
         val draft = StringBuilder()
+        // Tulis ulang paling lama satu menit; lewat itu draf pertama yang sudah diperiksa dipakai
         val streamed = try {
-            stream(context, keys, history + Message("model", rawAnswer) + Message("user", instruction), system = system)
-                .collect { draft.append(it); onText(draft.toString()) }
-            true
+            kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+                stream(context, keys, history + Message("model", rawAnswer) + Message("user", instruction), system = system)
+                    .collect { draft.append(it); onText(draft.toString()) }
+                true
+            } ?: false
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         if (!streamed || draft.length < rawAnswer.length / 3) return settle(first, prepared)
         onStage("Memeriksa ulang jawaban…")
