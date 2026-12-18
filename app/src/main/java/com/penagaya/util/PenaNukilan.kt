@@ -199,7 +199,7 @@ internal object PenaNukilan {
                 "salah_nisbat" -> verdict.takeIf { block.intro != null && it.intro.trim().length in 10..420 &&
                     it.intro.none { c -> c in '\u0600'..'\u06FF' } && "{{" !in it.intro } ?: drop
                 "salah_terjemah" -> verdict.takeIf { validMeaning(it.meaning) && block.meaning.isNotBlank() } ?: drop
-                else -> drop
+                else -> null // status lain (mis. belum_pasti): dibiarkan, bukan dibuang
             }.takeIf { verdict != null || it == null }
         } + invalid
         val off = usable.filter { it.status == "melenceng" }
