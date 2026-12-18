@@ -181,6 +181,7 @@ dependencies {
     // Ekspor Word
 
     implementation(libs.gson)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(libs.androidx.datastore.preferences)
 
     // Tes unit + tangkapan layar (Robolectric + Compose test)

@@ -46,7 +46,7 @@ enum class PenaPanjang(val label: String, val note: String) {
 
     /** Jawaban panjang memerlukan bahan yang lebih banyak dan beragam. */
     val planNote: String get() = if (this == PANJANG || this == MENDALAM)
-        "\n\n(Jawaban akan ditulis panjang dan mendalam: isi setiap daftar sumber sampai batas maksimalnya, dengan kitab dan sudut bahasan yang beragam, termasuk mazhab lain bila relevan.)" else ""
+        "\n\n(Jawaban akan ditulis panjang dan mendalam: utamakan sumber yang tepat dan cukup untuk setiap sudut bahasan penting, termasuk mazhab lain bila relevan.)" else ""
 
     companion object {
         private const val PREFS = "pena_ui_prefs"

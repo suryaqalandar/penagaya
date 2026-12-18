@@ -10,12 +10,20 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
@@ -53,7 +61,7 @@ object PenaAiSources {
                 var retry = false
                 val turath = u.startsWith(TURATH_API)
                 try {
-                    val body = if (turath) { TurathPace.await(); turathGate.withPermit { fetchOnce(u) } } else fetchOnce(u)
+                    val body = if (turath) { turathGate.withPermit { TurathPace.await(); fetchOnce(u) } } else fetchOnce(u)
                     if (turath) TurathPace.record(body.first, body.third, attempt)
                     // Halaman lain yang dikirim sebagai pengganti data (mis. pemeriksaan peramban) tidak disimpan dan tidak dicoba ulang
                     if (body.first in 200..299 && !accept(body.second)) throw NotData()
@@ -158,16 +166,32 @@ object PenaAiSources {
         fun summary() = "Turath: ${sent.get()} permintaan, ${refused.get()} ditolak" + (if (askedPause > 0) " (diminta jeda $askedPause dtk)" else "")
     }
 
-    private fun fetchOnce(u: String): Triple<Int, String, Int?> {
-        val c = (URL(u).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 8_000; readTimeout = 12_000
-            setRequestProperty("User-Agent", "Penagaya-PenaAI")
-        }
-        return try {
-            val code = c.responseCode
-            Triple(code, if (code in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).readText() else "",
-                c.getHeaderField("Retry-After")?.trim()?.toIntOrNull())
-        } finally { c.disconnect() }
+    private val sourceClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private suspend fun fetchOnce(url: String): Triple<Int, String, Int?> = suspendCancellableCoroutine { result ->
+        val request = Request.Builder().url(url).header("User-Agent", "Penagaya-PenaAI").build()
+        val call = sourceClient.newCall(request)
+        result.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = result.resumeWithException(e)
+
+            override fun onResponse(call: Call, response: Response) {
+                val value = try {
+                    response.use {
+                        Triple(it.code, if (it.isSuccessful) it.body?.string().orEmpty() else "",
+                            it.header("Retry-After")?.trim()?.toIntOrNull())
+                    }
+                } catch (e: IOException) {
+                    result.resumeWithException(e)
+                    return
+                }
+                result.resume(value)
+            }
+        })
     }
 
     // ---------- Mushaf ----------
@@ -1011,30 +1035,52 @@ object PenaAiSources {
     // ---------- Pengenal ayat Al-Qur'an (agar ayat tidak dinisbatkan sebagai perkataan ulama) ----------
 
     @Volatile private var quranIndex: List<Triple<Int, Int, String>>? = null
+    private val quranIndexLock = Mutex()
+    private var quranIndexRetryAt = 0L
 
-    /** Seluruh ayat (ejaan imla'i) yang dinormalkan; diunduh sekali lalu disimpan di HP. */
-    private suspend fun quranIndex(context: Context): List<Triple<Int, Int, String>> {
+    private suspend fun quranIndex(context: Context): List<Triple<Int, Int, String>>? {
         quranIndex?.let { return it }
-        val key = "quran_simple_all"
-        val raw = get(context, listOf(
-            "https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ara-quransimple.min.json",
-            "https://raw.githubusercontent.com/fawazahmed0/quran-api/1/editions/ara-quransimple.min.json"
-        ), key)
-        memory.remove(key) // teks mentah tidak perlu disimpan di memori
-        val arr = JSONObject(raw).getJSONArray("quran")
-        val list = (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            Triple(o.getInt("chapter"), o.getInt("verse"), wordKey(o.getString("text")))
+        return quranIndexLock.withLock {
+            quranIndex?.let { return@withLock it }
+            if (android.os.SystemClock.elapsedRealtime() < quranIndexRetryAt) return@withLock null
+            val key = "quran_simple_all"
+            val index = try {
+                val raw = get(context, listOf(
+                    "https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ara-quransimple.min.json",
+                    "https://raw.githubusercontent.com/fawazahmed0/quran-api/1/editions/ara-quransimple.min.json"
+                ), key)
+                memory.remove(key)
+                withContext(Dispatchers.Default) {
+                    val arr = JSONObject(raw).getJSONArray("quran")
+                    if (arr.length() != 6236) throw org.json.JSONException("Indeks ayat tidak lengkap")
+                    List(arr.length()) { i ->
+                        val o = arr.getJSONObject(i)
+                        Triple(o.getInt("chapter"), o.getInt("verse"), wordKey(o.getString("text")))
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                quranIndexRetryAt = android.os.SystemClock.elapsedRealtime() + 60_000L
+                if (e is org.json.JSONException) withContext(Dispatchers.IO) { cacheFile(context, key).delete() }
+                return@withLock null
+            }
+            index.also { quranIndex = it }
         }
-        quranIndex = list
-        return list
     }
 
-    /** Bila [quote] adalah (potongan) ayat Al-Qur'an, kembalikan "surah:ayat"; selain itu null. */
-    suspend fun ayahOf(context: Context, quote: String): String? {
+    internal data class AyahMatch(val ref: String?, val checked: Boolean)
+
+    internal suspend fun matchAyah(context: Context, quote: String): AyahMatch {
         val key = wordKey(quote)
-        if (key.count { it == ' ' } < 2) return null
-        val idx = runCatching { quranIndex(context) }.getOrNull() ?: return null
+        if (key.count { it == ' ' } < 2) return AyahMatch(null, true)
+        val idx = quranIndex(context) ?: return AyahMatch(null, false)
+        return AyahMatch(findAyah(idx, key), true)
+    }
+
+    suspend fun ayahOf(context: Context, quote: String): String? = matchAyah(context, quote).ref
+
+    private fun findAyah(idx: List<Triple<Int, Int, String>>, key: String): String? {
         val target = " $key "
         for ((i, v) in idx.withIndex()) {
             if (" ${v.third} ".contains(target)) return "${v.first}:${v.second}"

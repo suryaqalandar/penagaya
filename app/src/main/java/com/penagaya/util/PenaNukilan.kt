@@ -136,15 +136,26 @@ internal object PenaNukilan {
             - "melenceng": isinya membahas bab atau persoalan lain; hanya judul bab, sanad, atau pujian kitab; atau berupa potongan yang membicarakan keadaan lain sehingga maknanya menyesatkan bila dipakai di sini.
             - "salah_nisbat": isinya tepat, tetapi "pengantar" menyebut ulama atau kitab yang berbeda dari "rujukan". Tulis "pengantar" yang benar: satu kalimat berbahasa ${p.bahasa}, huruf Latin, diakhiri titik dua.
             - "salah_terjemah": isinya tepat, tetapi "artinya" bukan terjemah "teks" itu, memuat hal yang tidak tertulis di "teks", atau salah makna. Tulis "artinya" yang benar dalam bahasa ${p.bahasa}, hanya untuk "teks" yang ditampilkan.
-            Periksa berurutan: melenceng dulu, lalu salah_nisbat, lalu salah_terjemah. Bila ragu, pilih "tepat".
+            Periksa berurutan: melenceng dulu, lalu salah_nisbat, lalu salah_terjemah. Bila ragu atau konteks halaman belum cukup, beri status "belum_pasti".
             Lalu periksa "jawaban": bila ada kalimat penjelasan yang JELAS bertentangan dengan nukilan yang ditampilkan atau dengan kalimat lain di jawaban itu, masukkan ke "koreksi" dengan menyalin kalimat itu persis dan menulis gantinya yang sesuai nukilan. Kosongkan bila tidak ada.
             Balas HANYA JSON {"nukilan":[{"no":1,"status":"tepat","pengantar":"","artinya":""}],"koreksi":[{"kalimat":"","menjadi":""}]}.
         """.trimIndent()
         val raw = try {
             (PenaAi.generate(context, keys, prompt + "\n" + JSONObject().put("pertanyaan", p.sourceTexts.firstOrNull().orEmpty().take(900)).put("jawaban", PenaAi.withoutSources(text).take(9000)).put("nukilan", rows), json = true, task = PenaAi.Task.CAREFUL))
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text to gone }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" }
         val verdicts = runCatching { parse(raw) }.getOrDefault(emptyList())
-        val usable = verdicts.filter { it.no - 1 in known && it.status in setOf("melenceng", "salah_nisbat", "salah_terjemah") }
+        val byNumber = verdicts.groupBy { it.no }
+        val usable = known.mapNotNull { index ->
+            val no = index + 1
+            val verdict = byNumber[no]?.singleOrNull()
+            when (verdict?.status) {
+                "tepat" -> null
+                "melenceng" -> verdict
+                "salah_nisbat" -> verdict.takeIf { it.intro.isNotBlank() } ?: Verdict(no, "melenceng", "")
+                "salah_terjemah" -> verdict.takeIf { it.meaning.isNotBlank() } ?: Verdict(no, "melenceng", "")
+                else -> Verdict(no, "melenceng", "")
+            }
+        }
         val off = usable.filter { it.status == "melenceng" }
         val (fixed, corrected) = applyFixes(apply(text, all, usable), if (skip == null) fixes(raw) else emptyList())
         fun count(n: Int, what: String) = if (n > 0) "$n $what" else null

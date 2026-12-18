@@ -166,6 +166,7 @@ fun PenaAiScreen(
     // Hanya untuk sapaan di layar awal; tidak pernah dikirim ke AI
     val namePrefs = remember { context.getSharedPreferences(PENA_UI_PREFS, Context.MODE_PRIVATE) }
     var nickname by remember { mutableStateOf(namePrefs.getString(NICKNAME, null).orEmpty()) }
+    var previousEvidence by remember { mutableStateOf<Pair<String, PenaAi.Prepared>?>(null) }
     var stage by remember { mutableStateOf<String?>(null) } // tahap kerja saat menyiapkan dalil
     var versesTick by remember { mutableStateOf(0) } // naik saat ayat selesai dimuat dari mushaf
     var tafsirRefs by remember { mutableStateOf<List<com.penagaya.util.PenaAiSources.Ref>?>(null) }
@@ -186,6 +187,7 @@ fun PenaAiScreen(
 
     fun leaveConversation(saveDraft: Boolean) {
         replyVersion++
+        previousEvidence = null
         if (streaming != null) {
             streaming?.cancel()
             streaming = null
@@ -202,7 +204,7 @@ fun PenaAiScreen(
     fun runReply() {
         val key = keys?.takeIf { it.any } ?: return
         error = null
-        val previousAnswer = messages.lastOrNull { it.role == "model" }?.text
+        val previousAnswer = messages.asReversed().firstOrNull { it.role == "model" }?.text
         val thread = messages.toList()
         val length = panjang // pilihan saat dikirim; perubahan sesudahnya berlaku untuk jawaban berikutnya
         val version = ++replyVersion
@@ -212,7 +214,24 @@ fun PenaAiScreen(
             val sb = StringBuilder()
             var prepared: PenaAi.Prepared? = null
             var checkedAnswer = false
+            var previewsNeedChecking = true
+            val start = android.os.SystemClock.elapsedRealtime()
+            var sourceStart: Long? = null
+            var writingStart: Long? = null
+            var verificationStart: Long? = null
+            var firstVisibleMs: Long? = null
+            var lastRender = start
+            fun publish(text: String) {
+                if (text.isBlank() || messages[idx].text == text) return
+                if (firstVisibleMs == null) firstVisibleMs = android.os.SystemClock.elapsedRealtime() - start
+                messages[idx] = PenaAi.Message("model", text)
+            }
             try {
+                PenaAi.simpleGreeting(thread.last().text)?.let { greeting ->
+                    sb.append(greeting)
+                    checkedAnswer = true
+                    return@launch
+                }
                 // Tahap 1-2: cari ayat (mushaf), tafsir, dan ibarat kitab mu'tabar sebelum menulis
                 val memory = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     com.penagaya.util.PenaConversationMemory.from(thread)
@@ -229,22 +248,41 @@ fun PenaAiScreen(
                     }
                 }
                 prepared = try {
-                    PenaAi.prepare(context, key, question, memory.researchContext, length) { if (version == replyVersion) stage = it }
+                    previousEvidence?.takeIf { it.first == previousAnswer }?.second
+                        ?.let { PenaAi.reuseEvidence(question, it) }
+                        ?: PenaAi.prepare(context, key, question, memory.researchContext, length) {
+                            if (it.startsWith("Mengambil ayat")) sourceStart = android.os.SystemClock.elapsedRealtime()
+                            if (version == replyVersion) stage = it
+                        }
                 } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                catch (_: Exception) { null }
+                catch (_: Exception) {
+                    val mode = PenaAi.guessMode(question)
+                    PenaAi.Prepared(if (mode.religious) PenaAi.NO_SOURCE_RULE else "",
+                        listOf(question), emptyList(), emptyList(), mode = mode)
+                }
                 if (version != replyVersion) return@launch
+                val mode = prepared?.mode ?: PenaAi.guessMode(question)
+                previewsNeedChecking = mode.religious
+                writingStart = android.os.SystemClock.elapsedRealtime()
                 stage = "Menulis jawaban…"
-                val system = PenaAi.systemFor(prepared?.mode ?: PenaAi.guessMode(question),
+                val system = PenaAi.systemFor(mode,
                     prepared?.bahasa ?: com.penagaya.util.PenaBahasa.asked(question) ?: com.penagaya.util.PenaBahasa.ID, length)
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
-                PenaAi.stream(context, key, apiHistory, system = system, quick = length <= com.penagaya.util.PenaPanjang.SEDANG, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
+                PenaAi.stream(context, key, apiHistory, system = system, quick = !mode.religious, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
                     if (version != replyVersion) return@collect
                     sb.append(part)
-                    messages[idx] = PenaAi.Message("model", sb.toString())
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (messages[idx].text.isEmpty() || now - lastRender >= 80L) {
+                        lastRender = now
+                        val text = sb.toString()
+                        publish(if (previewsNeedChecking) PenaAi.prosePreview(text) else text)
+                    }
                 }
+                if (!previewsNeedChecking) publish(sb.toString())
                 if (sb.isBlank()) error = "Pena AI tidak memberi jawaban. Coba ulangi pertanyaan."
                 else {
+                    verificationStart = android.os.SystemClock.elapsedRealtime()
                     // Tahap pemeriksaan: kutipan Arab dicocokkan ke kitab; yang tidak ditemukan diganti
                     val (checked, p2) = PenaAi.verifyAndRevise(
                         context, key, apiHistory, sb.toString(), prepared,
@@ -252,7 +290,7 @@ fun PenaAiScreen(
                     )
                     if (version != replyVersion) return@launch
                     sb.setLength(0); sb.append(checked)
-                    messages[idx] = PenaAi.Message("model", checked)
+                    publish(checked)
                     prepared = p2
                     checkedAnswer = true
                 }
@@ -263,15 +301,23 @@ fun PenaAiScreen(
             } finally {
                 if (version == replyVersion) {
                     stage = null
-                    if (sb.isBlank()) messages.removeAt(idx)
-                    else {
-                        // Tahap 3: tandai kutipan Arab yang tak terverifikasi + daftar sumber, lalu muat ayat
-                        val final = if (checkedAnswer) PenaAi.finalize(sb.toString(), prepared)
-                        else "Draf belum selesai diperiksa.\n\n" + sb.toString()
-                        messages[idx] = PenaAi.Message("model", final)
+                    val draft = if (!checkedAnswer && previewsNeedChecking) messages[idx].text else sb.toString()
+                    if (draft.isBlank()) {
+                        messages.removeAt(idx)
+                        previousEvidence = null
+                    } else {
+                        val final = if (checkedAnswer) PenaAi.finalize(draft, prepared)
+                        else "Draf belum selesai diperiksa.\n\n" + draft
+                        publish(final)
+                        previousEvidence = if (checkedAnswer) prepared?.let { final to it } else null
                         scope.launch { PenaAi.loadVerses(context, final); versesTick++ }
                     }
                     streaming = null
+                    val end = android.os.SystemClock.elapsedRealtime()
+                    android.util.Log.i("PenaAiPerf", "firstVisibleMs=$firstVisibleMs researchMs=${writingStart?.let { it - start }} " +
+                        "sourceMs=${writingStart?.let { endOfResearch -> sourceStart?.let { endOfResearch - it } }} " +
+                        "generationMs=${verificationStart?.let { endOfWriting -> writingStart?.let { endOfWriting - it } }} " +
+                        "verificationMs=${verificationStart?.let { end - it }} totalMs=${end - start} checked=$checkedAnswer")
                     persist()
                 }
             }

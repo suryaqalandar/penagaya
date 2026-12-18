@@ -7,6 +7,16 @@ import org.junit.Test
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34])
 class PenaAiTest {
+    @Test fun sapaanMurniDijawabLokal() {
+        assertTrue(PenaAi.simpleGreeting("  Assalamu’alaikum! ")!!.startsWith("Waalaikumsalam"))
+        assertEquals(null, PenaAi.simpleGreeting("Assalamualaikum, bagaimana hukum mengucapkan selamat Natal?"))
+    }
+
+    @Test fun streamingMenahanNukilanDanParagrafYangBelumLengkap() {
+        val draft = "Ada beberapa pertimbangan.\n\nMenurut Imam Syafi'i:\n{{NUKIL K1|نص من كتاب}}\n\nAtribusi bel"
+        assertEquals("Ada beberapa pertimbangan.", PenaAi.prosePreview(draft))
+    }
+
     @Test fun pilihModelFlashTerbaru() {
         val names = listOf(
             "models/gemini-2.5-flash", "models/gemini-3.0-flash", "models/gemini-3.0-flash-lite",
