@@ -487,7 +487,7 @@ object PenaAi {
     }
 
     /** Batas menunggu kata pertama. Lewat dari ini model dianggap macet dan langsung diganti model lain. */
-    private const val WAIT_ANSWER = 60_000
+    private const val WAIT_ANSWER = 45_000
     private const val WAIT_HELPER = 25_000
     /** Model menolak pengaturan "berpikir singkat": jangan dikirim lagi. */
     @Volatile private var plainThinking = false
@@ -792,11 +792,17 @@ object PenaAi {
         val badKeys = mutableSetOf<String>()
         val badModels = mutableSetOf<String>()
         var attempted = 0
+        var rescued = false
         for ((index, item) in list.withIndex()) {
             val (p, k, model) = item
             // Kunci yang ditolak atau model yang sedang gangguan tidak dicoba berulang-ulang
             if (!connections.canTry(p) || k in badKeys || (model != null && model in badModels)) continue
-            if (attempted > 0 && android.os.SystemClock.elapsedRealtime() > giveUpAt) break
+            // Lewat batas: masih ada satu percobaan penyelamat dengan model tercepat (Flash-Lite atau penyedia lain)
+            if (attempted > 0 && android.os.SystemClock.elapsedRealtime() > giveUpAt) {
+                val fast = p != Provider.GEMINI || model?.contains("lite") == true
+                if (rescued || !fast) continue
+                rescued = true
+            }
             onProvider(p)
             attempted++
             val started = android.os.SystemClock.elapsedRealtime()
