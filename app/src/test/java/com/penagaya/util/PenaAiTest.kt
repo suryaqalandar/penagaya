@@ -7,6 +7,43 @@ import org.junit.Test
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34])
 class PenaAiTest {
+    @Test fun gagalDnsMelewatiModelDanKunciPadaHostYangSama() {
+        val gemini = PenaAi.Provider.GEMINI
+        val sandbase = PenaAi.Provider.SANDBASE
+        val connections = PenaAi.ProviderConnections { false }
+        val candidates = List(36) { gemini } + List(3) { sandbase }
+        val tried = mutableListOf<PenaAi.Provider>()
+        for (provider in candidates) {
+            if (!connections.canTry(provider)) continue
+            tried += provider
+            val cause = if (provider == gemini) java.net.UnknownHostException() else java.net.ConnectException()
+            assertTrue(connections.record(provider, java.io.IOException(cause)))
+        }
+        assertEquals(listOf(gemini, sandbase), tried)
+        val message = PenaAi.friendlyError(requireNotNull(connections.failure(null)))
+        assertTrue(message.contains("Gemini"))
+        assertTrue(message.contains("SandBase"))
+        assertTrue(!message.contains("Tidak ada koneksi internet"))
+        assertTrue(PenaAi.ProviderConnections { false }.canTry(gemini)) // Coba lagi mulai dari kondisi baru.
+    }
+
+    @Test fun kuotaDanTimeoutTidakMemblokirSeluruhPenyedia() {
+        val provider = PenaAi.Provider.GEMINI
+        val connections = PenaAi.ProviderConnections { false }
+        assertTrue(!connections.record(provider, PenaAi.PenaAiException("Kuota harian habis.", 429)))
+        assertTrue(!connections.record(provider, java.net.SocketTimeoutException()))
+        assertTrue(connections.canTry(provider))
+        assertEquals(null, connections.failure(null))
+    }
+
+    @Test fun perangkatTanpaJaringanAktifBerhentiSetelahGagalKoneksi() {
+        val connections = PenaAi.ProviderConnections { true }
+        val error = org.junit.Assert.assertThrows(PenaAi.ConnectionFailure::class.java) {
+            connections.record(PenaAi.Provider.SANDBASE, java.net.NoRouteToHostException())
+        }
+        assertTrue(PenaAi.friendlyError(error).contains("Tidak ada jaringan aktif di perangkat"))
+    }
+
     @Test fun risetDipercepatHanyaUntukPertanyaanFikihSederhana() {
         val plan = org.json.JSONObject().put("hukum", true).put("sederhana", true)
         fun early(question: String, size: PenaPanjang = PenaPanjang.SEDANG) =

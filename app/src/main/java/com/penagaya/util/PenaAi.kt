@@ -327,10 +327,50 @@ object PenaAi {
         prepared?.geminiBlock?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it) }
     }
 
+    internal class ConnectionFailure(message: String) : Exception(message)
+
+    private const val OFFLINE_MESSAGE = "Tidak ada jaringan aktif di perangkat. Nyalakan data seluler atau Wi-Fi, lalu coba lagi."
+
+    /** Gangguan yang tidak dapat diperbaiki dengan mengganti kunci atau model pada host yang sama. */
+    internal fun isProviderConnectionFailure(error: Throwable): Boolean =
+        generateSequence(error) { cause -> cause.cause?.takeIf { it !== cause } }.take(8).any {
+            it is java.net.UnknownHostException || it is java.net.ConnectException ||
+                it is java.net.NoRouteToHostException || it is javax.net.ssl.SSLHandshakeException ||
+                it is javax.net.ssl.SSLPeerUnverifiedException
+        }
+
+    private fun noActiveNetwork(context: Context): Boolean = try {
+        context.getSystemService(android.net.ConnectivityManager::class.java)
+            ?.let { it.activeNetwork == null } == true
+    } catch (_: SecurityException) {
+        false
+    }
+
+    /** Berlaku hanya selama satu panggilan, sehingga Coba lagi dapat memakai jaringan yang sudah pulih. */
+    internal class ProviderConnections(private val offline: () -> Boolean) {
+        private val unreachable = linkedSetOf<Provider>()
+
+        fun canTry(provider: Provider): Boolean = provider !in unreachable
+
+        fun record(provider: Provider, error: Throwable): Boolean {
+            if (!isProviderConnectionFailure(error)) return false
+            unreachable += provider
+            if (offline()) throw ConnectionFailure(OFFLINE_MESSAGE)
+            return true
+        }
+
+        fun failure(otherError: Throwable?): Exception? {
+            if (unreachable.isEmpty()) return null
+            val providers = unreachable.joinToString(", ") { it.label }
+            val message = "Tidak dapat terhubung ke $providers melalui jaringan saat ini."
+            return if (otherError == null) ConnectionFailure("$message Coba lagi atau gunakan jaringan lain.")
+            else ConnectionFailure("$message ${friendlyError(otherError)}")
+        }
+    }
+
     fun friendlyError(e: Throwable): String = when {
-        e is PenaAiException -> e.message ?: "Terjadi kesalahan."
-        e is java.net.UnknownHostException || e is java.net.ConnectException ->
-            "Tidak ada koneksi internet. Periksa jaringan lalu coba lagi."
+        e is PenaAiException || e is ConnectionFailure -> e.message ?: "Terjadi kesalahan."
+        isProviderConnectionFailure(e) -> "Server AI tidak dapat dijangkau melalui jaringan saat ini. Coba lagi atau gunakan jaringan lain."
         e is java.net.SocketTimeoutException -> "Server AI terlalu lama merespons. Coba lagi sebentar."
         else -> "Terjadi kesalahan: ${e.message ?: e.javaClass.simpleName}"
     }
@@ -418,9 +458,12 @@ object PenaAi {
         if (!refresh && cached != null && System.currentTimeMillis() - prefs.getLong(KEY_MODEL_AT, 0) < DAY) return@withContext cached
         val chosen = runCatching {
             val c = open("$BASE/models?pageSize=200", apiKey, "GET")
-            val code = c.responseCode
-            val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
-            c.disconnect()
+            val (code, body) = try {
+                val status = c.responseCode
+                status to (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            } finally {
+                c.disconnect()
+            }
             if (code !in 200..299) throw errorFor(code, body)
             val arr = JSONObject(body).optJSONArray("models") ?: JSONArray()
             val names = (0 until arr.length()).map { arr.getJSONObject(it) }
@@ -432,7 +475,11 @@ object PenaAi {
             val ranked = rankModels(names).filter { it !in deadModels(context) }
             prefs.edit().putString(KEY_MODELS, ranked.joinToString(",")).apply()
             ranked.firstOrNull()
-        }.getOrElse { if (it is PenaAiException && it.code in listOf(400, 403)) throw it else null }
+        }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException || isProviderConnectionFailure(it) ||
+                (it is PenaAiException && it.code in listOf(400, 403))) throw it
+            null
+        }
             ?: FALLBACK_MODELS.first()
         prefs.edit().putString(KEY_MODEL, chosen).putLong(KEY_MODEL_AT, System.currentTimeMillis()).apply()
         chosen
@@ -504,9 +551,10 @@ object PenaAi {
                 val code = try {
                     c.outputStream.use { it.write(body(history, system, json, low).toByteArray(Charsets.UTF_8)) }
                     c.responseCode
-                } catch (e: java.net.SocketTimeoutException) {
+                } catch (e: Exception) {
                     c.disconnect()
-                    throw stalled(m)
+                    if (e is java.net.SocketTimeoutException) throw stalled(m)
+                    throw e
                 }
                 if (code !in 200..299) {
                     val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
@@ -553,6 +601,7 @@ object PenaAi {
                     // Putus di tengah jalan: bila belum ada teks, coba model lain; bila sudah, simpan & lanjutkan nanti
                     if (emitted) { finish.reason = "CUT"; return@flow }
                     if (e is java.net.SocketTimeoutException) throw stalled(m)
+                    if (isProviderConnectionFailure(e)) throw e
                     lastError = PenaAiException("Koneksi ke server AI terputus. Coba lagi.")
                     break
                 } finally {
@@ -657,12 +706,25 @@ object PenaAi {
         }
     }
 
-    internal suspend fun attempts(context: Context, keys: Keys, task: Task = Task.ANSWER): List<Attempt> {
+    internal suspend fun attempts(
+        context: Context, keys: Keys, task: Task = Task.ANSWER, connections: ProviderConnections? = null
+    ): List<Attempt> {
         val geminiKeys = keys.list(Provider.GEMINI)
         val gemini: List<Attempt> = if (geminiKeys.isEmpty()) emptyList() else {
             var names = emptyList<String>()
             for (k in geminiKeys) {
-                names = try { models(context, k) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+                names = try {
+                    models(context, k)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isProviderConnectionFailure(e)) {
+                        if (connections == null) throw e
+                        connections.record(Provider.GEMINI, e)
+                        break
+                    }
+                    emptyList()
+                }
                 if (names.isNotEmpty()) break
             }
             val (lite, best) = names.ifEmpty { FALLBACK_MODELS }.partition { it.contains("lite") }
@@ -672,7 +734,8 @@ object PenaAi {
                 .sortedBy { (_, m) -> if (PenaAiUsage.isCooling(m)) 1 else 0 })
                 .map { (k, m) -> Attempt(Provider.GEMINI, k, m) }
         }
-        val (ready, resting) = gemini.partition { !PenaAiUsage.isCooling(it.model.orEmpty()) }
+        val usableGemini = if (connections?.canTry(Provider.GEMINI) == false) emptyList() else gemini
+        val (ready, resting) = usableGemini.partition { !PenaAiUsage.isCooling(it.model.orEmpty()) }
         val now = System.currentTimeMillis()
         val available = keys.providers().flatMap { provider ->
             if (provider == Provider.GEMINI) ready else availableKeyAttempts(context, provider, keys.list(provider), now)
@@ -716,20 +779,23 @@ object PenaAi {
         onProvider: (Provider) -> Unit = {}, json: Boolean = false, task: Task = Task.ANSWER, quick: Boolean = true
     ): Flow<String> = flow {
         if (!keys.any) throw PenaAiException("Kunci API belum diisi.")
-        val list = attempts(context, keys, task)
-        if (list.isEmpty()) throw PenaAiException("Kuota atau saldo penyedia AI sedang tidak tersedia. Periksa pengaturan AI atau coba lagi saat kuota pulih.", 429)
+        if (noActiveNetwork(context)) throw ConnectionFailure(OFFLINE_MESSAGE)
+        val connections = ProviderConnections { noActiveNetwork(context) }
+        val list = attempts(context, keys, task, connections)
+        if (list.isEmpty()) throw connections.failure(null)
+            ?: PenaAiException("Kuota atau saldo penyedia AI sedang tidak tersedia. Periksa pengaturan AI atau coba lagi saat kuota pulih.", 429)
         var last: Throwable? = null
         // Batas total mencari kunci dan model yang mau menjawab. Tanpa ini, saat server sibuk
         // semua pasangan kunci × model dicoba satu per satu dan satu jawaban bisa makan belasan menit.
-        val giveUpAt = System.currentTimeMillis() + tryBudget(task)
+        val giveUpAt = android.os.SystemClock.elapsedRealtime() + tryBudget(task)
         val badKeys = mutableSetOf<String>()
         val badModels = mutableSetOf<String>()
         var attempted = 0
         for ((index, item) in list.withIndex()) {
             val (p, k, model) = item
             // Kunci yang ditolak atau model yang sedang gangguan tidak dicoba berulang-ulang
-            if (k in badKeys || (model != null && model in badModels)) continue
-            if (last != null && System.currentTimeMillis() > giveUpAt) break
+            if (!connections.canTry(p) || k in badKeys || (model != null && model in badModels)) continue
+            if (attempted > 0 && android.os.SystemClock.elapsedRealtime() > giveUpAt) break
             onProvider(p)
             attempted++
             val started = android.os.SystemClock.elapsedRealtime()
@@ -745,21 +811,27 @@ object PenaAi {
                     emitted = true
                 }
                 if (emitted) {
-                    // Jawaban terpotong (batas panjang / koneksi putus): minta lanjutan otomatis, maksimal 3 kali
+                    // Jawaban terpotong: coba melanjutkan tanpa mengulang host yang tidak terjangkau.
                     var reason = finish.reason
                     var round = 0
                     var next = index
                     while ((isTruncated(reason) || looksCut(acc)) && round < 4 && system != null) {
+                        val offset = list.indices.firstOrNull { connections.canTry(list[(next + it) % list.size].provider) }
+                            ?: break
+                        next = (next + offset) % list.size
+                        val (cp, ck, cm) = list[next]
                         round++
                         Logger.info("Pena AI: jawaban terpotong ($reason), melanjutkan ($round)", "PenaAi")
                         val more = Finish()
                         val cont = history + Message("model", acc.toString()) + Message("user", CONTINUE_PROMPT)
                         var got = false
-                        val (cp, ck, cm) = list[next % list.size]
                         try {
                             providerStream(context, cp, ck, cont, system, more, model = cm, quick = quick).collect { emit(it); acc.append(it); got = true }
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) { Logger.info("Pena AI: lanjutan gagal: ${e.message}", "PenaAi") }
+                        catch (e: Exception) {
+                            connections.record(cp, e)
+                            Logger.info("Pena AI: lanjutan gagal (${e.javaClass.simpleName})", "PenaAi")
+                        }
                         // Gagal melanjutkan: coba kunci/penyedia berikutnya, bukan langsung menyerah
                         if (got) reason = more.reason else next++
                     }
@@ -770,7 +842,11 @@ object PenaAi {
                 throw e
             } catch (e: Exception) {
                 if (emitted) return@flow // sudah ada sebagian jawaban: simpan yang ada
-                Logger.info("Pena AI: ${p.label} gagal, pindah ke kunci/penyedia berikutnya: ${e.message}", "PenaAi")
+                if (connections.record(p, e)) {
+                    Logger.info("Pena AI: ${p.label} tidak terjangkau (${e.javaClass.simpleName})", "PenaAi")
+                    continue
+                }
+                Logger.info("Pena AI: ${p.label} gagal (${e.javaClass.simpleName})", "PenaAi")
                 val code = (e as? PenaAiException)?.code ?: 0
                 if (code == 401 || code == 403) badKeys += k
                 if (model != null && (code == 404 || code >= 500)) badModels += model
@@ -779,6 +855,7 @@ object PenaAi {
                 android.util.Log.i("PenaAiPerf", "task=$task provider=$p model=${model ?: "auto"} attempt=$attempted firstTextMs=$firstTextMs durationMs=${android.os.SystemClock.elapsedRealtime() - started}")
             }
         }
+        connections.failure(last)?.let { throw it }
         val msg = friendlyError(last ?: PenaAiException("Server AI tidak dapat dihubungi."))
         throw PenaAiException(if (attempted > 1) "Gagal memperoleh jawaban setelah $attempted percobaan. Terakhir: $msg" else msg)
     }
@@ -838,7 +915,7 @@ object PenaAi {
             } catch (e: java.net.SocketTimeoutException) {
                 lastTimeout = e
             } catch (e: java.net.UnknownHostException) {
-                throw PenaAiException("Tidak ada koneksi internet.")
+                throw ConnectionFailure(friendlyError(e))
             }
             if (attempt == 0) kotlinx.coroutines.delay(1_000)
         }
@@ -894,9 +971,12 @@ object PenaAi {
             connectTimeout = 15_000; readTimeout = 30_000
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
         }
-        val code = c.responseCode
-        val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
-        c.disconnect()
+        val (code, body) = try {
+            val status = c.responseCode
+            status to (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        } finally {
+            c.disconnect()
+        }
         if (code !in 200..299) throw PenaAiException("HTTP $code", code)
         val arr = JSONObject(body).optJSONArray("data") ?: JSONArray()
         (0 until arr.length()).map { arr.getJSONObject(it).optString("id") }.filter { it.isNotBlank() }
@@ -906,7 +986,10 @@ object PenaAi {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cached = prefs.getString(prefKey, null)?.split(',')?.filter { it.isNotBlank() }
         if (!refresh && !cached.isNullOrEmpty() && System.currentTimeMillis() - prefs.getLong("${prefKey}_at", 0) < 86_400_000L) return cached
-        val fresh = runCatching { fetch() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return cached ?: fallback
+        val fresh = runCatching { fetch() }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException || isProviderConnectionFailure(it)) throw it
+            null
+        }?.takeIf { it.isNotEmpty() } ?: return cached ?: fallback
         prefs.edit().putString(prefKey, fresh.joinToString(",")).putLong("${prefKey}_at", System.currentTimeMillis()).apply()
         return fresh
     }
@@ -941,10 +1024,27 @@ object PenaAi {
         }
         for (m in ready.ifEmpty { modelIds }) {
             currentCoroutineContext().ensureActive()
-            fun send(body: String) = open(m).also { it.doOutput = true; it.outputStream.use { o -> o.write(body.toByteArray(Charsets.UTF_8)) } }
-            var c = send(bodyFor(m))
-            var code = try { c.responseCode } catch (e: java.net.SocketTimeoutException) { c.disconnect(); last = stalled(m); continue }
-            if (code == 400 && plainBody != null) { c.disconnect(); c = send(plainBody(m)); code = c.responseCode }
+            fun send(body: String): Pair<HttpURLConnection, Int> {
+                val connection = open(m)
+                try {
+                    connection.doOutput = true
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    return connection to connection.responseCode
+                } catch (e: Exception) {
+                    connection.disconnect()
+                    throw e
+                }
+            }
+            val (c, code) = try {
+                val initial = send(bodyFor(m))
+                if (initial.second == 400 && plainBody != null) {
+                    initial.first.disconnect()
+                    send(plainBody(m))
+                } else initial
+            } catch (_: java.net.SocketTimeoutException) {
+                last = stalled(m)
+                continue
+            }
             if (code !in 200..299) {
                 val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
                 c.disconnect()
@@ -1229,7 +1329,9 @@ object PenaAi {
     /** Lengkapi rencana yang tidak memuat frasa pencarian kitab (dan bidang/ayat bila kosong). Gagal → rencana tetap dipakai. */
     internal suspend fun completePlan(plan: JSONObject, ask: suspend () -> String) {
         val more = try { parsePlan(ask()) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: ConnectionFailure) { throw e }
+            catch (_: Exception) { return }
         plan.put("kitab", more.optJSONArray("kitab") ?: return)
         if (plan.optString("bidang", "umum") == "umum") more.optString("bidang").takeIf { it.isNotBlank() }?.let { plan.put("bidang", it) }
         if ((plan.optJSONArray("ayat")?.length() ?: 0) == 0) more.optJSONArray("ayat")?.let { plan.put("ayat", it) }
@@ -1272,6 +1374,7 @@ object PenaAi {
                     }
                     plan = candidate; break
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: ConnectionFailure) { throw e }
                 catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt < 1) kotlinx.coroutines.delay(500) else break }
             }
             if (plan == null) {

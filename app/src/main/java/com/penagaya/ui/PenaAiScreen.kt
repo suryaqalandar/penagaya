@@ -255,6 +255,7 @@ fun PenaAiScreen(
                             if (version == replyVersion) stage = it
                         }
                 } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                catch (failure: PenaAi.ConnectionFailure) { throw failure }
                 catch (_: Exception) {
                     val mode = PenaAi.guessMode(question)
                     PenaAi.Prepared(if (mode.religious) PenaAi.NO_SOURCE_RULE else "",
