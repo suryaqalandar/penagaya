@@ -1238,7 +1238,11 @@ object PenaAi {
             val t = line.trim()
             val arabic = t.count { it in '\u0600'..'\u06FF' } * 2 > t.count { it.isLetter() } && t.any { it in '\u0621'..'\u064A' }
             val nukil = t.startsWith("{{") && !t.startsWith("{{AYAT")
-            if (arabic || nukil) { drop = true; continue }
+            if (arabic || nukil) {
+                // Pengantar tepat di atas kutipan ("Imam X menjelaskan:") ikut dibuang
+                if (!drop) out.indexOfLast { it.isNotBlank() }.takeIf { it >= 0 && out[it].trim().endsWith(":") }?.let { out.removeAt(it) }
+                drop = true; continue
+            }
             if (drop && (t.startsWith("Artinya:") || (t.startsWith("(") && t.endsWith(")")))) continue
             if (t.isNotEmpty()) drop = false
             out += line
