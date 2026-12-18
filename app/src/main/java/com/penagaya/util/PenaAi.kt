@@ -1,11 +1,7 @@
 package com.penagaya.util
 
 import android.content.Context
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.produceIn
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
@@ -392,14 +388,9 @@ object PenaAi {
         if (!refresh && cached != null && System.currentTimeMillis() - prefs.getLong(KEY_MODEL_AT, 0) < DAY) return@withContext cached
         val chosen = runCatching {
             val c = open("$BASE/models?pageSize=200", apiKey, "GET")
-            c.connectTimeout = 2_500
-            c.readTimeout = 3_000
-            val (code, body) = try {
-                val status = c.responseCode
-                status to (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            } finally {
-                c.disconnect()
-            }
+            val code = c.responseCode
+            val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
+            c.disconnect()
             if (code !in 200..299) throw errorFor(code, body)
             val arr = JSONObject(body).optJSONArray("models") ?: JSONArray()
             val names = (0 until arr.length()).map { arr.getJSONObject(it) }
@@ -418,8 +409,8 @@ object PenaAi {
     }
 
     /** Batas menunggu kata pertama. Lewat dari ini model dianggap macet dan langsung diganti model lain. */
-    private const val WAIT_ANSWER = 20_000
-    private const val WAIT_HELPER = 12_000
+    private const val WAIT_ANSWER = 60_000
+    private const val WAIT_HELPER = 25_000
     /** Model menolak pengaturan "berpikir singkat": jangan dikirim lagi. */
     @Volatile private var plainThinking = false
 
@@ -640,15 +631,11 @@ object PenaAi {
         val geminiKeys = keys.list(Provider.GEMINI)
         val stale = mutableListOf<Attempt>()
         val gemini: List<Attempt> = if (geminiKeys.isEmpty()) emptyList() else {
-            val names = limited(3_500L) {
-                for (k in geminiKeys) {
-                    val available = try { models(context, k) }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (_: Exception) { emptyList() }
-                    if (available.isNotEmpty()) return@limited available
-                }
-                emptyList<String>()
-            }.orEmpty()
+            var names = emptyList<String>()
+            for (k in geminiKeys) {
+                names = try { models(context, k) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+                if (names.isNotEmpty()) break
+            }
             val (lite, best) = names.ifEmpty { FALLBACK_MODELS }.partition { it.contains("lite") }
             val list = best.take(4) + lite.take(2)
             orderFor(task, geminiOrder(geminiKeys, list, { k, m -> PenaAiUsage.isModelBlocked(context, k, m) }) { PenaAiUsage.get(context, Provider.GEMINI, key = it).requests }
@@ -689,36 +676,30 @@ object PenaAi {
         onProvider: (Provider) -> Unit = {}, json: Boolean = false, task: Task = Task.ANSWER, quick: Boolean = true
     ): Flow<String> = flow {
         if (!keys.any) throw PenaAiException("Kunci API belum diisi.")
-        val started = nowMs()
-        val giveUpAt = started + tryBudget(task)
-        val finishBy = started + when {
-            task != Task.ANSWER -> tryBudget(task) + 10_000L
-            quick -> 90_000L
-            else -> 180_000L
-        }
         val list = attempts(context, keys, task)
         var last: Throwable? = null
+        // Batas total mencari kunci dan model yang mau menjawab. Tanpa ini, saat server sibuk
+        // semua pasangan kunci × model dicoba satu per satu dan satu jawaban bisa makan belasan menit.
+        val giveUpAt = System.currentTimeMillis() + tryBudget(task)
         val badKeys = mutableSetOf<String>()
         val badModels = mutableSetOf<String>()
         for ((index, item) in list.withIndex()) {
             val (p, k, model) = item
             // Kunci yang ditolak atau model yang sedang gangguan tidak dicoba berulang-ulang
             if (k in badKeys || (model != null && model in badModels)) continue
-            if (nowMs() >= giveUpAt) break
+            if (last != null && System.currentTimeMillis() > giveUpAt) break
             onProvider(p)
             var emitted = false
             val acc = StringBuilder()
             try {
                 val finish = Finish()
-                val firstBy = if (index == list.lastIndex) giveUpAt else minOf(giveUpAt, nowMs() + 12_000L)
-                providerStream(context, p, k, history, system, finish, json, model, quick)
-                    .bounded(firstBy, finishBy).collect { emit(it); acc.append(it); emitted = true }
+                providerStream(context, p, k, history, system, finish, json, model, quick).collect { emit(it); acc.append(it); emitted = true }
                 if (emitted) {
-                    // Semua lanjutan berbagi batas waktu jawaban pertama.
+                    // Jawaban terpotong (batas panjang / koneksi putus): minta lanjutan otomatis, maksimal 3 kali
                     var reason = finish.reason
                     var round = 0
                     var next = index
-                    while ((isTruncated(reason) || looksCut(acc)) && round < 4 && system != null && nowMs() < finishBy) {
+                    while ((isTruncated(reason) || looksCut(acc)) && round < 4 && system != null) {
                         round++
                         Logger.info("Pena AI: jawaban terpotong ($reason), melanjutkan ($round)", "PenaAi")
                         val more = Finish()
@@ -726,24 +707,19 @@ object PenaAi {
                         var got = false
                         val (cp, ck, cm) = list[next % list.size]
                         try {
-                            providerStream(context, cp, ck, cont, system, more, model = cm, quick = quick)
-                                .bounded(nowMs() + 12_000L, finishBy).collect { emit(it); acc.append(it); got = true }
+                            providerStream(context, cp, ck, cont, system, more, model = cm, quick = quick).collect { emit(it); acc.append(it); got = true }
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) {
-                            if (e is java.net.SocketTimeoutException) throw e
-                            Logger.info("Pena AI: lanjutan gagal: ${e.message}", "PenaAi")
-                        }
+                        catch (e: Exception) { Logger.info("Pena AI: lanjutan gagal: ${e.message}", "PenaAi") }
                         // Gagal melanjutkan: coba kunci/penyedia berikutnya, bukan langsung menyerah
                         if (got) reason = more.reason else next++
                     }
-                    if (system != null && (isTruncated(reason) || looksCut(acc))) throw PenaAiException("Jawaban terpotong. Ketik “lanjutkan” untuk meneruskan.")
                     return@flow
                 }
                 last = PenaAiException("${p.label} tidak memberi jawaban.")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (emitted) throw e
+                if (emitted) return@flow // sudah ada sebagian jawaban: simpan yang ada
                 Logger.info("Pena AI: ${p.label} gagal, pindah ke kunci/penyedia berikutnya: ${e.message}", "PenaAi")
                 val code = (e as? PenaAiException)?.code ?: 0
                 if (code == 400 || code == 401 || code == 403) badKeys += k
@@ -768,55 +744,17 @@ object PenaAi {
         return sb.toString()
     }
 
-    private fun nowMs() = System.nanoTime() / 1_000_000L
+    /** Lama maksimal berganti-ganti kunci/model sebelum menyerah. */
+    internal fun tryBudget(task: Task): Long = when (task) { Task.ANSWER -> 90_000L; Task.CAREFUL -> 30_000L; Task.FAST -> 20_000L }
 
-    // HttpURLConnection dapat tetap menunggu readLine setelah pembatalan. Batasi penantian
-    // pembaca secara terpisah, lalu hentikan produsen meski soketnya belum selesai ditutup.
-    @OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private fun Flow<String>.bounded(firstBy: Long, finishBy: Long): Flow<String> = flow {
-        val worker = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val chunks = this@bounded.produceIn(worker)
-        var nextBy = firstBy
-        try {
-            while (true) {
-                val remaining = minOf(nextBy, finishBy) - nowMs()
-                val result = withTimeoutOrNull(remaining) { chunks.receiveCatching() }
-                    ?: throw java.net.SocketTimeoutException()
-                result.exceptionOrNull()?.let { throw it }
-                val chunk = result.getOrNull() ?: break
-                emit(chunk)
-                nextBy = nowMs() + WAIT_ANSWER
-            }
-        } finally {
-            chunks.cancel()
-            worker.cancel()
-        }
-    }
+    /** Batas total seluruh pemeriksaan sesudah jawaban selesai ditulis. */
+    private const val CHECK_BUDGET = 75_000L
 
-    internal fun tryBudget(task: Task): Long = when (task) {
-        Task.ANSWER -> 25_000L
-        Task.CAREFUL -> 18_000L
-        Task.FAST -> 12_000L
-    }
-
-    private const val CHECK_BUDGET = 25_000L
-
-    /** Waktu tunggu mencakup pemanggilan jaringan yang memblokir thread IO. */
-    private suspend fun <T> limited(ms: Long, block: suspend () -> T): T? {
-        if (ms <= 0) return null
-        val worker = CoroutineScope(currentCoroutineContext() + SupervisorJob())
-        return try {
-            val job = worker.async { block() }
-            withTimeoutOrNull(ms) { job.await() }
-        } finally {
-            worker.cancel()
-        }
-    }
-
+    /** Satu langkah pemeriksaan dalam batas waktu bersama; lewat batas, hasil sebelumnya dipakai. */
     private suspend fun <T> timed(until: Long, skipped: MutableList<String>, name: String, fallback: T, block: suspend () -> T): T {
-        val left = until - nowMs()
+        val left = until - System.currentTimeMillis()
         if (left < 1_500L) { skipped += name; return fallback }
-        return limited(left, block) ?: fallback.also { skipped += name }
+        return kotlinx.coroutines.withTimeoutOrNull(left) { block() } ?: fallback.also { skipped += name }
     }
 
     /** Uji satu kunci; kembali nama model yang dipakai. */
@@ -903,7 +841,7 @@ object PenaAi {
 
     private suspend fun listIds(url: String, headers: Map<String, String>): List<String> = withContext(Dispatchers.IO) {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 3_000; readTimeout = 4_000
+            connectTimeout = 15_000; readTimeout = 30_000
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
         }
         val code = c.responseCode
@@ -994,7 +932,7 @@ object PenaAi {
     }.flowOn(Dispatchers.IO)
 
     private fun postConn(url: String, headers: Map<String, String>) = (URL(url).openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"; connectTimeout = 8_000; readTimeout = WAIT_ANSWER
+        requestMethod = "POST"; connectTimeout = 15_000; readTimeout = 120_000
         setRequestProperty("Content-Type", "application/json; charset=utf-8")
         headers.forEach { (k, v) -> setRequestProperty(k, v) }
     }
@@ -1053,7 +991,7 @@ object PenaAi {
     private fun streamSandBase(context: Context, key: String, history: List<Message>, system: String?, finish: Finish, json: Boolean): Flow<String> = streamSse(
         context, Provider.SANDBASE, key,
         models = { sandBaseModels(context, key) },
-        open = { postConn("https://api.sandbase.ai/v1/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")).apply { readTimeout = WAIT_ANSWER } },
+        open = { postConn("https://api.sandbase.ai/v1/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")).apply { readTimeout = 75_000 } },
         bodyFor = { m -> sandBaseBody(m, history, system, json).toString() },
         plainBody = { m -> sandBaseBody(m, history, system, json).apply { listOf("thinking", "reasoning_effort", "response_format", "stream_options").forEach { remove(it) } }.toString() },
         // "reasoning_content" (proses berpikir) tidak ditampilkan
@@ -1229,11 +1167,11 @@ object PenaAi {
         o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
 
     /** Tahap 1–2: rencanakan lalu ambil ayat, tafsir, dan ibarat kitab. Gagal sebagian tidak menggagalkan jawaban. */
-    private const val SOURCE_WAIT = 9_000L
-    private suspend fun <T> kotlinx.coroutines.Deferred<T>.within(deadline: Long): T? {
-        if (isCompleted) return await()
-        return withTimeoutOrNull(deadline - nowMs()) { await() }
-    }
+    private const val SOURCE_WAIT = 16_000L
+
+    /** Hasil pekerjaan sampai batas waktu bersama; null bila belum selesai. */
+    private suspend fun <T> kotlinx.coroutines.Deferred<T>.within(deadline: Long): T? =
+        kotlinx.coroutines.withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(50L)) { await() }
 
     suspend fun prepare(context: Context, keys: Keys, question: String, onStage: (String) -> Unit = {}): Prepared =
         prepare(context, keys, question, "", onStage = onStage)
@@ -1242,33 +1180,24 @@ object PenaAi {
         kotlinx.coroutines.coroutineScope {
             val guessed = guessMode(question)
             // Jalur cepat: tugas administratif/teks tidak perlu perencanaan dan pencarian kitab
-            val greeting = Regex("""(?i)\s*(halo|hai|hi|selamat (pagi|siang|sore|malam)|terima kasih|makasih|assalamu['’]?alaikum)[!.?\s]*""")
-            if (greeting.matches(question)) {
-                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = Mode.UMUM)
-            }
             if (guessed == Mode.LAPKIN || guessed == Mode.RAPIKAN || guessed == Mode.TERJEMAH) {
                 return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = guessed, bahasa = PenaBahasa.asked(question) ?: PenaBahasa.ID)
             }
             onStage("Merencanakan dalil…")
             var planError: String? = null
             var plan: JSONObject? = null
-            val planBy = nowMs() + 8_000L
-            for (attempt in 0..1) {
+            for (attempt in 0..2) {
                 try {
-                    val raw = withTimeoutOrNull(planBy - nowMs()) {
-                        val prompt = if (attempt == 0) planPrompt(question + panjang.planNote, researchContext)
-                            else simplePlanPrompt(question, researchContext)
-                        generate(context, keys, prompt, json = true)
-                    } ?: break
+                    val raw = generate(context, keys, if (attempt < 2) planPrompt(question + panjang.planNote, researchContext) else simplePlanPrompt(question, researchContext), json = true)
                     val candidate = parsePlan(raw)
                     // Tugas keagamaan tanpa satu pun sumber = rencana gagal; minta lagi
                     if (planIsEmpty(candidate) && !(guessed == Mode.ARTIKEL && !looksReligious(question)) && (Mode.of(candidate.optString("jenis")) ?: guessed).religious) {
                         planError = "tidak memilih sumber"
-                        if (attempt == 0) continue
+                        if (attempt < 2) continue
                     }
                     plan = candidate; break
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; break }
+                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt < 1) kotlinx.coroutines.delay(500) else break }
             }
             if (plan == null) {
                 val religious = guessed.religious
@@ -1296,9 +1225,7 @@ object PenaAi {
             val bahasa = PenaBahasa.normalize(plan.optString("bahasa")) ?: PenaBahasa.asked(question) ?: PenaBahasa.ID
             if (!mode.religious) return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = mode, bahasa = bahasa)
             // Model ringan kadang hanya memilih ayat. Tanpa frasa pencarian tidak ada qaul ulama, jadi frasanya diminta khusus.
-            if (jsonList(plan, "kitab").isEmpty()) withTimeoutOrNull(planBy - nowMs()) {
-                completePlan(plan) { generate(context, keys, simplePlanPrompt(question, researchContext), json = true) }
-            }
+            if (jsonList(plan, "kitab").isEmpty()) completePlan(plan) { generate(context, keys, simplePlanPrompt(question, researchContext), json = true) }
             val rujukan = plan.optJSONArray("rujukan")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }.orEmpty().take(4)
 
             val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(16)
@@ -1329,15 +1256,17 @@ object PenaAi {
             // Situs yang lambat tidak boleh menahan jawaban: yang belum selesai pada batas waktunya ditinggalkan
             val bg = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
             coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { bg.cancel() }
-            val deadline = nowMs() + if (panjang <= PenaPanjang.SEDANG) SOURCE_WAIT else 16_000L
+            val deadline = System.currentTimeMillis() + SOURCE_WAIT
             val pissJob = bg.async {
                 // Topik tebakan dari kalimat pertanyaan terlalu umum; dipakai hanya bila perencana tidak memberi apa pun
                 val masail = jsonList(plan, "masail") + listOf(plan.optString("topik")).filter { it.isNotBlank() }
                 val phrases = masail.ifEmpty { listOf(PenaAiNuOnline.topic("", question)) }
-                val pesantren = async { kotlinx.coroutines.withTimeoutOrNull(5_000) { PenaPesantren.search(context, phrases) }.orEmpty() }
-                PenaAiPiss.search(context, phrases) + pesantren.await()
+                kotlinx.coroutines.withTimeoutOrNull(40_000) {
+                    val pesantren = async { kotlinx.coroutines.withTimeoutOrNull(10_000) { PenaPesantren.search(context, phrases) }.orEmpty() }
+                    val found = PenaAiPiss.search(context, phrases) + pesantren.await()
+                    found to PenaAiPiss.trace(context, found)
+                } ?: (emptyList<PenaAiPiss.Article>() to emptyList())
             }
-            val traceJob = bg.async { PenaAiPiss.trace(context, pissJob.await()) }
             val verses = ayat.map { r -> bg.async { runCatching { PenaAiSources.verse(context, r) }.getOrNull() } }
             val tafsirJobs = tafsirRefs.flatMap { r ->
                 listOf("ar-tafsir-al-jalalayn", "ar-tafsir-al-tabari").map { slug ->
@@ -1383,19 +1312,16 @@ object PenaAi {
                 .distinctBy { it.bookId to it.pageId }.distinctBy { it.bookId }.take(10)
             // Akidah & akhlak: bila yang tersisa dari saringan terlalu sedikit, cari langsung di kitab inti bidangnya
             val trusted = ks0.count { it.bookId in PenaAiSources.PESANTREN_BOOKS || it.bookId in PenaAiSources.CORE_BOOKS[bidang].orEmpty() }
-            val core = if (bidang in PenaAiSources.CORE_BOOKS && trusted < 3 && nowMs() < deadline) {
-                bg.async {
-                    PenaAiSources.searchCore(context, bidang, (rujukan.map { it.optString("cari") } + queries).filter { it.isNotBlank() }.distinct().take(3),
-                        ks0.map { it.bookId }.toSet(), need = 4)
-                }.within(deadline).orEmpty()
-            } else emptyList()
-            val piss = pissJob.within(deadline).orEmpty()
-            val traced = traceJob.within(deadline).orEmpty()
+            val core = if (bidang in PenaAiSources.CORE_BOOKS && trusted < 3)
+                PenaAiSources.searchCore(context, bidang, (rujukan.map { it.optString("cari") } + queries).filter { it.isNotBlank() }.distinct().take(3),
+                    ks0.map { it.bookId }.toSet(), need = 4)
+            else emptyList()
+            val (piss, traced) = pissJob.within(deadline) ?: (emptyList<PenaAiPiss.Article>() to emptyList<PenaAiSources.KitabHit>())
             val ks1 = (traced.distinctBy { it.bookId }.take(5) + rujukanHits.flatten() + core + ks0).distinctBy { it.bookId }.take(10)
-            // Pencarian tambahan hanya menggunakan sisa waktu, tanpa menunggu masa jeda situs.
-            val extra = if (ks1.count { !it.isHadith } >= MIN_QAUL ||
-                PenaAiSources.TurathPace.restLeft() > 0 || deadline - nowMs() < 1_500L
-            ) emptyList() else bg.async {
+            // Kitab yang terbaca masih kurang dari dua: tunggu bila situsnya sedang membatasi, lalu cari lagi dengan frasa lain
+            val extra = if (ks1.count { !it.isHadith } >= MIN_QAUL) emptyList() else {
+                // Istirahat sebentar ditunggu; istirahat panjang tidak (pengguna tidak dibiarkan menunggu bermenit-menit)
+                PenaAiSources.TurathPace.restLeft().let { if (it in 1..SHORT_REST) kotlinx.coroutines.delay(it + 500) }
                 val tried = queries + rujukan.map { it.optString("cari") }.filter { it.isNotBlank() }
                 val phrases = (runCatching { jsonList(parsePlan(generate(context, keys, morePhrasesPrompt(question, tried), json = true)), "kitab") }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList()) + queries).distinct().take(6)
@@ -1408,13 +1334,12 @@ object PenaAi {
                         .filter { !it.isHadith && it.catId !in PenaAiSources.CATS_OFF_TOPIC }.take(2)
                 }
                 found
-            }.within(deadline).orEmpty()
+            }
             // Pengarang yang tidak dipakai untuk akidah juga tidak dinukil dari kitab adabnya saat membahas akidah
             val ks = (ks1 + extra).distinctBy { it.bookId }.filter { bidang != "akidah" || PenaAiSources.authorAllowedIn(it.author, PenaAiSources.CAT_AKIDAH) }.take(10)
             val busy = ks.count { !it.isHadith } < MIN_QAUL && PenaAiSources.TurathPace.troubled()
             val hs = hadisJobs.map { it.within(deadline).orEmpty() }.flatMap { it.take(2) }.distinctBy { it.bookId to it.pageId }
                 .filter { h -> ks.none { it.bookId == h.bookId && it.pageId == h.pageId } }.take(4)
-            bg.cancel()
             // Pertanyaan hukum dengan rujukan kitab (non-hadis) yang terlalu sedikit → jawab jujur, jangan dipaksakan
             val thin = fiqh && ks.count { !it.isHadith } < 2 && piss.isEmpty()
             val labeled = buildMap {
@@ -1426,10 +1351,6 @@ object PenaAi {
             }
 
             val block = buildString {
-                if (vs.isEmpty() && ts.isEmpty() && ks.isEmpty() && hs.isEmpty() && piss.isEmpty()) {
-                    append(NO_SOURCE_RULE)
-                    return@buildString
-                }
                 appendLine("SUMBER TERVERIFIKASI DARI APLIKASI (gunakan yang relevan saja):")
                 if (piss.isNotEmpty()) {
                     appendLine("BAHTSUL MASAIL PISS-KTB (PRIORITAS):")
@@ -1613,7 +1534,7 @@ object PenaAi {
         return out.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
-    private const val UNCHECKED_NOTE = "Catatan: sebagian kutipan belum dapat dicocokkan dengan kitab. Periksa kembali rujukannya."
+    private const val UNCHECKED_NOTE = "Catatan: sebagian kutipan belum dapat dicocokkan ke kitab karena sumber sedang tidak dapat diakses."
 
     /**
      * Tahap pemeriksaan: nukilan dipasang persis dari halaman kitab, kutipan Arab dicocokkan ke sumber,
@@ -1624,8 +1545,8 @@ object PenaAi {
         context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}, system: String? = systemFor(prepared?.mode ?: Mode.ARTIKEL, prepared?.bahasa ?: PenaBahasa.ID)
     ): Pair<String, Prepared?> = kotlinx.coroutines.coroutineScope {
-        val until = nowMs() + CHECK_BUDGET
-        val skipped = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val until = System.currentTimeMillis() + CHECK_BUDGET
+        val skipped = mutableListOf<String>()
         lastSkipped = skipped
         val (answer, sources) = verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText, system)
         val bahasa = prepared?.bahasa ?: PenaBahasa.ID
@@ -1648,9 +1569,8 @@ object PenaAi {
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
-        val found = claims?.await()
-        val note = if (skipped.isNotEmpty() && sources?.mode?.religious == true) "\n\n$SKIPPED_NOTE" else ""
-        if (found == null) return@coroutineScope clean + note to sources
+        val note = if ("ketepatan nukilan" in skipped && sources?.mode?.religious == true) "\n\n$SKIPPED_NOTE" else ""
+        val found = claims?.await() ?: return@coroutineScope clean + note to sources
         PenaEvidence.apply(clean, found) + note to sources.withKitab(found.added)
     }
 
@@ -1728,7 +1648,8 @@ object PenaAi {
     }
 
     const val BUSY_NOTE = "Catatan: situs kitab sedang membatasi permintaan, jadi rujukan kitab untuk jawaban ini belum lengkap. Coba tanyakan lagi beberapa menit lagi."
-
+    /** Istirahat Turath yang masih layak ditunggu di tengah pertanyaan. */
+    private const val SHORT_REST = 45_000L
 
     private fun isCitation(t: String) = t.startsWith("(") && t.endsWith(")") && t.length > 12
     private fun isArabicLine(t: String) = t.count { it in '\u0600'..'\u06FF' } * 2 > t.count { it.isLetter() } && t.any { it in '\u0621'..'\u064A' }
@@ -1811,8 +1732,7 @@ object PenaAi {
             return text to p.withKitab(r.found)
         }
         onStage("Memeriksa kutipan di kitab…")
-        val reviewBy = nowMs() + 14_000L
-        val firstTry = try { limited(8_000L) { review(context, rawAnswer, prepared) } ?: throw java.net.SocketTimeoutException() }
+        val firstTry = try { review(context, rawAnswer, prepared) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) {
                 val text = PenaAiSources.resolveNukil(PenaBahasa.prepareTags(rawAnswer, prepared?.bahasa ?: PenaBahasa.ID), prepared?.labeled.orEmpty()).text
@@ -1822,8 +1742,7 @@ object PenaAi {
         val first = if (firstTry.unavailable.isEmpty()) firstTry else {
             onStage("Sumber sibuk, memeriksa ulang…")
             kotlinx.coroutines.delay(1_500)
-            runCatching { limited(2_000L) { review(context, rawAnswer, prepared) } }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: firstTry
+            runCatching { review(context, rawAnswer, prepared) }.getOrNull() ?: firstTry
         }
         val sources = prepared.withKitab(first.found)
         if (first.accepted || first.problems == 0) return settle(first, prepared)
@@ -1841,9 +1760,9 @@ object PenaAi {
             first.needed, first.verses, prepared?.bahasa ?: PenaBahasa.ID) + if (first.duplicate) "\nHapus rujukan manual yang mengulang sumber penanda." else "" +
             if (first.structure.isNotEmpty()) "\nNaskah khutbah belum lengkap. Tulis naskah UTUH dari judul sampai selesai, termasuk yang belum ada: ${first.structure.joinToString(", ")}." else ""
         val draft = StringBuilder()
-        // Sisakan waktu untuk memeriksa draf revisi.
+        // Tulis ulang paling lama satu menit; lewat itu draf pertama yang sudah diperiksa dipakai
         val streamed = try {
-            withTimeoutOrNull(minOf(8_000L, reviewBy - nowMs())) {
+            kotlinx.coroutines.withTimeoutOrNull(60_000L) {
                 stream(context, keys, history + Message("model", rawAnswer) + Message("user", instruction), system = system)
                     .collect { draft.append(it); onText(draft.toString()) }
                 true
@@ -1851,7 +1770,7 @@ object PenaAi {
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         if (!streamed || draft.length < rawAnswer.length / 3) return settle(first, prepared)
         onStage("Memeriksa ulang jawaban…")
-        val second = try { limited(reviewBy - nowMs()) { review(context, draft.toString(), sources) } }
+        val second = try { review(context, draft.toString(), sources) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
             ?: return settle(first, prepared)
         // Pakai draf yang masalahnya paling sedikit
