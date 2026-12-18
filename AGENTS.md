@@ -28,3 +28,5 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Pengecualian di `PenaEvidence`: hadis dari Shahih al-Bukhari/Muslim dan klaim ijmak yang dinukil teks Arabnya tidak diberi keterangan "belum dapat dipastikan".
 - Uji mutu (Pena AI → Uji mutu) adalah ukuran utama. Perubahan yang menurunkan nilainya harus dibatalkan.
 - Jawaban Pendek dan Sedang memakai "berpikir singkat" (`quick`). Jangan dikembalikan ke berpikir penuh: Gemini tidak mengirim apa pun selama berpikir, sehingga jawaban dianggap macet dan gagal ("Server AI terlalu lama merespons").
+- Jawaban keagamaan, termasuk fikih, wajib memuat qaul ulama berteks Arab. Langkah `addMissingQaul` jangan dilewati untuk fikih, dan bila semua nukilan terbuang saat pemeriksaan, pakai versi sebelum pemeriksaan.
+- Penilai nukilan memakai sikap "bila ragu, tepat". Jangan perketat definisi "tepat" sampai nukilan yang benar ikut terbuang.

@@ -1790,7 +1790,7 @@ object PenaAi {
         }
         // Kesimpulan hukum yang belum terbukti oleh petikan sumber tidak disembunyikan, tetapi diberi catatan yang jelas
         val rulingNote = if (ruling && !checked.rulingSupported) "\n\n$RULING_NOTE" else ""
-        var clean = if (ruling || arabicAnswer || "ketepatan nukilan" in skipped) checked.text else {
+        var clean = if (arabicAnswer || "ketepatan nukilan" in skipped) checked.text else {
             timed(until, skipped, "nukilan tambahan", checked.text) {
                 addMissingQaul(context, keys, checked.text, sources, onStage, checked.rejected)
             }
@@ -1800,6 +1800,8 @@ object PenaAi {
                 PenaNukilan.check(context, keys, draft, sources, skip = checked.text).text
             }
         }
+        // Semua nukilan terbuang dan tidak ada gantinya: jawaban tidak boleh kehilangan seluruh qaul ulama
+        if (sources != null && qaulCount(clean, sources).first == 0 && qaulCount(repaired, sources).first > 0) clean = repaired
         clean = PenaNukilan.dropEmptyAttribution(clean)
         if (!ruling) {
             clean = clean.let { c -> timed(until, skipped, "ayat tiap butir", c) { PenaNukilan.checkVerses(context, keys, c) } }
