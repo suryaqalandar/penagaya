@@ -27,3 +27,4 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Setiap langkah pemeriksaan wajib punya batas waktu; jangan ada penantian tanpa batas (pernah membuat jawaban 15 menit).
 - Pengecualian di `PenaEvidence`: hadis dari Shahih al-Bukhari/Muslim dan klaim ijmak yang dinukil teks Arabnya tidak diberi keterangan "belum dapat dipastikan".
 - Uji mutu (Pena AI → Uji mutu) adalah ukuran utama. Perubahan yang menurunkan nilainya harus dibatalkan.
+- Jawaban Pendek dan Sedang memakai "berpikir singkat" (`quick`). Jangan dikembalikan ke berpikir penuh: Gemini tidak mengirim apa pun selama berpikir, sehingga jawaban dianggap macet dan gagal ("Server AI terlalu lama merespons").
