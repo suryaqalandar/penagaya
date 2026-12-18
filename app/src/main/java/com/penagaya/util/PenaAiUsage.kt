@@ -62,7 +62,17 @@ object PenaAiUsage {
     private val cooling = java.util.concurrent.ConcurrentHashMap<String, Long>()
     fun cool(model: String, now: Long = System.currentTimeMillis()) { cooling[model] = now + 4 * 60_000L }
     fun isCooling(model: String, now: Long = System.currentTimeMillis()): Boolean = (cooling[model] ?: 0L) > now
-    internal fun warmUp() = cooling.clear()
+    private val sandBaseLimits = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
+    fun rateLimitSandBase(key: String, model: String, now: Long = System.currentTimeMillis()) {
+        sandBaseLimits[fingerprint(key) to model] = now + 60_000L
+    }
+    fun isSandBaseRateLimited(key: String, model: String, now: Long = System.currentTimeMillis()): Boolean =
+        (sandBaseLimits[fingerprint(key) to model] ?: 0L) > now
+
+    internal fun warmUp() {
+        cooling.clear()
+        sandBaseLimits.clear()
+    }
 
     // Kuota Gemini dihitung per model: Flash bisa habis sementara Flash-Lite di kunci yang sama masih bisa dipakai
     private fun modelSlot(key: String, model: String) = "m_${fingerprint(key)}_$model"
@@ -77,6 +87,7 @@ object PenaAiUsage {
     }
 
     /** Catat satu jawaban yang berhasil; sekaligus menghapus status "habis/penuh". */
+    @Synchronized
     fun record(context: Context, p: PenaAi.Provider, tokens: Long, now: Long = System.currentTimeMillis(), key: String? = null) {
         val sp = prefs(context)
         val n = slot(p, key)

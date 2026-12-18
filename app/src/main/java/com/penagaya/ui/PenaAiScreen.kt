@@ -1148,7 +1148,11 @@ private fun KeyRow(
             if (expanded) {
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                     if (active) Text(
-                        if (provider == PenaAi.Provider.GEMINI) "Tambah kunci dari akun Google lain agar bisa bergantian saat satu kunci habis kuotanya." else "Boleh menambah kunci lain sebagai cadangan bila kunci pertama gagal.",
+                        when (provider) {
+                            PenaAi.Provider.GEMINI -> "Tambah kunci dari akun Google lain agar bisa bergantian saat satu kunci habis kuotanya."
+                            PenaAi.Provider.SANDBASE -> "Kunci yang siap dipakai bergantian. Kunci dengan pemakaian terendah hari ini didahulukan."
+                            else -> "Boleh menambah kunci lain sebagai cadangan bila kunci pertama gagal."
+                        },
                         fontSize = 12.sp, color = subColor, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 6.dp)
                     )
                     OutlinedTextField(

@@ -673,10 +673,22 @@ object PenaAi {
                 .map { (k, m) -> Attempt(Provider.GEMINI, k, m) }
         }
         val (ready, resting) = gemini.partition { !PenaAiUsage.isCooling(it.model.orEmpty()) }
-        val order = keys.providers()
-        val all = order.flatMap { p -> if (p == Provider.GEMINI) ready else keys.list(p).map { Attempt(p, it) } }
-        val free = all.filter { it.provider == Provider.GEMINI || !PenaAiUsage.isBlocked(context, it.provider, it.key) }
-        return free + resting
+        val now = System.currentTimeMillis()
+        val available = keys.providers().flatMap { provider ->
+            if (provider == Provider.GEMINI) ready else availableKeyAttempts(context, provider, keys.list(provider), now)
+        }
+        return available + resting
+    }
+
+    private fun availableKeyAttempts(context: Context, provider: Provider, keys: List<String>, now: Long): List<Attempt> {
+        val ready = keys.filterNot { PenaAiUsage.isBlocked(context, provider, it, now) }
+        val ordered = if (provider == Provider.SANDBASE) {
+            // Pertahankan urutan penyedia. Di dalam SandBase, dahulukan kunci dengan pemakaian harian terkecil.
+            ready.map { it to PenaAiUsage.get(context, provider, now, key = it) }
+                .sortedWith(compareBy({ it.second.requests }, { it.second.tokens }))
+                .map { it.first }
+        } else ready
+        return ordered.map { Attempt(provider, it) }
     }
 
     private fun providerStream(context: Context, p: Provider, key: String, history: List<Message>, system: String?, finish: Finish = Finish(), json: Boolean = false, model: String? = null, quick: Boolean = false): Flow<String> =
@@ -922,7 +934,12 @@ object PenaAi {
         plainBody: ((String) -> String)? = null
     ): Flow<String> = flow {
         var last: PenaAiException? = null
-        for (m in models().let { l -> l.filter { !PenaAiUsage.isCooling(it) }.ifEmpty { l } }) {
+        val sandBase = p == Provider.SANDBASE
+        val modelIds = models()
+        val ready = modelIds.filter {
+            !PenaAiUsage.isCooling(it) && (!sandBase || !PenaAiUsage.isSandBaseRateLimited(apiKey, it))
+        }
+        for (m in ready.ifEmpty { modelIds }) {
             currentCoroutineContext().ensureActive()
             fun send(body: String) = open(m).also { it.doOutput = true; it.outputStream.use { o -> o.write(body.toByteArray(Charsets.UTF_8)) } }
             var c = send(bodyFor(m))
@@ -932,9 +949,10 @@ object PenaAi {
                 val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
                 c.disconnect()
                 ModelLog.refused(m, code, "")
-                if (code == 429 || code >= 500) PenaAiUsage.cool(m)
+                if (code == 429 && sandBase) PenaAiUsage.rateLimitSandBase(apiKey, m)
+                else if (code == 429 || code >= 500) PenaAiUsage.cool(m)
                 val e = httpError(p, code, err)
-                if (code == 401 || code == 402 || e.message?.contains("habis") == true) throw e
+                if (code == 401 || code == 402 || (sandBase && code == 403) || e.message?.contains("habis") == true) throw e
                 last = e
                 continue // model lain dari penyedia yang sama
             }

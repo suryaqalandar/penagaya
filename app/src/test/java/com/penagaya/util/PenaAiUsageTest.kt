@@ -35,6 +35,41 @@ class PenaAiUsageTest {
         assertEquals(PenaAiUsage.State.OK, PenaAiUsage.get(ctx, p).state)
     }
 
+    @Test fun sandBaseMengejarPemerataanPermintaanTanpaMengubahPrioritasPenyedia() = kotlinx.coroutines.runBlocking {
+        val provider = PenaAi.Provider.SANDBASE
+        val first = "sandbase-test-first"
+        val second = "sandbase-test-second"
+        val third = "sandbase-test-third"
+        val claude = "claude-test-key"
+        val keys = PenaAi.Keys(
+            sandbase = listOf(first, second, third).joinToString("\n"),
+            claude = claude,
+            order = listOf(provider, PenaAi.Provider.CLAUDE)
+        )
+        repeat(31) { PenaAiUsage.record(ctx, provider, 100, key = first) }
+        suspend fun attempts() = PenaAi.attempts(ctx, keys).map { it.key }
+
+        assertEquals(listOf(second, third, first, claude), attempts())
+        PenaAiUsage.record(ctx, provider, 300, key = second)
+        assertEquals(listOf(third, second, first, claude), attempts())
+        PenaAiUsage.record(ctx, provider, 200, key = third)
+        assertEquals(listOf(third, second, first, claude), attempts()) // Permintaan seri, token menjadi pembeda.
+        PenaAiUsage.block(ctx, provider, PenaAiUsage.State.PER_MINUTE, key = third)
+        assertEquals(listOf(second, first, claude), attempts())
+        assertEquals(31, PenaAiUsage.get(ctx, provider, key = first).requests)
+        assertEquals(claude, PenaAi.attempts(ctx, keys.copy(order = listOf(PenaAi.Provider.CLAUDE, provider))).first().key)
+    }
+
+    @Test fun pembatasanModelSandBaseTerpisahPerKunci() {
+        val model = "deepseek-test:free"
+        val now = System.currentTimeMillis()
+        PenaAiUsage.rateLimitSandBase("sandbase-limited-key", model, now)
+        assertTrue(PenaAiUsage.isSandBaseRateLimited("sandbase-limited-key", model, now + 30_000))
+        assertTrue(!PenaAiUsage.isSandBaseRateLimited("sandbase-healthy-key", model, now + 30_000))
+        assertTrue(!PenaAiUsage.isSandBaseRateLimited("sandbase-limited-key", model, now + 60_000))
+        assertTrue(!PenaAiUsage.isCooling(model, now + 30_000))
+    }
+
     @Test fun formatToken() {
         assertEquals("850", PenaAiUsage.formatTokens(850))
         assertEquals("48,3 rb", PenaAiUsage.formatTokens(48_300))
