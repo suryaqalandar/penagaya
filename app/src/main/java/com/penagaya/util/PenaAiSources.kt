@@ -627,6 +627,29 @@ object PenaAiSources {
         return dropOrphanClosers(page.substring(start, end), orphans).replace(Regex("""^[*•\-\s]+"""), "").replace(Regex("""(?<=[\p{L}\p{M}])[٠-٩]{1,2}(?=[\s.,،؛:)]|$)"""), "")
     }
 
+    internal fun startsWithExample(quote: String): Boolean =
+        wordKey(quote).substringBefore(' ') in setOf("كقوله", "وكقوله", "كقول", "وكقول", "ومثاله", "مثاله", "كمثال")
+
+    /** Perluas contoh hanya dari bagian sebelumnya yang masih berada di paragraf dan halaman yang sama. */
+    internal fun exampleWithContext(page: String, quote: String): String? {
+        if (!startsWithExample(quote)) return null
+        val match = locateRange(page, quote) ?: return null
+        val before = page.substring(0, match.first)
+        val paragraph = before.substring((Regex("\n[ \t]*\n").findAll(before).lastOrNull()?.range?.last ?: -1) + 1)
+        val head = paragraph.trimEnd(' ', '\t', '\n', '\r', '(', '«', '[')
+        val trimmed = head.trimEnd('.', '؟', '!', '؛', ':', '،', ' ')
+        if (trimmed.isBlank()) return null
+        val start = trimmed.indexOfLast { it in ".؟!؛\n" } + 1
+        val preceding = head.substring(start).trim()
+        if (preceding.length !in 12..280 || isHeading(preceding) || isOpening(preceding)) return null
+        val candidate = paragraph.substring(start) + page.substring(match.first, match.last + 1)
+        val exact = exactQuote(page, candidate) ?: return null
+        return exact.takeIf {
+            wordKey(it).endsWith(wordKey(quote)) && it.length > quote.length && !bannedVoice(it) &&
+                !startsWithExample(it) && !isHeading(it)
+        }
+    }
+
     private fun dropOrphanClosers(text: String, closers: Set<Char>): String {
         if (closers.isEmpty()) return text
         val pairs = mapOf(')' to '(', '﴾' to '﴿', ']' to '[', '»' to '«')

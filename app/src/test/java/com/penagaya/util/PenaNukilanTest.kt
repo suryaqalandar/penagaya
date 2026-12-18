@@ -28,6 +28,27 @@ class PenaNukilanTest {
         Demikian penjelasannya.
     """.trimIndent()
 
+    @Test fun contohMenyertakanKlausaHukumDariHalamanYangSama() {
+        val quote = "(كقوله لعاطس رحمك الله) لأنه من كلام الآدميين حينئذ"
+        // Halaman sintetis untuk memastikan pemilihan rentang tanpa mengandalkan jaringan.
+        val rule = "وتبطل الصلاة بالكلام لغير مصلحتها"
+        val page = "فصل في الصلاة. $rule $quote."
+        assertEquals("$rule $quote", PenaAiSources.exampleWithContext(page, quote))
+        assertEquals(null, PenaAiSources.exampleWithContext("$rule.\n\n$quote", quote))
+        assertEquals(null, PenaAiSources.exampleWithContext(quote, quote))
+    }
+
+    @Test fun putusanHarusDidukungPetikanDariSumberYangMasihDipakai() {
+        val snippet = "وتبطل الصلاة بالكلام لغير مصلحتها"
+        val result = org.json.JSONObject(
+            """{"putusan":{"status":"didukung","bukti":[{"id":"N1","petikan":"$snippet"}]}}"""
+        )
+        assertTrue(PenaNukilan.rulingSupported(result, mapOf("N1" to snippet)))
+        assertTrue(!PenaNukilan.rulingSupported(result, mapOf("P1" to snippet)))
+        assertTrue(!PenaNukilan.rulingSupported(result, mapOf("N1" to "بطل الوضوء عند النوم")))
+        assertTrue(!PenaNukilan.rulingSupported(org.json.JSONObject(), mapOf("N1" to snippet)))
+    }
+
     @Test fun nukilanMelencengDibuangBesertaPengantarnya() {
         val b = N.blocks(text)
         assertEquals(2, b.size)

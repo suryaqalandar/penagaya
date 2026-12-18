@@ -258,10 +258,18 @@ fun PenaAiScreen(
                 catch (_: Exception) {
                     val mode = PenaAi.guessMode(question)
                     PenaAi.Prepared(if (mode.religious) PenaAi.NO_SOURCE_RULE else "",
-                        listOf(question), emptyList(), emptyList(), mode = mode)
+                        listOf(question), emptyList(), emptyList(), fiqh = mode.religious && PenaAi.asksForRuling(question),
+                        mode = mode, bahasa = com.penagaya.util.PenaBahasa.asked(question) ?: com.penagaya.util.PenaBahasa.ID)
                 }
                 if (version != replyVersion) return@launch
                 val mode = prepared?.mode ?: PenaAi.guessMode(question)
+                PenaAi.researchLimitation(prepared)?.let { limitation ->
+                    sb.append(limitation)
+                    prepared = null
+                    checkedAnswer = true
+                    return@launch
+                }
+                val holdRuling = mode.religious && (prepared?.fiqh == true || PenaAi.asksForRuling(question))
                 previewsNeedChecking = mode.religious
                 writingStart = android.os.SystemClock.elapsedRealtime()
                 stage = "Menulis jawaban…"
@@ -272,6 +280,7 @@ fun PenaAiScreen(
                 PenaAi.stream(context, key, apiHistory, system = system, quick = !mode.religious, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
                     if (version != replyVersion) return@collect
                     sb.append(part)
+                    if (holdRuling) return@collect
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (messages[idx].text.isEmpty() || now - lastRender >= 80L) {
                         lastRender = now

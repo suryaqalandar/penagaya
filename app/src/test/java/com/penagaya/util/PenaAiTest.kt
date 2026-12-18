@@ -7,6 +7,19 @@ import org.junit.Test
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34])
 class PenaAiTest {
+    @Test fun risetDipercepatHanyaUntukPertanyaanFikihSederhana() {
+        val plan = org.json.JSONObject().put("hukum", true).put("sederhana", true)
+        fun early(question: String, size: PenaPanjang = PenaPanjang.SEDANG) =
+            PenaAi.mayUseEarlySources(question, PenaAi.Mode.JAWAB, size, plan)
+        assertTrue(early("Hukum berbicara saat salat"))
+        assertTrue(!early("Hukum mengucapkan selamat Natal"))
+        assertTrue(!early("Bandingkan pendapat mazhab tentang wudu"))
+        assertTrue(!early("Hukum berbicara saat salat", PenaPanjang.PANJANG))
+        val article = PenaAiPiss.Article("Hukum Berbicara Ketika Shalat", "", "", emptyList())
+        assertTrue(PenaAi.matchesArticle("Hukum berbicara saat salat", article))
+        assertTrue(!PenaAi.matchesArticle("Hukum bersin saat salat", article))
+    }
+
     @Test fun sapaanMurniDijawabLokal() {
         assertTrue(PenaAi.simpleGreeting("  Assalamu’alaikum! ")!!.startsWith("Waalaikumsalam"))
         assertEquals(null, PenaAi.simpleGreeting("Assalamualaikum, bagaimana hukum mengucapkan selamat Natal?"))
