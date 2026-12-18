@@ -212,6 +212,9 @@ fun PenaAiScreen(
             val sb = StringBuilder()
             var prepared: PenaAi.Prepared? = null
             var checkedAnswer = false
+            val started = android.os.SystemClock.elapsedRealtime()
+            var firstTextMs: Long? = null
+            var lastRender = 0L
             try {
                 // Tahap 1-2: cari ayat (mushaf), tafsir, dan ibarat kitab mu'tabar sebelum menulis
                 val memory = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -241,8 +244,15 @@ fun PenaAiScreen(
                 PenaAi.stream(context, key, apiHistory, system = system, quick = length <= com.penagaya.util.PenaPanjang.SEDANG, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->
                     if (version != replyVersion) return@collect
                     sb.append(part)
-                    messages[idx] = PenaAi.Message("model", sb.toString())
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (firstTextMs == null && part.isNotBlank()) firstTextMs = now - started
+                    if (lastRender == 0L || now - lastRender >= 80L) {
+                        messages[idx] = PenaAi.Message("model", sb.toString())
+                        lastRender = now
+                    }
                 }
+                if (version != replyVersion) return@launch
+                messages[idx] = PenaAi.Message("model", sb.toString())
                 if (sb.isBlank()) error = "Pena AI tidak memberi jawaban. Coba ulangi pertanyaan."
                 else {
                     // Tahap pemeriksaan: kutipan Arab dicocokkan ke kitab; yang tidak ditemukan diganti
@@ -273,6 +283,8 @@ fun PenaAiScreen(
                     }
                     streaming = null
                     persist()
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - started
+                    android.util.Log.i("PenaAi", "Teks pertama (ms)=$firstTextMs, total (ms)=$elapsed, selesai=$checkedAnswer")
                 }
             }
         }
@@ -466,7 +478,7 @@ fun PenaAiScreen(
                             val body = remember(shown) { PenaAi.withoutSources(shown) }
                             SelectionContainer {
                                 Text(
-                                    MarkdownUtils.parseMarkdown(body, textColor),
+                                    remember(body, textColor) { MarkdownUtils.parseMarkdown(body, textColor) },
                                     fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 16.sp, lineHeight = 25.sp, color = textColor
                                 )
                             }
