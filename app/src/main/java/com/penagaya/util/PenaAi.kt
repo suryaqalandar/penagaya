@@ -678,12 +678,16 @@ object PenaAi {
         if (!keys.any) throw PenaAiException("Kunci API belum diisi.")
         val list = attempts(context, keys, task)
         var last: Throwable? = null
+        // Batas total mencari kunci dan model yang mau menjawab. Tanpa ini, saat server sibuk
+        // semua pasangan kunci × model dicoba satu per satu dan satu jawaban bisa makan belasan menit.
+        val giveUpAt = System.currentTimeMillis() + tryBudget(task)
         val badKeys = mutableSetOf<String>()
         val badModels = mutableSetOf<String>()
         for ((index, item) in list.withIndex()) {
             val (p, k, model) = item
             // Kunci yang ditolak atau model yang sedang gangguan tidak dicoba berulang-ulang
             if (k in badKeys || (model != null && model in badModels)) continue
+            if (last != null && System.currentTimeMillis() > giveUpAt) break
             onProvider(p)
             var emitted = false
             val acc = StringBuilder()
@@ -720,6 +724,8 @@ object PenaAi {
                 val code = (e as? PenaAiException)?.code ?: 0
                 if (code == 400 || code == 401 || code == 403) badKeys += k
                 if (model != null && (code == 404 || code >= 500)) badModels += model
+                // Kuota harian satu model di satu kunci habis: kunci lain biasanya juga hampir habis untuk model yang sama
+                if (model != null && code == 429 && task != Task.ANSWER) badModels += model
                 last = e
             }
         }
@@ -730,8 +736,25 @@ object PenaAi {
     /** Satu jawaban utuh (mis. rencana pencarian JSON), memakai urutan penyedia yang sama. */
     suspend fun generate(context: Context, keys: Keys, prompt: String, json: Boolean = false, task: Task = Task.FAST): String {
         val sb = StringBuilder()
-        stream(context, keys, listOf(Message("user", prompt)), system = null, json = json, task = task).collect { sb.append(it) }
+        // Tugas bantu tidak boleh menahan jawaban: lewat batasnya dianggap gagal, langkah itu dilewati
+        kotlinx.coroutines.withTimeoutOrNull(tryBudget(task) + 15_000L) {
+            stream(context, keys, listOf(Message("user", prompt)), system = null, json = json, task = task).collect { sb.append(it) }
+            true
+        } ?: throw PenaAiException("Server AI terlalu lama merespons.", 504)
         return sb.toString()
+    }
+
+    /** Lama maksimal berganti-ganti kunci/model sebelum menyerah. */
+    internal fun tryBudget(task: Task): Long = when (task) { Task.ANSWER -> 90_000L; Task.CAREFUL -> 30_000L; Task.FAST -> 20_000L }
+
+    /** Batas total seluruh pemeriksaan sesudah jawaban selesai ditulis. */
+    private const val CHECK_BUDGET = 75_000L
+
+    /** Satu langkah pemeriksaan dalam batas waktu bersama; lewat batas, hasil sebelumnya dipakai. */
+    private suspend fun <T> timed(until: Long, skipped: MutableList<String>, name: String, fallback: T, block: suspend () -> T): T {
+        val left = until - System.currentTimeMillis()
+        if (left < 1_500L) { skipped += name; return fallback }
+        return kotlinx.coroutines.withTimeoutOrNull(left) { block() } ?: fallback.also { skipped += name }
     }
 
     /** Uji satu kunci; kembali nama model yang dipakai. */
@@ -1174,7 +1197,7 @@ object PenaAi {
                     }
                     plan = candidate; break
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt < 2) kotlinx.coroutines.delay(500) }
+                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt < 1) kotlinx.coroutines.delay(500) else break }
             }
             if (plan == null) {
                 val religious = guessed.religious
@@ -1522,30 +1545,38 @@ object PenaAi {
         context: Context, keys: Keys, history: List<Message>, rawAnswer: String, prepared: Prepared?,
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}, system: String? = systemFor(prepared?.mode ?: Mode.ARTIKEL, prepared?.bahasa ?: PenaBahasa.ID)
     ): Pair<String, Prepared?> = kotlinx.coroutines.coroutineScope {
+        val until = System.currentTimeMillis() + CHECK_BUDGET
+        val skipped = mutableListOf<String>()
+        lastSkipped = skipped
         val (answer, sources) = verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText, system)
         val bahasa = prepared?.bahasa ?: PenaBahasa.ID
         val whole = if (prepared?.mode == Mode.KHUTBAH) PenaKhutbah.complete(answer, PenaKhutbah.isIdKhutbah(prepared.sourceTexts.firstOrNull().orEmpty())) else answer
         // Jawaban berhuruf Arab tidak punya baris "campuran" yang perlu dilatinkan
         if (PenaBahasa.arabicScript(bahasa)) return@coroutineScope whole to sources
-        val repaired = repairMixedLines(context, keys, whole)
+        val repaired = timed(until, skipped, "kata campuran", whole) { repairMixedLines(context, keys, whole) }
         onStage("Memeriksa ketepatan nukilan…")
         // Pemeriksaan klaim (ijmak, nisbat) berjalan bersamaan dengan pemeriksaan nukilan, tidak mengantre sesudahnya
-        val claims = if (bahasa == PenaBahasa.ID) async { PenaEvidence.collect(context, keys, repaired, sources, onStage) } else null
-        val (checked, rejected) = PenaNukilan.check(context, keys, repaired, sources)
-        var clean = addMissingQaul(context, keys, checked, sources, onStage, rejected)
+        val claims = if (bahasa == PenaBahasa.ID) async { timed(until, skipped, "klaim", null as PenaEvidence.Found?) { PenaEvidence.collect(context, keys, repaired, sources, onStage) } } else null
+        val (checked, rejected) = timed(until, skipped, "ketepatan nukilan", repaired to emptySet()) { PenaNukilan.check(context, keys, repaired, sources) }
+        var clean = timed(until, skipped, "nukilan tambahan", checked) { addMissingQaul(context, keys, checked, sources, onStage, rejected) }
         // Semua nukilan dinilai melenceng dan tidak ada gantinya: jangan sampai jawaban kehilangan seluruh qaul ulama
         if (rejected.isNotEmpty() && qaulCount(clean, sources).first == 0) clean = repaired
         // Nukilan tambahan belum pernah dinilai: periksa juga ketepatan dan terjemahnya
-        if (clean != checked && clean != repaired) clean = PenaNukilan.check(context, keys, clean, sources, skip = checked).first
+        if (clean != checked && clean != repaired) clean = clean.let { c -> timed(until, skipped, "nukilan tambahan", c) { PenaNukilan.check(context, keys, c, sources, skip = checked).first } }
         clean = PenaNukilan.dropEmptyAttribution(clean)
-        clean = PenaNukilan.checkVerses(context, keys, clean)
-        if (bahasa != PenaBahasa.ID) clean = PenaBahasa.translateLeftovers(context, keys, clean, bahasa)
+        clean = clean.let { c -> timed(until, skipped, "ayat tiap butir", c) { PenaNukilan.checkVerses(context, keys, c) } }
+        if (bahasa != PenaBahasa.ID) clean = clean.let { c -> timed(until, skipped, "terjemah", c) { PenaBahasa.translateLeftovers(context, keys, c, bahasa) } }
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
-        val found = claims?.await() ?: return@coroutineScope clean to sources
-        PenaEvidence.apply(clean, found) to sources.withKitab(found.added)
+        val note = if ("ketepatan nukilan" in skipped && sources?.mode?.religious == true) "\n\n$SKIPPED_NOTE" else ""
+        val found = claims?.await() ?: return@coroutineScope clean + note to sources
+        PenaEvidence.apply(clean, found) + note to sources.withKitab(found.added)
     }
+
+    /** Langkah pemeriksaan yang dilewati karena batas waktu (untuk laporan uji mutu). */
+    @Volatile var lastSkipped: List<String> = emptyList()
+    private const val SKIPPED_NOTE = "Catatan: server AI sedang lambat, sehingga ketepatan sebagian nukilan belum sempat dinilai. Periksa kembali rujukannya."
 
     /**
      * Revisi kadang masih menyisakan kurang dari dua qaul ulama padahal sumbernya sudah dibaca. Daripada menulis ulang seluruh

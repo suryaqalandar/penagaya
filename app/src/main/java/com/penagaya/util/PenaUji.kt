@@ -330,6 +330,7 @@ object PenaUji {
                 val t2 = System.currentTimeMillis()
                 if (sb.isBlank()) throw IllegalStateException("Pena AI tidak memberi jawaban")
                 val (checked, p2) = PenaAi.verifyAndRevise(context, keys, apiHistory, sb.toString(), prepared, onStage = onStage, system = system)
+                if (PenaAi.lastSkipped.isNotEmpty()) diag.append(" · dilewati karena lama: ").append(PenaAi.lastSkipped.joinToString(", "))
                 fun sec(ms: Long) = (ms / 1000).coerceAtLeast(0)
                 diag.append(" · waktu: rencana ${sec((if (planned > 0) planned else t1) - t0)}, sumber ${if (planned > 0) sec(t1 - planned) else 0}, kata pertama ${sec(firstWord - t0)}, tulis ${sec(t2 - t1)}, periksa ${sec(System.currentTimeMillis() - t2)} dtk")
                 previous = last

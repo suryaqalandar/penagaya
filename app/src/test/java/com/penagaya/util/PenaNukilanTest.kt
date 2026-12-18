@@ -196,4 +196,9 @@ class PenaNukilanTest {
         val out = PenaAiSources.resolveNukil("{{NUKIL K1|ويبادر من مر بفائت وجوبا إن فات بلا عذر}}\nArtinya: Wajib bersegera.\n(Fathul Mu'in, juz 1, hlm. 37)\n\nPenutup.", src).text
         assertTrue(out, "hlm. 37" !in out && "ص ٣٧" in out && "Wajib bersegera." in out && out.trim().endsWith("Penutup."))
     }
+
+    @Test fun batasWaktuTotal() {
+        assertTrue(PenaAi.tryBudget(PenaAi.Task.FAST) <= 20_000L)
+        assertTrue(PenaAi.tryBudget(PenaAi.Task.ANSWER) <= 90_000L)
+    }
 }
