@@ -30,3 +30,8 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Jawaban Pendek dan Sedang memakai "berpikir singkat" (`quick`). Jangan dikembalikan ke berpikir penuh: Gemini tidak mengirim apa pun selama berpikir, sehingga jawaban dianggap macet dan gagal ("Server AI terlalu lama merespons").
 - Jawaban keagamaan, termasuk fikih, wajib memuat qaul ulama berteks Arab. Langkah `addMissingQaul` jangan dilewati untuk fikih, dan bila semua nukilan terbuang saat pemeriksaan, pakai versi sebelum pemeriksaan.
 - Penilai nukilan memakai sikap "bila ragu, tepat". Jangan perketat definisi "tepat" sampai nukilan yang benar ikut terbuang.
+
+## Kecepatan tanpa mengurangi pemeriksaan
+- Sesudah jawaban ditulis, pemeriksaan kata campuran, ayat tiap butir, klaim, dan ketepatan nukilan berjalan bersamaan pada teks yang sama; hasil ayat dipasang lewat `PenaNukilan.carryVerses`, kata campuran lewat pasangan baris. Jangan kembalikan menjadi antrean satu per satu.
+- Pencarian PISS-KTB dan situs pesantren dimulai bersamaan dengan perencanaan (`earlyOrSearch`); hasilnya dipakai hanya bila judulnya memuat seluruh kata inti pertanyaan.
+- Soal X1 (uji mutu, kategori Campuran) memilih empat tema acak dalam satu obrolan lalu kembali ke tema pertama; tiap giliran dinilai sendiri.
