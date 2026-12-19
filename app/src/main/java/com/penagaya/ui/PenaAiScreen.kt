@@ -1676,10 +1676,15 @@ private fun SourceReader(item: PenaAi.SourceItem, url: String, isDarkTheme: Bool
                                         view.settings.javaScriptEnabled = com.penagaya.util.PenaAdBlock.scriptsAllowed(address)
                                     }
                                     // Jaringan iklan dijawab kosong
-                                    override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? =
-                                        if (!request.isForMainFrame && com.penagaya.util.PenaAdBlock.isAd(request.url.toString()))
-                                            android.webkit.WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0)))
-                                        else null
+                                    override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                                        val target = request.url.toString()
+                                        if (!request.isForMainFrame && com.penagaya.util.PenaAdBlock.isAd(target))
+                                            return android.webkit.WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                                        // PISS-KTB: iklan kaos dan bilah unduh disembunyikan, kolom cari dipasang di atas
+                                        if (request.isForMainFrame && request.method.equals("GET", true) && com.penagaya.util.PenaAdBlock.isPiss(target))
+                                            return com.penagaya.util.PenaAdBlock.fetchCleanPiss(target, request.requestHeaders.orEmpty())
+                                        return null
+                                    }
                                     override fun onPageFinished(view: android.webkit.WebView, address: String) { progress = 100 }
                                     override fun doUpdateVisitedHistory(view: android.webkit.WebView, address: String?, isReload: Boolean) { canGoBack = view.canGoBack() }
                                     override fun onReceivedError(view: android.webkit.WebView,

@@ -90,4 +90,13 @@ class PenaAiPissTest {
         assertTrue(PenaAdBlock.isAd("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js")); assertTrue(PenaAdBlock.isAd("http://st-n.ads1-adnow.com/js/a.js"))
         assertFalse(PenaAdBlock.isAd("https://lirboyo.net/a?x=doubleclick.net")); assertFalse(PenaAdBlock.isAd("https://api.turath.io/page"))
     }
+
+    @Test fun lamanPissDirapikanDanDiberiKolomCari() {
+        val html = "<html><head><title>x</title></head><body><div id='luarnya'><div id='mnceo-tr' itemprop='mainContentOfPage'>\n<center>\n<a href='/'><img src='banner.jpg'/></a>\n</center><div class='ntfC'>Download Aplikasi</div><div id='HTML7'>kaos</div></div></div></body></html>"
+        val out = PenaAdBlock.cleanPiss(html)
+        org.junit.Assert.assertTrue(out, out.contains("#HTML7,#HTML6,.ntfC"))
+        org.junit.Assert.assertTrue(out, out.indexOf("</center>") < out.indexOf("pena-cari\" action=\"/search\"") && out.indexOf("pena-cari\" action") < out.indexOf("ntfC'>"))
+        org.junit.Assert.assertEquals(out, PenaAdBlock.cleanPiss(out))
+        org.junit.Assert.assertTrue(PenaAdBlock.isPiss("https://www.piss-ktb.com/search?q=jamak") && !PenaAdBlock.isPiss("https://lirboyo.net/"))
+    }
 }
