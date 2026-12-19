@@ -60,7 +60,7 @@ object PenaAiUsage {
 
     // Model yang servernya penuh atau macet diistirahatkan sebentar (hanya di memori)
     private val cooling = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    fun cool(model: String, now: Long = System.currentTimeMillis()) { cooling[model] = now + 4 * 60_000L }
+    fun cool(model: String, now: Long = System.currentTimeMillis(), minutes: Int = 4) { cooling[model] = now + minutes * 60_000L }
     fun isCooling(model: String, now: Long = System.currentTimeMillis()): Boolean = (cooling[model] ?: 0L) > now
     private val sandBaseLimits = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
     fun rateLimitSandBase(key: String, model: String, now: Long = System.currentTimeMillis()) {

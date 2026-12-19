@@ -529,7 +529,8 @@ object PenaAi {
     /** Model tidak kunjung menjawab: istirahatkan sebentar supaya kunci berikutnya tidak ikut menunggu model yang sama. */
     private fun stalled(model: String): PenaAiException {
         ModelLog.refused(model, 0, "")
-        PenaAiUsage.cool(model)
+        // Model yang diam lebih dari batas tunggu biasanya masih lambat beberapa menit kemudian: jangan ditunggu lagi
+        PenaAiUsage.cool(model, minutes = 15)
         return PenaAiException("Server AI terlalu lama merespons. Coba lagi sebentar.", 504)
     }
 
@@ -1826,6 +1827,12 @@ object PenaAi {
         clean = PenaNukilan.carryVerses(base, versesJob.await(), clean)
         mixedJob?.await()?.forEach { (old, new) -> clean = clean.replace(old, new) }
         if (!arabicAnswer && bahasa != PenaBahasa.ID) clean = clean.let { c -> timed(until, skipped, "terjemah", c) { PenaBahasa.translateLeftovers(context, keys, c, bahasa) } }
+        if (prepared?.mode?.religious == true) clean = PenaNukilan.dropDanglingIntros(clean)
+        else {
+            val question = prepared?.sourceTexts?.firstOrNull().orEmpty()
+            val lost = missingUserData(question, clean)
+            if (lost.isNotEmpty()) clean = clean.let { c -> timed(until, skipped, "data pengguna", c) { fillUserData(context, keys, question, c, lost) } }
+        }
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
@@ -1833,6 +1840,26 @@ object PenaAi {
         val found = claims?.await()
         if (found == null) return@coroutineScope clean + note to sources
         PenaEvidence.apply(clean, found) + note to sources.withKitab(found.added)
+    }
+
+    private val USER_DATA = Regex("""(?i)\b\d{1,2}[.:]\d{2}\b|\bRp\s?[\d.]+(?:,\d+)?|\b\d{1,2}\s+(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)(\s+\d{4})?""")
+
+    /** Jam, tanggal, dan nominal yang ditulis pengguna tetapi tidak muncul di jawaban (tugas non-keagamaan). */
+    internal fun missingUserData(question: String, answer: String): List<String> {
+        fun norm(s: String) = s.lowercase().replace(':', '.').replace(Regex("\\s+"), " ")
+        val body = norm(answer)
+        return USER_DATA.findAll(question).map { it.value.trim() }.distinct().filter { norm(it) !in body }.toList()
+    }
+
+    /** Data dari permintaan yang terlewat dimasukkan ke tempatnya; bila hasilnya rusak, jawaban semula dipakai. */
+    private suspend fun fillUserData(context: Context, keys: Keys, question: String, text: String, lost: List<String>): String {
+        if (text.length > 6000) return text
+        val raw = try {
+            generate(context, keys, "Teks di bawah dibuat untuk permintaan ini: \"${question.take(600)}\". Data berikut dari permintaan belum tercantum: ${lost.joinToString(", ")}. " +
+                "Masukkan data itu persis seperti ditulis pengguna ke tempat yang sesuai (ganti isian kosong seperti [waktu] bila ada). Jangan mengubah bagian lain. Balas HANYA teks lengkap hasilnya.\n\n$text")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text }
+        val out = raw.trim()
+        return if (out.length in (text.length * 8 / 10)..(text.length * 13 / 10) && missingUserData(question, out).size < lost.size) out else text
     }
 
     /** Langkah pemeriksaan yang dilewati karena batas waktu (untuk laporan uji mutu). */
@@ -1874,8 +1901,8 @@ object PenaAi {
                 }, json = true)
                 JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).optJSONArray("pilihan")
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: continue
-            // Satu panggilan sudah meminta need + 1 pilihan; panggilan kedua hanya bila yang pertama gagal
-            return insertChosen(out, options, rows, need)
+            // Pilihan yang ternyata tidak cocok dilewati; kesempatan kedua memakai kalimat lain
+            out = insertChosen(out, options, rows, need)
         }
         return out
     }

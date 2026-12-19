@@ -106,7 +106,7 @@ internal object PenaNukilan {
         for (f in fixes.take(4)) {
             val unique = f.old.length >= 20 && out.indexOf(f.old).let { it >= 0 && it == out.lastIndexOf(f.old) }
             if (!unique || f.new.length !in (f.old.length / 3)..(f.old.length * 5 / 2) || !PenaEvidence.isProse(f.old) || !PenaEvidence.isProse(f.new) || f.new == f.old) continue
-            val line = out.lines().first { f.old in it }
+            val line = out.lines().firstOrNull { f.old in it } ?: continue
             if (line.trim().startsWith("Artinya:")) continue
             out = out.replace(f.old, f.new); n++
         }
@@ -251,6 +251,30 @@ internal object PenaNukilan {
      * Pemeriksaan ayat berjalan bersamaan dengan pemeriksaan nukilan, pada teks [base]. Penanda ayat yang diganti ([fixed])
      * dipasang ke teks terakhir [target] menurut urutannya; penanda yang sudah berubah di teks terakhir dibiarkan.
      */
+    private val INTRO_SOURCE = Regex("""(?i)\b(hadis|hadits|riwayat|diriwayatkan|kitab|kitabnya|berkata|menyatakan|menjelaskan|menukil|menegaskan|sabda|bersabda|firman|imam|syekh|syaikh|surat)\b""")
+
+    /**
+     * Kalimat pengantar nukilan ("… dalam kitabnya Bidayah al-Hidayah:") yang nukilannya sudah dibuang ikut dibuang.
+     * Pengantar yang diikuti teks Arab, penanda ayat/nukilan, atau daftar tetap; judul butir daftar tidak disentuh.
+     */
+    internal fun dropDanglingIntros(text: String): String {
+        val lines = text.lines().toMutableList()
+        fun isList(s: String) = Regex("""^(\d+[.)]|[•\-*])\s""").containsMatchIn(s)
+        for (i in lines.indices) {
+            val t = lines[i].trim()
+            if (!t.endsWith(":") || isList(t) || t.any { it in '\u0600'..'\u06FF' } || !INTRO_SOURCE.containsMatchIn(t)) continue
+            val next = lines.drop(i + 1).firstOrNull { it.isNotBlank() }?.trim()
+            val followed = next != null && (next.any { it in '\u0600'..'\u06FF' } || next.startsWith("{{") || isList(next) || next.startsWith("Artinya") || next.startsWith("Tegesipun"))
+            if (followed) continue
+            // Buang kalimat terakhir yang berakhir titik dua; kalimat sebelumnya dalam paragraf yang sama tetap
+            val cut = Regex("""^(.*[.!?])\s+[^.!?]*:$""").find(t)?.groupValues?.get(1)
+                // Titik singkatan ("saw.", "Swt.") bukan akhir kalimat
+                ?.takeIf { c -> Regex("""(\p{L}+)[.!?]$""").find(c)?.groupValues?.get(1)?.let { it.length >= 4 } == true }
+            lines[i] = cut ?: ""
+        }
+        return lines.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
     internal fun carryVerses(base: String, fixed: String, target: String): String {
         if (fixed == base) return target
         fun tags(t: String) = t.lines().withIndex().filter { PenaAiSources.AYAT_TAG.matches(it.value.trim()) && "TEKS" !in it.value }

@@ -816,4 +816,32 @@ class PenaAiTest {
         val wrongMode = PenaUji.campuranCheck(listOf(air, ban), listOf("Air hujan suci.", "Tekanan angin."), listOf(PenaAi.Mode.JAWAB, PenaAi.Mode.JAWAB))
         assertTrue(wrongMode.single { !it.ok }.name.contains("jenis tugas"))
     }
+
+    @Test fun pengantarNukilanYangKosongDibuang() {
+        val text = "Abu Hamid al-Ghazali mengingatkan agar memperbanyak amal saleh. Beliau menyatakan dalam kitabnya Bidayah al-Hidayah:\n\n" +
+            "Ketiga, persiapan amal nyata.\n\nKandungan ini ditegaskan pula oleh riwayat dalam Muwaththa' Malik:\n\nImam al-Qurthubi menambahkan:\n\n«نص»\n\n" +
+            "Adapun perbedaan dengan mazhab lain sebagai berikut:\n\n1. Mazhab Hanafi:\nBerpendapat tidak batal.\n\nRasulullah saw. bersabda:\n\nPenutup."
+        val out = PenaNukilan.dropDanglingIntros(text)
+        assertTrue(out.startsWith("Abu Hamid al-Ghazali mengingatkan agar memperbanyak amal saleh.\n\nKetiga"))
+        assertTrue("Muwaththa'" !in out)
+        assertTrue("Imam al-Qurthubi menambahkan:" in out)
+        assertTrue("sebagai berikut:" in out && "1. Mazhab Hanafi:" in out)
+        // Titik pada "saw." bukan akhir kalimat: seluruh pengantar dibuang, tidak tersisa "Rasulullah saw."
+        assertTrue("Rasulullah" !in out)
+    }
+
+    @Test fun pembukaKitabDanKoreksiLintasBaris() {
+        assertTrue(PenaAiSources.isOpening("قَالَ الشَّيْخ الإِمَام الْعَالم الْعَلامَة بدر الدّين بن جمَاعَة الْحَمد لله الَّذِي حجب الْعُقُول عَن إِدْرَاك ذَاته"))
+        assertTrue(!PenaAiSources.isOpening("قال الشيخ: ويجب على المصلي أن يستقبل القبلة"))
+        val text = "Kalimat pertama yang cukup panjang di sini.\nLanjutan baris kedua yang juga panjang."
+        val (out, n) = PenaNukilan.applyFixes(text, listOf(PenaNukilan.Fix("panjang di sini.\nLanjutan baris", "pendek")))
+        assertEquals(text, out); assertEquals(0, n)
+    }
+
+    @Test fun dataPenggunaYangTerlewatDikenali() {
+        val q = "Buatkan surat undangan rapat RT tentang kerja bakti hari Minggu pukul 07.00 di balai RT."
+        assertEquals(listOf("07.00"), PenaAi.missingUserData(q, "Pukul: [waktu rapat]"))
+        assertTrue(PenaAi.missingUserData(q, "Pukul: 07:00 WIB").isEmpty())
+        assertTrue(PenaAi.missingUserData("Iuran Rp12.500 per orang tanggal 5 Januari", "Iuran Rp12.500, tanggal 5 Januari").isEmpty())
+    }
 }

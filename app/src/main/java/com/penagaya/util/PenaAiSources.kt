@@ -672,7 +672,8 @@ object PenaAiSources {
 
     /** Pembuka kitab (basmalah, hamdalah, selawat): bukan penjelasan apa pun. */
     internal fun isOpening(arabic: String): Boolean = normalizeArabic(arabic).trim().let {
-        it.startsWith("بسم الله الرحمن") || (it.startsWith("الحمد لله") && it.split(' ').size <= 40 && Regex("والصلا[ةه]|وصلى الله|والسلام").containsMatchIn(it))
+        it.startsWith("بسم الله الرحمن") ||
+            (Regex("^قال (الشيخ|الامام|المصنف|المولف|مولفه)").containsMatchIn(it) && "الحمد لله" in it.take(400)) || (it.startsWith("الحمد لله") && it.split(' ').size <= 40 && Regex("والصلا[ةه]|وصلى الله|والسلام").containsMatchIn(it))
     }
 
     /** Kalimat yang terpotong di akhir halaman ("… يستحيل أن"). */
