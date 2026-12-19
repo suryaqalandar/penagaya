@@ -229,8 +229,8 @@ object WatermarkUtils {
 
         val timePaint = paint(if (compact) 25.5f * u else 43f * u, 600)
         val datePaint = paint(15f * u, 500)
-        val addressPaint = paint(15f * u, 400)
-        val infoPaint = paint(14.6f * u, 400)
+        val addressPaint = paint(15f * u, 500)
+        val infoPaint = paint(14.6f * u, 500)
         val verifiedPaint = paint(15f * u, 500)
         fun cap(p: Paint) = p.textSize * 0.727f // tinggi huruf kapital dan angka Inter
 
@@ -253,10 +253,15 @@ object WatermarkUtils {
         // Susun dari bawah ke atas; gambar setelah tinggi panel diketahui
         val draws = mutableListOf<(Canvas) -> Unit>()
         var top = if (map != null) mapRect.top else Float.MAX_VALUE
-        var cursor = mapRect.bottom // garis dasar baris terbawah berikutnya
+        // Garis dasar baris terbawah berikutnya (selisih kecil per gaya mengikuti desain acuan)
+        var cursor = mapRect.bottom + when (style) {
+            GpsWatermarkStyle.EDITORIAL_CLEAN -> 3f * u
+            GpsWatermarkStyle.MINIMAL_GLASS -> -2.5f * u
+            GpsWatermarkStyle.COMPACT_PRO -> 0f
+        }
 
         if (compact) {
-            val verifiedBase = cursor + 1f * u
+            val verifiedBase = cursor + 2f * u
             val dashY = verifiedBase - 3.5f * u
             draws += { c ->
                 c.drawRect(left, dashY - 1f * u, left + 22f * u, dashY + 1f * u, line(ACCENT, 2f * u))
@@ -274,9 +279,15 @@ object WatermarkUtils {
         val toTime = if (compact) 28f * u else 32f * u
 
         // Koordinat & catatan dengan garis aksen di kiri
-        val infoLines = listOfNotNull(content.coordString, content.customNote?.let { "Catatan: $it" })
+        val infoTextX = left + 10.5f * u
+        val noteLines = content.customNote?.let { note ->
+            val wrapped = wrapText("Catatan: $note", infoPaint, textRight - infoTextX)
+            if (wrapped.size > 2) listOf(wrapped[0], ellipsize(wrapped.drop(1).joinToString(" "), infoPaint, textRight - infoTextX))
+            else wrapped
+        }.orEmpty()
+        val infoLines = listOfNotNull(content.coordString) + noteLines
         if (infoLines.isNotEmpty()) {
-            val textX = left + 10.5f * u
+            val textX = infoTextX
             val firstBase = cursor - infoPitch * (infoLines.size - 1)
             val lastBase = cursor
             val barTop = firstBase - cap(infoPaint) - 1f * u
@@ -294,8 +305,8 @@ object WatermarkUtils {
         val address = content.addressString
         if (!address.isNullOrBlank()) {
             val wrapped = wrapText(address, addressPaint, maxWidth)
-            val lines = if (wrapped.size > 3) {
-                wrapped.take(2) + ellipsize(wrapped.drop(2).joinToString(" "), addressPaint, maxWidth)
+            val lines = if (wrapped.size > 4) {
+                wrapped.take(3) + ellipsize(wrapped.drop(3).joinToString(" "), addressPaint, maxWidth)
             } else wrapped
             val firstBase = cursor - addressPitch * (lines.size - 1)
             draws += { c -> lines.forEachIndexed { i, text -> c.drawText(text, left, firstBase + addressPitch * i, addressPaint) } }
@@ -322,17 +333,26 @@ object WatermarkUtils {
                 }
                 top = minOf(top, timeTop)
             }
+            // Baris tanggal sejajar bagian atas peta, jadi boleh lebih dekat ke peta. Bila tetap tidak muat
+            // (jam berangka lebar seperti 08:20), huruf tanggal dikecilkan sedikit sebelum dipotong.
+            val dateRight = if (map != null) mapRect.left - 8f * u else textRight
+            fun fitDate(vararg texts: String) {
+                val widest = texts.maxOf { datePaint.measureText(it) }
+                val room = dateRight - dateX
+                if (widest > room) datePaint.textSize = maxOf(datePaint.textSize * room / widest, 15f * u * 0.86f)
+            }
             if (date != null) {
+                if (compact) fitDate(listOfNotNull(date, day).joinToString(" ")) else fitDate(*listOfNotNull(date, day).toTypedArray())
                 if (compact) {
                     val text = listOfNotNull(date, day).joinToString(" ")
                     val base = if (time != null) timeBase - (cap(timePaint) - cap(datePaint)) / 2f else timeBase
-                    draws += { c -> c.drawText(ellipsize(text, datePaint, textRight - dateX), dateX, base, datePaint) }
+                    draws += { c -> c.drawText(ellipsize(text, datePaint, dateRight - dateX), dateX, base, datePaint) }
                     top = minOf(top, base - cap(datePaint))
                 } else {
                     val dayBase = timeBase - 1f * u
                     val dateBase = if (day != null) dayBase - 20f * u else dayBase
                     draws += { c ->
-                        c.drawText(ellipsize(date, datePaint, textRight - dateX), dateX, dateBase, datePaint)
+                        c.drawText(ellipsize(date, datePaint, dateRight - dateX), dateX, dateBase, datePaint)
                         if (day != null) c.drawText(day, dateX, dayBase, datePaint)
                     }
                     top = minOf(top, dateBase - cap(datePaint))
