@@ -263,7 +263,7 @@ object PenaAi {
             JENIS TUGAS: MERAPIKAN TEKS.
             Hasilnya memakai bahasa teks aslinya, kecuali pengguna meminta bahasa lain. Rapikan ejaan, tanda baca, dan alur tanpa mengubah makna dan tanpa menambah klaim. Teks Arab, ayat, hadis, dan rujukan dipertahankan persis. Jangan menambah dalil baru kecuali diminta.
         """.trimIndent()
-        Mode.UMUM -> "JENIS TUGAS: PERCAKAPAN UMUM (bukan keagamaan). Jawab ringkas, tepat, dan membantu seperti asisten pada umumnya. Jangan menambahkan ayat, hadis, atau nukilan kitab kecuali diminta. Untuk pelajaran atau soal bahasa, beri contoh yang benar beserta penjelasan kaidahnya; kalimat Arab ditulis di baris sendiri."
+        Mode.UMUM -> "JENIS TUGAS: PERCAKAPAN UMUM (bukan keagamaan). Jawab ringkas, tepat, dan membantu seperti asisten pada umumnya. Jangan menambahkan ayat, hadis, atau nukilan kitab kecuali diminta. Untuk pelajaran atau soal bahasa, beri contoh yang benar beserta penjelasan kaidahnya; kalimat Arab ditulis di baris sendiri. Bila diminta menghitung, kalimat pertama langsung menyebut HASIL AKHIR (mis. "Totalnya Rp506.250."), baru kemudian langkah hitungnya; jangan membuka dengan hasil antara."
         Mode.NASKAH -> """
             JENIS TUGAS: ARTIKEL ATAU MATERI UMUM (topiknya bukan keagamaan).
             Tulis sesuai bidangnya dengan fakta yang kamu yakini, contoh nyata, dan langkah praktis. Jangan mengarang angka, penelitian, atau kutipan. Jangan menambahkan ayat, hadis, atau nukilan kitab kecuali diminta.
@@ -1840,6 +1840,11 @@ object PenaAi {
         // Semua nukilan terbuang dan tidak ada gantinya: jawaban tidak boleh kehilangan seluruh qaul ulama
         if (sources != null && qaulCount(clean, sources).first == 0 && qaulCount(base, sources).first > 0) clean = base
         clean = PenaNukilan.dropEmptyAttribution(clean)
+        // Terjemah harus milik teks Arabnya sendiri dan pengantar menyebut kitab/ulama yang sama dengan rujukannya.
+        // Yang keliru diperbaiki, bukan dibuang.
+        if (!arabicAnswer && sources?.mode?.religious == true) clean = clean.let { c ->
+            timed(until, skipped, "kecocokan terjemah", c) { PenaNukilan.checkFidelity(context, keys, c, sources) }
+        }
         clean = PenaNukilan.carryVerses(base, versesJob.await(), clean)
         mixedJob?.await()?.forEach { (old, new) -> clean = clean.replace(old, new) }
         if (!arabicAnswer && bahasa != PenaBahasa.ID) clean = clean.let { c -> timed(until, skipped, "terjemah", c) { PenaBahasa.translateLeftovers(context, keys, c, bahasa) } }
@@ -1981,8 +1986,9 @@ object PenaAi {
             val byNo = options.getOrNull(o.optInt("no") - 1)
             val pick = byNo?.takeIf { fits(it.second, words.size) }
                 ?: options.singleOrNull { fits(it.second, words.size) }
-                ?: byNo?.takeIf { words.size >= 3 && fits(it.second, 3) }
-                ?: byNo?.takeIf { fits(it.second, 2) && options.count { o2 -> fits(o2.second, 2) } == 1 }
+                // Kata keempat salah salin: cukup tiga kata awal, asal tidak ada kalimat lain yang juga cocok dengan tiga kata itu.
+                // (Dua kata seperti «نعم إن» terlalu umum: pernah memasang terjemah dan nama kitab milik kalimat lain.)
+                ?: byNo?.takeIf { words.size >= 3 && fits(it.second, 3) && options.count { o2 -> fits(o2.second, 3) } == 1 }
             if (pick == null) { reasons += "nomor/kata awal tidak cocok"; return@mapNotNull null }
             val (src, arabic) = pick
             val intro = latinOnly(o.optString("pengantar").replace('\n', ' ')).ifBlank { "Disebutkan dalam kitab berikut:" }
