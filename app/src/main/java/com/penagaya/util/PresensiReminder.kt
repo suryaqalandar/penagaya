@@ -117,7 +117,8 @@ object PresensiReminder {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_penagaya)
+            .setColor(0xFF027F75.toInt())
             .setContentTitle(kind.title)
             .setContentText(kind.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(kind.text))

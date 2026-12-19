@@ -250,7 +250,8 @@ class ReminderNotificationReceiver : BroadcastReceiver() {
 
         // Build notifikasi
         val notification = NotificationCompat.Builder(context, ReminderNotificationManager.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(com.penagaya.R.drawable.ic_stat_penagaya)
+            .setColor(0xFF027F75.toInt())
             .setContentTitle("Pengingat Kegiatan")
             .setContentText(reminderText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(reminderText))
@@ -295,7 +296,8 @@ class DailyActivityReminderReceiver : BroadcastReceiver() {
 
             // Build notifikasi
             val notification = NotificationCompat.Builder(context, ReminderNotificationManager.CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(com.penagaya.R.drawable.ic_stat_penagaya)
+                .setColor(0xFF027F75.toInt())
                 .setContentTitle("Pengingat Mengisi Kegiatan")
                 .setContentText("Jangan lupa untuk mengisi kegiatan hari ini!")
                 .setStyle(NotificationCompat.BigTextStyle().bigText("Jangan lupa untuk mengisi kegiatan harian Anda hari ini."))

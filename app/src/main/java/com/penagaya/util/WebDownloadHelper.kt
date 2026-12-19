@@ -1099,7 +1099,8 @@ object WebDownloadHelper {
             )
 
             val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_penagaya)
+                .setColor(0xFF027F75.toInt())
                 .setContentTitle("Berkas Selesai Diunduh")
                 .setContentText(fileName)
                 .setStyle(NotificationCompat.BigTextStyle().bigText("$fileName\nBerkas telah berhasil disimpan. Ketuk untuk membuka."))

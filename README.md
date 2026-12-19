@@ -5,7 +5,7 @@
 # Penagaya
 
 **Asisten kerja harian di HP untuk Penyuluh Agama dan ASN.**<br/>
-Catat aktivitas, susun laporan & bukti dukung, ambil foto ber-watermark GPS, dan buka portal dinas dari satu aplikasi.
+Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pena AI, dan buka portal dinas dari satu aplikasi.
 
 [![Rilis terbaru](https://img.shields.io/github/v/release/suryaqalandar/penagaya?label=Rilis&color=0f9d76)](https://github.com/suryaqalandar/penagaya/releases/latest)
 [![Build APK](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml/badge.svg)](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml)
@@ -37,14 +37,18 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto ber-watermark GPS, dan
 
 | | Fitur | Yang bisa dilakukan |
 | :---: | --- | --- |
-| 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** dan **Word** dengan tanda tangan Pegawai & Atasan. |
+| 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** (dengan pratinjau) dan **Word** dengan tanda tangan Pegawai & Atasan. |
 | 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), pratinjau PDF, dan gabungkan beberapa PDF jadi satu. |
-| 📷 | **Kamera GPS Watermark** | Foto dengan koordinat, alamat, mini-map, serta tanggal Masehi, Hijriah, dan Pasaran Jawa; tersedia beberapa gaya watermark. |
-| 📅 | **Kalender 3-in-1** | Masehi, Hijriah (dengan koreksi hari), dan Weton dalam satu tampilan, lengkap dengan penanda aktivitas dan pengingat. |
-| 🗒️ | **Catatan Markdown** | Editor layar penuh dengan Markdown, kartu berwarna, favorit, dan ekspor catatan. |
-| 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive. |
+| 📷 | **Kamera GPS** | Satu gaya bingkai foto, **Timemark Penagaya**: jam besar, tanggal dan hari, alamat lengkap, koordinat, catatan, dan mini-map. Jam & tanggal, lokasi & peta, serta catatan bisa dimatikan satu per satu. Panel GPS menampilkan sinyal, akurasi, arah kompas, ketinggian, tanggal Hijriah, dan koordinat DD/DMS. |
+| 📅 | **Kalender 3-in-1** | Masehi, Hijriah (mengikuti kalender LF PBNU), dan Pasaran Jawa dalam satu tampilan, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
+| 🗒️ | **Catatan** | Editor layar penuh dengan Markdown, kartu berwarna, favorit, ekspor catatan, dan **Tanya AI** untuk menulis naskah: langsung oleh Pena AI, atau lewat aplikasi Gemini lalu ditempel kembali (kutipan Arabnya dicocokkan dengan kitab). |
+| ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail PISS-KTB, dan artikel pesantren. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Claude, OpenAI). |
+| 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive; iklan diblokir di situs rujukan. |
+| ⏰ | **Pengingat** | Pengingat kegiatan dari kalender dan pengingat jam presensi Pusaka (hanya mengingatkan; presensi tetap dilakukan sendiri). |
 | 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, dan profil dalam format JSON. |
-| 🌗 | **Ringan & Responsif** | Tema terang/gelap, tata letak menyesuaikan layar, dan hemat RAM untuk HP 4 GB. |
+| 🌗 | **Ringan & Responsif** | Tema terang/gelap, tata letak menyesuaikan layar dan ukuran huruf, hemat RAM untuk HP 4 GB. |
+
+> **Pena AI masih dalam tahap uji dan pengembangan.** Jawabannya diperiksa otomatis terhadap kitab, tetapi tetap perlu ditelaah sebelum dipakai, terutama untuk keputusan hukum. Untuk persoalan praktis, pastikan kepada kiai atau lembaga bahtsul masail setempat.
 
 ---
 
@@ -76,6 +80,9 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto ber-watermark GPS, dan
 | Preferensi | Jetpack DataStore |
 | Kamera & Lokasi | CameraX, ExifInterface, Play Services Location |
 | Ekspor Dokumen | iText PDF, Apache POI |
+| Jaringan | OkHttp |
+| AI | Gemini, SandBase, Claude, OpenAI (kunci API pengguna) |
+| Huruf | Inter (antarmuka), Source Serif 4 (bacaan), Amiri (Arab) |
 | Peta | Leaflet (lokal) |
 | Serialisasi | Gson |
 
@@ -92,7 +99,7 @@ cd penagaya
 ./gradlew assembleDebug        # Windows: gradlew.bat assembleDebug
 ```
 
-**Build otomatis:** setiap push ke `main` membuat APK rilis bertanda tangan lewat GitHub Actions dan mengunggahnya ke [Releases](https://github.com/suryaqalandar/penagaya/releases). Build debug bisa dijalankan manual dari tab [Actions](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml) → *Run workflow* → `debug`.
+**Build otomatis:** setiap push ke `main` membuat APK rilis bertanda tangan lewat GitHub Actions dan mengunggahnya ke [Releases](https://github.com/suryaqalandar/penagaya/releases). APK uji dari cabang lain bisa dibuat manual dari tab [Actions](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml) → *Run workflow* → `release-uji` (tanpa membuat rilis). Tes unit dan tangkapan layar otomatis berjalan di setiap cabang `fix/**` dan `feat/**`.
 
 </details>
 
@@ -104,11 +111,11 @@ app/src/main/
 ├── java/com/penagaya/
 │   ├── data/        # Room (entity, DAO), repository, DataStore
 │   ├── ui/          # Layar Compose, dialog, tema, WebView portal
-│   ├── util/        # Ekspor PDF/Word, kamera watermark, kalender, notifikasi
+│   ├── util/        # Pena AI, ekspor PDF/Word, kamera GPS, kalender, notifikasi
 │   └── viewmodel/   # MainViewModel
-├── assets/          # Font Arab & Leaflet
-└── res/             # Ikon, string (EN/ID), tema
-docs/                # Ikon, tangkapan layar, catatan pengembangan
+├── assets/          # Font Arab, Leaflet, data kalender & libur
+└── res/             # Ikon, huruf, string (EN/ID), tema
+docs/                # Ikon, tangkapan layar, data kalender NU & libur SKB, lisensi huruf
 ```
 
 </details>

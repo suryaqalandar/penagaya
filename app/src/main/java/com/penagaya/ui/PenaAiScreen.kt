@@ -484,8 +484,9 @@ fun PenaAiScreen(
                 PenaLogo(Modifier.size(64.dp), bright = isDarkTheme)
                 Spacer(Modifier.height(20.dp))
                 Text(
-                    greeting(nickname), fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp,
-                    color = textColor, textAlign = TextAlign.Center
+                    // Sapaan dibuat sedikit lebih kecil dan pudar agar tidak lebih menonjol dari kolom ketik
+                    greeting(nickname), fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 27.sp,
+                    color = textColor.copy(alpha = 0.72f), textAlign = TextAlign.Center
                 )
             }
         }

@@ -64,6 +64,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
+import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.filled.Layers
@@ -1899,7 +1908,7 @@ fun MainScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(490.dp)
+                        .height(520.dp)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -1907,6 +1916,12 @@ fun MainScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         // HEADER
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(id = R.drawable.logo_penagaya),
+                            contentDescription = "Logo Penagaya",
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             "PENAGAYA",
                             fontWeight = FontWeight.Bold,
@@ -1926,6 +1941,16 @@ fun MainScreen(
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        val appVersion = remember {
+                            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+                        }
+                        if (appVersion.isNotEmpty()) Text(
+                            "Versi $appVersion",
+                            fontSize = 11.sp,
+                            color = bodyColor,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
                         )
                         Spacer(modifier = Modifier.height(14.dp))
 
@@ -1947,60 +1972,67 @@ fun MainScreen(
                             )
 
                             Text(
-                                text = "✨ Fitur Unggulan Penagaya:",
-                                fontWeight = FontWeight.Bold,
+                                text = "Fitur Penagaya",
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
                                 color = titleColor,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
 
-                            // Item-item fitur unggulan Penagaya
+                            // Item-item fitur unggulan Penagaya (sesuai fitur yang ada sekarang)
                             InfoFeatureItem(
-                                icon = "📷",
-                                title = "Kamera GPS & Watermark Otomatis",
-                                description = "Pengambilan foto bukti dukung dengan watermark otomatis berisi koordinat GPS presisi.",
+                                icon = Icons.Outlined.EditNote, accent = Color(0xFF0D9488),
+                                title = "Aktivitas & Laporan Kinerja",
+                                description = "Catat, cari, dan saring aktivitas per bulan dengan template uraian kerja; ekspor laporan ke PDF (dengan pratinjau) dan Word lengkap dengan tanda tangan Pegawai dan Atasan.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "📄",
-                                title = "Laporan Aktivitas & Ekspor Fleksibel",
-                                description = "Pencatatan kegiatan harian terstruktur dengan opsi ekspor dokumen ke format PDF (dilengkapi pratinjau interaktif) dan Word (.docx), serta integrasi tanda tangan digital.",
+                                icon = Icons.Outlined.PictureAsPdf, accent = Color(0xFFDC2626),
+                                title = "Bukti Dukung & PDF",
+                                description = "Bukti dukung terisi otomatis dari profil (Nama, NIP, Jabatan, Golongan), pratinjau PDF, dan penggabungan beberapa PDF menjadi satu.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "🗓️",
-                                title = "Kalender 3-in-1 & Pengingat Agenda",
-                                description = "Penanggalan lengkap terpadu (Masehi, Hijriah standar Kemenag RI dengan koreksi offset hilal, dan Pasaran Jawa) disertai fitur pembuatan catatan pengingat kegiatan.",
+                                icon = Icons.Outlined.PhotoCamera, accent = Color(0xFFDB2777),
+                                title = "Kamera GPS",
+                                description = "Bingkai foto Timemark Penagaya: jam, tanggal dan hari, alamat, koordinat, catatan, dan mini-map; tiap bagian bisa dimatikan. Panel GPS menampilkan akurasi, kompas, ketinggian, dan tanggal Hijriah.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "🌐",
-                                title = "Integrasi Layanan & Portal Resmi",
-                                description = "Akses cepat dan terhubung langsung ke portal ASN Digital (BKN), SSO Kemenag, e-PA (Penyuluh Agama), Pusaka Kemenag Superapps, dan utilitas gambar Pi7.",
+                                icon = Icons.Outlined.CalendarMonth, accent = Color(0xFF0284C7),
+                                title = "Kalender 3-in-1 & Pengingat",
+                                description = "Masehi, Hijriah (kalender LF PBNU), dan Pasaran Jawa dalam satu tampilan, dengan hari libur nasional dan cuti bersama, pengingat kegiatan, serta pengingat jam presensi Pusaka.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "📝",
-                                title = "Catatan Kerja & Markdown Support",
-                                description = "Mencatat dan mengelola catatan penting dengan dukungan format Markdown, pewarnaan kartu dinamis, pengelolaan checklist, dan pencarian cepat.",
+                                icon = Icons.Outlined.StickyNote2, accent = Color(0xFFD97706),
+                                title = "Catatan & Tanya AI",
+                                description = "Editor Markdown layar penuh dengan kartu berwarna, favorit, dan ekspor. Naskah bisa ditulis langsung oleh Pena AI, atau lewat aplikasi Gemini lalu kutipan Arabnya dicocokkan dengan kitab.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "🔒",
-                                title = "Pencadangan Data (Backup & Restore)",
-                                description = "Keamanan data terjamin dengan kemampuan pencadangan (backup) lokal dan pemulihan (restore) data instan kapan pun dibutuhkan.",
+                                image = R.drawable.ic_pena_ai_3d, accent = Color(0xFF027F75),
+                                title = "Pena AI",
+                                badge = "Tahap uji & pengembangan",
+                                description = "Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, bahtsul masail PISS-KTB, dan artikel pesantren. Masih diuji dan dikembangkan; telaah kembali jawabannya sebelum dipakai.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "⚡",
-                                title = "Desain Responsif & Mode Gelap",
-                                description = "Antarmuka ramah pengguna yang ringan dan adaptif untuk semua ukuran layar ponsel, dengan dukungan tema Terang dan Gelap yang nyaman di mata.",
+                                icon = Icons.Outlined.Language, accent = Color(0xFF4F46E5),
+                                title = "Portal Layanan",
+                                description = "Buka ASN Digital (BKN), SSO Kemenag, e-PA, Pusaka, dan Pi7 tanpa keluar aplikasi; foto dikompres otomatis saat diunggah.",
+                                isDarkTheme = isDarkTheme
+                            )
+                            InfoFeatureItem(
+                                icon = Icons.Outlined.SettingsBackupRestore, accent = Color(0xFF059669),
+                                title = "Backup & Restore",
+                                description = "Cadangkan dan pulihkan aktivitas, catatan, dan profil kapan pun dibutuhkan.",
+                                isDarkTheme = isDarkTheme
+                            )
+                            InfoFeatureItem(
+                                icon = Icons.Outlined.DarkMode, accent = Color(0xFF475569),
+                                title = "Ringan & Responsif",
+                                description = "Tema terang dan gelap, tata letak menyesuaikan ukuran layar dan huruf, hemat memori untuk HP 4 GB.",
                                 isDarkTheme = isDarkTheme
                             )
 
@@ -5570,48 +5602,66 @@ private fun CalendarInfoColumn(
 
 @Composable
 private fun InfoFeatureItem(
-    icon: String,
     title: String,
     description: String,
-    isDarkTheme: Boolean
+    isDarkTheme: Boolean,
+    accent: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    image: Int? = null,
+    badge: String? = null
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.6f) else Color(0xFFF8FAFC),
-        border = BorderStroke(
-            1.dp,
-            if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0)
-        ),
+        border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                border = BorderStroke(
-                    1.dp,
-                    if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1)
-                ),
-                modifier = Modifier.size(36.dp)
+            // Ikon vektor di kotak berwarna lembut: tajam di semua kerapatan layar, warnanya membedakan tiap fitur
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = if (isDarkTheme) 0.22f else 0.12f)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(text = icon, fontSize = 18.sp)
+                when {
+                    image != null -> androidx.compose.foundation.Image(
+                        painter = painterResource(id = image), contentDescription = null, modifier = Modifier.size(24.dp),
+                        colorFilter = if (isDarkTheme) PenaLogoBright else null
+                    )
+                    icon != null -> Icon(icon, contentDescription = null, tint = if (isDarkTheme) accent.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.25f)) else accent, modifier = Modifier.size(21.dp))
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
                         color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
                     )
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                if (badge != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isDarkTheme) Color(0xFFB45309).copy(alpha = 0.25f) else Color(0xFFFEF3C7)
+                    ) {
+                        Text(
+                            badge,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isDarkTheme) Color(0xFFFCD34D) else Color(0xFF92400E),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall.copy(

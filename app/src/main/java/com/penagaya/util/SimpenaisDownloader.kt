@@ -887,7 +887,8 @@ object SimpenaisDownloader {
             )
 
             val notification = NotificationCompat.Builder(context, DOWNLOAD_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_penagaya)
+                .setColor(0xFF027F75.toInt())
                 .setContentTitle("Laporan Selesai Diunduh")
                 .setContentText(fileName)
                 .setStyle(NotificationCompat.BigTextStyle().bigText("$fileName\nTersimpan di lokasi yang Anda pilih. Ketuk untuk membuka."))
