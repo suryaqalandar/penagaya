@@ -358,8 +358,22 @@ internal fun LocationSheet(
     onFixLocation: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var more by rememberSaveable { mutableStateOf(false) }
-    CamSheet(onDismiss) {
+    CamSheet(onDismiss) { LocationSheetBody(details, quality, rtRwSaved, nowMillis, onRtRw, onFixLocation) }
+}
+
+/** Isi lembar Lokasi GPS (dipisah agar bisa diuji tangkapan layar). */
+@Composable
+internal fun LocationSheetBody(
+    details: GpsLocationDetails,
+    quality: GpsQuality,
+    rtRwSaved: Boolean,
+    nowMillis: Long,
+    onRtRw: (String?) -> Unit,
+    onFixLocation: () -> Unit,
+    startExpanded: Boolean = false
+) {
+    var more by rememberSaveable { mutableStateOf(startExpanded) }
+    Column {
         SheetTitle("Lokasi GPS")
         Spacer(Modifier.height(16.dp))
         // Akurasi utama
@@ -563,18 +577,25 @@ internal const val NOTE_SOFT_LIMIT = 120
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun NoteSheet(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    CamSheet(onDismiss) { NoteSheetBody(initial, onSave) }
+}
+
+/** Isi lembar Catatan foto (dipisah agar bisa diuji tangkapan layar). */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun NoteSheetBody(initial: String, onSave: (String) -> Unit, autoFocus: Boolean = true) {
     val context = LocalContext.current
     val view = LocalView.current
     var text by rememberSaveable { mutableStateOf(initial) }
     var templates by remember { mutableStateOf(GpsTemplateManager.getCustomTemplates(context)) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (autoFocus) runCatching { focus.requestFocus() } }
     fun add(piece: String) { text = if (text.isBlank()) piece else if (text.contains(piece)) text else "${text.trimEnd()}, $piece" }
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = Color.Transparent, labelColor = Cam.OnDark, iconColor = Cam.OnDarkSub,
         selectedContainerColor = Cam.Accent.copy(alpha = 0.18f), selectedLabelColor = Cam.OnDark, selectedLeadingIconColor = Cam.Accent
     )
-    CamSheet(onDismiss) {
+    Column {
         SheetTitle("Catatan foto")
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(

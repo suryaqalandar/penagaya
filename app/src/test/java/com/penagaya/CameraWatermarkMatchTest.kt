@@ -13,6 +13,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -168,6 +174,70 @@ class CameraWatermarkMatchTest {
         }
         File(outDir, "gaya__semua.png").outputStream().use { strip.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue(WatermarkFonts.get(context) != android.graphics.Typeface.SANS_SERIF)
+    }
+
+    private fun saveRoot(name: String) {
+        composeRule.waitForIdle()
+        val root = composeRule.activity.window.decorView
+        val full = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(full))
+        File(outDir, name).outputStream().use { full.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Susunan kontrol Kamera GPS (bar atas, bingkai 3:4, kontrol bawah) memakai komponen yang sama dengan layar kamera. */
+    @Test
+    fun renderCameraControls() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val content = WatermarkUtils.buildTimemarkContent(location.copy(hasFix = true, accuracy = 3f), timeMillis, true, true, true, true, "")
+        composeRule.setContent {
+            androidx.compose.foundation.layout.Column(Modifier.size(360.dp, 800.dp).background(com.penagaya.ui.Cam.Bg)) {
+                androidx.compose.foundation.layout.Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 28.dp, bottom = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    com.penagaya.ui.GpsStatusChip(com.penagaya.ui.GpsQuality.ACCURATE, location.copy(hasFix = true, accuracy = 3f, headingDegrees = 281f)) {}
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    com.penagaya.ui.CamIconButton(androidx.compose.material.icons.Icons.Default.FlashOff, "Flash", {})
+                    com.penagaya.ui.CamIconButton(androidx.compose.material.icons.Icons.Outlined.AddPhotoAlternate, "Impor", {})
+                }
+                Box(Modifier.size(360.dp, 480.dp)) {
+                    Image(bitmap = previewScene.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
+                    TimemarkWatermarkOverlay(content = content, typeface = WatermarkFonts.get(context), modifier = Modifier.fillMaxSize())
+                }
+                androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        com.penagaya.ui.CamPill(androidx.compose.material.icons.Icons.Outlined.Style, "Minimal Glass", "Gaya", {})
+                        com.penagaya.ui.CamPill(androidx.compose.material.icons.Icons.Outlined.EditNote, "Tambah catatan", "Catatan", {})
+                    }
+                    com.penagaya.ui.ZoomSegments(listOf(0.6f, 1f, 2f, 5f), 1f) {}
+                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        com.penagaya.ui.GalleryThumb(null, false) {}
+                        com.penagaya.ui.ShutterButton(false, 76.dp) {}
+                        com.penagaya.ui.SwitchCameraButton {}
+                    }
+                }
+            }
+        }
+        saveRoot("ui_kontrol.png")
+    }
+
+    /** Isi lembar Lokasi GPS dan Catatan foto. */
+    @Test
+    fun renderCameraSheets() {
+        composeRule.setContent {
+            androidx.compose.foundation.layout.Row(Modifier.size(720.dp, 1400.dp).background(androidx.compose.ui.graphics.Color.Black)) {
+                Box(Modifier.size(360.dp, 1400.dp).background(com.penagaya.ui.Cam.Sheet).padding(top = 24.dp)) {
+                    com.penagaya.ui.LocationSheetBody(
+                        location.copy(hasFix = true, accuracy = 4.2f, headingDegrees = 281f, headingDirection = "281° Barat (W)", rtRw = "RT 19/RW 05",
+                            dmsCoordinates = "8°3'2.5\"S 111°42'30.6\"E", altitude = 102.4, timestampMillis = timeMillis, addressId = 1L),
+                        com.penagaya.ui.GpsQuality.ACCURATE, true, timeMillis, {}, {}, startExpanded = true
+                    )
+                }
+                Box(Modifier.size(360.dp, 1400.dp).background(com.penagaya.ui.Cam.Sheet).padding(top = 24.dp)) {
+                    com.penagaya.ui.NoteSheetBody("Penyuluhan Agama", {}, autoFocus = false)
+                }
+            }
+        }
+        saveRoot("ui_lembar.png")
     }
 
     /** Tangkapan layar lembar pilihan gaya bingkai. */
