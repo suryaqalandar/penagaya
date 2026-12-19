@@ -10,18 +10,17 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.penagaya.R
 
 /**
  * Huruf Penagaya (lisensi SIL OFL, lihat docs/licenses):
- * - [ui] Open Sans: menu, tombol, formulir, dan semua tulisan antarmuka;
+ * - [ui] Inter: menu, tombol, formulir, dan semua tulisan antarmuka;
  * - [reading] Source Serif 4: bacaan panjang (jawaban Pena AI dan isi Catatan).
  * Teks Arab tetap memakai Amiri (lihat ArabicText). Dokumen Word/PDF dan tulisan di foto tidak memakai ini.
  *
  * Berkasnya satu font variabel per keluarga, hanya berisi huruf Latin dan transliterasi (ā ḥ ṣ ʿ ʾ) agar kecil.
- * Open Sans aslinya tidak punya huruf bertitik bawah (ḥ ṣ ḍ ṭ ẓ) dan ʿ ʾ; huruf itu disusun dari huruf dasar + titik bawah
- * Open Sans sendiri, dan ʿ ʾ memakai tanda kutip tunggal, agar nama ulama tidak tercampur huruf bawaan HP.
  */
 object AppFonts {
     @OptIn(ExperimentalTextApi::class)
@@ -30,12 +29,12 @@ object AppFonts {
     })
 
     /**
-     * Antarmuka hanya memakai tiga ketebalan Open Sans: Regular (400), Medium (500), dan Semi-Bold (600). Permintaan tebal
+     * Antarmuka hanya memakai tiga ketebalan Inter: Regular (400), Medium (500), dan Semi-Bold (600). Permintaan tebal
      * (Bold ke atas) ditampilkan semi-bold, permintaan tipis (Light ke bawah) ditampilkan regular. Judul tetap menonjol dari tulisan biasa tanpa terasa berat. Diatur di sini agar berlaku di semua layar.
      * Layar fitur web (*WebScreen) paling tebal memakai SemiBold, jadi tampil medium (500).
      */
     val ui = family(
-        R.font.open_sans,
+        R.font.inter,
         FontWeight.Thin to 400, FontWeight.ExtraLight to 400, FontWeight.Light to 400,
         FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 600,
         FontWeight.Bold to 600, FontWeight.ExtraBold to 600, FontWeight.Black to 600
@@ -43,8 +42,10 @@ object AppFonts {
     val reading = family(R.font.source_serif, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 600, FontWeight.Bold to 700)
 }
 
-// Jarak huruf memakai kerning bawaan Open Sans, tanpa tambahan dari gaya Material
-private fun TextStyle.inter() = copy(fontFamily = AppFonts.ui, letterSpacing = 0.sp)
+/** Jarak huruf Inter dilonggarkan 2% dari ukuran huruf (pasangan kerning bawaan Inter tetap berlaku). */
+val UiTracking = 0.02.em
+
+private fun TextStyle.inter() = copy(fontFamily = AppFonts.ui, letterSpacing = UiTracking)
 
 val Typography = Typography().run {
     copy(
@@ -54,7 +55,7 @@ val Typography = Typography().run {
         
         // Gaya bawaan semua teks tanpa gaya khusus. Sengaja tidak mewarisi bodyLarge Material: pengaturan tinggi barisnya
         // berbeda dan membuat baris terakhir di sel sempit (tanggal Hijriah di kalender) terpotong.
-        bodyLarge = TextStyle(fontFamily = AppFonts.ui, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.sp),
+        bodyLarge = TextStyle(fontFamily = AppFonts.ui, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = UiTracking),
         bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
         labelLarge = labelLarge.inter(), labelMedium = labelMedium.inter(), labelSmall = labelSmall.inter()
     )
@@ -63,7 +64,7 @@ val Typography = Typography().run {
 /**
  * Angka atau huruf di dalam lingkaran kecil (nomor langkah, peringkat): tinggi baris disamakan dengan ukuran huruf dan
  * diletakkan di tengah, tanpa ruang tambahan font, agar tepat di tengah lingkaran. Tinggi baris bawaan (24sp) membuat
- * angka Open Sans turun ke bawah.
+ * angka turun ke bawah.
  */
 fun circleLabel(size: TextUnit) = TextStyle(
     fontFamily = AppFonts.ui, fontSize = size, lineHeight = size, letterSpacing = 0.sp,
