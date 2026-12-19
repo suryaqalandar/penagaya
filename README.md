@@ -25,9 +25,9 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pe
 
 <div align="center">
 
-| Beranda (Terang) | Beranda (Gelap) | Menu & Layanan | Kalender 3-in-1 |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/beranda_terang.webp" alt="Beranda mode terang" width="200" /> | <img src="docs/screenshots/beranda_gelap.webp" alt="Beranda mode gelap" width="200" /> | <img src="docs/screenshots/menu_utama.webp" alt="Menu dan layanan" width="200" /> | <img src="docs/screenshots/kalender.webp" alt="Kalender 3-in-1" width="200" /> |
+| Beranda (Terang) | Beranda (Gelap) | Menu & Layanan | Kalender 3-in-1 | Pena AI |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/beranda_terang.webp" alt="Beranda mode terang" width="160" /> | <img src="docs/screenshots/beranda_gelap.webp" alt="Beranda mode gelap" width="160" /> | <img src="docs/screenshots/menu_utama.webp" alt="Menu dan layanan" width="160" /> | <img src="docs/screenshots/kalender.webp" alt="Kalender 3-in-1" width="160" /> | <img src="docs/screenshots/pena_ai.webp" alt="Pena AI" width="160" /> |
 
 </div>
 
