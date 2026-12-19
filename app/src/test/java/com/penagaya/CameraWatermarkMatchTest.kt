@@ -224,20 +224,27 @@ class CameraWatermarkMatchTest {
     @Test
     fun renderCameraSheets() {
         composeRule.setContent {
-            androidx.compose.foundation.layout.Row(Modifier.size(720.dp, 1400.dp).background(androidx.compose.ui.graphics.Color.Black)) {
-                Box(Modifier.size(360.dp, 1400.dp).background(com.penagaya.ui.Cam.Sheet).padding(top = 24.dp)) {
+            androidx.compose.foundation.layout.Row(Modifier.size(360.dp, 800.dp).background(androidx.compose.ui.graphics.Color.Black)) {
+                Box(Modifier.size(360.dp, 800.dp).background(com.penagaya.ui.Cam.Sheet).padding(top = 24.dp)) {
                     com.penagaya.ui.LocationSheetBody(
                         location.copy(hasFix = true, accuracy = 4.2f, headingDegrees = 281f, headingDirection = "281° Barat (W)", rtRw = "RT 19/RW 05",
                             dmsCoordinates = "8°3'2.5\"S 111°42'30.6\"E", altitude = 102.4, timestampMillis = timeMillis, addressId = 1L),
                         com.penagaya.ui.GpsQuality.ACCURATE, true, timeMillis, {}, {}, startExpanded = true
                     )
                 }
-                Box(Modifier.size(360.dp, 1400.dp).background(com.penagaya.ui.Cam.Sheet).padding(top = 24.dp)) {
-                    com.penagaya.ui.NoteSheetBody("Penyuluhan Agama", {}, autoFocus = false)
-                }
             }
         }
         saveRoot("ui_lembar.png")
+    }
+
+    @Test
+    fun renderNoteSheet() {
+        composeRule.setContent {
+            Box(Modifier.size(360.dp, 800.dp).background(com.penagaya.ui.Cam.Sheet).padding(top = 24.dp)) {
+                com.penagaya.ui.NoteSheetBody("Penyuluhan Agama", {}, autoFocus = false)
+            }
+        }
+        saveRoot("ui_catatan.png")
     }
 
     /** Tangkapan layar lembar pilihan gaya bingkai. */
