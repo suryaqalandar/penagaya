@@ -35,3 +35,5 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Sesudah jawaban ditulis, pemeriksaan kata campuran, ayat tiap butir, klaim, dan ketepatan nukilan berjalan bersamaan pada teks yang sama; hasil ayat dipasang lewat `PenaNukilan.carryVerses`, kata campuran lewat pasangan baris. Jangan kembalikan menjadi antrean satu per satu.
 - Pencarian PISS-KTB dan situs pesantren dimulai bersamaan dengan perencanaan (`earlyOrSearch`); hasilnya dipakai hanya bila judulnya memuat seluruh kata inti pertanyaan.
 - Soal X1 (uji mutu, kategori Campuran) memilih empat tema acak dalam satu obrolan lalu kembali ke tema pertama; tiap giliran dinilai sendiri.
+- Jumlah qaul ulama adalah batas BAWAH, tidak pernah batas atas: Pendek 2, Sedang 3, Panjang 4, Detail 5 (`PenaPanjang.minQaul`, `qaulRule`). Jangan menambah aturan yang membatasi jumlah nukilan atau mengurangi sumber demi kecepatan.
+- Jangan memasang rem jumlah permintaan ke situs kitab untuk pemakaian biasa (mengurangi sumber). Jeda hanya di uji mutu (`PenaUji.JEDA_SOAL`).
