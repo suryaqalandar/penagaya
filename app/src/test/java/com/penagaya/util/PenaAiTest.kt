@@ -434,7 +434,7 @@ class PenaAiTest {
         val bad = PenaUji.evaluate(c, "# Judul\n**tebal** {{NUKIL K1|قال}}\nقال الإمام ابن تيمية رحمه الله tentang ini sangat penting", PenaAi.Mode.ARTIKEL, 0, 3)
         val failed = bad.filterNot { it.ok }.map { it.name }
         assertTrue(failed.toString(), listOf("Jenis tugas dikenali", "Qaul ulama ≥ 2 kitab", "Tanpa penanda mentah", "Tanpa rujukan Wahabi", "Tanpa markdown", "Dua khutbah").all { it in failed })
-        assertEquals(41, PenaUji.CASES.size)
+        assertEquals(42, PenaUji.CASES.size)
         assertTrue(PenaUji.CASES.all { it.kategori in PenaUji.KATEGORI })
         // Soal umum: tebakan cepat tidak boleh memaksanya menjadi khutbah, artikel, atau Lapkin
         PenaUji.CASES.filter { it.mode == PenaAi.Mode.UMUM }.forEach { assertEquals(it.id, PenaAi.Mode.JAWAB, PenaAi.guessMode(it.pertanyaan)) }
@@ -771,5 +771,49 @@ class PenaAiTest {
         val before = "1. Berada di perkampungan.\n2. Dikerjakan pada waktu zuhur setelah matahari tergelincir.\n3. Berjamaah."
         assertTrue(PenaUji.memoryCheck(c, before, "Shalat Jumat dikerjakan di waktu zuhur, sejak matahari tergelincir.").all { it.ok })
         assertTrue(PenaUji.memoryCheck(c, before, "Jamaahnya harus empat puluh orang.").none { it.ok })
+    }
+
+    @Test fun gantiAyatDariPemeriksaanBersamaanTetapTerpasang() {
+        val base = "1. Wujud\n{{AYAT 2:255}}\n2. Kalam\n{{AYAT 2:255}}\n«قال الإمام»\nArtinya: x"
+        val fixed = "1. Wujud\n{{AYAT 2:255}}\n2. Kalam\n{{AYAT 4:164}}\n«قال الإمام»\nArtinya: x"
+        // Pemeriksaan nukilan membuang blok Arab dan menambah satu nukilan baru: baris berubah, penanda ayat tetap
+        val target = "1. Wujud\n{{AYAT 2:255}}\n2. Kalam\n{{AYAT 2:255}}\nTambahan nukilan\n«نص»"
+        val out = PenaNukilan.carryVerses(base, fixed, target)
+        assertTrue(out.contains("2. Kalam\n{{AYAT 4:164}}"))
+        assertTrue(out.startsWith("1. Wujud\n{{AYAT 2:255}}"))
+        // Penanda ayat di teks terakhir berbeda jumlahnya: tidak dipasang sembarangan
+        assertEquals("tanpa ayat", PenaNukilan.carryVerses(base, fixed, "tanpa ayat"))
+    }
+
+    @Test fun pencarianAwalDipakaiBilaJudulnyaTepat() = kotlinx.coroutines.runBlocking {
+        val q = "hukum ngupil saat shalat"
+        val tepat = PenaAiPiss.Article("Hukum Ngupil Saat Shalat", "https://www.piss-ktb.com/a", "isi", emptyList())
+        val lain = PenaAiPiss.Article("Hukum Bersin Saat Shalat", "https://www.piss-ktb.com/b", "isi", emptyList())
+        var searched = 0
+        val search: suspend () -> List<PenaAiPiss.Article> = { searched++; listOf(lain) }
+        assertEquals(listOf(tepat), PenaAi.earlyOrSearch(q, kotlinx.coroutines.CompletableDeferred(listOf(tepat)), search))
+        assertEquals(0, searched)
+        assertEquals(listOf(lain), PenaAi.earlyOrSearch(q, kotlinx.coroutines.CompletableDeferred(listOf(lain)), search))
+        assertEquals(listOf(lain), PenaAi.earlyOrSearch(q, null, search))
+        assertEquals(2, searched)
+    }
+
+    @Test fun soalTemaCampuranDinilaiTiapGiliran() {
+        val g = PenaUji.campuran(kotlin.random.Random(7))
+        assertEquals(5, g.size)
+        assertEquals(4, g.take(4).map { it.tema }.toSet().size)
+        assertEquals(g.first().kunci, g.last().kunci)
+        val c = PenaUji.CASES.first { it.id == "C1" }
+        assertEquals(c.giliran.map { it.tanya }, c.turns)
+
+        val air = PenaUji.TEMA_CAMPURAN.first { it.tema == "air hujan untuk wudu" }
+        val ban = PenaUji.TEMA_CAMPURAN.first { it.tema == "ban motor" }
+        val modes = listOf(PenaAi.Mode.JAWAB, PenaAi.Mode.UMUM)
+        val good = PenaUji.campuranCheck(listOf(air, ban), listOf("Air hujan termasuk air mutlak, suci dan menyucikan.", "Tekanan angin yang kurang membuat ban cepat aus."), modes)
+        assertTrue(good.all { it.ok })
+        val leak = PenaUji.campuranCheck(listOf(air, ban), listOf("Air hujan suci.", "Tekanan angin kurang. Seperti air hujan tadi, rawat ban."), modes)
+        assertTrue(leak.single { !it.ok }.name.contains("tidak terbawa"))
+        val wrongMode = PenaUji.campuranCheck(listOf(air, ban), listOf("Air hujan suci.", "Tekanan angin."), listOf(PenaAi.Mode.JAWAB, PenaAi.Mode.JAWAB))
+        assertTrue(wrongMode.single { !it.ok }.name.contains("jenis tugas"))
     }
 }

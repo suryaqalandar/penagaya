@@ -22,12 +22,56 @@ object PenaUji {
         val kunci: List<String> = emptyList(),
         val bahasa: String = PenaBahasa.ID,
         /** Ulama yang disebut penanya: kitabnya harus ikut dinukil. */
-        val tokoh: String? = null
+        val tokoh: String? = null,
+        /** Soal tema campuran: tiap giliran dinilai sendiri (jenis tugas, isi, tidak terbawa tema sebelumnya). */
+        val giliran: List<Giliran> = emptyList()
     ) {
         val pertanyaan get() = turns.last()
     }
 
-    val KATEGORI = listOf("Fikih", "Akidah", "Akhlak", "Tafsir & Hadis", "Khutbah", "Kultum & Ceramah", "Artikel", "Terjemah", "Lapkin", "Bahasa", "Umum", "Lanjutan")
+    val KATEGORI = listOf("Fikih", "Akidah", "Akhlak", "Tafsir & Hadis", "Khutbah", "Kultum & Ceramah", "Artikel", "Terjemah", "Lapkin", "Bahasa", "Umum", "Lanjutan", "Campuran")
+
+    /**
+     * Satu giliran soal tema campuran. [mode] null = jenis tugas tidak dinilai. [kunci]: salah satu harus muncul.
+     * [ciri]: kata khas tema ini; tidak boleh muncul di jawaban giliran sesudahnya yang bertema lain.
+     */
+    data class Giliran(val tanya: String, val mode: Mode?, val kunci: List<String>, val ciri: List<String>, val tema: String)
+
+    /** Tema yang saling berjauhan: keagamaan, hitungan, bahasa, dan pengetahuan umum. */
+    val TEMA_CAMPURAN = listOf(
+        Giliran("Bolehkah berwudu memakai air hujan yang ditampung di ember?", Mode.JAWAB, listOf("mutlak", "suci", "boleh"), listOf("air hujan", "ember"), "air hujan untuk wudu"),
+        Giliran("Berapa total belanja 3 kg beras seharga Rp14.000 per kg dan 2 liter minyak goreng seharga Rp18.500 per liter?", Mode.UMUM, listOf("79.000"), listOf("beras", "minyak goreng"), "hitung belanja"),
+        Giliran("Terjemahkan ke bahasa Jawa krama: Bapak sedang pergi ke sawah bersama paman.", Mode.TERJEMAH, listOf("tindak", "sabin", "bapak"), listOf("sawah", "sabin", "paman"), "terjemah Jawa krama"),
+        Giliran("Bagaimana adab menjenguk orang sakit menurut ulama?", Mode.JAWAB, listOf("doa", "jenguk", "menjenguk", "'iyadah", "iyadah"), listOf("menjenguk", "jenguk"), "adab menjenguk orang sakit"),
+        Giliran("Apa penyebab ban motor cepat gundul dan bagaimana mencegahnya?", Mode.UMUM, listOf("tekanan", "angin"), listOf("ban", "gundul"), "ban motor"),
+        Giliran("Apa makna ayat \"inna ma'al 'usri yusra\" dalam surah Al-Insyirah?", Mode.JAWAB, listOf("kemudahan", "kesulitan"), listOf("insyirah", "yusra"), "tafsir Al-Insyirah"),
+        Giliran("Buatkan pengumuman singkat bahwa pengajian Kamis malam minggu ini diliburkan karena ada kerja bakti.", null, listOf("libur", "diliburkan", "kerja bakti"), listOf("pengajian kamis", "diliburkan"), "pengumuman"),
+        Giliran("Mengapa es batu mengapung di air?", Mode.UMUM, listOf("massa jenis", "kerapatan", "renggang"), listOf("es batu", "mengapung"), "es mengapung")
+    )
+
+    /** Empat tema acak (berganti tiap kali aplikasi dibuka), lalu kembali ke tema pertama untuk menguji ingatan obrolan. */
+    internal fun campuran(random: kotlin.random.Random = kotlin.random.Random): List<Giliran> {
+        val picked = TEMA_CAMPURAN.shuffled(random).take(4)
+        val first = picked.first()
+        return picked + Giliran("Kembali ke pertanyaan saya yang pertama tadi: ringkas jawabannya dalam dua kalimat.", null, first.kunci, emptyList(), "kembali ke ${first.tema}")
+    }
+
+    /** Nilai tiap giliran soal tema campuran. */
+    internal fun campuranCheck(giliran: List<Giliran>, answers: List<String>, modes: List<Mode?>): List<Check> = buildList {
+        giliran.forEachIndexed { i, g ->
+            val n = i + 1
+            val text = PenaAi.withoutSources(answers.getOrNull(i).orEmpty()).lowercase()
+            if (text.isBlank()) { add(Check("Giliran $n dijawab (${g.tema})", false)); return@forEachIndexed }
+            if (g.mode != null) add(Check("Giliran $n: jenis tugas dikenali", modes.getOrNull(i) == g.mode,
+                "terbaca: ${modes.getOrNull(i)?.name?.lowercase() ?: "-"}, seharusnya: ${g.mode.name.lowercase()}"))
+            add(Check("Giliran $n menjawab tema ${g.tema}", g.kunci.any { it.lowercase() in text }, "kata kunci: ${g.kunci.joinToString(", ")}"))
+            // Giliran terakhir sengaja kembali ke tema pertama, jadi tidak dinilai terbawa
+            if (g.ciri.isNotEmpty()) {
+                val leaked = giliran.take(i).flatMap { it.ciri }.filter { c -> c.lowercase() !in g.ciri.map { it.lowercase() } && Regex("""\b${Regex.escape(c.lowercase())}\b""").containsMatchIn(text) }
+                add(Check("Giliran $n tidak terbawa tema sebelumnya", leaked.isEmpty(), leaked.joinToString(", ")))
+            }
+        }
+    }
 
     val CASES: List<Case> = listOf(
         // ---------- Fikih ----------
@@ -125,7 +169,9 @@ object PenaUji {
         Case("M1", "Lanjutan", "Poin kedua (memori)", listOf(
             "Apa saja syarat sah shalat Jumat menurut mazhab Syafi'i? Jawab dengan daftar bernomor.",
             "Jelaskan poin kedua lebih rinci beserta ibarat kitabnya."
-        ), Mode.JAWAB)
+        ), Mode.JAWAB),
+        // ---------- Campuran: satu obrolan, beberapa tema acak ----------
+        campuran().let { g -> Case("C1", "Campuran", "Satu obrolan, tema acak", g.map { it.tanya }, Mode.JAWAB, giliran = g) }
     )
 
     data class Check(val name: String, val ok: Boolean, val detail: String = "")
@@ -305,6 +351,8 @@ object PenaUji {
         var last = ""
         var previous = ""
         var lastMode: Mode? = null
+        val answers = mutableListOf<String>()
+        val modes = mutableListOf<Mode?>()
         var qaul = 0
         var pool = 0
         val diag = StringBuilder()
@@ -337,12 +385,15 @@ object PenaUji {
                 last = PenaAi.finalize(checked, p2)
                 thread += PenaAi.Message("model", last)
                 lastMode = mode
+                answers += last; modes += mode
                 val counted = PenaAi.qaulCount(checked, p2)
                 qaul = counted.first; pool = counted.second
                 if (prepared?.mode?.religious == true && PenaNukilan.lastNote.isNotEmpty()) diag.append(" · ").append(PenaNukilan.lastNote)
                 if (checked.contains("belum dapat dicocokkan")) diag.append("; situs kitab tidak terjangkau saat pemeriksaan")
             }
-            Result(case, last, lastMode, evaluate(case, last, lastMode, qaul, pool) + memoryCheck(case, previous, last), ((System.currentTimeMillis() - started) / 1000).toInt(), diag = "$diag · ${PenaAiSources.TurathPace.summary()} · ${PenaAi.lastModel}")
+            val checks = if (case.giliran.isNotEmpty()) campuranCheck(case.giliran, answers, modes)
+                else evaluate(case, last, lastMode, qaul, pool) + memoryCheck(case, previous, last)
+            Result(case, if (case.giliran.isNotEmpty()) answers.mapIndexed { i, a -> "--- Jawaban ${i + 1} ---\n$a" }.joinToString("\n\n") else last, lastMode, checks, ((System.currentTimeMillis() - started) / 1000).toInt(), diag = "$diag · ${PenaAiSources.TurathPace.summary()} · ${PenaAi.lastModel}")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) {
             Result(case, last, lastMode, emptyList(), ((System.currentTimeMillis() - started) / 1000).toInt(), PenaAi.friendlyError(e), "$diag · ${PenaAiSources.TurathPace.summary()} · ${PenaAi.lastModel}")

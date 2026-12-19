@@ -247,6 +247,22 @@ internal object PenaNukilan {
         }.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
+    /**
+     * Pemeriksaan ayat berjalan bersamaan dengan pemeriksaan nukilan, pada teks [base]. Penanda ayat yang diganti ([fixed])
+     * dipasang ke teks terakhir [target] menurut urutannya; penanda yang sudah berubah di teks terakhir dibiarkan.
+     */
+    internal fun carryVerses(base: String, fixed: String, target: String): String {
+        if (fixed == base) return target
+        fun tags(t: String) = t.lines().withIndex().filter { PenaAiSources.AYAT_TAG.matches(it.value.trim()) && "TEKS" !in it.value }
+        val before = tags(base).map { it.value }
+        val after = tags(fixed).map { it.value }
+        val at = tags(target)
+        if (before.size != after.size || at.size != before.size) return target
+        val lines = target.lines().toMutableList()
+        at.forEachIndexed { n, line -> if (line.value == before[n] && after[n] != before[n]) lines[line.index] = after[n] }
+        return lines.joinToString("\n")
+    }
+
     internal fun applyVerses(text: String, at: List<Int>, changes: Map<Int, String>): String {
         val lines = text.lines().toMutableList()
         changes.forEach { (no, key) -> at.getOrNull(no - 1)?.let { i -> lines[i] = "{{AYAT $key}}" } }

@@ -1227,8 +1227,18 @@ object PenaAi {
             plan.optBoolean("hukum") && plan.optBoolean("sederhana") &&
             plan.optInt("targetQaul", MIN_QAUL) <= MIN_QAUL && !broaderResearch.containsMatchIn(question)
 
-    internal fun matchesArticle(question: String, article: PenaAiPiss.Article): Boolean {
-        if (article.site != "PISS-KTB") return false
+    internal fun matchesArticle(question: String, article: PenaAiPiss.Article): Boolean =
+        article.site == "PISS-KTB" && titleMatches(question, article)
+
+    /** Hasil pencarian awal dipakai bila judulnya memuat seluruh kata inti pertanyaan; kalau tidak, cari dengan frasa perencana. */
+    internal suspend fun earlyOrSearch(
+        question: String, early: kotlinx.coroutines.Deferred<List<PenaAiPiss.Article>>?, search: suspend () -> List<PenaAiPiss.Article>
+    ): List<PenaAiPiss.Article> {
+        val found = early?.let { runCatching { it.await() }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException && !it.isCancelled) throw e }.getOrDefault(emptyList()) }.orEmpty()
+        return if (found.isNotEmpty() && found.all { titleMatches(question, it) }) found else search()
+    }
+
+    internal fun titleMatches(question: String, article: PenaAiPiss.Article): Boolean {
         val terms = PenaAiPiss.terms(question)
         val title = PenaAiPiss.terms(article.title)
         return terms.size in 2..5 && title.containsAll(terms)
@@ -1391,6 +1401,14 @@ object PenaAi {
                 return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = guessed, bahasa = PenaBahasa.asked(question) ?: PenaBahasa.ID)
             }
             onStage("Merencanakan dalil…")
+            // Pencarian bahtsul masail dimulai bersamaan dengan perencanaan, memakai kata inti pertanyaan.
+            // Bila judul artikelnya memang membahas pertanyaan ini, hasilnya langsung dipakai tanpa mencari ulang.
+            val earlyScope = kotlinx.coroutines.CoroutineScope(coroutineContext + Dispatchers.Default)
+            val earlyPhrase = listOf(PenaAiNuOnline.topic("", question))
+            val searchEarly = looksReligious(question) && researchContext.isBlank()
+            val earlyPiss = if (searchEarly) earlyScope.async { runCatching { PenaAiPiss.search(context, earlyPhrase) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList()) } else null
+            val earlyPesantren = if (searchEarly) earlyScope.async { runCatching { PenaPesantren.search(context, earlyPhrase) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList()) } else null
+            try {
             var planError: String? = null
             var plan: JSONObject? = null
             for (attempt in 0..1) {
@@ -1468,8 +1486,8 @@ object PenaAi {
             val deadline = android.os.SystemClock.elapsedRealtime() + SOURCE_WAIT
             val masail = jsonList(plan, "masail") + listOf(plan.optString("topik")).filter { it.isNotBlank() }
             val phrases = masail.ifEmpty { listOf(PenaAiNuOnline.topic("", question)) }
-            val pissJob = bg.async { PenaAiPiss.search(context, phrases) }
-            val pesantrenJob = bg.async { PenaPesantren.search(context, phrases) }
+            val pissJob = bg.async { earlyOrSearch(question, earlyPiss) { PenaAiPiss.search(context, phrases) } }
+            val pesantrenJob = bg.async { earlyOrSearch(question, earlyPesantren) { PenaPesantren.search(context, phrases) } }
             val pissTraceJob = bg.async { PenaAiPiss.trace(context, pissJob.await()) }
             val pesantrenTraceJob = bg.async {
                 val remaining = 5 - pissTraceJob.await().size
@@ -1631,6 +1649,7 @@ object PenaAi {
                 note = (if (early) "sumber prioritas cukup; " else "") + "sumber: ${vs.size} ayat, ${ts.size} tafsir, ${ks.size} kitab (${rujukanFound} dari ${rujukan.size} kitab usulan dibuka, ${core.size} dari kitab inti), ${hs.size} hadis, ${piss.count { it.site == "PISS-KTB" }} PISS-KTB, ${piss.filter { it.site != "PISS-KTB" }.joinToString("+") { it.site.substringAfterLast("Pesantren ") }.ifEmpty { "0" }} pesantren (${traced.size} ibarat terlacak ke kitab)" + (if (busy) " (situs kitab sedang membatasi)" else "") +
                     PenaPesantren.refusing().let { if (it.isEmpty()) "" else ", situs pesantren yang tidak terbaca: ${it.joinToString(", ")}" }
             )
+            } finally { earlyPiss?.cancel(); earlyPesantren?.cancel() }
         }
 
     /** Perintah perbaikan: ganti kutipan Arab yang tidak ditemukan di kitab mana pun. */
@@ -1773,20 +1792,17 @@ object PenaAi {
         val whole = if (prepared?.mode == Mode.KHUTBAH) PenaKhutbah.complete(answer, PenaKhutbah.isIdKhutbah(prepared.sourceTexts.firstOrNull().orEmpty())) else answer
         val arabicAnswer = PenaBahasa.arabicScript(bahasa)
         val ruling = prepared?.fiqh == true && prepared.mode == Mode.JAWAB
-        var repaired = if (arabicAnswer) whole else timed(until, skipped, "kata campuran", whole) { repairMixedLines(context, keys, whole) }
-        if (ruling) {
-            val draft = repaired
-            repaired = timed(until, skipped, "ayat tiap butir", draft) { PenaNukilan.checkVerses(context, keys, draft) }
-            if (!arabicAnswer && bahasa != PenaBahasa.ID) {
-                val translated = repaired
-                repaired = timed(until, skipped, "terjemah", translated) { PenaBahasa.translateLeftovers(context, keys, translated, bahasa) }
-            }
+        // Pemeriksaan yang menyentuh baris berbeda berjalan bersamaan: kata campuran (prosa), ayat tiap butir (penanda ayat),
+        // klaim, dan ketepatan nukilan (blok Arab). Hasil kata campuran dan ayat dipasang di akhir pada teks terakhir.
+        val base = if (arabicAnswer) whole else dropBrokenQuotes(whole)
+        val mixedJob = if (arabicAnswer) null else async {
+            timed(until, skipped, "kata campuran", emptyList<Pair<String, String>>()) { mixedFixes(context, keys, base) }
         }
+        val versesJob = async { timed(until, skipped, "ayat tiap butir", base) { PenaNukilan.checkVerses(context, keys, base) } }
         onStage("Memeriksa ketepatan nukilan…")
-        // Pemeriksaan klaim (ijmak, nisbat) berjalan bersamaan dengan pemeriksaan nukilan, tidak mengantre sesudahnya
-        val claims = if (bahasa == PenaBahasa.ID) async { timed(until, skipped, "klaim", null as PenaEvidence.Found?) { PenaEvidence.collect(context, keys, repaired, sources, onStage) } } else null
-        val checked = timed(until, skipped, "ketepatan nukilan", PenaNukilan.Check(repaired, rulingSupported = false)) {
-            PenaNukilan.check(context, keys, repaired, sources)
+        val claims = if (bahasa == PenaBahasa.ID) async { timed(until, skipped, "klaim", null as PenaEvidence.Found?) { PenaEvidence.collect(context, keys, base, sources, onStage) } } else null
+        val checked = timed(until, skipped, "ketepatan nukilan", PenaNukilan.Check(base, rulingSupported = false)) {
+            PenaNukilan.check(context, keys, base, sources)
         }
         // Kesimpulan hukum yang belum terbukti oleh petikan sumber tidak disembunyikan, tetapi diberi catatan yang jelas
         val rulingNote = if (ruling && !checked.rulingSupported) "\n\n$RULING_NOTE" else ""
@@ -1795,18 +1811,17 @@ object PenaAi {
                 addMissingQaul(context, keys, checked.text, sources, onStage, checked.rejected)
             }
         }
-        if (clean != checked.text && clean != repaired) clean = clean.let { draft ->
+        if (clean != checked.text && clean != base) clean = clean.let { draft ->
             timed(until, skipped, "nukilan tambahan", checked.text) {
                 PenaNukilan.check(context, keys, draft, sources, skip = checked.text).text
             }
         }
         // Semua nukilan terbuang dan tidak ada gantinya: jawaban tidak boleh kehilangan seluruh qaul ulama
-        if (sources != null && qaulCount(clean, sources).first == 0 && qaulCount(repaired, sources).first > 0) clean = repaired
+        if (sources != null && qaulCount(clean, sources).first == 0 && qaulCount(base, sources).first > 0) clean = base
         clean = PenaNukilan.dropEmptyAttribution(clean)
-        if (!ruling) {
-            clean = clean.let { c -> timed(until, skipped, "ayat tiap butir", c) { PenaNukilan.checkVerses(context, keys, c) } }
-            if (!arabicAnswer && bahasa != PenaBahasa.ID) clean = clean.let { c -> timed(until, skipped, "terjemah", c) { PenaBahasa.translateLeftovers(context, keys, c, bahasa) } }
-        }
+        clean = PenaNukilan.carryVerses(base, versesJob.await(), clean)
+        mixedJob?.await()?.forEach { (old, new) -> clean = clean.replace(old, new) }
+        if (!arabicAnswer && bahasa != PenaBahasa.ID) clean = clean.let { c -> timed(until, skipped, "terjemah", c) { PenaBahasa.translateLeftovers(context, keys, c, bahasa) } }
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
@@ -1855,7 +1870,8 @@ object PenaAi {
                 }, json = true)
                 JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).optJSONArray("pilihan")
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: continue
-            out = insertChosen(out, options, rows, need)
+            // Satu panggilan sudah meminta need + 1 pilihan; panggilan kedua hanya bila yang pertama gagal
+            return insertChosen(out, options, rows, need)
         }
         return out
     }
@@ -2036,21 +2052,20 @@ object PenaAi {
     }
 
     /** Kata Arab di tengah kalimat Indonesia diganti transliterasi Latin; hanya baris itu yang ditulis ulang. */
-    private suspend fun repairMixedLines(context: Context, keys: Keys, text: String): String {
-        var out = dropBrokenQuotes(text)
+    /** Pasangan (baris lama, baris perbaikan) untuk kalimat Indonesia yang tercampur huruf Arab. */
+    private suspend fun mixedFixes(context: Context, keys: Keys, out: String): List<Pair<String, String>> {
         val lines = mixedLines(withoutSources(out)).distinct().take(6)
-        if (lines.isEmpty()) return out
+        if (lines.isEmpty()) return emptyList()
         val fixed = try {
             val raw = generate(context, keys, "Perbaiki setiap kalimat di bawah tanpa mengganti bahasanya: ganti kata berhuruf Arab dengan transliterasi Latin atau artinya, dan betulkan kata yang rusak. " +
                 "Jangan mengubah isi lain. Balas HANYA JSON {\"baris\": [\"…\"]} dengan jumlah dan urutan yang sama.\n" + JSONObject().put("baris", JSONArray(lines)), json = true)
             JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).getJSONArray("baris")
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return out }
-        if (fixed.length() != lines.size) return out
-        lines.forEachIndexed { i, old ->
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return emptyList() }
+        if (fixed.length() != lines.size) return emptyList()
+        return lines.mapIndexedNotNull { i, old ->
             val new = fixed.optString(i).trim()
-            if (new.isNotEmpty() && '\n' !in new && !ARABIC_LETTER.containsMatchIn(new) && new.length in (old.length * 6 / 10)..(old.length * 16 / 10)) out = out.replace(old, new)
+            if (new.isNotEmpty() && '\n' !in new && !ARABIC_LETTER.containsMatchIn(new) && new.length in (old.length * 6 / 10)..(old.length * 16 / 10)) old to new else null
         }
-        return out
     }
 
     private fun Prepared?.withKitab(extra: List<PenaAiSources.KitabHit>): Prepared? {
