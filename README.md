@@ -38,15 +38,15 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pe
 | | Fitur | Yang bisa dilakukan |
 | :---: | --- | --- |
 | 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** (dengan pratinjau) dan **Word** dengan tanda tangan Pegawai & Atasan. |
-| 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), pratinjau PDF, dan gabungkan beberapa PDF jadi satu. |
-| 📷 | **Kamera GPS** | Satu gaya bingkai foto, **Timemark Penagaya**: jam besar, tanggal dan hari, alamat lengkap, koordinat, catatan, dan mini-map. Jam & tanggal, lokasi & peta, serta catatan bisa dimatikan satu per satu. Panel GPS menampilkan sinyal, akurasi, arah kompas, ketinggian, tanggal Hijriah, dan koordinat DD/DMS. |
-| 📅 | **Kalender 3-in-1** | Masehi, Hijriah (mengikuti kalender LF PBNU), dan Pasaran Jawa dalam satu tampilan, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
+| 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), lengkap dengan pratinjau PDF. |
+| 📷 | **Kamera GPS** | Satu gaya bingkai foto, **Timemark Penagaya**: jam besar, tanggal dan hari, alamat lengkap, koordinat, catatan, dan mini-map. Panel GPS menampilkan sinyal, akurasi, arah kompas, ketinggian, tanggal Hijriah, dan koordinat DD/DMS. |
+| 📅 | **Kalender 3-in-1** | Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
 | 🗒️ | **Catatan** | Editor layar penuh dengan Markdown, kartu berwarna, favorit, ekspor catatan, dan **Tanya AI** untuk menulis naskah: langsung oleh Pena AI, atau lewat aplikasi Gemini lalu ditempel kembali (kutipan Arabnya dicocokkan dengan kitab). |
-| ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail PISS-KTB, dan artikel pesantren. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Claude, OpenAI). |
+| ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail, dan artikel. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Claude, OpenAI). |
 | 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive; iklan diblokir di situs rujukan. |
 | ⏰ | **Pengingat** | Pengingat kegiatan dari kalender dan pengingat jam presensi Pusaka (hanya mengingatkan; presensi tetap dilakukan sendiri). |
 | 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, dan profil dalam format JSON. |
-| 🌗 | **Ringan & Responsif** | Tema terang/gelap, tata letak menyesuaikan layar dan ukuran huruf, hemat RAM untuk HP 4 GB. |
+| 🌗 | **Ringan & Responsif** | Tema terang/gelap, tata letak menyesuaikan layar dan ukuran huruf, serta hemat memori. |
 
 > **Pena AI masih dalam tahap uji dan pengembangan.** Jawabannya diperiksa otomatis terhadap kitab, tetapi tetap perlu ditelaah sebelum dipakai, terutama untuk keputusan hukum. Untuk persoalan praktis, pastikan kepada kiai atau lembaga bahtsul masail setempat.
 

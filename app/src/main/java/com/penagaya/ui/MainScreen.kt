@@ -1989,19 +1989,19 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.PictureAsPdf, accent = Color(0xFFDC2626),
                                 title = "Bukti Dukung & PDF",
-                                description = "Bukti dukung terisi otomatis dari profil (Nama, NIP, Jabatan, Golongan), pratinjau PDF, dan penggabungan beberapa PDF menjadi satu.",
+                                description = "Bukti dukung terisi otomatis dari profil (Nama, NIP, Jabatan, Golongan), dan pratinjau PDF.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
                                 icon = Icons.Outlined.PhotoCamera, accent = Color(0xFFDB2777),
                                 title = "Kamera GPS",
-                                description = "Bingkai foto Timemark Penagaya: jam, tanggal dan hari, alamat, koordinat, catatan, dan mini-map; tiap bagian bisa dimatikan. Panel GPS menampilkan akurasi, kompas, ketinggian, dan tanggal Hijriah.",
+                                description = "Bingkai foto Timemark Penagaya: jam, tanggal dan hari, alamat, koordinat, catatan, dan mini-map. Panel GPS menampilkan akurasi, kompas, ketinggian, dan tanggal Hijriah.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
                                 icon = Icons.Outlined.CalendarMonth, accent = Color(0xFF0284C7),
                                 title = "Kalender 3-in-1 & Pengingat",
-                                description = "Masehi, Hijriah (kalender LF PBNU), dan Pasaran Jawa dalam satu tampilan, dengan hari libur nasional dan cuti bersama, pengingat kegiatan, serta pengingat jam presensi Pusaka.",
+                                description = "Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, dengan hari libur nasional dan cuti bersama, pengingat kegiatan, serta pengingat jam presensi Pusaka.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
@@ -2014,7 +2014,7 @@ fun MainScreen(
                                 image = R.drawable.ic_pena_ai_3d, accent = Color(0xFF027F75),
                                 title = "Pena AI",
                                 badge = "Tahap uji & pengembangan",
-                                description = "Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, bahtsul masail PISS-KTB, dan artikel pesantren. Masih diuji dan dikembangkan; telaah kembali jawabannya sebelum dipakai.",
+                                description = "Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, bahtsul masail, dan artikel. Masih diuji dan dikembangkan; telaah kembali jawabannya sebelum dipakai.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
@@ -2032,7 +2032,7 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.DarkMode, accent = Color(0xFF475569),
                                 title = "Ringan & Responsif",
-                                description = "Tema terang dan gelap, tata letak menyesuaikan ukuran layar dan huruf, hemat memori untuk HP 4 GB.",
+                                description = "Tema terang dan gelap, tata letak menyesuaikan ukuran layar dan huruf, serta hemat memori.",
                                 isDarkTheme = isDarkTheme
                             )
 
