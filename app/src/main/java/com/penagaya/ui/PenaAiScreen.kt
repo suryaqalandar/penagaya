@@ -1094,7 +1094,7 @@ private fun KeyRow(
             ) {
                 if (rank != null) {
                     Box(Modifier.size(28.dp).background(if (rank == 1) PenaGreen else penaSoft(isDarkTheme), CircleShape), contentAlignment = Alignment.Center) {
-                        Text("$rank", color = if (rank == 1) Color.White else penaAccent(isDarkTheme), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("$rank", color = if (rank == 1) Color.White else penaAccent(isDarkTheme), style = com.penagaya.ui.theme.circleLabel(13.sp), fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(Modifier.width(12.dp))
                 }
@@ -1496,7 +1496,7 @@ internal fun SourcesCard(
                             Box(
                                 Modifier.padding(top = 4.dp).size(24.dp).background(PenaGreen.copy(alpha = 0.14f), CircleShape),
                                 contentAlignment = Alignment.Center
-                            ) { Text("${i + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = penaAccent(isDarkTheme)) }
+                            ) { Text("${i + 1}", style = com.penagaya.ui.theme.circleLabel(11.sp), fontWeight = FontWeight.SemiBold, color = penaAccent(isDarkTheme)) }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 if (it.arabic) {
@@ -1935,7 +1935,7 @@ fun PenaWritingDialog(isDarkTheme: Boolean, stage: String?, preview: String, err
                                 when {
                                     done -> Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
                                     now -> CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.6.dp, color = penaAccent(isDarkTheme))
-                                    else -> Text("${i + 1}", fontSize = 10.sp, color = subColor, fontWeight = FontWeight.Bold)
+                                    else -> Text("${i + 1}", style = com.penagaya.ui.theme.circleLabel(10.sp), color = subColor, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             Spacer(Modifier.width(5.dp))

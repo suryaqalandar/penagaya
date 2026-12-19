@@ -2,7 +2,10 @@ package com.penagaya.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -27,12 +30,14 @@ object AppFonts {
     })
 
     /**
-     * Antarmuka tidak memakai huruf tebal (Bold): permintaan tebal ditampilkan sebagai semi-bold (600), dan semi-bold sebagai
-     * medium (500). Judul tetap menonjol dari tulisan biasa tanpa terasa berat. Diatur di sini agar berlaku di semua layar.
+     * Antarmuka hanya memakai tiga ketebalan Open Sans: Regular (400), Medium (500), dan Semi-Bold (600). Permintaan tebal
+     * (Bold ke atas) ditampilkan semi-bold, permintaan tipis (Light ke bawah) ditampilkan regular. Judul tetap menonjol dari tulisan biasa tanpa terasa berat. Diatur di sini agar berlaku di semua layar.
      * Layar fitur web (*WebScreen) paling tebal memakai SemiBold, jadi tampil medium (500).
      */
     val ui = family(
-        R.font.open_sans, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 500,
+        R.font.open_sans,
+        FontWeight.Thin to 400, FontWeight.ExtraLight to 400, FontWeight.Light to 400,
+        FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 600,
         FontWeight.Bold to 600, FontWeight.ExtraBold to 600, FontWeight.Black to 600
     )
     val reading = family(R.font.source_serif, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 600, FontWeight.Bold to 700)
@@ -54,3 +59,14 @@ val Typography = Typography().run {
         labelLarge = labelLarge.inter(), labelMedium = labelMedium.inter(), labelSmall = labelSmall.inter()
     )
 }
+
+/**
+ * Angka atau huruf di dalam lingkaran kecil (nomor langkah, peringkat): tinggi baris disamakan dengan ukuran huruf dan
+ * diletakkan di tengah, tanpa ruang tambahan font, agar tepat di tengah lingkaran. Tinggi baris bawaan (24sp) membuat
+ * angka Open Sans turun ke bawah.
+ */
+fun circleLabel(size: TextUnit) = TextStyle(
+    fontFamily = AppFonts.ui, fontSize = size, lineHeight = size, letterSpacing = 0.sp,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+    platformStyle = PlatformTextStyle(includeFontPadding = false)
+)
