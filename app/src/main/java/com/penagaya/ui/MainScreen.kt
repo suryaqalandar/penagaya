@@ -8092,7 +8092,7 @@ fun NoteFullScreenInterface(
                                                     val H = com.penagaya.util.AiHelper
                                                     val plain = com.penagaya.util.PenaAi.Prepared("", listOf(inputPrompt), emptyList(), emptyList(), targetQaul = 0, mode = P.guessMode(inputPrompt))
                                                     val sources = if (mode == NoteAiMode.RAPIKAN_TEKS) plain
-                                                    else runCatching { P.prepare(context, key, inputPrompt) { penaStage = it } }
+                                                    else runCatching { P.prepare(context, key, inputPrompt, "", noteLength(mode)) { penaStage = it } }
                                                         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: plain
                                                     val prepared = sources.copy(mode = H.noteMode(sources.mode, mode))
                                                     // Satu perintah sistem sesuai jenis naskah (khutbah, kultum, artikel, …), bukan selalu artikel
@@ -8128,7 +8128,7 @@ fun NoteFullScreenInterface(
                                                 penaJob = coroutineScope.launch {
                                                     try {
                                                         val prepared = runCatching {
-                                                            com.penagaya.util.PenaAi.prepare(context, keysForSources, inputPrompt) { penaStage = "$it (untuk Gemini)" }
+                                                            com.penagaya.util.PenaAi.prepare(context, keysForSources, inputPrompt, "", noteLength(mode)) { penaStage = "$it (untuk Gemini)" }
                                                         }.getOrNull()
                                                         penaPreview = null
                                                         awaitingAiResult = true
@@ -11185,3 +11185,9 @@ fun isBitmapDark(bitmap: android.graphics.Bitmap): Boolean {
     return darkPixels > totalPixels / 2
 }
 
+/** Panjang naskah catatan menentukan jumlah minimal qaul ulama (Pena AI maupun sumber yang dikirim ke Gemini). */
+internal fun noteLength(mode: com.penagaya.util.NoteAiMode): com.penagaya.util.PenaPanjang = when (mode) {
+    com.penagaya.util.NoteAiMode.SEDANG -> com.penagaya.util.PenaPanjang.SEDANG
+    com.penagaya.util.NoteAiMode.PANJANG -> com.penagaya.util.PenaPanjang.PANJANG
+    else -> com.penagaya.util.PenaPanjang.PENDEK
+}

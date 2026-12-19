@@ -1647,7 +1647,8 @@ object PenaAi {
                     hs.forEachIndexed { i, k -> appendLine("[H${i + 1}] ${k.citation} (${k.url}):\n${k.text}") }
                 }
                 appendLine()
-                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. "); append(IBARAT_RULE); append(" "); append(qaulRule(minQaul))
+                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. "); append(IBARAT_RULE); append(" "); append(qaulRule(minQaul)); append(" "); append(EACH_DALIL_RULE)
+                if (thin) { appendLine(); append(THIN_RULE) }
             }
             Prepared(
                 geminiBlock = geminiBlock,
