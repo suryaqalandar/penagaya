@@ -1995,7 +1995,7 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.PhotoCamera, accent = Color(0xFFDB2777),
                                 title = "Kamera GPS",
-                                description = "Bingkai foto Timemark Penagaya: jam, tanggal dan hari, alamat, koordinat, catatan, dan mini-map. Panel GPS menampilkan akurasi, kompas, ketinggian, dan tanggal Hijriah.",
+                                description = "Tiga gaya bingkai foto (Minimal Glass, Editorial Clean, Compact Pro) berisi jam, tanggal dan hari, alamat, koordinat, catatan, dan mini-map; pratinjau sama dengan hasil foto. Panel GPS menampilkan akurasi, kompas, ketinggian, dan tanggal Hijriah.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(

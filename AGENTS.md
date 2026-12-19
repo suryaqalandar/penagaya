@@ -37,3 +37,8 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Soal X1 (uji mutu, kategori Campuran) memilih empat tema acak dalam satu obrolan lalu kembali ke tema pertama; tiap giliran dinilai sendiri.
 - Jumlah qaul ulama adalah batas BAWAH, tidak pernah batas atas: Pendek 2, Sedang 3, Panjang 4, Detail 5 (`PenaPanjang.minQaul`, `qaulRule`). Jangan menambah aturan yang membatasi jumlah nukilan atau mengurangi sumber demi kecepatan.
 - Jangan memasang rem jumlah permintaan ke situs kitab untuk pemakaian biasa (mengurangi sumber). Jeda hanya di uji mutu (`PenaUji.JEDA_SOAL`).
+
+## Kamera GPS
+- Tiga gaya bingkai (`GpsWatermarkStyle`): Minimal Glass (bawaan), Editorial Clean, Compact Pro. Pilihan pengguna disimpan di preferensi `kamera_gps` / `gaya_bingkai`.
+- Pratinjau dan hasil jepretan WAJIB digambar oleh `WatermarkUtils.drawTimemark` dengan isi dan gaya yang sama. Ukuran memakai satuan lebar/485 dari desain acuan; jangan pakai ukuran piksel tetap.
+- `CameraWatermarkMatchTest` membandingkan pratinjau dengan foto untuk ketiga gaya; perubahan yang membuatnya gagal harus diperbaiki, bukan dilonggarkan.
