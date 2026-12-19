@@ -42,12 +42,8 @@ object PenaAdBlock {
     fun cleanPiss(html: String): String {
         if ("penagaya-bersih" in html) return html
         var out = if ("</head>" in html) html.replaceFirst("</head>", PISS_CSS + "</head>") else PISS_CSS + html
-        out = when {
-            MAIN_BANNER.containsMatchIn(out) -> MAIN_BANNER.replaceFirst(out) { it.value + PISS_FORM }
-            MAIN_OPEN.containsMatchIn(out) -> MAIN_OPEN.replaceFirst(out) { it.value + PISS_FORM }
-            else -> out
-        }
-        return out
+        val at = (MAIN_BANNER.find(out) ?: MAIN_OPEN.find(out))?.range?.last ?: return out
+        return out.substring(0, at + 1) + PISS_FORM + out.substring(at + 1)
     }
 
     private val client by lazy {
