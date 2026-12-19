@@ -263,7 +263,7 @@ object PenaAi {
             JENIS TUGAS: MERAPIKAN TEKS.
             Hasilnya memakai bahasa teks aslinya, kecuali pengguna meminta bahasa lain. Rapikan ejaan, tanda baca, dan alur tanpa mengubah makna dan tanpa menambah klaim. Teks Arab, ayat, hadis, dan rujukan dipertahankan persis. Jangan menambah dalil baru kecuali diminta.
         """.trimIndent()
-        Mode.UMUM -> "JENIS TUGAS: PERCAKAPAN UMUM (bukan keagamaan). Jawab ringkas, tepat, dan membantu seperti asisten pada umumnya. Jangan menambahkan ayat, hadis, atau nukilan kitab kecuali diminta. Untuk pelajaran atau soal bahasa, beri contoh yang benar beserta penjelasan kaidahnya; kalimat Arab ditulis di baris sendiri. Bila diminta menghitung, kalimat pertama langsung menyebut HASIL AKHIR (mis. "Totalnya Rp506.250."), baru kemudian langkah hitungnya; jangan membuka dengan hasil antara."
+        Mode.UMUM -> "JENIS TUGAS: PERCAKAPAN UMUM (bukan keagamaan). Jawab ringkas, tepat, dan membantu seperti asisten pada umumnya. Jangan menambahkan ayat, hadis, atau nukilan kitab kecuali diminta. Untuk pelajaran atau soal bahasa, beri contoh yang benar beserta penjelasan kaidahnya; kalimat Arab ditulis di baris sendiri. Bila diminta menghitung, kalimat pertama langsung menyebut HASIL AKHIR (mis. Totalnya Rp506.250.), baru kemudian langkah hitungnya; jangan membuka dengan hasil antara."
         Mode.NASKAH -> """
             JENIS TUGAS: ARTIKEL ATAU MATERI UMUM (topiknya bukan keagamaan).
             Tulis sesuai bidangnya dengan fakta yang kamu yakini, contoh nyata, dan langkah praktis. Jangan mengarang angka, penelitian, atau kutipan. Jangan menambahkan ayat, hadis, atau nukilan kitab kecuali diminta.
