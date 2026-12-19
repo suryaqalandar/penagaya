@@ -668,7 +668,7 @@ internal fun NoteSheetBody(initial: String, onSave: (String) -> Unit, autoFocus:
         }
         Text("Rekomendasi", color = Cam.OnDarkSub, fontSize = 13.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() })
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NOTE_SUGGESTIONS.forEach { s ->
                 val on = text.contains(s)
                 FilterChip(
