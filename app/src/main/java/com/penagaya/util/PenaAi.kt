@@ -527,6 +527,8 @@ object PenaAi {
         runCatching { JSONObject(json).optJSONObject("usageMetadata")?.optLong("totalTokenCount") ?: 0L }.getOrDefault(0L)
 
     /** Model tidak kunjung menjawab: istirahatkan sebentar supaya kunci berikutnya tidak ikut menunggu model yang sama. */
+    private fun hasLite(list: List<Attempt>) = list.any { it.provider == Provider.GEMINI && it.model?.contains("lite") == true }
+
     private fun stalled(model: String): PenaAiException {
         ModelLog.refused(model, 0, "")
         // Model yang diam lebih dari batas tunggu biasanya masih lambat beberapa menit kemudian: jangan ditunggu lagi
@@ -794,10 +796,13 @@ object PenaAi {
         val badModels = mutableSetOf<String>()
         var attempted = 0
         var rescued = false
+        // Satu model Flash sudah diam sampai batas tunggu: Flash lain biasanya sama lambatnya saat itu, langsung ke Flash-Lite
+        var flashSlow = false
         for ((index, item) in list.withIndex()) {
             val (p, k, model) = item
             // Kunci yang ditolak atau model yang sedang gangguan tidak dicoba berulang-ulang
             if (!connections.canTry(p) || k in badKeys || (model != null && model in badModels)) continue
+            if (flashSlow && p == Provider.GEMINI && model?.contains("lite") == false) continue
             // Lewat batas: masih ada satu percobaan penyelamat dengan model tercepat (Flash-Lite atau penyedia lain)
             if (attempted > 0 && android.os.SystemClock.elapsedRealtime() > giveUpAt) {
                 val fast = p != Provider.GEMINI || model?.contains("lite") == true
@@ -858,6 +863,7 @@ object PenaAi {
                 val code = (e as? PenaAiException)?.code ?: 0
                 if (code == 401 || code == 403) badKeys += k
                 if (model != null && (code == 404 || code >= 500)) badModels += model
+                if (code == 504 && p == Provider.GEMINI && model?.contains("lite") == false && hasLite(list)) flashSlow = true
                 last = e
             } finally {
                 android.util.Log.i("PenaAiPerf", "task=$task provider=$p model=${model ?: "auto"} attempt=$attempted firstTextMs=$firstTextMs durationMs=${android.os.SystemClock.elapsedRealtime() - started}")
