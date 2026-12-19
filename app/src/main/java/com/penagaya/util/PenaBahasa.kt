@@ -108,8 +108,10 @@ object PenaBahasa {
     /** Terjemah ayat dan nukilan yang disalin begitu saja dalam bahasa Indonesia dialihkan ke bahasa jawaban. */
     internal suspend fun translateLeftovers(context: android.content.Context, keys: PenaAi.Keys, text: String, bahasa: String): String {
         if (bahasa == ID || bahasa == "Melayu" || arabicScript(bahasa)) return text
+        val labels = listOf("Artinya:", "Tegesipun:", "Tegese:", "Meaning:", "Translation:")
         val lines = PenaAi.withoutSources(text).lines().map { it.trim() }
-            .filter { it.startsWith("Artinya:") && looksIndonesian(it) }.map { it.removePrefix("Artinya:").trim() }.distinct().take(12)
+            .mapNotNull { l -> labels.firstOrNull { l.startsWith(it) }?.let { l.removePrefix(it).trim() } }
+            .filter { looksIndonesian(it) }.distinct().take(12)
         if (lines.isEmpty()) return text
         val level = if (bahasa == JAWA) " krama alus (krama inggil untuk Gusti Allah, Nabi, dan ulama)" else ""
         val out = try {

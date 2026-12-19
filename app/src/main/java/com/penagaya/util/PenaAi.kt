@@ -488,6 +488,7 @@ object PenaAi {
 
     /** Batas menunggu kata pertama. Lewat dari ini model dianggap macet dan langsung diganti model lain. */
     private const val WAIT_ANSWER = 45_000
+    private const val WAIT_FLASH = 25_000
     private const val WAIT_HELPER = 25_000
     /** Model menolak pengaturan "berpikir singkat": jangan dikirim lagi. */
     @Volatile private var plainThinking = false
@@ -549,7 +550,8 @@ object PenaAi {
                 currentCoroutineContext().ensureActive()
                 val c = open("$BASE/models/$m:streamGenerateContent?alt=sse", apiKey, "POST")
                 c.doOutput = true
-                c.readTimeout = if (json) WAIT_HELPER else WAIT_ANSWER
+                // Flash yang belum mengirim apa pun setelah WAIT_FLASH biasanya sedang penuh; Flash-Lite yang menyusul lebih cepat
+                c.readTimeout = if (json) WAIT_HELPER else if ("lite" !in m) WAIT_FLASH else WAIT_ANSWER
                 // Tugas bantu serta jawaban pendek dan sedang cukup berpikir singkat; Flash-Lite bawaannya sudah singkat
                 val low = quick && !plainThinking && m.startsWith("gemini-3") && "lite" !in m
                 val code = try {
@@ -1429,7 +1431,8 @@ object PenaAi {
                     val raw = generate(context, keys, if (attempt == 0) planPrompt(question + panjang.planNote, researchContext) else simplePlanPrompt(question, researchContext), json = true)
                     val candidate = parsePlan(raw)
                     // Tugas keagamaan tanpa satu pun sumber = rencana gagal; minta lagi
-                    if (planIsEmpty(candidate) && !(guessed == Mode.ARTIKEL && !looksReligious(question)) && (Mode.of(candidate.optString("jenis")) ?: guessed).religious) {
+                    val religiousTask = (Mode.of(candidate.optString("jenis")) ?: guessed).religious || (guessed == Mode.ARTIKEL && looksReligious(question))
+                    if (planIsEmpty(candidate) && !(guessed == Mode.ARTIKEL && !looksReligious(question)) && religiousTask) {
                         planError = "tidak memilih sumber"
                         if (attempt == 0) continue
                     }
@@ -1617,7 +1620,7 @@ object PenaAi {
                 appendLine()
                 if (piss.isNotEmpty()) appendLine(PenaAiPiss.RULE)
                 append(IBARAT_RULE); append(" "); append(NUKIL_RULE)
-                append(" "); append(qaulRule(minQaul))
+                append(" "); append(qaulRule(minQaul)); append(" "); append(EACH_DALIL_RULE)
                 if (thin) { appendLine(); append(THIN_RULE) }
             }
             val geminiBlock = buildString {
@@ -1860,6 +1863,8 @@ object PenaAi {
     internal fun missingUserData(question: String, answer: String): List<String> {
         fun norm(s: String) = s.lowercase().replace(':', '.').replace(Regex("\\s+"), " ")
         val body = norm(answer)
+        // Hanya naskah berisian kosong ([waktu], [tanggal]) yang dilengkapi; "lomba 17 Agustus" adalah topik, bukan data yang wajib disalin
+        if (!Regex("""\[[^\]\n]{2,40}\]""").containsMatchIn(answer)) return emptyList()
         return USER_DATA.findAll(question).map { it.value.trim() }.distinct().filter { norm(it) !in body }.toList()
     }
 
@@ -2133,6 +2138,8 @@ object PenaAi {
     const val MIN_QAUL = 2
 
     /** Petunjuk jumlah qaul untuk penulis jawaban: angka minimal, tidak membatasi. */
+    internal const val EACH_DALIL_RULE = "Bila diminta dalil untuk setiap butir (misalnya sifat dua puluh), setiap butir mendapat penanda ayatnya sendiri yang memang memuat makna butir itu; jangan memakai satu ayat untuk banyak butir."
+
     internal fun qaulRule(min: Int) = "JUMLAH QAUL: nukil SEKURANGNYA $min qaul ulama dari kitab atau tafsir [K]/[T] yang BERBEDA (kitab hadis tidak dihitung). " +
         "Ini batas bawah, bukan batas atas: bila lebih banyak sumber yang benar-benar membahas persoalannya, nukil lebih banyak. Jangan menukil yang tidak relevan hanya untuk menambah jumlah."
 

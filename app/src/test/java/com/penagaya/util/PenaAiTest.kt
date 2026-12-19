@@ -843,6 +843,8 @@ class PenaAiTest {
         assertEquals(listOf("07.00"), PenaAi.missingUserData(q, "Pukul: [waktu rapat]"))
         assertTrue(PenaAi.missingUserData(q, "Pukul: 07:00 WIB").isEmpty())
         assertTrue(PenaAi.missingUserData("Iuran Rp12.500 per orang tanggal 5 Januari", "Iuran Rp12.500, tanggal 5 Januari").isEmpty())
+        // Topik ("lomba 17 Agustus") bukan isian surat: jawaban tanpa isian kosong tidak diubah
+        assertTrue(PenaAi.missingUserData("Beri lima ide lomba 17 Agustus untuk anak SD", "1. Lomba makan kerupuk.\n2. Balap karung.").isEmpty())
     }
 
     @Test fun jumlahQaulMinimalNaikSesuaiPanjang() {
