@@ -6175,13 +6175,8 @@ private fun CalendarDialog(
                                                                     shape = RoundedCornerShape(14.dp)
                                                                 )
                                                         } else if (isRedDay) {
+                                                            // Tanpa bayangan: di atas latar transparan bayangannya tembus dan tampak seperti kotak putih
                                                             Modifier
-                                                                .shadow(
-                                                                    elevation = 2.dp,
-                                                                    shape = RoundedCornerShape(14.dp),
-                                                                    spotColor = Color(0xFFEF4444).copy(alpha = 0.25f),
-                                                                    ambientColor = Color.Transparent
-                                                                )
                                                                 .background(
                                                                     color = if (isDarkTheme) Color(0x22EF4444) else Color(0x14EF4444),
                                                                     shape = RoundedCornerShape(14.dp)
@@ -8225,6 +8220,8 @@ fun NoteFullScreenInterface(
                                             color = if (selected) accent.copy(alpha = if (isDarkTheme) 0.28f else 0.12f) else Color.Transparent,
                                             modifier = Modifier
                                                 .weight(1f)
+                                                // Efek sentuh dipotong mengikuti sudut kartu agar tidak keluar kotak
+                                                .clip(RoundedCornerShape(14.dp))
                                                 .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)), RoundedCornerShape(14.dp))
                                                 .clickable {
                                                     aiEngine = id

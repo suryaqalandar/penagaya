@@ -501,29 +501,14 @@ fun WatermarkCameraScreen(
                         else -> Color(0xFF10B981)
                     }
 
-                    Surface(
-                        onClick = { showGpsDetailsDialog = true },
-                        shape = RoundedCornerShape(22.dp),
-                        color = Color.Transparent,
-                        border = BorderStroke(
-                            1.2.dp,
-                            Brush.horizontalGradient(
-                                listOf(
-                                    gpsAccentColor.copy(alpha = 0.9f),
-                                    Color(0xFF34D399).copy(alpha = 0.5f),
-                                    gpsAccentColor.copy(alpha = 0.9f)
-                                )
-                            )
-                        ),
+                    // Kapsul GPS: latar, garis tepi, dan area sentuh memakai bentuk yang sama sehingga tidak ada latar
+                    // yang keluar dari garis (Surface yang bisa diketuk memperbesar dirinya ke 48 dp sementara garisnya tetap)
+                    val pillShape = RoundedCornerShape(22.dp)
+                    Box(
                         modifier = Modifier
                             .height(38.dp)
                             .bouncePress()
-                            .shadow(
-                                elevation = 8.dp,
-                                shape = RoundedCornerShape(22.dp),
-                                spotColor = gpsAccentColor.copy(alpha = 0.4f),
-                                ambientColor = Color.Black
-                            )
+                            .clip(pillShape)
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(
@@ -531,9 +516,21 @@ fun WatermarkCameraScreen(
                                         Color(0xF0062E24),
                                         Color(0xE60F172A)
                                     )
-                                ),
-                                RoundedCornerShape(22.dp)
+                                )
                             )
+                            .border(
+                                1.2.dp,
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        gpsAccentColor.copy(alpha = 0.9f),
+                                        Color(0xFF34D399).copy(alpha = 0.5f),
+                                        gpsAccentColor.copy(alpha = 0.9f)
+                                    )
+                                ),
+                                pillShape
+                            )
+                            .clickable { showGpsDetailsDialog = true },
+                        contentAlignment = Alignment.Center
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
