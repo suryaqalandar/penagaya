@@ -171,7 +171,7 @@ object PenaUji {
             "Jelaskan poin kedua lebih rinci beserta ibarat kitabnya."
         ), Mode.JAWAB),
         // ---------- Campuran: satu obrolan, beberapa tema acak ----------
-        campuran().let { g -> Case("C1", "Campuran", "Satu obrolan, tema acak", g.map { it.tanya }, Mode.JAWAB, giliran = g) }
+        campuran().let { g -> Case("X1", "Campuran", "Satu obrolan, tema acak", g.map { it.tanya }, Mode.JAWAB, giliran = g) }
     )
 
     data class Check(val name: String, val ok: Boolean, val detail: String = "")

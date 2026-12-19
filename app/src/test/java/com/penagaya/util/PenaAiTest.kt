@@ -803,7 +803,7 @@ class PenaAiTest {
         assertEquals(5, g.size)
         assertEquals(4, g.take(4).map { it.tema }.toSet().size)
         assertEquals(g.first().kunci, g.last().kunci)
-        val c = PenaUji.CASES.first { it.id == "C1" }
+        val c = PenaUji.CASES.first { it.id == "X1" }
         assertEquals(c.giliran.map { it.tanya }, c.turns)
 
         val air = PenaUji.TEMA_CAMPURAN.first { it.tema == "air hujan untuk wudu" }
