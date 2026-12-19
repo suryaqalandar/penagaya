@@ -12,11 +12,13 @@ import com.penagaya.R
 
 /**
  * Huruf Penagaya (lisensi SIL OFL, lihat docs/licenses):
- * - [ui] Inter: menu, tombol, formulir, dan semua tulisan antarmuka;
+ * - [ui] Open Sans: menu, tombol, formulir, dan semua tulisan antarmuka;
  * - [reading] Source Serif 4: bacaan panjang (jawaban Pena AI dan isi Catatan).
  * Teks Arab tetap memakai Amiri (lihat ArabicText). Dokumen Word/PDF dan tulisan di foto tidak memakai ini.
  *
  * Berkasnya satu font variabel per keluarga, hanya berisi huruf Latin dan transliterasi (ā ḥ ṣ ʿ ʾ) agar kecil.
+ * Open Sans aslinya tidak punya huruf bertitik bawah (ḥ ṣ ḍ ṭ ẓ) dan ʿ ʾ; huruf itu disusun dari huruf dasar + titik bawah
+ * Open Sans sendiri, dan ʿ ʾ memakai tanda kutip tunggal, agar nama ulama tidak tercampur huruf bawaan HP.
  */
 object AppFonts {
     @OptIn(ExperimentalTextApi::class)
@@ -25,18 +27,18 @@ object AppFonts {
     })
 
     /**
-     * Antarmuka tidak memakai Inter Bold: permintaan tebal ditampilkan sebagai semi-bold (600), dan semi-bold sebagai
+     * Antarmuka tidak memakai huruf tebal (Bold): permintaan tebal ditampilkan sebagai semi-bold (600), dan semi-bold sebagai
      * medium (500). Judul tetap menonjol dari tulisan biasa tanpa terasa berat. Diatur di sini agar berlaku di semua layar.
      * Layar fitur web (*WebScreen) paling tebal memakai SemiBold, jadi tampil medium (500).
      */
     val ui = family(
-        R.font.inter, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 500,
+        R.font.open_sans, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 500,
         FontWeight.Bold to 600, FontWeight.ExtraBold to 600, FontWeight.Black to 600
     )
     val reading = family(R.font.source_serif, FontWeight.Normal to 400, FontWeight.Medium to 500, FontWeight.SemiBold to 600, FontWeight.Bold to 700)
 }
 
-// Inter sedikit lebih lebar dari huruf bawaan HP, jadi jarak hurufnya dibuat rapat
+// Jarak huruf memakai kerning bawaan Open Sans, tanpa tambahan dari gaya Material
 private fun TextStyle.inter() = copy(fontFamily = AppFonts.ui, letterSpacing = 0.sp)
 
 val Typography = Typography().run {
