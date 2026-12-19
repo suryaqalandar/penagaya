@@ -15,8 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Keandalan bersama untuk semua portal web (Pusaka, e-PA, ASN Digital, SSO Kemenag, Pi7).
  *
  * - [wrapPull]: tarik ke bawah untuk memuat ulang. Tidak aktif saat jari berada di peta, kanvas,
- *   video, korsel, atau area yang masih bisa digulir ke atas, sehingga menggeser peta presensi
- *   tidak memicu muat ulang.
+ *   video, korsel, area yang masih bisa digulir ke atas, atau lembar bawah/modal/laci yang sedang
+ *   terbuka, sehingga menggeser peta presensi atau menutup lembar tidak memicu muat ulang.
  * - [discard]: saat mesin web Android mati (memori penuh), WebView dibuang agar aplikasi tidak
  *   ikut tertutup paksa; layar lalu membuat WebView baru.
  * - [errorMessage]: pesan gagal muat yang membedakan internet mati dan server bermasalah.
@@ -27,12 +27,23 @@ object WebReliability {
 (function(){
   if (window.__penagayaPull) return; window.__penagayaPull = 1;
   var RX = /leaflet|mapboxgl|maplibre|ol-viewport|gm-style|esri|swiper|slick|carousel|owl-stage|splide/i;
+  var SHEET = /modal|offcanvas|bottom-?sheet|sheet|drawer|dialog|popup|popover|swal|overlay|backdrop/i;
   function blocks(el){
+    // Jendela modal terbuka: tarikan untuk jendela itu, bukan untuk memuat ulang halaman
+    if (document.querySelector('[aria-modal="true"],dialog[open]')) return true;
     for (; el && el.nodeType === 1 && el !== document.documentElement && el !== document.body; el = el.parentElement) {
       var t = el.tagName;
       if (t === 'CANVAS' || t === 'IFRAME' || t === 'VIDEO' || t === 'TEXTAREA' || t === 'SELECT') return true;
       var c = el.className; c = (c && c.baseVal !== undefined) ? c.baseVal : (c || '');
       if (RX.test(c) || RX.test(el.id || '')) return true;
+      if (SHEET.test(c) || SHEET.test(el.id || '') || el.getAttribute('role') === 'dialog') return true;
+      // Elemen melayang (position: fixed) yang menutupi sebagian layar biasanya lembar bawah atau jendela kecil
+      try {
+        var st = getComputedStyle(el);
+        var h = el.getBoundingClientRect().height;
+        // Bingkai aplikasi selebar layar penuh tidak dihitung, agar tarik-muat-ulang di halaman biasa tetap jalan
+        if (st.position === 'fixed' && h > window.innerHeight * 0.3 && h < window.innerHeight * 0.97) return true;
+      } catch(_) {}
       if (el.scrollTop > 0) {
         var oy = getComputedStyle(el).overflowY;
         if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') return true;
