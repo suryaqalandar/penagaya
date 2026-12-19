@@ -2128,11 +2128,6 @@ internal fun WatermarkStylePicker(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Gaya bingkai foto", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-            Text(
-                "Pratinjau kamera dan foto yang disimpan memakai gaya yang sama.",
-                fontSize = 12.5.sp,
-                color = Color.White.copy(alpha = 0.65f)
-            )
             GpsWatermarkStyle.values().forEach { style ->
                 val isSelected = style == selected
                 val shape = RoundedCornerShape(16.dp)

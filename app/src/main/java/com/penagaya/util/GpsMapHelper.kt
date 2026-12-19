@@ -48,79 +48,73 @@ object GpsMapHelper {
         return finalBitmap
     }
 
+    /**
+     * Peta satelit dengan lokasi TEPAT di tengah. Satu ubin peta (256 px) jarang berpusat di lokasi, jadi
+     * diambil ubin-ubin di sekitarnya (paling banyak 2x2), lalu dipotong sebesar satu ubin dengan lokasi
+     * di titik tengah. Ujung pin menunjuk lokasi, tepat di tengah gambar.
+     */
     private fun fetchSatelliteOrOsmTile(lat: Double, lon: Double, targetSize: Int, headingDegrees: Float): Bitmap? {
         return try {
             val zoom = 16
             val n = 1 shl zoom
+            val tile = 256
             val xExact = (lon + 180.0) / 360.0 * n
             val latRad = Math.toRadians(lat)
             val yExact = (1.0 - asinh(tan(latRad)) / Math.PI) / 2.0 * n
 
-            val tileX = xExact.toInt()
-            val tileY = yExact.toInt()
+            // Jendela 256 px berpusat di lokasi, dalam piksel dunia
+            val left = xExact * tile - tile / 2.0
+            val top = yExact * tile - tile / 2.0
+            val firstX = Math.floorDiv(left.toLong(), tile.toLong()).toInt()
+            val firstY = Math.floorDiv(top.toLong(), tile.toLong()).toInt()
 
-            val satCacheFile = diskCacheDir?.resolve("sat_${zoom}_${tileX}_${tileY}.png")
-            val osmCacheFile = diskCacheDir?.resolve("tile_${zoom}_${tileX}_${tileY}.png")
-            var rawTile: Bitmap? = null
-
-            // 1. Cek disk cache lokal untuk satellite tile
-            if (satCacheFile != null && satCacheFile.exists()) {
-                rawTile = BitmapFactory.decodeFile(satCacheFile.absolutePath)
-            } else if (osmCacheFile != null && osmCacheFile.exists()) {
-                rawTile = BitmapFactory.decodeFile(osmCacheFile.absolutePath)
+            val window = Bitmap.createBitmap(tile, tile, Bitmap.Config.ARGB_8888)
+            val wc = Canvas(window)
+            wc.drawColor(android.graphics.Color.rgb(30, 41, 36))
+            var any = false
+            for (ty in firstY..firstY + 1) for (tx in firstX..firstX + 1) {
+                if (ty < 0 || ty >= n) continue
+                val wrappedX = ((tx % n) + n) % n
+                val raw = loadTile(zoom, wrappedX, ty) ?: continue
+                any = true
+                val dx = (tx * tile.toDouble() - left).toFloat()
+                val dy = (ty * tile.toDouble() - top).toFloat()
+                wc.drawBitmap(raw, null, RectF(dx, dy, dx + tile, dy + tile), Paint(Paint.FILTER_BITMAP_FLAG))
+                raw.recycle()
+            }
+            if (!any) {
+                window.recycle()
+                return null
             }
 
-            // 2. Coba unduh ESRI World Imagery (Satelit Asli resolusi tinggi)
-            if (rawTile == null) {
-                val satUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$zoom/$tileY/$tileX"
-                rawTile = downloadBitmap(satUrl)
-                if (rawTile != null && satCacheFile != null) {
-                    try {
-                        FileOutputStream(satCacheFile).use { fos ->
-                            rawTile.compress(Bitmap.CompressFormat.PNG, 95, fos)
-                        }
-                    } catch (_: Exception) {}
-                }
-            }
-
-            // 3. Fallback ke OpenStreetMap jika satelit belum terunduh
-            if (rawTile == null) {
-                val osmUrl = "https://tile.openstreetmap.org/$zoom/$tileX/$tileY.png"
-                rawTile = downloadBitmap(osmUrl)
-                if (rawTile != null && osmCacheFile != null) {
-                    try {
-                        FileOutputStream(osmCacheFile).use { fos ->
-                            rawTile.compress(Bitmap.CompressFormat.PNG, 95, fos)
-                        }
-                    } catch (_: Exception) {}
-                }
-            }
-
-            if (rawTile != null) {
-                val result = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(result)
-
-                // Gambar peta
-                val srcRect = android.graphics.Rect(0, 0, rawTile.width, rawTile.height)
-                val dstRect = android.graphics.Rect(0, 0, targetSize, targetSize)
-                canvas.drawBitmap(rawTile, srcRect, dstRect, Paint(Paint.FILTER_BITMAP_FLAG))
-                rawTile.recycle()
-
-                val s = targetSize.toFloat()
-                val headR = s * 0.05f
-                val pinX = ((xExact - tileX) * s).toFloat().coerceIn(headR + 12f, s - headR - 12f)
-                val pinY = ((yExact - tileY) * s).toFloat().coerceIn(headR + 18f, s - 16f)
-
-                drawMapMarker(canvas, pinX, pinY, s, headingDegrees)
-
-                result
-            } else {
-                null
-            }
+            val result = if (targetSize == tile) window else Bitmap.createScaledBitmap(window, targetSize, targetSize, true).also { window.recycle() }
+            val s = targetSize.toFloat()
+            drawMapMarker(Canvas(result), s / 2f, s / 2f, s, headingDegrees)
+            result
         } catch (e: Exception) {
             Logger.error("Gagal mengunduh tile peta", e, "GpsMapHelper")
             null
         }
+    }
+
+    /** Satu ubin peta: dari cache disk, lalu satelit ESRI, lalu OpenStreetMap. */
+    private fun loadTile(zoom: Int, tileX: Int, tileY: Int): Bitmap? {
+        val satCacheFile = diskCacheDir?.resolve("sat_${zoom}_${tileX}_${tileY}.png")
+        val osmCacheFile = diskCacheDir?.resolve("tile_${zoom}_${tileX}_${tileY}.png")
+        if (satCacheFile != null && satCacheFile.exists()) BitmapFactory.decodeFile(satCacheFile.absolutePath)?.let { return it }
+        if (osmCacheFile != null && osmCacheFile.exists()) BitmapFactory.decodeFile(osmCacheFile.absolutePath)?.let { return it }
+
+        fun save(bmp: Bitmap, file: File?) {
+            if (file == null) return
+            try { FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) } } catch (_: Exception) {}
+        }
+        downloadBitmap("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$zoom/$tileY/$tileX")?.let {
+            save(it, satCacheFile); return it
+        }
+        downloadBitmap("https://tile.openstreetmap.org/$zoom/$tileX/$tileY.png")?.let {
+            save(it, osmCacheFile); return it
+        }
+        return null
     }
 
     private fun downloadBitmap(urlString: String): Bitmap? {
@@ -264,6 +258,6 @@ object GpsMapHelper {
             isAntiAlias = true
             setShadowLayer(3f, 1f, 1f, Color.argb(220, 0, 0, 0))
         }
-        canvas.drawText("Google", mapSize * 0.07f, mapSize * 0.93f, googlePaint)
+        canvas.drawText("Google", mapSize * 0.13f, mapSize * 0.93f, googlePaint) // di dalam area yang tersisa setelah peta dipangkas tegak
     }
 }
