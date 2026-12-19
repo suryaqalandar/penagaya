@@ -110,9 +110,7 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
         total = list.size; done = 0
         job = scope.launch {
             try {
-                for ((i, case) in list.withIndex()) {
-                    // Jeda antarsoal agar kuota per menit AI dan situs kitab tidak terlampaui
-                    if (i > 0) { stage = "Jeda sebentar…"; kotlinx.coroutines.delay(8_000) }
+                suspend fun runOne(case: PenaUji.Case) {
                     current = case; stage = "Merencanakan…"
                     // Dijalankan sebagai pekerjaan sendiri agar satu soal bisa dilewati tanpa menghentikan seluruh uji
                     var r: PenaUji.Result? = null
@@ -124,6 +122,26 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                     if (at >= 0) results[at] = result else results += result
                     done++
                     runCatching { File(context.filesDir, "pena_uji_laporan.txt").writeText(reportText()) }
+                }
+                for ((i, case) in list.withIndex()) {
+                    // Jeda antarsoal agar kuota per menit AI dan situs kitab tidak terlampaui
+                    if (i > 0) { stage = "Jeda sebentar…"; kotlinx.coroutines.delay(8_000) }
+                    runOne(case)
+                }
+                // Soal yang dilewati karena situs kitab membatasi permintaan diulang di akhir, sesudah situs dibuka lagi,
+                // agar laporan menilai mutu jawaban, bukan jatah situs kitab
+                val skipped = list.filter { c -> results.firstOrNull { it.case.id == c.id }?.error?.startsWith("Dilewati: situs kitab") == true }
+                if (skipped.isNotEmpty()) {
+                    total += skipped.size
+                    current = null
+                    val pace = com.penagaya.util.PenaAiSources.TurathPace
+                    val until = System.currentTimeMillis() + 20 * 60_000L
+                    while (pace.restLeft() > 0 && System.currentTimeMillis() < until) {
+                        val left = pace.restLeft() / 1000
+                        stage = "Mengulang ${skipped.size} soal yang dilewati setelah situs kitab dibuka: ${left / 60}:${(left % 60).toString().padStart(2, '0')}"
+                        kotlinx.coroutines.delay(1_000)
+                    }
+                    for (case in skipped) { stage = "Jeda sebentar…"; kotlinx.coroutines.delay(8_000); runOne(case) }
                 }
             } finally {
                 current = null; stage = null; job = null

@@ -1880,6 +1880,32 @@ object PenaAi {
         return if (out.length in (text.length * 8 / 10)..(text.length * 13 / 10) && missingUserData(question, out).size < lost.size) out else text
     }
 
+    private val RUPIAH = Regex("""Rp\s?\d{1,3}(?:\.\d{3})+(?:,\d+)?|Rp\s?\d+(?:,\d+)?""")
+    private fun rupiahValue(s: String) = s.removePrefix("Rp").trim().replace(".", "").replace(',', '.').toDoubleOrNull()
+
+    /**
+     * Model ringan kadang menulis hasil antara di kalimat pembuka ("Total biaya … Rp562.500") padahal langkah terakhirnya
+     * benar (Rp506.250). Bila nominal di pembuka sama dengan hasil langkah antara dan berbeda dari hasil langkah akhir
+     * ("Total akhir", "Jadi", "Hasil akhir"), pembukanya disamakan dengan hasil akhir.
+     */
+    internal fun fixOpeningTotal(text: String): String {
+        val paras = text.split(Regex("\n[ \t]*\n"))
+        if (paras.size < 2) return text
+        val opening = paras.first()
+        val openAmounts = RUPIAH.findAll(opening).toList()
+        if (openAmounts.size != 1) return text
+        val lines = text.lines()
+        val finalLine = lines.lastOrNull { Regex("""(?i)\b(total akhir|hasil akhir|jumlah akhir|jadi,? total|jadi\b|totalnya)\b""").containsMatchIn(it) && RUPIAH.containsMatchIn(it) } ?: return text
+        if (finalLine.trim() == opening.trim()) return text
+        val finalAmount = RUPIAH.findAll(finalLine).last().value
+        val open = openAmounts.single().value
+        if (rupiahValue(open) == rupiahValue(finalAmount)) return text
+        // Nominal pembuka harus muncul sebagai hasil di langkah lain (bukan harga satuan dari pertanyaan)
+        val asStep = lines.any { l -> l !== finalLine && l.trim() != opening.trim() && Regex("""(?i)(sama dengan|=|adalah|menjadi)\s*""" + Regex.escape(open) + """\s*[.,]?\s*$""").containsMatchIn(l.trim()) }
+        if (!asStep) return text
+        return text.replaceFirst(opening, opening.replace(open, finalAmount))
+    }
+
     /** Hasil langkah melengkapi qaul pada jawaban terakhir (untuk laporan uji mutu). */
     @Volatile var lastQaulNote: String = ""
 
@@ -1929,27 +1955,44 @@ object PenaAi {
             // Pilihan yang ternyata tidak cocok dilewati; kesempatan kedua memakai kalimat lain
             val before = out
             out = insertChosen(out, options, rows, need)
-            if (out == before) notes += "${rows.length()} pilihan AI tidak lolos (nomor/kata awal tidak cocok atau terjemah kosong)"
+            if (out == before) notes += "${rows.length()} pilihan AI tidak lolos (" + lastInsertReasons.groupingBy { it }.eachCount().entries.joinToString(", ") { "${it.key} ${it.value}" }.ifEmpty { "daftar kosong" } + ")"
         }
         note()
         return out
     }
 
     /** Pasang pilihan model: satu kalimat per sumber, paling banyak [need]. Pilihan yang tidak lengkap dilewati. */
+    /** Alasan pilihan qaul ditolak pada pemanggilan [insertChosen] terakhir (untuk laporan uji mutu). */
+    @Volatile internal var lastInsertReasons: List<String> = emptyList()
+
     internal fun insertChosen(text: String, options: List<Pair<PenaAiSources.Labeled, String>>, rows: JSONArray, need: Int): String {
         val used = mutableSetOf<String>()
+        val reasons = mutableListOf<String>()
+        fun letters(t: String) = PenaAiSources.normalizeArabic(t).replace(Regex("""[^\p{L}\s]"""), " ").replace(Regex("\\s+"), " ").trim()
+        // Kata Arab di pengantar atau terjemah (judul kitab, istilah) dibuang; kalimat Latinnya tetap dipakai
+        fun latinOnly(t: String) = t.replace(Regex("""[\u0600-\u06FF]+"""), " ").replace(Regex("""\(\s*\)"""), " ").replace(Regex("\\s+"), " ").trim()
         val blocks = (0 until rows.length()).mapNotNull { i ->
             val o = rows.optJSONObject(i) ?: return@mapNotNull null
             // Model ringan kadang salah nomor: terjemahnya milik kalimat lain. Kata awalnya harus cocok dengan kalimat yang dipasang.
-            val start = PenaAiSources.normalizeArabic(o.optString("awal")).trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(4).joinToString(" ")
-            if (start.split(' ').size < 2) return@mapNotNull null
-            fun fits(t: String) = PenaAiSources.normalizeArabic(t).replace(Regex("""[^\p{L}\s]"""), " ").replace(Regex("\\s+"), " ").trim().startsWith(start.replace(Regex("""[^\p{L}\s]"""), " ").replace(Regex("\\s+"), " ").trim())
-            val (src, arabic) = options.getOrNull(o.optInt("no") - 1)?.takeIf { fits(it.second) } ?: options.singleOrNull { fits(it.second) } ?: return@mapNotNull null
-            val intro = o.optString("pengantar").replace('\n', ' ').trim()
-            val meaning = o.optString("artinya").replace('\n', ' ').trim().removePrefix("Artinya:").trim()
-            if (meaning.length < 15 || intro.length < 10 || (intro + meaning).any { it in '\u0621'..'\u064A' } || !used.add(src.citation)) return@mapNotNull null
+            val words = letters(o.optString("awal")).split(' ').filter { it.isNotEmpty() }.take(4)
+            if (words.size < 2) { reasons += "kata awal kosong"; return@mapNotNull null }
+            fun fits(t: String, n: Int) = letters(t).startsWith(words.take(n).joinToString(" "))
+            // Kata keempat sering salah salin; untuk nomor yang ditunjuk model cukup tiga (atau dua) kata awal yang cocok
+            val byNo = options.getOrNull(o.optInt("no") - 1)
+            val pick = byNo?.takeIf { fits(it.second, words.size) }
+                ?: options.singleOrNull { fits(it.second, words.size) }
+                ?: byNo?.takeIf { words.size >= 3 && fits(it.second, 3) }
+                ?: byNo?.takeIf { fits(it.second, 2) && options.count { o2 -> fits(o2.second, 2) } == 1 }
+            if (pick == null) { reasons += "nomor/kata awal tidak cocok"; return@mapNotNull null }
+            val (src, arabic) = pick
+            val intro = latinOnly(o.optString("pengantar").replace('\n', ' ')).ifBlank { "Disebutkan dalam kitab berikut:" }
+                .let { if (it.length < 10) "Disebutkan dalam kitab berikut:" else it }
+            val meaning = latinOnly(o.optString("artinya").replace('\n', ' ').trim().removePrefix("Artinya:"))
+            if (meaning.length < 15) { reasons += "terjemah kosong"; return@mapNotNull null }
+            if (!used.add(src.citation)) { reasons += "kitab yang sama"; return@mapNotNull null }
             "${intro.trimEnd('.', ':', ' ')}:\n\n" + PenaAiSources.placeCitation(arabic, meaning, src.citation)
         }.take(need)
+        lastInsertReasons = reasons
         return if (blocks.isEmpty()) text else insertAfterQuotes(text, blocks.joinToString("\n\n"))
     }
 
@@ -2197,7 +2240,7 @@ object PenaAi {
     /** Tahap 3 (setelah jawaban selesai): tambahkan daftar sumber yang dibaca. */
     fun finalize(answer: String, prepared: Prepared?): String {
         val bahasa = prepared?.bahasa ?: PenaBahasa.ID
-        val tidied = tidyFormat(PenaKhutbah.expand(answer)).trimEnd()
+        val tidied = fixOpeningTotal(tidyFormat(PenaKhutbah.expand(answer)).trimEnd())
         val religious = prepared?.mode?.religious == true && prepared.mode != Mode.KHUTBAH
         val marked = PenaBahasa.localize(if (religious) addCitations(dropOrphans(tidied), prepared!!.labeled) else tidied, bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")

@@ -251,6 +251,8 @@ internal object PenaNukilan {
      * Pemeriksaan ayat berjalan bersamaan dengan pemeriksaan nukilan, pada teks [base]. Penanda ayat yang diganti ([fixed])
      * dipasang ke teks terakhir [target] menurut urutannya; penanda yang sudah berubah di teks terakhir dibiarkan.
      */
+    /** Kalimat tunggal yang hanya menunjuk isi di bawahnya ("Berikut adalah matan hadis tersebut."). */
+    private val POINTER = Regex("""(?i)^(berikut(?:\s+(?:adalah|ini))?|di bawah ini)\b[^.:!?]{0,110}[.:]$""")
     private val INTRO_SOURCE = Regex("""(?i)\b(hadis|hadits|riwayat|diriwayatkan|kitab|kitabnya|berkata|menyatakan|menjelaskan|menukil|menegaskan|sabda|bersabda|firman|imam|syekh|syaikh|surat)\b""")
 
     /**
@@ -262,9 +264,11 @@ internal object PenaNukilan {
         fun isList(s: String) = Regex("""^(\d+[.)]|[•\-*])\s""").containsMatchIn(s)
         for (i in lines.indices) {
             val t = lines[i].trim()
-            if (!t.endsWith(":") || isList(t) || t.any { it in '\u0600'..'\u06FF' } || !INTRO_SOURCE.containsMatchIn(t)) continue
             val next = lines.drop(i + 1).firstOrNull { it.isNotBlank() }?.trim()
             val followed = next != null && (next.any { it in '\u0600'..'\u06FF' } || next.startsWith("{{") || isList(next) || next.startsWith("Artinya") || next.startsWith("Tegesipun"))
+            // "Berikut adalah matan hadis tersebut." yang tidak diikuti apa pun: satu kalimat penunjuk, dibuang utuh
+            if (!followed && POINTER.matches(t) && t.none { it in '\u0600'..'\u06FF' }) { lines[i] = ""; continue }
+            if (!t.endsWith(":") || isList(t) || t.any { it in '\u0600'..'\u06FF' } || !INTRO_SOURCE.containsMatchIn(t)) continue
             if (followed) continue
             // Buang kalimat terakhir yang berakhir titik dua; kalimat sebelumnya dalam paragraf yang sama tetap
             val cut = Regex("""^(.*[.!?])\s+[^.!?]*:$""").find(t)?.groupValues?.get(1)

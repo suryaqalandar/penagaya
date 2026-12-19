@@ -642,6 +642,34 @@ class PenaAiTest {
         assertTrue(out, out.startsWith("Wajib qadha.") && out.endsWith("Penutup."))
     }
 
+    @Test fun qaulTetapDipasangBilaPengantarMemuatJudulArabAtauKataKeempatSalah() {
+        val a = PenaAiSources.Labeled("(إحياء علوم الدين — الغزالي، ج ٣، ص ١٦٤)", "x", null)
+        val options = listOf(a to "اعلم أن الحسد من الأمراض العظيمة للقلوب ولا تداوى إلا بالعلم والعمل")
+        val rows = org.json.JSONArray("""[{"no":1,"awal":"اعلم أن الحسد منن","pengantar":"Imam al-Ghazali dalam إحياء علوم الدين menjelaskan:","artinya":"Ketahuilah bahwa hasad termasuk penyakit hati yang besar dan hanya diobati dengan ilmu dan amal."}]""")
+        val out = PenaAi.insertChosen("Isi.\n\nPenutup.", options, rows, 1)
+        assertTrue(out, out.contains("Imam al-Ghazali dalam menjelaskan:\n\nاعلم أن الحسد"))
+        assertTrue(PenaAi.lastInsertReasons.isEmpty())
+    }
+
+    @Test fun totalPembukaDisamakanDenganLangkahAkhir() {
+        val t = "Total biaya untuk 45 orang adalah Rp562.500.\n\nBerikut rinciannya:\n\n1. Harga kotor: 45 orang dikali Rp12.500 sama dengan Rp562.500.\n\n2. Potongan 10 persen: Rp56.250.\n\n3. Total akhir: Rp562.500 dikurangi Rp56.250 sama dengan Rp506.250."
+        val out = PenaAi.fixOpeningTotal(t)
+        assertTrue(out, out.startsWith("Total biaya untuk 45 orang adalah Rp506.250."))
+        assertTrue(out, out.contains("sama dengan Rp562.500.\n"))
+        val ok = "Totalnya Rp506.250.\n\n1. Kotor Rp562.500.\n\n2. Total akhir: Rp506.250."
+        assertEquals(ok, PenaAi.fixOpeningTotal(ok))
+        val unit = "Harga per orang Rp12.500.\n\nJadi totalnya Rp506.250."
+        assertEquals(unit, PenaAi.fixOpeningTotal(unit))
+    }
+
+    @Test fun penunjukTanpaIsiDibuang() {
+        val t = "Hadis ini sangat agung.\n\nBerikut adalah matan hadis tersebut.\n\nAdapun penjelasan para ulama:\n\nوأما معنى النية فهو القصد"
+        val out = PenaNukilan.dropDanglingIntros(t)
+        assertTrue(out, !out.contains("Berikut adalah matan") && out.contains("Adapun penjelasan"))
+        val kept = "Berikut rinciannya:\n\n1. Satu.\n2. Dua."
+        assertEquals(kept, PenaNukilan.dropDanglingIntros(kept))
+    }
+
     @Test fun tokohTerlarangDiDalamKitabLainTidakDinukil() {
         assertTrue(PenaAiSources.bannedVoice("وقال الشوكاني في تحفة الذاكرين وفي الحديث دليل"))
         assertTrue(PenaAiSources.bannedVoice("قَالَ ابْنُ تَيْمِيَّةَ رحمه الله"))

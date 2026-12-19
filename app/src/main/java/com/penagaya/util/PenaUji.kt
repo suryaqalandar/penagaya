@@ -282,6 +282,11 @@ object PenaUji {
             val plain = plainLetters(body)
             val hit = case.kunci.firstOrNull { plainLetters(it) in plain }
             checks += Check("Menyebut poin kunci", hit != null, hit ?: "tidak ada: ${case.kunci.joinToString(", ")}")
+            // Soal hitungan: kalimat pembuka harus memuat hasil akhir yang benar, bukan hasil antara
+            if (case.mode == Mode.UMUM && case.kunci.all { k -> k.any(Char::isDigit) }) {
+                val opening = PenaAi.withoutSources(answer).trim().split(Regex("\\n[ \\t]*\\n")).firstOrNull().orEmpty()
+                checks += Check("Kalimat pembuka memuat hasil akhir", case.kunci.any { it in opening }, opening.take(80))
+            }
         }
         return checks
     }
