@@ -226,4 +226,9 @@ class PenaNukilanTest {
         assertTrue(PenaAi.tryBudget(PenaAi.Task.FAST) <= 20_000L)
         assertTrue(PenaAi.tryBudget(PenaAi.Task.ANSWER) <= 90_000L)
     }
+
+    @Test fun nukilanPeralihanBabDibuang() {
+        assertTrue(PenaNukilan.endsAtHeading("وإذا كان الزهد لا يتم إلا بالتوكل فلنشرع في بيانه إن شاء الله تعالى\nكتاب التوحيد والتوكل"))
+        assertTrue(!PenaNukilan.endsAtHeading("فمن جملة الرضا بالقضاء أن يتوصل الى محبوبه بمباشرة ما جعله سببا"))
+    }
 }

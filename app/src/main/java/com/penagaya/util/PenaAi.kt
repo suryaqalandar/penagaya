@@ -1293,7 +1293,7 @@ object PenaAi {
         - "sederhana": true hanya untuk satu pertanyaan fikih yang langsung, tanpa khilafiah, perbandingan, pengecualian penting, konteks lanjutan, atau permintaan sumber tertentu. Bila ragu, false.
         - "topik": pokok persoalan dalam 2 sampai 5 kata Indonesia, misalnya "menyentuh istri batal wudu".
         - "masail": untuk jenis keagamaan, 2 sampai 3 frasa Indonesia (masing-masing 2-3 kata benda atau kata dasar, tanpa kata "hukum") untuk mencari tanya jawab bahtsul masail persoalan ini, misalnya ["batal wudu istri", "sentuh lawan jenis"].
-        - "ayat": ayat yang paling relevan, biasanya 1 sampai 4; bila permintaan menuntut dalil untuk banyak butir, beri satu ayat yang tepat untuk SETIAP butir (sampai 16), format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
+        - "ayat": ayat yang paling relevan, biasanya 1 sampai 4; bila permintaan menuntut dalil untuk banyak butir (misalnya sifat dua puluh, rukun iman, atau sifat-sifat terpuji), beri satu ayat yang tepat untuk SETIAP butir (sampai 16), bukan dua-tiga ayat umum, format "2:153" atau "94:5-6". Hanya yang kamu yakini nomornya.
         - "tafsir": maksimal 2 ayat yang perlu dijelaskan tafsirnya (format sama), bila permintaan menyangkut makna ayat.
         - "rujukan": 2 sampai 4 kitab mu'tabar Ahlussunnah yang kamu YAKIN membahas persoalan ini, sesuai bidangnya. Contoh fikih Syafi'i (urut kekuatan pendapat mu'tamad): تحفة المحتاج، نهاية المحتاج، مغني المحتاج، فتح المعين، إعانة الطالبين، المجموع. Akhlak dan tasawuf: إحياء علوم الدين، الرسالة القشيرية. Tafsir: تفسير القرطبي، مفاتيح الغيب. Syarah hadis: شرح النووي على مسلم، فتح الباري. Format setiap butir: {"kitab": "judul Arab", "pengarang": "nama Arab singkat", "cari": "2-4 kata Arab khas yang tertulis di pembahasannya"}. Jangan kitab tokoh Wahabi, asy-Syaukani, Ibnu al-Wazir, atau al-Qasimi; jangan Ibnu Rajab untuk akidah atau Ibnu Hazm untuk fikih.
         - "kitab": 3 sampai 5 frasa pencarian Arab umum (2-3 kata inti, tanpa harakat; semua kata harus muncul di satu halaman, jadi makin panjang makin sering kosong) untuk menemukan qaul ulama di kitab lain (WAJIB diisi untuk jenis keagamaan): definisi istilah, ungkapan khas fuqaha/mutakallimin/sufi, atau pokok bahasannya. Bukan potongan ayat atau hadis. Pakai istilah kitab klasik; tema masa kini dicari lewat padanannya (moderasi atau kerukunan: حق الجار، المداراة، إصلاح ذات البين; kesehatan mental: الهم والحزن، الصبر; bukan الوسطية atau التسامح, karena istilah itu hanya ada di tulisan modern).
@@ -1880,6 +1880,9 @@ object PenaAi {
         return if (out.length in (text.length * 8 / 10)..(text.length * 13 / 10) && missingUserData(question, out).size < lost.size) out else text
     }
 
+    /** Hasil langkah melengkapi qaul pada jawaban terakhir (untuk laporan uji mutu). */
+    @Volatile var lastQaulNote: String = ""
+
     /** Langkah pemeriksaan yang dilewati karena batas waktu (untuk laporan uji mutu). */
     @Volatile var lastSkipped: List<String> = emptyList()
     private const val SKIPPED_NOTE = "Catatan: server AI sedang lambat, sehingga ketepatan sebagian nukilan belum sempat dinilai. Periksa kembali rujukannya."
@@ -1892,17 +1895,21 @@ object PenaAi {
         val p = prepared ?: return text
         if (!p.mode.religious) return text
         var out = text
+        val startCount = qaulCount(text, p).first
+        val notes = mutableListOf<String>()
+        fun note() { lastQaulNote = "qaul tambahan: ${qaulCount(out, p).first - startCount} dipasang" + (if (notes.isEmpty()) "" else " (${notes.joinToString("; ")})") }
+        lastQaulNote = ""
         for (attempt in 0..1) {
             val (have, pool) = qaulCount(out, p)
             val need = minOf(maxOf(p.minQaul, MIN_QAUL), pool) - have
-            if (need <= 0) return out
+            if (need <= 0) { if (attempt > 0) note(); return out }
             val hadith = p.kitab.filter { it.isHadith }.map { it.url }.toSet()
             val quotes = PenaAiSources.arabicQuotes(out, max = 40)
             val unused = p.labeled.filter { (label, s) -> !label.startsWith("H") && s.url !in hadith && s.citation !in rejected && quotes.none { PenaAiSources.locate(s.text, it) != null } }
                 .values.take(8)
             // Nomor → (sumber, kalimat). Model hanya memilih nomor, jadi teks Arabnya pasti persis seperti di kitab.
             val options = unused.flatMap { s -> PenaAiSources.sentences(s.text).filter { PenaAiSources.matchAyah(context, it).let { match -> match.checked && match.ref == null } }.take(9).map { s to it } }
-            if (options.isEmpty()) return out
+            if (options.isEmpty()) { notes += "tidak ada kalimat kitab yang bisa dipilih"; note(); return out }
             onStage("Melengkapi nukilan qaul ulama…")
             val rows = try {
                 val raw = generate(context, keys, buildString {
@@ -1918,10 +1925,13 @@ object PenaAi {
                     }
                 }, json = true)
                 JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).optJSONArray("pilihan")
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: continue
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notes += "AI gagal memilih (${e.javaClass.simpleName})"; null } ?: continue
             // Pilihan yang ternyata tidak cocok dilewati; kesempatan kedua memakai kalimat lain
+            val before = out
             out = insertChosen(out, options, rows, need)
+            if (out == before) notes += "${rows.length()} pilihan AI tidak lolos (nomor/kata awal tidak cocok atau terjemah kosong)"
         }
+        note()
         return out
     }
 

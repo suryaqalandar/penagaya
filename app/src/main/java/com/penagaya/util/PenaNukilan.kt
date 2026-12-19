@@ -139,7 +139,7 @@ internal object PenaNukilan {
         val first = blocks(original)
         val plain = first.indices.filter {
             val b = first[it]
-            PenaAiSources.isHeading(b.arabic) || PenaAiSources.isHanging(b.arabic) || PenaAiSources.isOpening(b.arabic)
+            PenaAiSources.isHeading(b.arabic) || PenaAiSources.isHanging(b.arabic) || PenaAiSources.isOpening(b.arabic) || endsAtHeading(b.arabic)
         }
         val text = if (plain.isEmpty()) original else apply(original, first, plain.map { Verdict(it + 1, "melenceng", "") })
         val gone = plain.mapNotNull { i -> sourceFor(first[i], p)?.citation }.toSet()
@@ -273,6 +273,16 @@ internal object PenaNukilan {
             lines[i] = cut ?: ""
         }
         return lines.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
+    /**
+     * Nukilan yang berakhir pada judul bab berikutnya ("… فلنشرع في بيانه\nكتاب التوحيد والتوكل") hanyalah kalimat peralihan
+     * antarbab, bukan penjelasan. Nukilan panjang yang kebetulan ikut membawa judul tetap dipakai.
+     */
+    internal fun endsAtHeading(arabic: String): Boolean {
+        val lines = arabic.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.size < 2 || !PenaAiSources.isHeading(lines.last())) return false
+        return lines.dropLast(1).joinToString(" ").split(Regex("\\s+")).size < 20
     }
 
     internal fun carryVerses(base: String, fixed: String, target: String): String {

@@ -407,6 +407,7 @@ object PenaUji {
                 val counted = PenaAi.qaulCount(checked, p2)
                 qaul = counted.first; pool = counted.second
                 if (prepared?.mode?.religious == true && PenaNukilan.lastNote.isNotEmpty()) diag.append(" · ").append(PenaNukilan.lastNote)
+                if (prepared?.mode?.religious == true && PenaAi.lastQaulNote.isNotEmpty()) diag.append(" · ").append(PenaAi.lastQaulNote)
                 if (checked.contains("belum dapat dicocokkan")) diag.append("; situs kitab tidak terjangkau saat pemeriksaan")
             }
             val checks = if (case.giliran.isNotEmpty()) campuranCheck(case.giliran, answers, modes)
