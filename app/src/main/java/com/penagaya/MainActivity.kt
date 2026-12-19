@@ -57,6 +57,19 @@ class MainActivity : ComponentActivity() {
     private val repository by lazy { PenagayaRepository(database.userProfileDao(), database.activityDao(), database.noteDao()) }
     private val viewModel: MainViewModel by viewModels { MainViewModelFactory(repository, applicationContext) }
 
+    /**
+     * Mesin WebView (Chromium) dimuat sekali saat beranda sudah tenang. Tanpa ini, ketukan pertama pada layanan web
+     * (e-PA, Pusaka, ASN Digital, dll.) membuat layar membeku sejenak di HP kelas menengah karena Chromium baru dimuat.
+     */
+    private fun warmUpWebView() {
+        window.decorView.postDelayed({
+            android.os.Looper.myQueue().addIdleHandler {
+                if (!isFinishing && !isDestroyed) runCatching { android.webkit.WebView(applicationContext).destroy() }
+                false
+            }
+        }, 2500)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -150,6 +163,7 @@ class MainActivity : ComponentActivity() {
             }
             
             Logger.info("MainActivity onCreate completed successfully")
+            warmUpWebView()
             
             // Inisialisasi shortcut dinamis dan periksa intent shortcut
             com.penagaya.util.ShortcutHelper.initShortcuts(this)

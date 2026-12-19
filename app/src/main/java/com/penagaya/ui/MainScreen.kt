@@ -437,7 +437,7 @@ fun MainScreen(
     var includePegawaiSignature by remember { mutableStateOf(sharedPreferences.getBoolean("include_pegawai_signature", false)) }
     var includeAtasanSignature by remember { mutableStateOf(sharedPreferences.getBoolean("include_atasan_signature", false)) }
     
-    if (signatureTarget != null) {
+    Isolated { if (signatureTarget != null) {
         val filename = if (signatureTarget == "atasan") "signature_atasan.png" else "signature_pegawai.png"
         SignatureDialog(
             context = context,
@@ -467,7 +467,7 @@ fun MainScreen(
                 Toast.makeText(context, "Tanda tangan dihapus", Toast.LENGTH_SHORT).show()
             }
         )
-    }
+    } }
     
     val scope = rememberCoroutineScope()
 
@@ -1364,7 +1364,7 @@ fun MainScreen(
         }
     }
 
-    if (showFilterDatePicker) {
+    Isolated { if (showFilterDatePicker) {
         ModernDatePickerDialog(
             initialDateMillis = filterDatePickerState.selectedDateMillis ?: System.currentTimeMillis(),
             isDarkTheme = isDarkTheme,
@@ -1374,9 +1374,9 @@ fun MainScreen(
             },
             onDismissRequest = { showFilterDatePicker = false }
         )
-    }
+    } }
 
-    if (showPrintDatePicker) {
+    Isolated { if (showPrintDatePicker) {
         ModernDatePickerDialog(
             initialDateMillis = selectedPrintDateMillis,
             isDarkTheme = isDarkTheme,
@@ -1443,9 +1443,9 @@ fun MainScreen(
                 exportType = null
             }
         )
-    }
+    } }
 
-    if (showExportDialog) {
+    Isolated { if (showExportDialog) {
         val atasanFile = remember(showExportDialog) { java.io.File(context.filesDir, "signature_atasan.png") }
         val pegawaiFile = remember(showExportDialog) { java.io.File(context.filesDir, "signature_pegawai.png") }
         val hasAtasanSignature = atasanFile.exists()
@@ -1819,10 +1819,10 @@ fun MainScreen(
                 }
             }
         }
-    }
+    } }
 
     // Notification Permission Dialog - Pindahkan ke awal untuk memastikan muncul
-    if (showNotificationPermissionDialog) {
+    Isolated { if (showNotificationPermissionDialog) {
         AlertDialog(
             onDismissRequest = {
                 // Simpan bahwa dialog sudah ditampilkan meskipun user menutup tanpa memberikan izin
@@ -1891,9 +1891,9 @@ fun MainScreen(
                 }
             }
         )
-    }
+    } }
     
-    if (showInfoDialog) {
+    Isolated { if (showInfoDialog) {
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
         val primaryTeal = Color(0xFF0D9488)
@@ -2145,9 +2145,9 @@ fun MainScreen(
                 }
             }
         )
-    }
+    } }
 
-    if (showMonthPicker) {
+    Isolated { if (showMonthPicker) {
         val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
         val yearOptions = remember(thisYear) { (thisYear - 9..thisYear).toList().reversed() }
         var expandedYear by remember { mutableStateOf(false) }
@@ -2462,7 +2462,7 @@ fun MainScreen(
                 }
             }
         }
-    }
+    } }
 
     var showCameraScreen by remember { mutableStateOf(false) }
     var showSimpenaisScreen by remember { mutableStateOf(false) }
@@ -4174,7 +4174,7 @@ fun MainScreen(
     }
 
 
-    if (showSheet) {
+    Isolated { if (showSheet) {
         val isCompactScreen = configuration.screenHeightDp < 860 || configuration.screenWidthDp < 400
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         // Geser-tutup yang mengikuti jari (panel hanya digeser, tinggi tetap → tidak mantul)
@@ -4590,12 +4590,12 @@ fun MainScreen(
                 Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
         }
-    }
+    } }
     }
 
 
     // Notes Screen - Shows when notes icon is clicked
-    if (showNotesScreen) {
+    Isolated { if (showNotesScreen) {
         val notesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
         
@@ -5000,11 +5000,11 @@ fun MainScreen(
                 Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
         }
-    }
+    } }
     }
     
     // Note Full Screen Interface
-    if (showNoteDialog) {
+    Isolated { if (showNoteDialog) {
         NoteFullScreenInterface(
             note = selectedNote,
             userProfile = userProfile,
@@ -5041,13 +5041,13 @@ fun MainScreen(
             onTextSizeChange = { noteTextSize = it },
             initialSharedText = pendingSharedNoteText
         )
-    }
+    } }
     
 
     
     // Error Dialog
     var mergeErrorMessage by remember { mutableStateOf<String?>(null) }
-    if (mergeErrorMessage != null) {
+    Isolated { if (mergeErrorMessage != null) {
         AlertDialog(
             onDismissRequest = { mergeErrorMessage = null },
             title = { Text("Gagal Menggabungkan PDF") },
@@ -5058,10 +5058,10 @@ fun MainScreen(
                 }
             }
         )
-    }
+    } }
     
     
-    if (showBuktiDukungDialog) {
+    Isolated { if (showBuktiDukungDialog) {
         BuktiDukungDialog(
             userProfile = userProfile,
             isDarkTheme = isDarkTheme,
@@ -5174,10 +5174,10 @@ fun MainScreen(
                 signatureTarget = target
             }
         )
-    }
+    } }
 
     // PDF Merge Dialog
-    if (showPdfMergeDialog) {
+    Isolated { if (showPdfMergeDialog) {
         PdfMergeDialog(
             isDarkTheme = isDarkTheme,
             selectedPdfUris = selectedPdfUris,
@@ -5223,12 +5223,12 @@ fun MainScreen(
             },
             context = context
         )
-    }
+    } }
 
 
 
 
-    if (showPdfPreview && previewPdfFile != null) {
+    Isolated { if (showPdfPreview && previewPdfFile != null) {
         PdfPreviewDialog(
             pdfFile = previewPdfFile!!,
             isDarkTheme = isDarkTheme,
@@ -5242,8 +5242,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showSimpenaisScreen) {
+    } }
+    Isolated { if (showSimpenaisScreen) {
         SimpenaisWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5251,8 +5251,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showPenaAiScreen) {
+    } }
+    Isolated { if (showPenaAiScreen) {
         PenaAiScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = {
@@ -5267,8 +5267,8 @@ fun MainScreen(
                 showNoteDialog = true
             }
         )
-    }
-    if (showPi7Screen) {
+    } }
+    Isolated { if (showPi7Screen) {
         Pi7WebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5276,8 +5276,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showPusakaScreen) {
+    } }
+    Isolated { if (showPusakaScreen) {
         PusakaWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5285,8 +5285,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showAsnDigitalScreen) {
+    } }
+    Isolated { if (showAsnDigitalScreen) {
         AsnDigitalWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5294,8 +5294,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showSsoKemenagScreen) {
+    } }
+    Isolated { if (showSsoKemenagScreen) {
         SsoKemenagWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5303,8 +5303,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showCameraScreen) {
+    } }
+    Isolated { if (showCameraScreen) {
         WatermarkCameraScreen(
             onImageCaptured = { uri ->
                 // Stay on screen to allow multiple shots
@@ -5316,8 +5316,15 @@ fun MainScreen(
             },
             profileImageUri = profileImageUri
         )
-    }
+    } }
 }
+
+/**
+ * Bagian layar yang dibaca di dalam [content] dihitung ulang sendiri. Membuka panel layanan atau dialog tidak lagi
+ * menghitung ulang seluruh beranda (fungsi MainScreen sangat besar, sehingga di HP kelas menengah terasa lag).
+ */
+@Composable
+private fun Isolated(content: @Composable () -> Unit) = content()
 
 @Composable
 private fun ModernFeatureGridItem(
