@@ -1234,7 +1234,7 @@ object PenaAi {
     internal suspend fun earlyOrSearch(
         question: String, early: kotlinx.coroutines.Deferred<List<PenaAiPiss.Article>>?, search: suspend () -> List<PenaAiPiss.Article>
     ): List<PenaAiPiss.Article> {
-        val found = early?.let { runCatching { it.await() }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException && !it.isCancelled) throw e }.getOrDefault(emptyList()) }.orEmpty()
+        val found: List<PenaAiPiss.Article> = if (early == null || early.isCancelled) emptyList() else early.await()
         return if (found.isNotEmpty() && found.all { titleMatches(question, it) }) found else search()
     }
 
@@ -1406,8 +1406,12 @@ object PenaAi {
             val earlyScope = kotlinx.coroutines.CoroutineScope(coroutineContext + Dispatchers.Default)
             val earlyPhrase = listOf(PenaAiNuOnline.topic("", question))
             val searchEarly = looksReligious(question) && researchContext.isBlank()
-            val earlyPiss = if (searchEarly) earlyScope.async { runCatching { PenaAiPiss.search(context, earlyPhrase) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList()) } else null
-            val earlyPesantren = if (searchEarly) earlyScope.async { runCatching { PenaPesantren.search(context, earlyPhrase) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList()) } else null
+            suspend fun quiet(block: suspend () -> List<PenaAiPiss.Article>): List<PenaAiPiss.Article> =
+                try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            val earlyPiss: kotlinx.coroutines.Deferred<List<PenaAiPiss.Article>>? =
+                if (searchEarly) earlyScope.async { quiet { PenaAiPiss.search(context, earlyPhrase) } } else null
+            val earlyPesantren: kotlinx.coroutines.Deferred<List<PenaAiPiss.Article>>? =
+                if (searchEarly) earlyScope.async { quiet { PenaPesantren.search(context, earlyPhrase) } } else null
             try {
             var planError: String? = null
             var plan: JSONObject? = null
