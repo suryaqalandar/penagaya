@@ -76,6 +76,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -144,7 +148,13 @@ fun WatermarkCameraScreen(
     )
 
     // Watermark & Style State
-    var selectedStyle by remember { mutableStateOf(GpsWatermarkStyle.TIMEMARK_CLASSIC) }
+    // Gaya bingkai terakhir yang dipilih diingat; bawaannya Minimal Glass
+    val cameraPrefs = remember { context.getSharedPreferences("kamera_gps", android.content.Context.MODE_PRIVATE) }
+    var selectedStyle by remember {
+        mutableStateOf(GpsWatermarkStyle.fromId(cameraPrefs.getString("gaya_bingkai", null)))
+    }
+    var showStyleSheet by remember { mutableStateOf(false) }
+    val watermarkTypeface = remember { com.penagaya.util.WatermarkFonts.get(context) }
     var customNote by remember { mutableStateOf("") }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showGpsDetailsDialog by remember { mutableStateOf(false) }
@@ -163,6 +173,9 @@ fun WatermarkCameraScreen(
     var flashMode by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
     var isCapturing by remember { mutableStateOf(false) }
     var lastThumbnail by remember { mutableStateOf<Bitmap?>(null) }
+    var lastPhotoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+    var shutterFlashKey by remember { mutableIntStateOf(0) }
 
     // GPS Engine Instance
     val gpsHelper = remember { GpsLocationHelper(context) }
@@ -268,6 +281,7 @@ fun WatermarkCameraScreen(
                                 val thumb = Bitmap.createScaledBitmap(watermarked, 128, 128, false)
                                 withContext(Dispatchers.Main) {
                                     lastThumbnail = thumb
+                                    lastPhotoUri = destUri
                                     Toast.makeText(context, "Foto tersimpan di Galeri!", Toast.LENGTH_SHORT).show()
                                     onImageCaptured(destUri)
                                 }
@@ -550,7 +564,7 @@ fun WatermarkCameraScreen(
                             Text(
                                 text = when {
                                     !locationDetails.hasFix -> "Mencari GPS..."
-                                    isCoarse -> "⚠️ Akurasi Kasar (±${locationDetails.accuracy.toInt()}m)"
+                                    isCoarse -> "Akurasi kasar (±${locationDetails.accuracy.toInt()}m)"
                                     else -> {
                                         val acc = if (locationDetails.accuracy > 0) "±${locationDetails.accuracy.toInt()}m" else "Terkunci"
                                         if (locationDetails.headingDegrees > 0f) "GPS ($acc) • ${locationDetails.headingDegrees.toInt()}°" else "GPS ($acc)"
@@ -647,6 +661,8 @@ fun WatermarkCameraScreen(
                     val vfWidth = if (availableW < maxWFromH) availableW else maxWFromH
                     val vfHeight = vfWidth * (4f / 3f)
 
+                    var focusPoint by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+                    var focusKey by remember { mutableIntStateOf(0) }
                     Box(
                         modifier = Modifier
                             .size(vfWidth, vfHeight)
@@ -684,6 +700,8 @@ fun WatermarkCameraScreen(
                                 }
                                 .pointerInput(Unit) {
                                     detectTapGestures { offset ->
+                                        focusPoint = offset
+                                        focusKey++
                                         camera?.let { cam ->
                                             val point = previewView.meteringPointFactory.createPoint(offset.x, offset.y)
                                             val action = FocusMeteringAction.Builder(point).build()
@@ -707,18 +725,62 @@ fun WatermarkCameraScreen(
                                 customNote = customNote
                             )
                         }
+                        var watermarkBounds by remember { mutableStateOf(android.graphics.RectF()) }
                         TimemarkWatermarkOverlay(
                             content = previewContent,
-                            modifier = Modifier.fillMaxSize()
+                            style = selectedStyle,
+                            typeface = watermarkTypeface,
+                            modifier = Modifier.fillMaxSize(),
+                            onBounds = { if (it != watermarkBounds) watermarkBounds = it }
                         )
-                        // Area ketuk untuk mengisi catatan (bagian bawah viewfinder)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(0.38f)
-                                .align(Alignment.BottomCenter)
-                                .clickable { showNoteDialog = true }
-                        )
+                        // Ketuk watermark untuk mengisi catatan; ketuk di luar watermark untuk memfokuskan kamera
+                        if (!watermarkBounds.isEmpty) {
+                            val density = LocalDensity.current
+                            with(density) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(watermarkBounds.left.toDp(), watermarkBounds.top.toDp())
+                                        .size(watermarkBounds.width().toDp(), watermarkBounds.height().toDp())
+                                        .clickable(
+                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                            indication = null
+                                        ) { showNoteDialog = true }
+                                )
+                            }
+                        }
+                        // Lingkaran fokus di titik yang diketuk
+                        focusPoint?.let { p ->
+                            val ring = remember(focusKey) { androidx.compose.animation.core.Animatable(1.35f) }
+                            val ringAlpha = remember(focusKey) { androidx.compose.animation.core.Animatable(1f) }
+                            LaunchedEffect(focusKey) {
+                                ring.animateTo(1f, tween(220))
+                                delay(650)
+                                ringAlpha.animateTo(0f, tween(250))
+                                focusPoint = null
+                            }
+                            val density = LocalDensity.current
+                            val ringSize = 64.dp
+                            val half = with(density) { (ringSize / 2).toPx() }
+                            Box(
+                                modifier = Modifier
+                                    .offset { androidx.compose.ui.unit.IntOffset((p.x - half).toInt(), (p.y - half).toInt()) }
+                                    .size(ringSize)
+                                    .scale(ring.value)
+                                    .graphicsLayer { alpha = ringAlpha.value }
+                                    .border(1.5.dp, Color.White, CircleShape)
+                            )
+                        }
+                        // Kilatan singkat saat tombol jepret ditekan
+                        if (shutterFlashKey > 0) {
+                            val flash = remember(shutterFlashKey) { androidx.compose.animation.core.Animatable(0.55f) }
+                            LaunchedEffect(shutterFlashKey) { flash.animateTo(0f, tween(220)) }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = flash.value }
+                                    .background(Color.White)
+                            )
+                        }
                     }
                 }
 
@@ -737,16 +799,44 @@ fun WatermarkCameraScreen(
                     verticalArrangement = Arrangement.spacedBy(cameraElementSpacing)
                 ) {
 
-                // Quick Note Action Bar (Sleek, Clean & Crisp Capsule)
-                Box(
+                // Baris aksi: pilihan gaya bingkai + catatan
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     val noteHasContent = customNote.isNotBlank()
                     val pillShape = CircleShape
 
+                    // Gaya bingkai: nama gaya yang aktif selalu terlihat, ketuk untuk mengganti
+                    Row(
+                        modifier = Modifier
+                            .bouncePress()
+                            .clip(pillShape)
+                            .background(Color(0xD90B1319))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), pillShape)
+                            .clickable { showStyleSheet = true }
+                            .semantics { contentDescription = "Gaya bingkai: ${selectedStyle.title}. Ketuk untuk mengganti" }
+                            .padding(horizontal = 12.dp, vertical = 7.5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Style, contentDescription = null, tint = Color(0xFF5EEAD4), modifier = Modifier.size(14.dp))
+                        if (!isCompactCameraWidth) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                selectedStyle.title,
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                        Icon(Icons.Default.ExpandMore, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
+                    }
+
                     Box(
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .bouncePress()
                             .shadow(
                                 elevation = 8.dp,
@@ -788,7 +878,7 @@ fun WatermarkCameraScreen(
                             )
                             Spacer(modifier = Modifier.width(7.dp))
                             Text(
-                                text = if (noteHasContent) "Catatan: $customNote" else if (isCompactCameraWidth) "Tambah Catatan..." else "Tambah Catatan Kegiatan / Agenda...",
+                                text = if (noteHasContent) "Catatan: $customNote" else "Tambah catatan kegiatan",
                                 color = Color.White,
                                 fontSize = if (isCompactCameraWidth) 11.sp else 11.5.sp,
                                 fontWeight = if (noteHasContent) FontWeight.SemiBold else FontWeight.Medium,
@@ -902,9 +992,11 @@ fun WatermarkCameraScreen(
                             )
                             .clip(CircleShape)
                             .clickable {
+                                // Buka foto terakhir bila ada; bila belum ada, buka galeri
                                 val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                    type = "image/*"
-                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                    val uri = lastPhotoUri
+                                    if (uri != null) setDataAndType(uri, "image/jpeg") else type = "image/*"
+                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                                 }
                                 try {
                                     context.startActivity(intent)
@@ -924,6 +1016,11 @@ fun WatermarkCameraScreen(
                         } else {
                             Icon(Icons.Filled.Image, contentDescription = "Galeri", tint = Color.White, modifier = Modifier.size(24.dp))
                         }
+                        if (isSaving) {
+                            Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                            }
+                        }
                     }
 
                     // Shutter Button (Glowing White & Metallic Ring)
@@ -940,6 +1037,8 @@ fun WatermarkCameraScreen(
                             )
                             .clickable(enabled = !isCapturing) {
                                 isCapturing = true
+                                isSaving = true
+                                shutterFlashKey++
                                 // Bekukan isi watermark saat tombol ditekan (sama dengan yang tampil di pratinjau)
                                 val shotTimeMillis = System.currentTimeMillis()
                                 val shotLocation = locationDetails
@@ -954,6 +1053,7 @@ fun WatermarkCameraScreen(
                                         override fun onError(exc: ImageCaptureException) {
                                             Logger.error("Gagal mengambil foto", exc, "KameraGPS")
                                             isCapturing = false
+                                            isSaving = false
                                             Toast.makeText(context, "Gagal mengambil foto: ${exc.localizedMessage}", Toast.LENGTH_SHORT).show()
                                         }
 
@@ -1055,6 +1155,7 @@ fun WatermarkCameraScreen(
                                                             val thumb = Bitmap.createScaledBitmap(finalBitmap, 128, 128, false)
                                                             withContext(Dispatchers.Main) {
                                                                 lastThumbnail = thumb
+                                                                lastPhotoUri = destUri
                                                                 Toast.makeText(context, "Foto Kamera GPS Tersimpan!", Toast.LENGTH_SHORT).show()
                                                                 onImageCaptured(destUri)
                                                             }
@@ -1065,6 +1166,9 @@ fun WatermarkCameraScreen(
                                                     withContext(Dispatchers.Main) {
                                                         Toast.makeText(context, "Gagal memproses foto: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
                                                     }
+                                                } finally {
+                                                    tempFile.delete()
+                                                    withContext(Dispatchers.Main) { isSaving = false }
                                                 }
                                             }
                                         }
@@ -1143,6 +1247,31 @@ fun WatermarkCameraScreen(
                     }
                 }
             }
+            }
+
+            if (showStyleSheet) {
+                val sheetContent = remember(locationDetails, currentTimeMillis / 60_000L, customNote, showMap, showDate, showTime, showLocation) {
+                    WatermarkUtils.buildTimemarkContent(
+                        locationDetails = locationDetails,
+                        timeMillis = currentTimeMillis,
+                        showDate = showDate,
+                        showTime = showTime,
+                        showLocation = showLocation,
+                        showMap = showMap,
+                        customNote = customNote
+                    )
+                }
+                WatermarkStyleSheet(
+                    selected = selectedStyle,
+                    content = sheetContent,
+                    typeface = watermarkTypeface,
+                    onSelect = {
+                        selectedStyle = it
+                        cameraPrefs.edit().putString("gaya_bingkai", it.id).apply()
+                        showStyleSheet = false
+                    },
+                    onDismiss = { showStyleSheet = false }
+                )
             }
 
             // --- NOTE INPUT DIALOG (MODERN & INTUITIF - DRIBBBLE / BEHANCE REDESIGN) ---
@@ -1932,16 +2061,142 @@ private fun LiveMapThumbnail(
 @Composable
 internal fun TimemarkWatermarkOverlay(
     content: WatermarkUtils.TimemarkContent,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    style: GpsWatermarkStyle = GpsWatermarkStyle.DEFAULT,
+    typeface: android.graphics.Typeface? = null,
+    onBounds: (android.graphics.RectF) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val tf = typeface ?: remember { com.penagaya.util.WatermarkFonts.get(context) }
     Canvas(modifier = modifier) {
-        WatermarkUtils.drawTimemark(
+        val bounds = WatermarkUtils.drawTimemark(
             canvas = drawContext.canvas.nativeCanvas,
             width = size.width.toInt(),
             height = size.height.toInt(),
-            content = content
+            content = content,
+            style = style,
+            typeface = tf
+        )
+        onBounds(bounds)
+    }
+}
+
+/**
+ * Lembar pilihan gaya bingkai. Tiap kartu menampilkan contoh nyata yang digambar dengan mesin yang sama
+ * dengan pratinjau dan foto, memakai isi watermark saat ini.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WatermarkStyleSheet(
+    selected: GpsWatermarkStyle,
+    content: WatermarkUtils.TimemarkContent,
+    typeface: android.graphics.Typeface,
+    onSelect: (GpsWatermarkStyle) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0F1A1C),
+        contentColor = Color.White,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.3f)) }
+    ) {
+        WatermarkStylePicker(
+            selected = selected,
+            content = content,
+            typeface = typeface,
+            onSelect = onSelect,
+            modifier = Modifier
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
         )
     }
+}
+
+/** Isi lembar pilihan gaya (dipisah agar bisa diuji tangkapan layar). */
+@Composable
+internal fun WatermarkStylePicker(
+    selected: GpsWatermarkStyle,
+    content: WatermarkUtils.TimemarkContent,
+    typeface: android.graphics.Typeface,
+    onSelect: (GpsWatermarkStyle) -> Unit,
+    modifier: Modifier = Modifier
+) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Gaya bingkai foto", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(
+                "Pratinjau kamera dan foto yang disimpan memakai gaya yang sama.",
+                fontSize = 12.5.sp,
+                color = Color.White.copy(alpha = 0.65f)
+            )
+            GpsWatermarkStyle.values().forEach { style ->
+                val isSelected = style == selected
+                val shape = RoundedCornerShape(16.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(Color.White.copy(alpha = if (isSelected) 0.07f else 0.03f))
+                        .border(
+                            if (isSelected) 1.5.dp else 1.dp,
+                            if (isSelected) Color(0xFF2DD4BF) else Color.White.copy(alpha = 0.10f),
+                            shape
+                        )
+                        .clickable { onSelect(style) }
+                        .semantics { contentDescription = "${style.title}. ${style.subtitle}" }
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Contoh: bagian bawah bingkai 3:4 di atas latar gelap
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(2.05f)
+                            .clip(RoundedCornerShape(10.dp))
+                    ) {
+                        val fullH = size.width * 4f / 3f
+                        drawRect(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF3A4A44), Color(0xFF1C2420), Color(0xFF120E0B)),
+                                startY = 0f, endY = size.height
+                            )
+                        )
+                        val native = drawContext.canvas.nativeCanvas
+                        native.save()
+                        native.translate(0f, size.height - fullH)
+                        WatermarkUtils.drawTimemark(native, size.width.toInt(), fullH.toInt(), content, style, typeface)
+                        native.restore()
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(style.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                if (style == GpsWatermarkStyle.DEFAULT) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "Bawaan",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF5EEAD4),
+                                        modifier = Modifier
+                                            .background(Color(0x332DD4BF), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Text(style.subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.62f))
+                        }
+                        if (isSelected) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = "Dipilih", tint = Color(0xFF2DD4BF), modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
+        }
 }
 
 @Composable

@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -22,6 +23,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.penagaya.ui.TimemarkWatermarkOverlay
 import com.penagaya.util.GpsLocationDetails
+import com.penagaya.util.GpsWatermarkStyle
+import com.penagaya.util.WatermarkFonts
 import com.penagaya.util.WatermarkUtils
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,16 +56,20 @@ class CameraWatermarkMatchTest {
         val showLocation: Boolean = true,
         val showMap: Boolean = true,
         val note: String = "Bimbingan Majelis Taklim At-Taubah",
-        val fontScale: Float = 1.0f
+        val fontScale: Float = 1.0f,
+        val style: GpsWatermarkStyle = GpsWatermarkStyle.DEFAULT
     )
 
-    private val scenarios = listOf(
-        Scenario("1_semua-aktif"),
-        Scenario("2_huruf-hp-130", fontScale = 1.3f),
-        Scenario("3_tanpa-jam-tanggal", showTime = false, showDate = false),
-        Scenario("4_tanpa-lokasi-peta", showLocation = false, showMap = false),
-        Scenario("5_tanpa-catatan", note = ""),
-    )
+    // Semua skenario diuji pada ketiga gaya bingkai
+    private val scenarios = GpsWatermarkStyle.values().flatMap { st ->
+        listOf(
+            Scenario("1_semua-aktif", style = st),
+            Scenario("2_huruf-hp-130", fontScale = 1.3f, style = st),
+            Scenario("3_tanpa-jam-tanggal", showTime = false, showDate = false, style = st),
+            Scenario("4_tanpa-lokasi-peta", showLocation = false, showMap = false, style = st),
+            Scenario("5_tanpa-catatan", note = "", style = st),
+        )
+    }
 
     private val outDir = File("build/screenshots/kamera").apply { mkdirs() }
 
@@ -99,6 +106,7 @@ class CameraWatermarkMatchTest {
             val captured = WatermarkUtils.applyGpsWatermark(
                 context = context,
                 inputBitmap = photo,
+                style = sc.style,
                 showDate = sc.showDate,
                 showTime = sc.showTime,
                 showLocation = sc.showLocation,
@@ -110,7 +118,7 @@ class CameraWatermarkMatchTest {
             val capturedSmall = Bitmap.createScaledBitmap(captured, 1080, 1440, true)
 
             // B. Pratinjau di layar: viewfinder 360x480 dp (= 1080x1440 px pada xxhdpi)
-            val preview = renderPreview(content, sc.fontScale)
+            val preview = renderPreview(content, sc.fontScale, sc.style)
 
             val diff = compare(preview, capturedSmall)
             // Pembanding utama pada setengah ukuran: mengabaikan beda anti-aliasing di tepi huruf,
@@ -121,18 +129,70 @@ class CameraWatermarkMatchTest {
             )
             val ok = half.mismatchPercent < 0.2
             report.append(
-                "%-22s beda nyata (1/2 ukuran): %.3f%%  | piksel penuh: %.3f%%  rata-rata selisih: %.2f -> %s\n".format(
-                    sc.name, half.mismatchPercent, diff.mismatchPercent, diff.meanDelta, if (ok) "SAMA" else "BERBEDA"
+                "%-16s %-22s beda nyata (1/2 ukuran): %.3f%%  | piksel penuh: %.3f%%  rata-rata selisih: %.2f -> %s\n".format(
+                    sc.style.id, sc.name, half.mismatchPercent, diff.mismatchPercent, diff.meanDelta, if (ok) "SAMA" else "BERBEDA"
                 )
             )
-            if (!ok) failures += sc.name
-            saveSideBySide(sc.name, preview, capturedSmall, diff.heatmap)
+            if (!ok) failures += "${sc.style.id}/${sc.name}"
+            saveSideBySide("${sc.style.id}__${sc.name}", preview, capturedSmall, diff.heatmap)
         }
         File(outDir, "_laporan.txt").writeText(report.toString())
         assertTrue("Pratinjau berbeda dari foto pada: $failures\n$report", failures.isEmpty())
     }
 
-    private val previewState = androidx.compose.runtime.mutableStateOf<Pair<WatermarkUtils.TimemarkContent, Float>?>(null)
+    /** Tiap gaya digambar dengan data yang sama dengan desain acuan, di atas latar gelap (bandingkan dengan acuan). */
+    @Test
+    fun renderStylesLikeReference() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val ref = GpsLocationDetails(
+            latitude = -8.024943,
+            longitude = 111.703148,
+            ddCoordinates = "-8.024943, 111.703148",
+            fullAddress = "RT 19/RW 05, Ngares, Kec. Trenggalek, Kab. Trenggalek, Jawa Timur, 66319",
+            timestampMillis = 0L
+        )
+        val cal = java.util.Calendar.getInstance().apply { set(2026, 11, 19, 18, 31, 0) }
+        val strip = Bitmap.createBitmap(485 * 2 * 3 + 40, 1293, Bitmap.Config.ARGB_8888)
+        val sc = Canvas(strip).apply { drawColor(Color.rgb(235, 235, 238)) }
+        GpsWatermarkStyle.values().forEachIndexed { i, st ->
+            val photo = Bitmap.createBitmap(970, 1293, Bitmap.Config.ARGB_8888)
+            Canvas(photo).drawRect(0f, 0f, 970f, 1293f, Paint().apply {
+                shader = LinearGradient(0f, 0f, 0f, 1293f, intArrayOf(Color.rgb(28, 20, 16), Color.rgb(18, 12, 9)), null, Shader.TileMode.CLAMP)
+            })
+            val out = WatermarkUtils.applyGpsWatermark(
+                context = context, inputBitmap = photo, style = st, locationDetails = ref,
+                customNote = "Penyuluhan Agama", timeMillis = cal.timeInMillis
+            )
+            File(outDir, "gaya_${st.id}.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            sc.drawBitmap(out, (i * (970 + 20)).toFloat(), 0f, null)
+        }
+        File(outDir, "gaya__semua.png").outputStream().use { strip.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(WatermarkFonts.get(context) != android.graphics.Typeface.SANS_SERIF)
+    }
+
+    /** Tangkapan layar lembar pilihan gaya bingkai. */
+    @Test
+    fun renderStylePicker() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val content = WatermarkUtils.buildTimemarkContent(location, timeMillis, true, true, true, true, "Penyuluhan Agama")
+        composeRule.setContent {
+            Box(Modifier.size(360.dp, 800.dp).background(androidx.compose.ui.graphics.Color(0xFF0F1A1C))) {
+                com.penagaya.ui.WatermarkStylePicker(
+                    selected = GpsWatermarkStyle.DEFAULT,
+                    content = content,
+                    typeface = WatermarkFonts.get(context),
+                    onSelect = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.activity.window.decorView
+        val full = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(full))
+        File(outDir, "pilihan_gaya.png").outputStream().use { full.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private val previewState = androidx.compose.runtime.mutableStateOf<Triple<WatermarkUtils.TimemarkContent, Float, GpsWatermarkStyle>?>(null)
     private val previewScene by lazy { sampleScene(1080, 1440) }
 
     private fun setupPreview() {
@@ -152,14 +212,14 @@ class CameraWatermarkMatchTest {
                         contentScale = ContentScale.FillBounds,
                         modifier = Modifier.fillMaxSize()
                     )
-                    TimemarkWatermarkOverlay(content = state.first, modifier = Modifier.fillMaxSize())
+                    TimemarkWatermarkOverlay(content = state.first, style = state.third, modifier = Modifier.fillMaxSize())
                 }
             }
         }
     }
 
-    private fun renderPreview(content: WatermarkUtils.TimemarkContent, fontScale: Float): Bitmap {
-        previewState.value = content to fontScale
+    private fun renderPreview(content: WatermarkUtils.TimemarkContent, fontScale: Float, style: GpsWatermarkStyle): Bitmap {
+        previewState.value = Triple(content, fontScale, style)
         composeRule.waitForIdle()
         val root = composeRule.activity.window.decorView
         val full = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
