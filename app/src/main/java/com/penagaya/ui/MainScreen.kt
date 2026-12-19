@@ -7762,6 +7762,10 @@ fun NoteFullScreenInterface(
     var clipboardAtAsk by rememberSaveable { mutableStateOf(0) }
     var aiClipCandidate by remember { mutableStateOf<String?>(null) }
     var aiUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // Sumber yang dikirim ke Gemini, untuk mencocokkan kutipan Arab saat hasilnya ditempel kembali
+    var geminiSources by remember { mutableStateOf<com.penagaya.util.PenaAi.Prepared?>(null) }
+    var geminiPasted by remember { mutableStateOf<String?>(null) }
+    var geminiCheckText by remember { mutableStateOf<String?>(null) }
     val readClipboard: () -> String? = {
         runCatching {
             val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -7811,6 +7815,17 @@ fun NoteFullScreenInterface(
         aiClipCandidate = null
         awaitingAiResult = false
         clipboardAtAsk = raw.hashCode()
+    }
+    // Hasil Gemini yang ditempel: kutipan Arab dicocokkan dengan kitab; yang tidak ditemukan diberi tanda, tidak dihapus
+    LaunchedEffect(geminiPasted) {
+        val pasted = geminiPasted ?: return@LaunchedEffect
+        geminiCheckText = "Memeriksa kutipan Arab di kitab…"
+        val result = runCatching { com.penagaya.util.PenaGeminiCheck.check(context, pasted, geminiSources) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+        geminiCheckText = result?.summary?.ifBlank { null } ?: if (result == null) "Kutipan Arab belum dapat diperiksa." else null
+        // Tanda hanya dipasang bila isi catatan belum diubah selama pemeriksaan
+        if (result != null && result.text != pasted && content.text == pasted) content = TextFieldValue(result.text, selection = TextRange(0))
+        geminiPasted = null
     }
     // Kembali dari Gemini: tawarkan tempel bila papan klip berisi teks hasil AI yang baru
     val noteLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -8132,6 +8147,7 @@ fun NoteFullScreenInterface(
                                                         }.getOrNull()
                                                         penaPreview = null
                                                         awaitingAiResult = true
+                                                        geminiSources = prepared
                                                         com.penagaya.util.AiHelper.askGeminiNoteWithSources(context, inputPrompt, mode, prepared)
                                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                                         penaPreview = null
@@ -8139,6 +8155,7 @@ fun NoteFullScreenInterface(
                                                 }
                                             } else {
                                                 awaitingAiResult = true
+                                                geminiSources = null
                                                 com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
                                             }
                                         }
@@ -8545,7 +8562,7 @@ fun NoteFullScreenInterface(
                     // Banner hasil AI: tempel sekali ketuk / urungkan
                     val aiBannerText = when {
                         aiClipCandidate != null -> "Hasil AI siap ditempel. Judul & isi dipisah otomatis."
-                        aiUndo != null -> "Hasil AI sudah ditempel."
+                        aiUndo != null -> "Hasil AI sudah ditempel." + (geminiCheckText?.let { " $it" } ?: "")
                         else -> null
                     }
                     if (aiBannerText != null) {
@@ -8572,7 +8589,7 @@ fun NoteFullScreenInterface(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (aiClipCandidate != null) {
-                                    TextButton(onClick = { aiClipCandidate?.let(applyAiText) }) {
+                                    TextButton(onClick = { aiClipCandidate?.let { applyAiText(it); geminiPasted = content.text } }) {
                                         Text("Tempel", fontWeight = FontWeight.Bold)
                                     }
                                     IconButton(onClick = { aiClipCandidate = null; awaitingAiResult = false }, modifier = Modifier.size(36.dp)) {
@@ -8581,9 +8598,9 @@ fun NoteFullScreenInterface(
                                 } else {
                                     TextButton(onClick = {
                                         aiUndo?.let { (t, c) -> title = t; content = TextFieldValue(c) }
-                                        aiUndo = null
+                                        aiUndo = null; geminiCheckText = null
                                     }) { Text("Urungkan") }
-                                    IconButton(onClick = { aiUndo = null }, modifier = Modifier.size(36.dp)) {
+                                    IconButton(onClick = { aiUndo = null; geminiCheckText = null }, modifier = Modifier.size(36.dp)) {
                                         Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(18.dp))
                                     }
                                 }
