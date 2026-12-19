@@ -844,4 +844,11 @@ class PenaAiTest {
         assertTrue(PenaAi.missingUserData(q, "Pukul: 07:00 WIB").isEmpty())
         assertTrue(PenaAi.missingUserData("Iuran Rp12.500 per orang tanggal 5 Januari", "Iuran Rp12.500, tanggal 5 Januari").isEmpty())
     }
+
+    @Test fun jumlahQaulMinimalNaikSesuaiPanjang() {
+        assertEquals(listOf(2, 3, 4, 5), PenaPanjang.entries.map { it.minQaul })
+        val rule = PenaAi.qaulRule(4)
+        assertTrue("SEKURANGNYA 4" in rule && "bukan batas atas" in rule)
+        assertTrue("satu-dua nukilan" !in PenaAi.systemFor(PenaAi.Mode.KULTUM))
+    }
 }

@@ -252,7 +252,7 @@ object PenaAi {
         Mode.KHUTBAH -> PenaKhutbah.RULE
         Mode.KULTUM -> """
             JENIS TUGAS: KULTUM/CERAMAH (naskah lisan untuk dibawakan, BUKAN artikel).
-            Baris pertama judul, lalu naskahnya: salam dan sapaan jamaah, satu pesan utama, dalil dan satu-dua nukilan ulama yang langsung dijelaskan dengan bahasa tutur, kisah atau contoh nyata, ajakan beramal, lalu penutup dan salam. Tanpa judul-judul bagian. Kultum sekitar 7 menit; ceramah sesuai permintaan.
+            Baris pertama judul, lalu naskahnya: salam dan sapaan jamaah, satu pesan utama, dalil dan nukilan ulama (sekurangnya dua, lebih banyak bila sumbernya mendukung) yang langsung dijelaskan dengan bahasa tutur, kisah atau contoh nyata, ajakan beramal, lalu penutup dan salam. Tanpa judul-judul bagian. Kultum sekitar 7 menit; ceramah sesuai permintaan.
         """.trimIndent()
         Mode.TERJEMAH -> TRANSLATION_RULES
         Mode.LAPKIN -> """
@@ -1214,6 +1214,8 @@ object PenaAi {
         /** Sumber yang sama untuk aplikasi Gemini: teks Arab ayat ditulis lengkap (tanpa penanda). */
         val geminiBlock: String = "",
         val targetQaul: Int = 1,
+        /** Jumlah minimal qaul ulama menurut panjang jawaban (dan permintaan perencana); bukan batas atas. */
+        val minQaul: Int = MIN_QAUL,
         /** Jenis tugas dari perencana. */
         val mode: Mode = Mode.JAWAB,
         /** Bahasa jawaban ([PenaBahasa]). */
@@ -1551,7 +1553,9 @@ object PenaAi {
             val vs = verses.map { it.within(deadline) }.filterNotNull()
             val ts = tafsirJobs.map { it.within(deadline) }.filterNotNull()
             val hadis = hadisJobs.map { it.within(deadline).orEmpty() }
-            val early = earlyBooks.size >= MIN_QAUL && vs.size == verses.size && ts.size == tafsirJobs.size &&
+            val minQaul = maxOf(panjang.minQaul, targetQaul, MIN_QAUL)
+            // Jalur cepat tanpa pencarian kitab hanya bila kitab yang terlacak dari artikel sudah melebihi jumlah minimal qaul
+            val early = earlyBooks.size > minQaul && vs.size == verses.size && ts.size == tafsirJobs.size &&
                 hadis.all { it.isNotEmpty() }
             val rujukanHits = if (early) emptyList() else rujukanJobs.map { it.within(deadline).orEmpty() }
             val rujukanFound = rujukanHits.count { it.isNotEmpty() }
@@ -1613,6 +1617,7 @@ object PenaAi {
                 appendLine()
                 if (piss.isNotEmpty()) appendLine(PenaAiPiss.RULE)
                 append(IBARAT_RULE); append(" "); append(NUKIL_RULE)
+                append(" "); append(qaulRule(minQaul))
                 if (thin) { appendLine(); append(THIN_RULE) }
             }
             val geminiBlock = buildString {
@@ -1639,11 +1644,12 @@ object PenaAi {
                     hs.forEachIndexed { i, k -> appendLine("[H${i + 1}] ${k.citation} (${k.url}):\n${k.text}") }
                 }
                 appendLine()
-                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. "); append(IBARAT_RULE)
+                append("Bila memakai ayat di atas, salin teks Arab dan terjemahnya persis. "); append(IBARAT_RULE); append(" "); append(qaulRule(minQaul))
             }
             Prepared(
                 geminiBlock = geminiBlock,
                 targetQaul = targetQaul,
+                minQaul = minQaul,
                 contextBlock = block,
                 sourceTexts = listOf(question) + vs.flatMap { listOf(it.arabic, it.simple) } + ts.map { it.second.first } + ks.map { it.full } + hs.map { it.full },
                 kitab = ks + hs,
@@ -1882,7 +1888,7 @@ object PenaAi {
         var out = text
         for (attempt in 0..1) {
             val (have, pool) = qaulCount(out, p)
-            val need = minOf(MIN_QAUL, pool) - have
+            val need = minOf(maxOf(p.minQaul, MIN_QAUL), pool) - have
             if (need <= 0) return out
             val hadith = p.kitab.filter { it.isHadith }.map { it.url }.toSet()
             val quotes = PenaAiSources.arabicQuotes(out, max = 40)
@@ -2125,6 +2131,10 @@ object PenaAi {
     /** Kewajiban menyertakan teks Arab asli tafsir, ibarat kitab, dan qaul ulama dari sumber terverifikasi. */
     /** Batas bawah nukilan qaul ulama untuk setiap jawaban keagamaan. */
     const val MIN_QAUL = 2
+
+    /** Petunjuk jumlah qaul untuk penulis jawaban: angka minimal, tidak membatasi. */
+    internal fun qaulRule(min: Int) = "JUMLAH QAUL: nukil SEKURANGNYA $min qaul ulama dari kitab atau tafsir [K]/[T] yang BERBEDA (kitab hadis tidak dihitung). " +
+        "Ini batas bawah, bukan batas atas: bila lebih banyak sumber yang benar-benar membahas persoalannya, nukil lebih banyak. Jangan menukil yang tidak relevan hanya untuk menambah jumlah."
 
     const val IBARAT_RULE = "NUKILAN QAUL ULAMA: wajib ada, dari minimal 2 kitab yang berbeda di SUMBER TERVERIFIKASI selama isinya membahas persoalan ini; bila yang tepat kurang dari 2, nukil yang tepat saja. Jawaban tidak boleh hanya berisi Al-Qur'an dan hadis, dan pendapat ulama tidak boleh hanya berupa kesimpulan tanpa teks Arabnya. " +
         "Tambah jumlahnya sesuai permintaan; bandingkan pendapat bila perbedaannya penting. " +

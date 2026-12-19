@@ -327,7 +327,25 @@ object PenaUji {
     }
 
     /** [run], tetapi sabar: menunggu situs kitab, dan mengulang bila gagal karena jaringan atau penolakan situs kitab. */
+    /** Jeda antarsoal keagamaan dalam uji mutu: puluhan soal beruntun membuat situs kitab meminta jeda panjang. */
+    internal const val JEDA_SOAL = 25_000L
+    @Volatile private var lastReligious = 0L
+
+    private suspend fun pause(onStage: (String) -> Unit) {
+        val until = lastReligious + JEDA_SOAL
+        while (System.currentTimeMillis() < until) {
+            onStage("Jeda agar situs kitab tidak menolak: ${(until - System.currentTimeMillis()) / 1000 + 1} dtk")
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+
     suspend fun runPatient(context: Context, keys: PenaAi.Keys, case: Case, onStage: (String) -> Unit): Result {
+        val religious = case.mode.religious || case.giliran.any { it.mode?.religious != false }
+        if (religious) pause(onStage)
+        try { return runPatientNow(context, keys, case, onStage) } finally { if (religious) lastReligious = System.currentTimeMillis() }
+    }
+
+    private suspend fun runPatientNow(context: Context, keys: PenaAi.Keys, case: Case, onStage: (String) -> Unit): Result {
         fun skipped() = Result(case, "", null, emptyList(), 0, "Dilewati: situs kitab sedang membatasi permintaan. Ulangi soal ini nanti.", PenaAiSources.TurathPace.summary())
         if (case.mode.religious) { waitForSources(onStage); if (PenaAiSources.TurathPace.restLeft() > 0) return skipped() }
         var r = run(context, keys, case, onStage)

@@ -44,6 +44,9 @@ enum class PenaPanjang(val label: String, val note: String) {
             (if (mode == Mode.JAWAB || mode == Mode.UMUM) " Kalimat pertama tetap langsung menjawab; bagian-bagiannya boleh diberi judul pendek pada baris sendiri." else "")
     }
 
+    /** Jumlah MINIMAL qaul ulama (kitab atau tafsir berbeda) untuk jawaban keagamaan; boleh lebih bila sumbernya mendukung. */
+    val minQaul: Int get() = when (this) { PENDEK -> 2; SEDANG -> 3; PANJANG -> 4; MENDALAM -> 5 }
+
     /** Jawaban panjang memerlukan bahan yang lebih banyak dan beragam. */
     val planNote: String get() = if (this == PANJANG || this == MENDALAM)
         "\n\n(Jawaban akan ditulis panjang dan mendalam: utamakan sumber yang tepat dan cukup untuk setiap sudut bahasan penting, termasuk mazhab lain bila relevan.)" else ""
