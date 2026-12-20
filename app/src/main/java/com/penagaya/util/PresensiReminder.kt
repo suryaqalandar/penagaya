@@ -110,6 +110,7 @@ object PresensiReminder {
         createChannel(context)
         val open = Intent(context, MainActivity::class.java).apply {
             action = ShortcutHelper.ACTION_OPEN_PUSAKA
+            putExtra(PusakaLaunch.EXTRA_PAGE, PusakaLaunch.PAGE_PRESENCE)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val contentIntent = PendingIntent.getActivity(

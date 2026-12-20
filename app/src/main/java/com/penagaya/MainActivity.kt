@@ -209,6 +209,9 @@ class MainActivity : ComponentActivity() {
             data?.contains("pusaka") == true
         ) {
             Logger.info("Pusaka shortcut intent received, opening Pusaka screen", "PenagayaApp-Shortcut")
+            if (intent.getStringExtra(com.penagaya.util.PusakaLaunch.EXTRA_PAGE) == com.penagaya.util.PusakaLaunch.PAGE_PRESENCE) {
+                com.penagaya.util.PusakaLaunch.wantPresence = true
+            }
             viewModel.requestNavigateToPusaka()
         }
     }

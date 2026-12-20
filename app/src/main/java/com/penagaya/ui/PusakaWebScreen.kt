@@ -416,6 +416,13 @@ fun PusakaWebScreen(
 
     // State browser & WebView
     var webView by remember { mutableStateOf<WebView?>(null) }
+    // Dari notifikasi pengingat saat Pusaka sudah terbuka: pindah ke halaman Presensi
+    androidx.compose.runtime.LaunchedEffect(com.penagaya.util.PusakaLaunch.wantPresence, webView) {
+        val wv = webView
+        if (com.penagaya.util.PusakaLaunch.wantPresence && wv != null && !wv.url.isNullOrBlank()) {
+            com.penagaya.util.PusakaLaunch.maybeRoute(wv, wv.url)
+        }
+    }
     var currentUrl by rememberSaveable { mutableStateOf(PUSAKA_DEFAULT_URL) }
     var pageTitle by rememberSaveable { mutableStateOf("Pusaka SuperApps") }
     var isLoading by remember { mutableStateOf(true) }
@@ -1996,6 +2003,7 @@ fun PusakaWebScreen(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
+                                if (com.penagaya.util.PusakaLaunch.maybeRoute(view, url)) return
                                 isLoading = false
                                 canGoBack = canGoBack()
                                 if (url != null) currentUrl = url
