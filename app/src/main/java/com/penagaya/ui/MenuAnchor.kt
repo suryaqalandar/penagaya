@@ -52,9 +52,16 @@ fun AnchoredDropdownMenu(
     if (!expanded) return
     val density = LocalDensity.current
     var maxHeightPx by remember { mutableIntStateOf(0) }
+    // Ruang di sekeliling menu di dalam jendela popup, supaya bayangan menu tidak terpotong kotak
+    // (jendela popup memotong semua yang digambar di luar batasnya).
+    // Bawah dan samping diberi ruang penuh (bayangan jatuh ke bawah); atas hanya sedikit agar tidak menutupi tombol titik tiga.
+    val shadowRoom = 24.dp
+    val shadowRoomTop = 4.dp
     val provider = remember(density) {
         val gap = with(density) { 6.dp.roundToPx() }
         val edge = with(density) { 8.dp.roundToPx() }
+        val room = with(density) { shadowRoom.roundToPx() }
+        val roomTop = with(density) { shadowRoomTop.roundToPx() }
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
@@ -62,12 +69,14 @@ fun AnchoredDropdownMenu(
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize,
             ): IntOffset {
+                // Posisi dihitung untuk menunya sendiri (tanpa ruang bayangan), lalu digeser sebesar ruang itu
                 val top = anchorBounds.bottom + gap
                 val available = (windowSize.height - top - edge * 2).coerceAtLeast(edge * 20)
                 if (available != maxHeightPx) maxHeightPx = available
-                val maxX = (windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge)
-                val x = (anchorBounds.right - popupContentSize.width).coerceIn(edge, maxX)
-                return IntOffset(x, top)
+                val menuWidth = popupContentSize.width - room * 2
+                val maxX = (windowSize.width - menuWidth - edge).coerceAtLeast(edge)
+                val x = (anchorBounds.right - menuWidth).coerceIn(edge, maxX)
+                return IntOffset(x - room, top - roomTop)
             }
         }
     }
@@ -78,7 +87,7 @@ fun AnchoredDropdownMenu(
     ) {
         val cap = if (maxHeightPx > 0) with(density) { maxHeightPx.toDp() } else Dp.Unspecified
         Surface(
-            modifier = modifier.heightIn(max = cap),
+            modifier = Modifier.padding(start = shadowRoom, end = shadowRoom, bottom = shadowRoom, top = shadowRoomTop).then(modifier).heightIn(max = cap),
             shape = shape,
             color = containerColor,
             tonalElevation = tonalElevation,
