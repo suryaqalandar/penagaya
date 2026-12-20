@@ -1182,16 +1182,22 @@ object PenaAi {
     const val MNEMONIC_BASE = "https://api.mnemonic.my.id/v1"
     const val MNEMONIC_DEFAULT_MODEL = "deepseek-v4.1-flash-1017"
 
-    /** Mnemonic Router: model bawaan kunci gratis dulu, lalu DeepSeek Flash terbaru lain yang tersedia. */
+    /**
+     * Mnemonic Router: DeepSeek Flash versi tanggal terbaru dulu (mis. -1214 sebelum -1017), lalu versi tanpa tanggal.
+     * Varian "-fast" (berpikir lebih sedikit) dan "-jb" (tanpa batasan keamanan) tidak dipakai, begitu pula model lain
+     * (agnes, sensenova), agar mutu jawaban keagamaan tetap terjaga.
+     */
     internal fun rankMnemonic(ids: List<String>): List<String> {
-        val flash = ids.filter { it.contains("deepseek", true) && it.contains("flash", true) }.sortedDescending()
-        return (listOfNotNull(MNEMONIC_DEFAULT_MODEL.takeIf { it in ids }) + flash).distinct().take(2)
+        val rx = Regex("""^deepseek-v(\d+(?:\.\d+)?)-flash(?:-(\d{4}))?$""")
+        return ids.mapNotNull { id -> rx.find(id)?.let { Triple(id, it.groupValues[1].toDoubleOrNull() ?: 0.0, it.groupValues[2].toIntOrNull() ?: -1) } }
+            .sortedWith(compareByDescending<Triple<String, Double, Int>> { it.second }.thenByDescending { it.third })
+            .map { it.first }.distinct().take(3)
     }
 
     private suspend fun mnemonicModels(context: Context, key: String) = cachedModels(
-        context, "mnemonic_models", false,
+        context, "mnemonic_models_v2", false,
         { rankMnemonic(listIds("$MNEMONIC_BASE/models", mapOf("Authorization" to "Bearer ${key.trim()}"))) },
-        listOf(MNEMONIC_DEFAULT_MODEL)
+        listOf("deepseek-v4.1-flash-1214", MNEMONIC_DEFAULT_MODEL, "deepseek-v4.1-flash")
     )
 
     /** Badan permintaan format OpenAI biasa (tanpa parameter khusus SandBase yang belum tentu dikenal perantara ini). */

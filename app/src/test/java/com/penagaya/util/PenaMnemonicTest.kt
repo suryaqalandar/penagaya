@@ -8,13 +8,16 @@ import org.junit.Test
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34])
 class PenaMnemonicTest {
-    @Test fun modelBawaanDidahulukan() = assertEquals(
-        listOf("deepseek-v4.1-flash-1017", "deepseek-v4.2-flash"),
-        PenaAi.rankMnemonic(listOf("gpt-x", "deepseek-v4.2-flash", "deepseek-v4.1-flash-1017"))
+    private val daftar = listOf(
+        "agnes-3.0-flash", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1017-fast",
+        "deepseek-v4.1-flash-1017-jb", "deepseek-v4.1-flash-1214", "deepseek-v4.1-flash-1214-fast",
+        "deepseek-v4.1-flash-1214-jb", "deepseek-v4.1-flash-fast", "sensenova-6.9-flash"
     )
 
-    @Test fun tanpaModelBawaanPakaiFlashTerbaru() =
-        assertEquals(listOf("deepseek-v4.2-flash"), PenaAi.rankMnemonic(listOf("deepseek-v4.2-flash", "llama")).take(1))
+    @Test fun versiTerbaruDuluTanpaFastDanJb() = assertEquals(
+        listOf("deepseek-v4.1-flash-1214", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash"),
+        PenaAi.rankMnemonic(daftar)
+    )
 
     @Test fun kunciTersimpanTerpisahDanIkutUrutan() {
         val k = PenaAi.Keys(mnemonic = "sk-contohKunciMnemonic01")
