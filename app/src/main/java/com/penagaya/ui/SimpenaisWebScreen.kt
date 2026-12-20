@@ -644,7 +644,7 @@ private fun getPreparePrintScript(): String {
 // Helper untuk mencetak/menyimpan halaman web ke file PDF via PrintManager dengan nama "e-PA"
 private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
     if (webView == null) {
-        Toast.makeText(context, "Halaman belum siap untuk disimpan sebagai PDF", Toast.LENGTH_SHORT).show()
+        PortalSnack.show("Halaman belum siap untuk disimpan sebagai PDF")
         return
     }
     try {
@@ -663,17 +663,17 @@ private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
                             .build()
 
                         printManager.print(jobName, printAdapter, printAttributes)
-                        Toast.makeText(context, "Menyiapkan PDF e-PA (Latar Putih)...", Toast.LENGTH_SHORT).show()
+                        PortalSnack.show("Menyiapkan PDF e-PA (Latar Putih)...")
                     } catch (e: Exception) {
-                        Toast.makeText(context, "Gagal mencetak PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+                        PortalSnack.show("Gagal mencetak PDF: ${e.message}")
                     }
                 }, 300)
             }
         } else {
-            Toast.makeText(context, "Fitur pencetakan PDF tidak didukung pada perangkat ini", Toast.LENGTH_SHORT).show()
+            PortalSnack.show("Fitur pencetakan PDF tidak didukung pada perangkat ini")
         }
     } catch (e: Exception) {
-        Toast.makeText(context, "Gagal membuka menu simpan PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+        PortalSnack.show("Gagal membuka menu simpan PDF: ${e.message}")
     }
 }
 
@@ -1117,21 +1117,17 @@ fun SimpenaisWebScreen(
             }
             if (compressionFailed) {
                 callback.onReceiveValue(null)
-                Toast.makeText(context, "Foto gagal dikompres. Coba pilih foto lain.", Toast.LENGTH_LONG).show()
+                PortalSnack.show("Foto gagal dikompres. Coba pilih foto lain.")
                 return@launch
             }
             if (documentCopyFailed) {
                 callback.onReceiveValue(null)
-                Toast.makeText(
-                    context,
-                    "Dokumen gagal dibaca. Pastikan sinyal internet stabil (file Drive perlu diunduh dulu), lalu coba lagi.",
-                    Toast.LENGTH_LONG
-                ).show()
+                PortalSnack.show("Dokumen gagal dibaca. Pastikan sinyal internet stabil (file Drive perlu diunduh dulu), lalu coba lagi.")
                 return@launch
             }
             callback.onReceiveValue(uploadUris.toTypedArray())
             if (uploadUris.any { it.path?.contains("epa_photo_") == true }) {
-                Toast.makeText(context, "Foto dikompres otomatis maksimal 100 KB", Toast.LENGTH_SHORT).show()
+                PortalSnack.show("Foto dikompres otomatis maksimal 100 KB")
             }
         }
     }
@@ -1255,7 +1251,7 @@ DisposableEffect(context) {
         if (view == null) return
         if (username.isEmpty() && pass.isEmpty()) {
             if (showToastIfEmpty) {
-                Toast.makeText(context, "Belum ada akun tersimpan. Silakan simpan akun terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                PortalSnack.show("Belum ada akun tersimpan. Silakan simpan akun terlebih dahulu.")
             }
             return
         }
@@ -1376,9 +1372,9 @@ DisposableEffect(context) {
         view.evaluateJavascript(js) { res ->
             if (showToastIfEmpty) {
                 if (res == "true") {
-                    Toast.makeText(context, "Akun e-PA berhasil diisi otomatis", Toast.LENGTH_SHORT).show()
+                    PortalSnack.show("Akun e-PA berhasil diisi otomatis")
                 } else {
-                    Toast.makeText(context, "Formulir login tidak ditemukan pada halaman ini", Toast.LENGTH_SHORT).show()
+                    PortalSnack.show("Formulir login tidak ditemukan pada halaman ini")
                 }
             }
         }
@@ -1395,7 +1391,7 @@ DisposableEffect(context) {
         if (view == null) return
         if (deskripsi.isBlank() && lokasi.isBlank()) {
             if (notify) {
-                Toast.makeText(context, "Template Deskripsi dan Lokasi masih kosong. Silakan atur terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                PortalSnack.show("Template Deskripsi dan Lokasi masih kosong. Silakan atur terlebih dahulu.")
             }
             return
         }
@@ -1541,13 +1537,13 @@ DisposableEffect(context) {
             if (notify) {
                 when {
                     result.startsWith("SUCCESS") -> {
-                        Toast.makeText(context, "Deskripsi & Lokasi kegiatan berhasil terisi!", Toast.LENGTH_SHORT).show()
+                        PortalSnack.show("Deskripsi & Lokasi kegiatan berhasil terisi!")
                     }
                     result == "FOUND_NOT_FILLED" -> {
-                        Toast.makeText(context, "Kolom sudah terisi sebelumnya.", Toast.LENGTH_SHORT).show()
+                        PortalSnack.show("Kolom sudah terisi sebelumnya.")
                     }
                     else -> {
-                        Toast.makeText(context, "Formulir kegiatan tidak ditemukan pada halaman ini", Toast.LENGTH_SHORT).show()
+                        PortalSnack.show("Formulir kegiatan tidak ditemukan pada halaman ini")
                     }
                 }
             }
@@ -1632,9 +1628,9 @@ DisposableEffect(context) {
         view.evaluateJavascript(js) { res ->
             val result = res?.replace("\"", "") ?: ""
             if (result == "SUCCESS") {
-                Toast.makeText(context, "Lokasi formulir diubah ke: $lokasi", Toast.LENGTH_SHORT).show()
+                PortalSnack.show("Lokasi formulir diubah ke: $lokasi")
             } else {
-                Toast.makeText(context, "Lokasi aktif: $lokasi (akan otomatis diisi saat formulir dibuka)", Toast.LENGTH_SHORT).show()
+                PortalSnack.show("Lokasi aktif: $lokasi (akan otomatis diisi saat formulir dibuka)")
             }
         }
     }
@@ -1675,7 +1671,7 @@ DisposableEffect(context) {
             }
         }
         val msg = if (newMode) "Mode Desktop Aktif" else "Mode Mobile Aktif"
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        PortalSnack.show(msg)
     }
 
         // Fungsi helper untuk toggle Incognito Mode
@@ -1736,7 +1732,7 @@ DisposableEffect(context) {
                 view.reload()
             }
             val msg = if (newMode) "Mode Incognito (Penyamaran) Aktif" else "Mode Normal Aktif"
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            PortalSnack.show(msg)
         }
 
 // Fungsi helper untuk membersihkan cache
@@ -1757,7 +1753,7 @@ val clearBrowserCache = {
             if (swDir.exists()) swDir.deleteRecursively()
         } catch (_: Exception) {}
         view.reload()
-        Toast.makeText(context, "Cache browser dan data lokal telah dibersihkan", Toast.LENGTH_SHORT).show()
+        PortalSnack.show("Cache browser dan data lokal telah dibersihkan")
     }
 }
 
@@ -1782,7 +1778,7 @@ val clearBrowserCache = {
     if (showExitAppDialog) {
         ModernExitDialog(
             isDarkTheme = isDarkTheme,
-            webTitle = "SIMPENAIS",
+            webTitle = "e-PA",
             onDismiss = { showExitAppDialog = false },
             onConfirmExit = {
                 showExitAppDialog = false
@@ -1829,14 +1825,14 @@ val clearBrowserCache = {
                     showMenu = false
                     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cb.setPrimaryClip(android.content.ClipData.newPlainText("e-PA URL", webView?.url ?: SIMPENAIS_URL))
-                    Toast.makeText(context, "Tautan disalin", Toast.LENGTH_SHORT).show()
+                    PortalSnack.show("Tautan disalin")
                 })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                     showMenu = false
                     try {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webView?.url ?: SIMPENAIS_URL)))
                     } catch (e: Exception) {
-                        Toast.makeText(context, "Tidak ada browser yang dapat membuka tautan ini", Toast.LENGTH_SHORT).show()
+                        PortalSnack.show("Tidak ada browser yang dapat membuka tautan ini")
                     }
                 })
                 PortalMenuDivider(isDarkTheme)
@@ -1947,7 +1943,7 @@ val clearBrowserCache = {
                                     savedUsername = cleanUser
                                     savedPassword = cleanPass
                                     (context as? android.app.Activity)?.runOnUiThread {
-                                        Toast.makeText(context, "Kredensial e-PA tersimpan otomatis", Toast.LENGTH_SHORT).show()
+                                        PortalSnack.show("Kredensial e-PA tersimpan otomatis")
                                     }
                                 }
                             }
@@ -1963,7 +1959,7 @@ val clearBrowserCache = {
                                             val updated = (savedLocationsList + clean).distinct()
                                             saveLocationsList(updated)
                                         }
-                                        Toast.makeText(context, "Tempat dipilih: $clean", Toast.LENGTH_SHORT).show()
+                                        PortalSnack.show("Tempat dipilih: $clean")
                                     }
                                 }
                             }
@@ -2244,7 +2240,7 @@ val clearBrowserCache = {
                                 } catch (e: Exception) {
                                     filePathCallback?.onReceiveValue(null)
                                     filePathCallback = null
-                                    Toast.makeText(context, "Gagal membuka pemilih berkas: ${e.message}", Toast.LENGTH_SHORT).show()
+                                    PortalSnack.show("Gagal membuka pemilih berkas: ${e.message}")
                                     return false
                                 }
                             }
@@ -2314,64 +2310,13 @@ val clearBrowserCache = {
 
             // UI Error / Retry jika terjadi kegagalan jaringan
             if (hasError) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(if (isDarkTheme) Color(0xFF121212) else Color.White)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = "Error",
-                            tint = Color(0xFFE53935),
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Gagal Memuat e-PA",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDarkTheme) Color.White else Color(0xFF212121)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
-                            fontSize = 13.sp,
-                            color = if (isDarkTheme) Color.LightGray else Color.Gray,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    clearBrowserCache()
-                                }
-                            ) {
-                                Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Bersihkan Cache")
-                            }
-
-                            Button(
-                                onClick = {
-                                    hasError = false
-                                    isLoading = true
-                                    webView?.reload()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = Color.White)
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Coba Lagi")
-                            }
-                        }
-                    }
-                }
+                PortalErrorScreen(
+                    portalName = "e-PA",
+                    message = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
+                    isOffline = !isOnline,
+                    isDark = isDarkTheme,
+                    onRetry = { hasError = false; webErrorCode = null; webView?.reload() }
+                )
             }
 
         
@@ -2380,230 +2325,29 @@ val clearBrowserCache = {
                 isDark = isDarkTheme,
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
+            PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
         }
     }
 
     // Dialog Kelola Akun e-PA (Simpan Username & Password) - Modern Flat 2D Redesign
     if (showAccountDialog) {
-        var inputUsername by remember { mutableStateOf(savedUsername) }
-        var inputPassword by remember { mutableStateOf(savedPassword) }
-        var isPasswordVisible by remember { mutableStateOf(false) }
-
-        val darkForestGreenGradient = Brush.horizontalGradient(
-            listOf(
-                Color(0xFF134E2E), // Dark Forest Green
-                Color(0xFF1B6B3A)  // Rich Emerald
-            )
-        )
-        val emeraldTealGradient = Brush.horizontalGradient(
-            listOf(
-                Color(0xFF059669), // Emerald
-                Color(0xFF0D9488)  // Teal
-            )
-        )
-
-        Dialog(
-            onDismissRequest = { showAccountDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 420.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .border(
-                        1.dp,
-                        if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFDDE5E0),
-                        RoundedCornerShape(28.dp)
-                    ),
-                shape = RoundedCornerShape(28.dp),
-                color = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF1F5F2),
-                shadowElevation = 18.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
-                ) {
-                    // Header Bar with Key Squircle Icon, Bold Navy Title, and Sleek Circular Close Button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .shadow(4.dp, RoundedCornerShape(14.dp), spotColor = Color(0xFF134E2E).copy(alpha = 0.35f))
-                                .background(darkForestGreenGradient, RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VpnKey,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Text(
-                            text = "Akun e-PA / SIMPENAIS",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 17.5.sp,
-                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFE2E8E4))
-                                .clickable { showAccountDialog = false }
-                                .bouncePress(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    // Input 1: Username / NIP (Spacious, rounded input with recessed flat feel and soft-mint badge)
-                    OutlinedTextField(
-                        value = inputUsername,
-                        onValueChange = { inputUsername = it },
-                        placeholder = {
-                            Text(
-                                text = "Username / NIP",
-                                fontSize = 14.sp,
-                                color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                fontWeight = FontWeight.Normal
-                            )
-                        },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = 6.dp, end = 2.dp)
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkTheme) Color(0xFF064E3B) else Color(0xFFDCFCE7)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = Color(0xFF059669),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
-                            fontSize = 14.sp,
-                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            fontWeight = FontWeight.Medium
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF059669),
-                            unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFCBD5E1),
-                            focusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                            unfocusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Input 2: Password (Spacious, rounded input with recessed flat feel, soft-mint lock badge, and circular eye toggle)
-                    OutlinedTextField(
-                        value = inputPassword,
-                        onValueChange = { inputPassword = it },
-                        placeholder = {
-                            Text(
-                                text = "Password",
-                                fontSize = 14.sp,
-                                color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                fontWeight = FontWeight.Normal
-                            )
-                        },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = 6.dp, end = 2.dp)
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkTheme) Color(0xFF064E3B) else Color(0xFFDCFCE7)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = Color(0xFF059669),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        },
-                        trailingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0))
-                                    .clickable { isPasswordVisible = !isPasswordVisible }
-                                    .bouncePress(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (isPasswordVisible) "Sembunyikan Password" else "Lihat Password",
-                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
-                            fontSize = 14.sp,
-                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            fontWeight = FontWeight.Medium
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF059669),
-                            unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFCBD5E1),
-                            focusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                            unfocusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    // Prominent Banner: Isi Otomatis Sekarang (Vibrant emerald-to-teal 2D pill banner)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .shadow(
-                                elevation = 4.dp,
-                                shape = CircleShape,
-                                spotColor = Color(0xFF059669).copy(alpha = 0.35f)
-                            )
-                            .clip(CircleShape)
-                            .background(emeraldTealGradient)
-                            .clickable {
-                                val u = inputUsername.trim()
-                                val p = inputPassword.trim()
+        PortalAccountDialog(
+            portalName = "e-PA",
+            initialUser = savedUsername,
+            initialPassword = savedPassword,
+            isDark = isDarkTheme,
+            onDismiss = { showAccountDialog = false },
+            onSave = { u, p -> 
+                                    epaPrefs.edit {
+                                        putString("saved_username", u)
+                                        putString("saved_password", p)
+                                    }
+                                    savedUsername = u
+                                    savedPassword = p
+                                    showAccountDialog = false
+                                    PortalSnack.show("Akun e-PA berhasil disimpan di perangkat")
+                                 },
+            onSaveAndFill = { u, p -> 
                                 if (u.isNotBlank() || p.isNotBlank()) {
                                     epaPrefs.edit {
                                         putString("saved_username", u)
@@ -2613,1054 +2357,52 @@ val clearBrowserCache = {
                                     savedPassword = p
                                     autofillCredentials(webView, u, p, showToastIfEmpty = true)
                                     showAccountDialog = false
-                                    Toast.makeText(context, "Mencoba mengisi otomatis ke form...", Toast.LENGTH_SHORT).show()
+                                    PortalSnack.show("Mencoba mengisi otomatis ke form...")
                                 } else {
-                                    Toast.makeText(context, "Masukkan Username atau Password terlebih dahulu", Toast.LENGTH_SHORT).show()
+                                    PortalSnack.show("Masukkan Username atau Password terlebih dahulu")
                                 }
-                            }
-                            .bouncePress(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FlashOn,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Spacer(modifier = Modifier.width(7.dp))
-                            Text(
-                                "Isi Otomatis Sekarang (Autofill)",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Action Buttons Row: Tutup (Ghost Outline Pill) & Simpan (Dark Forest Green Capsule)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (savedUsername.isNotBlank() || savedPassword.isNotBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .shadow(2.dp, CircleShape, spotColor = Color(0xFFEF4444).copy(alpha = 0.25f))
-                                    .background(if (isDarkTheme) Color(0xFF450A0A) else Color(0xFFFEE2E2), CircleShape)
-                                    .clickable {
+                             },
+            onDelete = { 
                                         epaPrefs.edit { clear() }
                                         savedUsername = ""
                                         savedPassword = ""
-                                        inputUsername = ""
-                                        inputPassword = ""
+                                        
+                                        
                                         showAccountDialog = false
-                                        Toast.makeText(context, "Akun e-PA berhasil dihapus", Toast.LENGTH_SHORT).show()
-                                    }
-                                    .bouncePress(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Hapus",
-                                    tint = Color(0xFFEF4444),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        // Bottom-left: Tutup (Ghost outline button)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(CircleShape)
-                                .border(1.2.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8), CircleShape)
-                                .clickable { showAccountDialog = false }
-                                .bouncePress(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Tutup",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569)
-                            )
-                        }
-
-                        // Bottom-right: Simpan (Dark Forest Green gradient capsule)
-                        Box(
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .height(46.dp)
-                                .shadow(4.dp, CircleShape, spotColor = Color(0xFF134E2E).copy(alpha = 0.35f))
-                                .clip(CircleShape)
-                                .background(darkForestGreenGradient)
-                                .clickable {
-                                    val u = inputUsername.trim()
-                                    val p = inputPassword.trim()
-                                    epaPrefs.edit {
-                                        putString("saved_username", u)
-                                        putString("saved_password", p)
-                                    }
-                                    savedUsername = u
-                                    savedPassword = p
-                                    showAccountDialog = false
-                                    Toast.makeText(context, "Akun e-PA berhasil disimpan di perangkat", Toast.LENGTH_SHORT).show()
-                                }
-                                .bouncePress(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Save,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Simpan",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.5.sp,
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+                                        PortalSnack.show("Akun e-PA berhasil dihapus")
+                                     }
+        )
     }
 
     // Dialog Pengaturan Template Kegiatan e-PA (Deskripsi & Lokasi Otomatis)
     if (showKegiatanTemplateDialog) {
-        var isAddingDeskripsi by remember { mutableStateOf(false) }
-        var newDeskripsiLabel by remember { mutableStateOf("") }
-        var newDeskripsiText by remember { mutableStateOf("") }
-
-        var isAddingLokasi by remember { mutableStateOf(false) }
-        var newLokasiText by remember { mutableStateOf("") }
-
-        val royalBlueCyanGradient = Brush.horizontalGradient(
-            listOf(
-                Color(0xFF2563EB), // Royal Blue
-                Color(0xFF06B6D4)  // Cyan
-            )
-        )
-        val purpleIndigoGradient = Brush.horizontalGradient(
-            listOf(
-                Color(0xFF4F46E5), // Deep Indigo
-                Color(0xFF7C3AED)  // Vibrant Royal Purple
-            )
-        )
-        val templateCardBorderGradient = Brush.horizontalGradient(
-            listOf(
-                (if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF4F46E5)).copy(alpha = 0.38f),
-                (if (isDarkTheme) Color(0xFF22D3EE) else Color(0xFF06B6D4)).copy(alpha = 0.32f)
-            )
-        )
-
-        Dialog(
-            onDismissRequest = { showKegiatanTemplateDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 440.dp)
-                    .heightIn(max = 680.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .border(
-                        1.dp,
-                        if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                        RoundedCornerShape(28.dp)
-                    ),
-                shape = RoundedCornerShape(28.dp),
-                color = if (isDarkTheme) Color(0xFF0F172A) else Color.White,
-                shadowElevation = 18.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(22.dp)
-                ) {
-                    // Header Bar with Squircle Pointer Icon, Navy Title, and Circular X Button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .shadow(4.dp, RoundedCornerShape(14.dp), spotColor = Color(0xFF2563EB).copy(alpha = 0.3f))
-                                .background(royalBlueCyanGradient, RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.TouchApp,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(13.dp))
-
-                        Text(
-                            text = "Template Form Kegiatan",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 17.5.sp,
-                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9))
-                                .clickable { showKegiatanTemplateDialog = false },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    // Area Daftar Template yang bisa di-scroll dengan efek bounce elastis
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
-                            .bounceOverscroll()
-                    ) {
-                        // ==========================================
-                        // SECTION 1: DESKRIPSI KEGIATAN
-                        // ==========================================
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .background(
-                                        if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.45f) else Color(0xFFEEF2FF),
-                                        RoundedCornerShape(8.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Description,
-                                    contentDescription = null,
-                                    tint = Color(0xFF4F46E5),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(9.dp))
-                            Text(
-                                text = "Deskripsi Kegiatan",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                            )
-                        }
-
-                        if (!isAddingDeskripsi) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(purpleIndigoGradient)
-                                    .clickable { isAddingDeskripsi = true }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "Tambah Deskripsi",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Tambah",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Kolom input Deskripsi Baru (hanya muncul saat klik Tambah)
-                    AnimatedVisibility(visible = isAddingDeskripsi) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 10.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    text = "Tambah Template Deskripsi Baru",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4F46E5)
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                // 1. Kolom Label Singkat (sebelum isi deskripsi)
-                                OutlinedTextField(
-                                    value = newDeskripsiLabel,
-                                    onValueChange = { newDeskripsiLabel = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                    ),
-                                    label = {
-                                        Text("Label Singkat", fontSize = 11.5.sp)
-                                    },
-                                    placeholder = {
-                                        Text(
-                                            "Contoh: Khotbah Jumat, Bimwin Catin...",
-                                            fontSize = 11.5.sp,
-                                            color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        if (newDeskripsiLabel.isNotBlank()) {
-                                            IconButton(
-                                                onClick = { newDeskripsiLabel = "" },
-                                                modifier = Modifier.size(20.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Close,
-                                                    contentDescription = "Hapus label",
-                                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF6366F1),
-                                        unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
-                                        focusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color.White,
-                                        unfocusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color.White
-                                    )
-                                )
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                // 2. Kolom Isi Deskripsi Lengkap
-                                OutlinedTextField(
-                                    value = newDeskripsiText,
-                                    onValueChange = { newDeskripsiText = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    minLines = 2,
-                                    maxLines = 4,
-                                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
-                                        fontSize = 12.5.sp,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                    ),
-                                    label = {
-                                        Text("Isi Deskripsi Kegiatan", fontSize = 11.5.sp)
-                                    },
-                                    placeholder = {
-                                        Text(
-                                            "Tulis kalimat isi deskripsi lengkap...",
-                                            fontSize = 11.5.sp,
-                                            color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        if (newDeskripsiText.isNotBlank()) {
-                                            IconButton(
-                                                onClick = { newDeskripsiText = "" },
-                                                modifier = Modifier.size(20.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Close,
-                                                    contentDescription = "Hapus teks",
-                                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF6366F1),
-                                        unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
-                                        focusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color.White,
-                                        unfocusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color.White
-                                    )
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .border(1.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1), CircleShape)
-                                            .clickable {
-                                                isAddingDeskripsi = false
-                                                newDeskripsiLabel = ""
-                                                newDeskripsiText = ""
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                                    ) {
-                                        Text("Batal", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B))
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(if (newDeskripsiText.isNotBlank()) purpleIndigoGradient else Brush.linearGradient(listOf(Color(0xFF94A3B8), Color(0xFF94A3B8))))
-                                            .clickable(enabled = newDeskripsiText.isNotBlank()) {
-                                                val t = newDeskripsiText.trim()
-                                                val l = newDeskripsiLabel.trim()
-                                                if (t.isNotBlank()) {
-                                                    val combined = if (l.isNotBlank()) "$l:::$t" else t
-                                                    val updated = (savedDeskripsiList + combined).distinct()
-                                                    saveDeskripsiList(updated)
-                                                    newDeskripsiLabel = ""
-                                                    newDeskripsiText = ""
-                                                    isAddingDeskripsi = false
-                                                    Toast.makeText(context, "Deskripsi berhasil ditambahkan", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 7.dp)
-                                    ) {
-                                        Text("Simpan", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Daftar Template Deskripsi Tersimpan
-                    if (savedDeskripsiList.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.4f) else Color(0xFFF8FAFC))
-                                .border(1.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Description,
-                                    contentDescription = null,
-                                    tint = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Belum ada template deskripsi. Klik + Tambah di atas.",
-                                    fontSize = 11.5.sp,
-                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            savedDeskripsiList.forEach { descItem ->
-                                val (descLabel, descContent) = parseDeskripsiItem(descItem)
-                                val isDefaultDeskripsi = defaultDeskripsiTemplates.any { defaultTpl ->
-                                    val (defLbl, defCnt) = parseDeskripsiItem(defaultTpl)
-                                    descContent.equals(defCnt, ignoreCase = true) || descLabel.equals(defLbl, ignoreCase = true)
-                                } || (descItem.contains("bimbingan", ignoreCase = true) && descItem.contains("tatap muka", ignoreCase = true))
-                                  || descItem.contains("konsultasi", ignoreCase = true)
-                                  || descItem.contains("pengabdian", ignoreCase = true)
-                                  || descItem.contains("lintas sektor", ignoreCase = true)
-                                  || descItem.contains("media sosial", ignoreCase = true)
-                                  || descItem.contains("forum ilmiah", ignoreCase = true)
-                                  || descItem.contains("diskusi", ignoreCase = true)
-                                  || descItem.contains("catin", ignoreCase = true)
-                                  || descItem.contains("bimwin", ignoreCase = true)
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .shadow(
-                                            elevation = 2.dp,
-                                            shape = RoundedCornerShape(16.dp),
-                                            spotColor = Color(0xFF0F172A).copy(alpha = 0.06f),
-                                            ambientColor = Color(0xFF0F172A).copy(alpha = 0.03f)
-                                        )
-                                        .background(if (isDarkTheme) Color(0xFF1E293B) else Color.White, RoundedCornerShape(16.dp))
-                                        .border(1.2.dp, templateCardBorderGradient, RoundedCornerShape(16.dp))
-                                        .padding(horizontal = 16.dp, vertical = 13.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = descLabel,
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 17.5.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF334155),
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        if (!isDefaultDeskripsi) {
-                                            Spacer(modifier = Modifier.width(10.dp))
-
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(28.dp)
-                                                    .shadow(2.dp, CircleShape, spotColor = Color(0xFFEF4444).copy(alpha = 0.25f))
-                                                    .background(if (isDarkTheme) Color(0xFF450A0A) else Color(0xFFFEE2E2), CircleShape)
-                                                    .clickable {
-                                                        val updated = savedDeskripsiList.filter { it != descItem }
-                                                        saveDeskripsiList(updated)
-                                                    },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Delete,
-                                                    contentDescription = "Hapus Deskripsi",
-                                                    tint = Color(0xFFEF4444),
-                                                    modifier = Modifier.size(13.5.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // ==========================================
-                    // SECTION 2: LOKASI KEGIATAN
-                    // ==========================================
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .background(
-                                        if (isDarkTheme) Color(0xFF0C4A6E).copy(alpha = 0.45f) else Color(0xFFE0F2FE),
-                                        RoundedCornerShape(8.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Place,
-                                    contentDescription = null,
-                                    tint = Color(0xFF0284C7),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(9.dp))
-                            Text(
-                                text = "Lokasi Kegiatan",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                            )
-                        }
-
-                        if (!isAddingLokasi) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(purpleIndigoGradient)
-                                    .clickable { isAddingLokasi = true }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "Tambah Lokasi",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Tambah",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Kolom input Lokasi Baru (hanya muncul saat klik Tambah)
-                    AnimatedVisibility(visible = isAddingLokasi) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 10.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    text = "Tambah Tempat / Lokasi Baru",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4F46E5)
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = newLokasiText,
-                                    onValueChange = { newLokasiText = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
-                                        fontSize = 12.5.sp,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                    ),
-                                    placeholder = {
-                                        Text(
-                                            "Masjid Al-Falah, RT. 019 RW. 005, Ngares, Trenggalek",
-                                            fontSize = 12.sp,
-                                            color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        if (newLokasiText.isNotBlank()) {
-                                            IconButton(
-                                                onClick = { newLokasiText = "" },
-                                                modifier = Modifier.size(20.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Close,
-                                                    contentDescription = "Hapus teks",
-                                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF6366F1),
-                                        unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
-                                        focusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color.White,
-                                        unfocusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color.White
-                                    )
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .border(1.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1), CircleShape)
-                                            .clickable {
-                                                isAddingLokasi = false
-                                                newLokasiText = ""
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                                    ) {
-                                        Text("Batal", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B))
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(if (newLokasiText.isNotBlank()) purpleIndigoGradient else Brush.linearGradient(listOf(Color(0xFF94A3B8), Color(0xFF94A3B8))))
-                                            .clickable(enabled = newLokasiText.isNotBlank()) {
-                                                val t = newLokasiText.trim()
-                                                if (t.isNotBlank()) {
-                                                    val updated = (savedLocationsList + t).distinct()
-                                                    saveLocationsList(updated)
-                                                    newLokasiText = ""
-                                                    isAddingLokasi = false
-                                                    Toast.makeText(context, "Lokasi berhasil ditambahkan", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 7.dp)
-                                    ) {
-                                        Text("Simpan", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Daftar Lokasi Tersimpan (dengan inviting placeholder jika kosong)
-                    if (savedLocationsList.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.4f) else Color(0xFFF8FAFC))
-                                .border(1.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Place,
-                                    contentDescription = null,
-                                    tint = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Belum ada tempat tersimpan. Klik + Tambah di atas.",
-                                    fontSize = 11.5.sp,
-                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            savedLocationsList.forEach { locItem ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .shadow(
-                                            elevation = 2.dp,
-                                            shape = RoundedCornerShape(16.dp),
-                                            spotColor = Color(0xFF0F172A).copy(alpha = 0.06f),
-                                            ambientColor = Color(0xFF0F172A).copy(alpha = 0.03f)
-                                        )
-                                        .background(if (isDarkTheme) Color(0xFF1E293B) else Color.White, RoundedCornerShape(16.dp))
-                                        .border(1.2.dp, templateCardBorderGradient, RoundedCornerShape(16.dp))
-                                        .padding(horizontal = 16.dp, vertical = 13.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = locItem,
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 17.5.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF334155),
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        Spacer(modifier = Modifier.width(10.dp))
-
-                                        Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .shadow(2.dp, CircleShape, spotColor = Color(0xFFEF4444).copy(alpha = 0.25f))
-                                                .background(if (isDarkTheme) Color(0xFF450A0A) else Color(0xFFFEE2E2), CircleShape)
-                                                .clickable {
-                                                    val updated = savedLocationsList.filter { it != locItem }
-                                                    saveLocationsList(updated)
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = "Hapus Lokasi",
-                                                tint = Color(0xFFEF4444),
-                                                modifier = Modifier.size(13.5.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // ==========================================
-                    // ACTION BUTTONS: BATAL (GHOST PILL) & SIMPAN TEMPLATE (GRADIENT CAPSULE)
-                    // ==========================================
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(CircleShape)
-                                .border(1.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1), CircleShape)
-                                .clickable { showKegiatanTemplateDialog = false }
-                                .bouncePress(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Batal",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569)
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1.5f)
-                                .height(46.dp)
-                                .shadow(6.dp, CircleShape, spotColor = Color(0xFF2563EB).copy(alpha = 0.35f))
-                                .clip(CircleShape)
-                                .background(royalBlueCyanGradient)
-                                .clickable {
-                                    showKegiatanTemplateDialog = false
-                                    Toast.makeText(context, "Template kegiatan berhasil disimpan!", Toast.LENGTH_SHORT).show()
-                                    injectLocationPickerScript(webView, savedLocationsList, savedDeskripsiList)
-                                }
-                                .bouncePress(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.TouchApp,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = Color.White
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Simpan Template",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.5.sp,
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-                }
+        EpaTemplateSheet(
+            deskripsiList = savedDeskripsiList,
+            lokasiList = savedLocationsList,
+            parseDeskripsi = { parseDeskripsiItem(it) },
+            isDark = isDarkTheme,
+            onSaveDeskripsi = saveDeskripsiList,
+            onSaveLokasi = saveLocationsList,
+            onDone = {
+                showKegiatanTemplateDialog = false
+                injectLocationPickerScript(webView, savedLocationsList, savedDeskripsiList)
             }
-        }
+        )
     }
 
     // Dialog Pemilih Lokasi Kegiatan Cepat (Multi-tempat)
     if (showLocationPickerDialog) {
-        var newLocationText by remember { mutableStateOf("") }
-        var isAddingLocation by remember { mutableStateOf(false) }
-
-        val skyBrand = Color(0xFF0284C7)
-        val skyGradient = Brush.horizontalGradient(listOf(Color(0xFF0284C7), Color(0xFF0369A1)))
-
-        Dialog(
-            onDismissRequest = { showLocationPickerDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .clip(RoundedCornerShape(26.dp))
-                    .border(
-                        1.2.dp,
-                        if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0),
-                        RoundedCornerShape(26.dp)
-                    ),
-                shape = RoundedCornerShape(26.dp),
-                color = if (isDarkTheme) Color(0xFF0F172A) else Color.White,
-                shadowElevation = 18.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(22.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    // Header Bar
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .shadow(6.dp, RoundedCornerShape(12.dp), spotColor = skyBrand.copy(alpha = 0.4f))
-                                .background(skyGradient, RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Place,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Text(
-                            text = "Pilih Lokasi Kegiatan",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 17.sp,
-                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        IconButton(
-                            onClick = { showLocationPickerDialog = false },
-                            modifier = Modifier
-                                .size(32.dp)
-                                .bouncePress()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "Daftar Tempat Kegiatan Anda:",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    if (savedLocationsList.isEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Belum ada tempat tersimpan.\nSilakan tambah tempat baru di bawah.",
-                                fontSize = 12.5.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    } else {
-                        // List of places
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            savedLocationsList.forEach { loc ->
-                                val isSelected = (loc.trim() == autoLokasi.trim())
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (isSelected) {
-                                        if (isDarkTheme) Color(0xFF0C4A6E).copy(alpha = 0.5f) else Color(0xFFE0F2FE)
-                                    } else {
-                                        if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                                    },
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSelected) Color(0xFF38BDF8)
-                                        else if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f)
-                                        else Color(0xFFE2E8F0)
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable {
-                                            selectLocation(loc)
-                                            showLocationPickerDialog = false
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Place,
-                                            contentDescription = null,
-                                            tint = if (isSelected) Color(0xFF0284C7) else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-
-                                        Spacer(modifier = Modifier.width(10.dp))
-
-                                        Text(
-                                            text = loc,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (isSelected) {
-                                                if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0369A1)
-                                            } else {
-                                                if (isDarkTheme) Color.White else Color(0xFF1E293B)
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = "Terpilih",
-                                                tint = Color(0xFF0284C7),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-
-                                        if (savedLocationsList.isNotEmpty()) {
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            IconButton(
-                                                onClick = {
+        EpaLocationSheet(
+            locations = savedLocationsList,
+            selected = autoLokasi,
+            isDark = isDarkTheme,
+            onPick = { loc -> selectLocation(loc); showLocationPickerDialog = false },
+            onAddAndPick = { t ->
+                saveLocationsList((savedLocationsList + t).distinct())
+                selectLocation(t)
+                showLocationPickerDialog = false
+            },
+            onDelete = { loc -> 
                                                     val updated = savedLocationsList.filter { it != loc }
                                                     saveLocationsList(updated)
                                                     if (autoLokasi == loc) {
@@ -3669,100 +2411,8 @@ val clearBrowserCache = {
                                                         epaKegiatanPrefs.edit { putString("auto_lokasi", nextLoc) }
                                                         fillLocationOnly(webView, nextLoc)
                                                     }
-                                                },
-                                                modifier = Modifier.size(28.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Delete,
-                                                    contentDescription = "Hapus Lokasi",
-                                                    tint = Color(0xFFEF4444).copy(alpha = 0.7f),
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Input Form untuk Menambah Lokasi Baru
-                    if (isAddingLocation) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = newLocationText,
-                                onValueChange = { newLocationText = it },
-                                modifier = Modifier.weight(1f),
-                                placeholder = {
-                                    Text(
-                                        "Masjid Al-Falah, RT. 019 RW. 005, Ngares, Trenggalek",
-                                        fontSize = 12.sp,
-                                        color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                                    )
-                                },
-                                singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
-                                    fontSize = 13.sp,
-                                    color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = skyBrand,
-                                    unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
-                                    focusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                                    unfocusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                                )
-                            )
-
-                            Button(
-                                onClick = {
-                                    val t = newLocationText.trim()
-                                    if (t.isNotBlank()) {
-                                        val updated = (savedLocationsList + t).distinct()
-                                        saveLocationsList(updated)
-                                        selectLocation(t)
-                                        newLocationText = ""
-                                        isAddingLocation = false
-                                        showLocationPickerDialog = false
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = skyBrand, contentColor = Color.White),
-                                modifier = Modifier.height(48.dp)
-                            ) {
-                                Text("Simpan & Pakai", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { isAddingLocation = true },
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, skyBrand.copy(alpha = 0.5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = skyBrand),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                                    .bouncePress(),
-                                contentPadding = PaddingValues(horizontal = 6.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Tambah Tempat", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
-                            }
-
-                            // Tombol Ambil dari Profil
-                            OutlinedButton(
-                                onClick = {
+                                                 },
+            onFromProfile = {
                                     coroutineScope.launch {
                                         try {
                                             val profile = PenagayaDatabase.getDatabase(context).userProfileDao().getUserProfile().firstOrNull()
@@ -3773,48 +2423,14 @@ val clearBrowserCache = {
                                                 selectLocation(loc)
                                                 showLocationPickerDialog = false
                                             } else {
-                                                Toast.makeText(context, "Lokasi di profil Anda masih kosong", Toast.LENGTH_SHORT).show()
+                                                PortalSnack.show("Lokasi di profil Anda masih kosong")
                                             }
                                         } catch (e: Exception) {
-                                            Toast.makeText(context, "Gagal mengambil profil: ${e.message}", Toast.LENGTH_SHORT).show()
+                                            PortalSnack.show("Gagal mengambil profil: ${e.message}")
                                         }
                                     }
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0284C7)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                                    .bouncePress(),
-                                contentPadding = PaddingValues(horizontal = 6.dp)
-                            ) {
-                                Icon(Icons.Default.Place, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Dari Profil", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Tombol Tutup
-                    OutlinedButton(
-                        onClick = { showLocationPickerDialog = false },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                            .bouncePress(),
-                        border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                        )
-                    ) {
-                        Text("Tutup", fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
+            onDismiss = { showLocationPickerDialog = false }
+        )
     }
 }

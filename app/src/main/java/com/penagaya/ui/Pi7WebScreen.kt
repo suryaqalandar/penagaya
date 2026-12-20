@@ -586,7 +586,7 @@ fun Pi7WebScreen(
         if (!isRecentDuplicate) {
             lastDownloadUrl = url
             lastDownloadTime = now
-            Toast.makeText(context, "Mempersiapkan lokasi simpan...", Toast.LENGTH_SHORT).show()
+            PortalSnack.show("Mempersiapkan lokasi simpan...")
             Pi7Downloader.prepareDownload(
                 context = context,
                 url = url,
@@ -600,7 +600,7 @@ fun Pi7WebScreen(
                     saveFileLauncher.launch(prepared.fileName)
                 },
                 onError = { errorMsg ->
-                    Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
+                    PortalSnack.show(errorMsg)
                 }
             )
         }
@@ -641,7 +641,7 @@ fun Pi7WebScreen(
                                                 CookieManager.getInstance().flush()
                                                 blockedAdsCount = 0
                                                 webView?.reload()
-                                                Toast.makeText(context, "Cache & data browser berhasil dibersihkan", Toast.LENGTH_SHORT).show()
+                                                PortalSnack.show("Cache & data browser berhasil dibersihkan")
                                             
         }, onDismiss = { confirmClearCache = false })
     }
@@ -653,7 +653,7 @@ fun Pi7WebScreen(
     if (showExitAppDialog) {
         ModernExitDialog(
             isDarkTheme = isDarkTheme,
-            webTitle = "Pi7 Image Tool",
+            webTitle = "Pi7",
             onDismiss = { showExitAppDialog = false },
             onConfirmExit = {
                 showExitAppDialog = false
@@ -714,7 +714,7 @@ fun Pi7WebScreen(
                                                     showMenu = false
                                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                     clipboard.setPrimaryClip(ClipData.newPlainText("URL Pi7", currentUrl))
-                                                    Toast.makeText(context, "Tautan berhasil disalin", Toast.LENGTH_SHORT).show()
+                                                    PortalSnack.show("Tautan berhasil disalin")
                                                 })
                     PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                                                     showMenu = false
@@ -722,7 +722,7 @@ fun Pi7WebScreen(
                                                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))
                                                         context.startActivity(intent)
                                                     } catch (e: Exception) {
-                                                        Toast.makeText(context, "Tidak dapat membuka browser", Toast.LENGTH_SHORT).show()
+                                                        PortalSnack.show("Tidak dapat membuka browser")
                                                     }
                                                 })
                     PortalMenuDivider(isDarkTheme)
@@ -831,7 +831,7 @@ fun Pi7WebScreen(
                                             Log.e("Pi7WebScreen", "Gagal membuka galeri", fallbackException)
                                             filePathCallbackRef[0]?.onReceiveValue(null)
                                             filePathCallbackRef[0] = null
-                                            Toast.makeText(ctx, "Gagal membuka galeri: ${fallbackException.message}", Toast.LENGTH_SHORT).show()
+                                            PortalSnack.show("Gagal membuka galeri: ${fallbackException.message}")
                                             return false
                                         }
                                     }
@@ -987,53 +987,16 @@ fun Pi7WebScreen(
                 }
 
                 // Layar Error jika gagal memuat
-                if (hasError || !isOnline) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(backgroundColor),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = Color(0xFFE53935),
-                                modifier = Modifier.size(56.dp)
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Gagal Memuat Halaman",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = textColor
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
-                                fontSize = 13.sp,
-                                color = subtitleColor,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(20.dp))
-                            Button(
-                                onClick = {
-                                    hasError = false
-                                    webView?.reload()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = Color.White),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Coba Lagi")
-                            }
-                        }
-                    }
+if (hasError || !isOnline) {
+                    PortalErrorScreen(
+                        portalName = "Pi7",
+                        message = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
+                        isOffline = !isOnline,
+                        isDark = isDarkTheme,
+                        onRetry = { hasError = false; webErrorCode = null; webView?.reload() }
+                    )
                 }
+                PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

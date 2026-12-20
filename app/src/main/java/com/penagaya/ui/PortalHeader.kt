@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.sp
  * Header bersih untuk fitur web/portal: tombol kembali, nama portal, ikon kotak empat (menu mengambang).
  * Tombol lain (muat ulang, desktop, akun, PDF, dst.) ada di menu. Logika tiap portal tetap di layarnya.
  */
-private object Pc {
+internal object Pc {
     fun bg(d: Boolean) = if (d) Color(0xFF151A1E) else Color.White
     fun text(d: Boolean) = if (d) Color(0xFFE6E8EA) else Color(0xFF1A1C1E)
     fun sub(d: Boolean) = if (d) Color(0xFF9AA3AB) else Color(0xFF5F6670)

@@ -227,7 +227,7 @@ fun SsoKemenagWebScreen(
             view.reload()
         }
         val msg = if (newMode) "Mode Incognito (Penyamaran) Aktif" else "Mode Normal Aktif"
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        PortalSnack.show(msg)
     }
 
     // Monitoring Koneksi Jaringan
@@ -438,7 +438,7 @@ fun SsoKemenagWebScreen(
         if (view == null) return
         if (username.isBlank() && pass.isBlank()) {
             if (showToastIfEmpty) {
-                Toast.makeText(context, "Belum ada akun SSO tersimpan. Buka menu Kunci untuk menyimpan akun.", Toast.LENGTH_SHORT).show()
+                PortalSnack.show("Belum ada akun SSO tersimpan. Buka menu Kunci untuk menyimpan akun.")
             }
             return
         }
@@ -542,7 +542,7 @@ fun SsoKemenagWebScreen(
                                         showMenu = false
                                         webView?.clearCache(true)
                                         WebStorage.getInstance().deleteAllData()
-                                        Toast.makeText(context, "Cache browser SSO Kemenag berhasil dibersihkan", Toast.LENGTH_SHORT).show()
+                                        PortalSnack.show("Cache browser SSO Kemenag berhasil dibersihkan")
                                         webView?.reload()
                                     
         }, onDismiss = { confirmClearCache = false })
@@ -603,12 +603,12 @@ fun SsoKemenagWebScreen(
                                         showMenu = false
                                         val current = webView?.url ?: ""
                                         if (isLoginPageUrl(current)) {
-                                            Toast.makeText(context, "Fitur ini khusus untuk tanda tangan presensi/laporan (bukan login)", Toast.LENGTH_SHORT).show()
+                                            PortalSnack.show("Fitur ini khusus untuk tanda tangan presensi/laporan (bukan login)")
                                         } else if (atasanNama.isNotBlank() || atasanNip.isNotBlank()) {
                                             autofillAtasanPresensi(webView, atasanNama, atasanNip)
-                                            Toast.makeText(context, "Mengisi nama & NIP atasan...", Toast.LENGTH_SHORT).show()
+                                            PortalSnack.show("Mengisi nama & NIP atasan...")
                                         } else {
-                                            Toast.makeText(context, "Data atasan belum ada di Profil Pengguna", Toast.LENGTH_SHORT).show()
+                                            PortalSnack.show("Data atasan belum ada di Profil Pengguna")
                                         }
                                     })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
@@ -624,7 +624,7 @@ fun SsoKemenagWebScreen(
                                         showMenu = false
                                         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cb.setPrimaryClip(ClipData.newPlainText("SSO Kemenag URL", currentUrl.ifBlank { SSO_KEMENAG_DEFAULT_URL }))
-                                        Toast.makeText(context, "Tautan berhasil disalin", Toast.LENGTH_SHORT).show()
+                                        PortalSnack.show("Tautan berhasil disalin")
                                     })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                                         showMenu = false
@@ -632,7 +632,7 @@ fun SsoKemenagWebScreen(
                                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl.ifBlank { SSO_KEMENAG_DEFAULT_URL }))
                                             context.startActivity(intent)
                                         } catch (e: Exception) {
-                                            Toast.makeText(context, "Tidak ada browser eksternal yang tersedia", Toast.LENGTH_SHORT).show()
+                                            PortalSnack.show("Tidak ada browser eksternal yang tersedia")
                                         }
                                     })
                 PortalMenuDivider(isDarkTheme)
@@ -646,11 +646,7 @@ fun SsoKemenagWebScreen(
                                             webView?.evaluateJavascript(SSO_DESKTOP_VIEWPORT_SCRIPT, null)
                                         }
                                         webView?.reload()
-                                        Toast.makeText(
-                                            context,
-                                            if (isDesktopMode) "Beralih ke Tampilan Desktop" else "Beralih ke Tampilan Ponsel",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        PortalSnack.show(if (isDesktopMode) "Beralih ke Tampilan Desktop" else "Beralih ke Tampilan Ponsel")
                                     })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Shield, "Mode privat", isDarkTheme, status = if (isIncognitoMode) "Aktif" else "Mati", statusOn = isIncognitoMode, onClick = {
                                         showMenu = false
@@ -924,53 +920,14 @@ fun SsoKemenagWebScreen(
             }
 
             // Layar Error Offline
-            if (hasError || !isOnline) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = Color(0xFFE11D48),
-                            modifier = Modifier.size(54.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Gagal Memuat SSO Kemenag",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                            color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Button(
-                            onClick = {
-                                hasError = false
-                                webView?.reload()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669), contentColor = Color.White),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.bouncePress()
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Coba Muat Ulang", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+if (hasError || !isOnline) {
+                PortalErrorScreen(
+                    portalName = "SSO Kemenag",
+                    message = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
+                    isOffline = !isOnline,
+                    isDark = isDarkTheme,
+                    onRetry = { hasError = false; webErrorCode = null; webView?.reload() }
+                )
             }
         
             PortalFillAccountButton(
@@ -978,328 +935,46 @@ fun SsoKemenagWebScreen(
                 isDark = isDarkTheme,
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
+            PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
         }
     }
 
     // Dialog Pengingat & Autofill Akun SSO Kemenag - Modern Flat 2D (Material 3)
     if (showCredentialsDialog) {
-        val brandColor = Color(0xFF059669) // Emerald
-        val brandGradient = Brush.horizontalGradient(listOf(Color(0xFF065F46), Color(0xFF059669)))
-        val autofillGradient = Brush.horizontalGradient(listOf(Color(0xFF059669), Color(0xFF0D9488)))
-
-        Dialog(
-            onDismissRequest = { showCredentialsDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 420.dp)
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = RoundedCornerShape(28.dp),
-                        spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.5f else 0.12f)
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFE2E8F0),
-                        shape = RoundedCornerShape(28.dp)
-                    ),
-                shape = RoundedCornerShape(28.dp),
-                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    // Header Bar with Squircle Icon, Title, and Sleek Circular Close Button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Flat Squircle Icon (Rich dark forest green to emerald)
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .background(brandGradient, RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VpnKey,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Akun SSO Kemenag",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 17.sp,
-                                color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                            )
-                            Text(
-                                text = "Akun pribadi Anda untuk login SSO (bukan atasan)",
-                                fontSize = 11.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                            )
-                        }
-
-                        // Sleek circular semi-transparent 'X' (close) button
-                        IconButton(
-                            onClick = { showCredentialsDialog = false },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(
-                                    if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
-                                    CircleShape
-                                )
-                                .bouncePress()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    // Input NIP / Email (Flat pill-like RoundedCornerShape with circular badge icon)
-                    OutlinedTextField(
-                        value = dialogUsername,
-                        onValueChange = { dialogUsername = it },
-                        label = { Text("NIP Akun Pengguna", fontSize = 13.sp) },
-                        placeholder = { Text("NIP Anda pribadi (bukan nama atasan)...", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .background(brandColor.copy(alpha = 0.10f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = brandColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = brandColor,
-                            unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                            focusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color.White,
-                            unfocusedContainerColor = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.7f) else Color.White,
-                            focusedLabelColor = brandColor,
-                            unfocusedLabelColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                            focusedTextColor = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            unfocusedTextColor = if (isDarkTheme) Color.White.copy(alpha = 0.9f) else Color(0xFF0F172A),
-                            focusedPlaceholderColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                            unfocusedPlaceholderColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Input Password (Flat pill-like RoundedCornerShape with circular badge & eye toggle)
-                    OutlinedTextField(
-                        value = dialogPassword,
-                        onValueChange = { dialogPassword = it },
-                        label = { Text("Password SSO", fontSize = 13.sp) },
-                        placeholder = { Text("Masukkan Password SSO Kemenag...", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .background(brandColor.copy(alpha = 0.10f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = brandColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { isPasswordVisible = !isPasswordVisible },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .background(
-                                        if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f),
-                                        CircleShape
-                                    )
-                                    .bouncePress()
-                            ) {
-                                Icon(
-                                    imageVector = if (isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (isPasswordVisible) "Sembunyikan Password" else "Lihat Password",
-                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = brandColor,
-                            unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                            focusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color.White,
-                            unfocusedContainerColor = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.7f) else Color.White,
-                            focusedLabelColor = brandColor,
-                            unfocusedLabelColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                            focusedTextColor = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            unfocusedTextColor = if (isDarkTheme) Color.White.copy(alpha = 0.9f) else Color(0xFF0F172A),
-                            focusedPlaceholderColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                            unfocusedPlaceholderColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Vibrant Action Pill Banner: Isi Otomatis Sekarang (Autofill)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .shadow(8.dp, CircleShape, spotColor = brandColor.copy(alpha = 0.35f))
-                            .background(autofillGradient, CircleShape)
-                            .bouncePress()
-                            .clickable {
-                                val u = dialogUsername.trim()
-                                val p = dialogPassword.trim()
+        PortalAccountDialog(
+            portalName = "SSO Kemenag",
+            initialUser = savedUsername,
+            initialPassword = savedPassword,
+            isDark = isDarkTheme,
+            onDismiss = { showCredentialsDialog = false },
+            onSave = { u, p -> 
+                                credPrefs.edit().putString("saved_username", u).putString("saved_password", p).apply()
+                                savedUsername = u
+                                savedPassword = p
+                                showCredentialsDialog = false
+                                PortalSnack.show("Kredensial berhasil disimpan di perangkat")
+                             },
+            onSaveAndFill = { u, p -> 
                                 if (u.isNotBlank() || p.isNotBlank()) {
                                     credPrefs.edit().putString("saved_username", u).putString("saved_password", p).apply()
                                     savedUsername = u
                                     savedPassword = p
                                     autofillCredentials(webView, u, p, showToastIfEmpty = true)
                                     showCredentialsDialog = false
-                                    Toast.makeText(context, "Mencoba mengisi otomatis ke form...", Toast.LENGTH_SHORT).show()
+                                    PortalSnack.show("Mencoba mengisi otomatis ke form...")
                                 } else {
-                                    Toast.makeText(context, "Masukkan NIP/Email atau Password terlebih dahulu", Toast.LENGTH_SHORT).show()
+                                    PortalSnack.show("Masukkan NIP/Email atau Password terlebih dahulu")
                                 }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FlashOn,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                "Isi Otomatis Sekarang (Autofill)",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Secondary Action Row: Hapus (if saved), Tutup, Simpan
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (savedUsername.isNotBlank() || savedPassword.isNotBlank()) {
-                            OutlinedButton(
-                                onClick = {
+                             },
+            onDelete = { 
                                     credPrefs.edit().remove("saved_username").remove("saved_password").apply()
                                     savedUsername = ""
                                     savedPassword = ""
-                                    dialogUsername = ""
-                                    dialogPassword = ""
+                                    
+                                    
                                     showCredentialsDialog = false
-                                    Toast.makeText(context, "Kredensial berhasil dihapus", Toast.LENGTH_SHORT).show()
-                                },
-                                shape = CircleShape,
-                                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.35f)),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = Color(0xFFEF4444).copy(alpha = 0.08f),
-                                    contentColor = Color(0xFFEF4444)
-                                ),
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .bouncePress(),
-                                contentPadding = PaddingValues(0.dp)
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(18.dp))
-                            }
-                        }
-
-                        // Ghost outline 'Tutup' button
-                        OutlinedButton(
-                            onClick = { showCredentialsDialog = false },
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .bouncePress(),
-                            border = BorderStroke(1.2.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-                            )
-                        ) {
-                            Text("Tutup", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        }
-
-                        // Vibrant Capsule 'Simpan' button
-                        Button(
-                            onClick = {
-                                val u = dialogUsername.trim()
-                                val p = dialogPassword.trim()
-                                credPrefs.edit().putString("saved_username", u).putString("saved_password", p).apply()
-                                savedUsername = u
-                                savedPassword = p
-                                showCredentialsDialog = false
-                                Toast.makeText(context, "Kredensial berhasil disimpan di perangkat", Toast.LENGTH_SHORT).show()
-                            },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                            modifier = Modifier
-                                .weight(1.2f)
-                                .height(46.dp)
-                                .shadow(6.dp, CircleShape, spotColor = brandColor.copy(alpha = 0.3f))
-                                .background(brandGradient, CircleShape)
-                                .bouncePress(),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Simpan", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+                                    PortalSnack.show("Kredensial berhasil dihapus")
+                                 }
+        )
     }
 }
