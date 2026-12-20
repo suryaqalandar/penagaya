@@ -15,7 +15,7 @@ fun ModernExitDialog(
 ) {
     PortalConfirmDialog(
         title = "Keluar dari $webTitle?",
-        message = "Halaman ini akan ditutup. Isian formulir yang belum dikirim tidak tersimpan.",
+        message = "Anda akan kembali ke beranda Penagaya.",
         confirm = "Keluar",
         isDark = isDarkTheme,
         destructive = false,

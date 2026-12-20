@@ -113,7 +113,27 @@ private fun TextAction(text: String, color: Color, bold: Boolean = false, onClic
     }
 }
 
-/** Dialog konfirmasi sederhana. [destructive] memakai merah. */
+/** Dua tombol sama lebar di tengah: Batal (garis) dan tindakan (isi; merah bila [destructive]). */
+@Composable
+internal fun DialogButtons(confirm: String, isDark: Boolean, destructive: Boolean, enabled: Boolean = true, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(
+            onClick = onDismiss, shape = RoundedCornerShape(12.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Pc.line(isDark)),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+        ) { Text("Batal", color = Pc.text(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+        Button(
+            onClick = onConfirm, enabled = enabled, shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (destructive) Pc.danger(isDark) else if (isDark) Color(0xFF1D9E75) else Color(0xFF0F6E56),
+                contentColor = if (destructive && isDark) Color(0xFF3B0A0A) else Color.White
+            ),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+        ) { Text(confirm, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+    }
+}
+
+/** Dialog konfirmasi: judul dan pesan rata tengah, dua tombol sama lebar. [destructive] memakai merah. */
 @Composable
 fun PortalConfirmDialog(
     title: String, message: String, confirm: String, isDark: Boolean, destructive: Boolean,
@@ -122,11 +142,16 @@ fun PortalConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pc.bg(isDark),
-        shape = RoundedCornerShape(20.dp),
-        title = { Text(title, color = Pc.text(isDark), fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
-        text = { Text(message, color = Pc.sub(isDark), fontSize = 14.sp, lineHeight = 20.sp) },
-        confirmButton = { TextAction(confirm, if (destructive) Pc.danger(isDark) else Pc.accent(isDark), bold = true, onClick = onConfirm) },
-        dismissButton = { TextAction("Batal", Pc.text(isDark), onClick = onDismiss) }
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(title, color = Pc.text(isDark), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        },
+        text = {
+            Text(message, color = Pc.sub(isDark), fontSize = 14.sp, lineHeight = 21.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        },
+        confirmButton = { DialogButtons(confirm, isDark, destructive, onConfirm = onConfirm, onDismiss = onDismiss) }
     )
 }
 
@@ -155,13 +180,15 @@ fun PortalAccountDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 20.dp).imePadding()
-                .clip(RoundedCornerShape(20.dp)).background(Pc.bg(isDark))
-                .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 8.dp)
+                .clip(RoundedCornerShape(24.dp)).background(Pc.bg(isDark))
+                .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp, top = 24.dp, bottom = 12.dp)
         ) {
             Column(Modifier.padding(end = 8.dp)) {
-                Text(portalName, color = Pc.sub(isDark), fontSize = 12.sp)
-                Text("Kelola akun", color = Pc.text(isDark), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-                Text("Disimpan hanya di HP ini, untuk mengisi formulir masuk.", color = Pc.sub(isDark), fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+                Text(portalName, color = Pc.sub(isDark), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text("Kelola akun", color = Pc.text(isDark), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().semantics { heading() })
+                Text("Disimpan hanya di perangkat ini untuk mengisi formulir masuk.", color = Pc.sub(isDark), fontSize = 13.sp, lineHeight = 18.sp,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp))
                 OutlinedTextField(
                     value = user, onValueChange = { user = it }, label = { Text(userLabel) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), shape = RoundedCornerShape(12.dp),
@@ -182,19 +209,29 @@ fun PortalAccountDialog(
                 )
                 Spacer(Modifier.height(18.dp))
                 PrimaryButton("Simpan dan isi formulir", isDark, Modifier.fillMaxWidth(), enabled = canSave) { onSaveAndFill(user.trim(), pass.trim()) }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Pc.line(isDark)),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("Batal", color = Pc.text(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                    OutlinedButton(onClick = { if (canSave) onSave(user.trim(), pass.trim()) }, enabled = canSave, shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Pc.line(isDark)),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("Simpan saja", color = if (canSave) Pc.accent(isDark) else Pc.sub(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (hasSaved) TextAction("Hapus akun", Pc.danger(isDark)) { confirmDelete = true }
-                Spacer(Modifier.weight(1f))
-                TextAction("Batal", Pc.text(isDark), onClick = onDismiss)
-                TextAction("Simpan saja", if (canSave) Pc.accent(isDark) else Pc.sub(isDark), bold = true) { if (canSave) onSave(user.trim(), pass.trim()) }
+            if (hasSaved) Box(Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp), contentAlignment = Alignment.Center) {
+                TextAction("Hapus akun tersimpan", Pc.danger(isDark)) { confirmDelete = true }
             }
         }
     }
     if (confirmDelete) {
         PortalConfirmDialog(
             "Hapus akun tersimpan?",
-            "NIP dan kata sandi $portalName dihapus dari HP ini. Sesi yang sedang berjalan tidak ikut keluar.",
+            "NIP dan kata sandi $portalName akan dihapus dari perangkat ini.",
             "Hapus", isDark, destructive = true,
             onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }
         )
@@ -296,7 +333,7 @@ fun EpaTemplateSheet(
     deleting?.let { idx ->
         val name = items.getOrNull(idx)?.let { if (tab == 0) parseDeskripsi(it).first else it }.orEmpty()
         PortalConfirmDialog(
-            "Hapus template?", "\"$name\" dihapus dari daftar ${if (tab == 0) "deskripsi" else "lokasi"}.", "Hapus", isDark, destructive = true,
+            "Hapus template?", "\"$name\" akan dihapus dari daftar ${if (tab == 0) "deskripsi" else "lokasi"}.", "Hapus", isDark, destructive = true,
             onConfirm = {
                 val up = items.filterIndexed { j, _ -> j != idx }
                 if (tab == 0) onSaveDeskripsi(up) else onSaveLokasi(up)
@@ -337,8 +374,8 @@ private fun TemplateEditor(
     var body by remember { mutableStateOf(initialBody) }
     val ok = if (isDesc) body.isNotBlank() else label.isNotBlank()
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Pc.bg(isDark), shape = RoundedCornerShape(20.dp),
-        title = { Text((if (isNew) "Tambah " else "Ubah ") + (if (isDesc) "deskripsi" else "lokasi"), color = Pc.text(isDark), fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+        onDismissRequest = onDismiss, containerColor = Pc.bg(isDark), shape = RoundedCornerShape(24.dp),
+        title = { Text((if (isNew) "Tambah " else "Ubah ") + (if (isDesc) "deskripsi" else "lokasi"), color = Pc.text(isDark), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(label, { label = it }, label = { Text(if (isDesc) "Nama singkat" else "Nama lokasi") }, singleLine = true,
@@ -347,8 +384,7 @@ private fun TemplateEditor(
                     colors = fieldColors(isDark), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { TextAction("Simpan", if (ok) Pc.accent(isDark) else Pc.sub(isDark), bold = true) { if (ok) onSave(label.trim(), body.trim()) } },
-        dismissButton = { TextAction("Batal", Pc.text(isDark), onClick = onDismiss) }
+        confirmButton = { DialogButtons("Simpan", isDark, destructive = false, enabled = ok, onConfirm = { onSave(label.trim(), body.trim()) }, onDismiss = onDismiss) }
     )
 }
 
@@ -424,7 +460,7 @@ fun EpaLocationSheet(
         }
     }
     deleting?.let { loc ->
-        PortalConfirmDialog("Hapus lokasi?", "\"$loc\" dihapus dari daftar lokasi.", "Hapus", isDark, destructive = true,
+        PortalConfirmDialog("Hapus lokasi?", "\"$loc\" akan dihapus dari daftar lokasi.", "Hapus", isDark, destructive = true,
             onConfirm = { onDelete(loc); deleting = null }, onDismiss = { deleting = null })
     }
 }

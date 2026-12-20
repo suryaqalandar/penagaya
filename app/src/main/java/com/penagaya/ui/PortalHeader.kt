@@ -228,19 +228,10 @@ fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifie
 /** Konfirmasi sebelum menghapus cache dan data situs. */
 @Composable
 fun PortalClearCacheDialog(portal: String, isDark: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Pc.bg(isDark),
-        shape = RoundedCornerShape(20.dp),
-        title = { Text("Hapus cache?", color = Pc.text(isDark), fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Text(
-                "Cache dan data situs $portal di aplikasi ini dihapus, lalu halaman dimuat ulang. Anda mungkin perlu masuk lagi.",
-                color = Pc.sub(isDark), fontSize = 14.sp, lineHeight = 20.sp
-            )
-        },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Hapus", color = Pc.danger(isDark), fontWeight = FontWeight.Medium) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal", color = Pc.text(isDark), fontWeight = FontWeight.Medium) } }
+    PortalConfirmDialog(
+        title = "Hapus cache?",
+        message = "Cache dan data situs $portal akan dihapus, lalu halaman dimuat ulang. Anda mungkin perlu masuk kembali.",
+        confirm = "Hapus", isDark = isDark, destructive = true, onConfirm = onConfirm, onDismiss = onDismiss
     )
 }
 
