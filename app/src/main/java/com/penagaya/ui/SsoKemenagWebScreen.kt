@@ -599,7 +599,7 @@ fun SsoKemenagWebScreen(
                                         showCredentialsDialog = true
                                     })
                 PortalMenuDivider(isDarkTheme)
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Draw, "Kolom "Mengetahui"", isDarkTheme, onClick = {
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Draw, "Kolom \"Mengetahui\"", isDarkTheme, onClick = {
                                         showMenu = false
                                         val current = webView?.url ?: ""
                                         if (isLoginPageUrl(current)) {
