@@ -1,5 +1,6 @@
 package com.penagaya.ui
 
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.semantics.paneTitle
 import android.Manifest
 import android.content.ContentValues
@@ -929,21 +930,26 @@ private fun WatermarkStyleSheet(
     onSelect: (GpsWatermarkStyle) -> Unit,
     onDismiss: () -> Unit
 ) {
+    // Tanpa posisi setengah terbuka dan tanpa efek tarik-lentur di dalam lembar: saat lembar penuh diturunkan pelan,
+    // isi yang bisa digulir tidak lagi bergantian dengan gerak lembar (penyebab lembar memantul).
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color(0xFF0F1A1C),
         contentColor = Color.White,
         dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.3f)) }
     ) {
-        WatermarkStylePicker(
-            selected = selected,
-            content = content,
-            typeface = typeface,
-            onSelect = onSelect,
-            modifier = Modifier
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-        )
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollFactory provides null) {
+            WatermarkStylePicker(
+                selected = selected,
+                content = content,
+                typeface = typeface,
+                onSelect = onSelect,
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+            )
+        }
     }
 }
 

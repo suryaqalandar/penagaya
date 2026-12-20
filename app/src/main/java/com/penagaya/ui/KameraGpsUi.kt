@@ -337,10 +337,12 @@ private fun CamSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() 
         contentColor = Cam.OnDark,
         dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x4DFFFFFF), width = 32.dp, height = 4.dp) }
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
-            content = content
-        )
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollFactory provides null) {
+            Column(
+                modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+                content = content
+            )
+        }
     }
 }
 
