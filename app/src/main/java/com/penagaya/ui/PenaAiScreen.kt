@@ -127,6 +127,23 @@ import kotlinx.coroutines.launch
 
 internal val PenaGreen = Color(0xFF06706C) // hijau toska logo Pena AI
 
+/** Merah gelembung "AI" pada logo Pena AI; di latar gelap dicerahkan seperti logonya. */
+internal fun penaRed(isDark: Boolean) = if (isDark) Color(0xFFFF7373) else Color(0xFFC02222)
+
+/** Teks dengan setiap "AI" pada "Pena AI" diberi warna merah logo. Teks lain tidak berubah. */
+fun penaAiText(text: String, isDark: Boolean): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        var i = 0
+        Regex("Pena AI").findAll(text).forEach { m ->
+            append(text.substring(i, m.range.first + 5))
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = penaRed(isDark)))
+            append("AI")
+            pop()
+            i = m.range.last + 1
+        }
+        append(text.substring(i))
+    }
+
 /** Hijau untuk teks dan ikon: lebih terang di tema gelap agar tetap terbaca. */
 internal fun penaAccent(isDarkTheme: Boolean) = if (isDarkTheme) Color(0xFF5EC9C1) else PenaGreen
 /** Latar lembut untuk elemen di atas latar utama (kotak ketik, balon pertanyaan, baris sumber). */
@@ -427,7 +444,7 @@ fun PenaAiScreen(
                     PenaLogo(Modifier.size(22.dp), bright = isDarkTheme)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text("Pena AI", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = textColor, maxLines = 1)
+                Text(penaAiText("Pena AI", isDarkTheme), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = textColor, maxLines = 1)
             }
             if (messages.isNotEmpty()) IconButton(onClick = { newChat() }, modifier = Modifier.size(48.dp).align(Alignment.CenterEnd)) {
                 Icon(Icons.Outlined.AddComment, contentDescription = "Obrolan baru", tint = textColor, modifier = Modifier.size(23.dp))
@@ -591,7 +608,7 @@ fun PenaAiScreen(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 168.dp),
-                placeholder = { Text("Tanya Pena AI…", fontSize = 16.sp, color = subColor) },
+                placeholder = { Text(penaAiText("Tanya Pena AI…", isDarkTheme), fontSize = 16.sp, color = subColor) },
                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, fontSize = 16.sp, lineHeight = 23.sp),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
@@ -990,7 +1007,7 @@ private fun KeySetupCard(
             if (!compact) {
                 PenaLogo(Modifier.size(52.dp), bright = isDarkTheme)
                 Spacer(Modifier.height(14.dp))
-                Text("Aktifkan Pena AI", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = textColor)
+                Text(penaAiText("Aktifkan Pena AI", isDarkTheme), fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = textColor)
                 Spacer(Modifier.height(6.dp))
                 Text("Cukup isi satu kunci untuk mulai. Paling mudah: Gemini, gratis dengan akun Google.", fontSize = 15.sp, color = subColor, lineHeight = 22.sp)
                 Spacer(Modifier.height(18.dp))
@@ -1198,14 +1215,15 @@ private fun KeyRow(
                             color = penaAccent(isDarkTheme), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
                         )
                     }
-                    Text(
-                        when (provider) {
+                    val keyHint = when (provider) {
                             PenaAi.Provider.GEMINI -> "Pilih akun → ketuk Create API key → Salin. Kembali ke sini, kunci ditempel otomatis."
                             PenaAi.Provider.CLAUDE -> "Ketuk Create Key → beri nama → Salin. Kembali ke sini, kunci ditempel otomatis."
                             PenaAi.Provider.SANDBASE -> "Masuk → ketuk New key → Salin. Kembali ke sini, kunci ditempel otomatis. Yang dipakai DeepSeek versi gratis dulu, lalu versi berbayar dari saldo Anda bila yang gratis sedang penuh."
                             PenaAi.Provider.OPENAI -> "Ketuk Create new secret key → Salin. Kembali ke sini, kunci ditempel otomatis."
-                            PenaAi.Provider.MNEMONIC -> "Kunci didapat dari bot Telegram Mnemonic Router (menu Claim Free Key atau Key Saya). Buka berkas .txt dari bot, salin kuncinya, lalu tempel di sini. Satu jawaban Pena AI memakai beberapa request."
-                        },
+                            PenaAi.Provider.MNEMONIC -> ""
+                        }
+                    if (keyHint.isNotEmpty()) Text(
+                        keyHint,
                         fontSize = 11.sp, color = subColor, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1466,7 +1484,7 @@ internal fun SourcesCard(
                     ) { Icon(Icons.Default.MenuBook, null, tint = penaAccent(isDarkTheme), modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Sumber yang dibaca Pena AI", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = textColor)
+                        Text(penaAiText("Sumber yang dibaca Pena AI", isDarkTheme), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = textColor)
                         Text("$summary · ketuk untuk membuka", fontSize = 12.sp, color = subColor)
                     }
                     IconButton(onClick = { expanded = false }) { Icon(Icons.Default.Close, "Tutup", tint = subColor) }
@@ -1782,7 +1800,7 @@ private fun PenaDrawer(
             ) {
                 PenaLogo(Modifier.size(28.dp), bright = isDarkTheme)
                 Spacer(Modifier.width(10.dp))
-                Text("Pena AI", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                Text(penaAiText("Pena AI", isDarkTheme), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = textColor)
             }
             DrawerRow(Icons.Outlined.AddComment, "Obrolan baru", accent, background = accent.copy(alpha = 0.12f), bold = true, onClick = onNew)
             if (all.size > 3) {

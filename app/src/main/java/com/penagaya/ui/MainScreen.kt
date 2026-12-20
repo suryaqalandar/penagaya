@@ -5395,7 +5395,8 @@ private fun ModernFeatureGridItem(
             fontWeight = FontWeight.SemiBold,
             color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF334155),
             textAlign = TextAlign.Center,
-            minScale = 0.55f
+            minScale = 0.55f,
+            annotated = if (title.contains("Pena AI")) penaAiText(title, isDarkTheme) else null
         )
     }
 }
@@ -5647,7 +5648,7 @@ private fun InfoFeatureItem(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = title,
+                    text = penaAiText(title, isDarkTheme),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
@@ -8249,7 +8250,7 @@ fun NoteFullScreenInterface(
                                                     else Icon(Icons.Default.AutoAwesome, contentDescription = "Gemini", tint = accent, modifier = Modifier.size(30.dp))
                                                 }
                                                 Spacer(Modifier.height(4.dp))
-                                                Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                Text(penaAiText(label, isDarkTheme), fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                     color = if (selected) accent else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)))
                                             }
                                         }

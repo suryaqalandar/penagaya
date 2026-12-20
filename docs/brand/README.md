@@ -3,7 +3,7 @@
 | Berkas | Isi |
 | --- | --- |
 | `penagaya-logo.png` | Logo Penagaya, latar transparan, warna hijau `#027F75` |
-| `pena-ai-logo.png` | Logo Pena AI (logo Penagaya dengan tulisan "AI" di tengah), latar transparan |
+| `pena-ai-logo.png` | Logo Pena AI (pena hijau dengan gelembung merah bertulisan "AI"), latar transparan |
 | `../icon.png` | Ikon aplikasi (logo di atas kotak putih bersudut bulat), dipakai di README |
 
 Ikon aplikasi Android dibuat dari logo ini: `mipmap-*/ic_launcher*` (ikon biasa, bulat, adaptif, dan bertema),

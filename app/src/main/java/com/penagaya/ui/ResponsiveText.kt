@@ -36,12 +36,14 @@ fun AutoSizeText(
     textAlign: TextAlign? = null,
     letterSpacing: TextUnit = TextUnit.Unspecified,
     style: TextStyle = LocalTextStyle.current,
-    minScale: Float = 0.6f
+    minScale: Float = 0.6f,
+    /** Bila diisi, teks berwarna ini yang digambar (mis. "AI" merah pada "Pena AI"). */
+    annotated: androidx.compose.ui.text.AnnotatedString? = null
 ) {
     var scale by remember(text, fontSize) { mutableStateOf(1f) }
     var ready by remember(text, fontSize) { mutableStateOf(false) }
     Text(
-        text = text,
+        text = annotated ?: androidx.compose.ui.text.AnnotatedString(text),
         modifier = modifier.drawWithContent { if (ready) drawContent() },
         fontSize = fontSize * scale,
         color = color,
