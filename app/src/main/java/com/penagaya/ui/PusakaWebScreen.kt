@@ -955,6 +955,15 @@ fun PusakaWebScreen(
     }
 
     val screenBg = Pc.bg(isDarkTheme)
+    // Ciluk Ba follows the portal's light/dark presentation; no location or session logic here.
+    val cilukSurface = if (isDarkTheme) Color(0xFF1C2026) else Color.White
+    val cilukSubtle = if (isDarkTheme) Color(0xFF252A31) else Color(0xFFF5F6F8)
+    val cilukText = if (isDarkTheme) Color(0xFFF1F3F5) else Color(0xFF20242B)
+    val cilukMuted = if (isDarkTheme) Color(0xFFAAB2BE) else Color(0xFF626A76)
+    val cilukBorder = if (isDarkTheme) Color(0xFF3B414A) else Color(0xFFE1E4E8)
+    val cilukAccent = if (isDarkTheme) Color(0xFF80B7F2) else Color(0xFF2465AC)
+    val cilukAction = Color(0xFF2465AC)
+    val cilukError = if (isDarkTheme) Color(0xFFFF9A9A) else Color(0xFFB3261E)
 
     Column(
         modifier = Modifier.fillMaxSize().background(screenBg)
@@ -1031,56 +1040,21 @@ fun PusakaWebScreen(
                 }
             }
             PortalMenuDivider(isDarkTheme)
-            // Pengaturan khusus: biarkan perilaku, kondisi akses, dan callback lama tetap utuh.
             if (isAdvancedSettingsUnlocked) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.6.dp)
-                        .background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Sakelar Fitur Hantu (Warna Biru Safir & Slate)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (isGhostActive) Color(0xFF2563EB).copy(alpha = 0.25f)
-                                else (if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9))
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_cilukba),
-                            contentDescription = "Ciluk Ba",
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(9.dp))
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_cilukba),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ciluk Ba",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                        )
-                        Text(
-                            text = if (isGhostActive) "● Pemberitahuan: Ciluk Ba Aktif" else "○ Pemberitahuan: Ciluk Ba Nonaktif",
-                            fontSize = 10.5.sp,
-                            fontWeight = if (isGhostActive) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isGhostActive) {
-                                if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                            } else {
-                                if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                            }
-                        )
+                        Text("Ciluk Ba", fontSize = 14.sp, color = cilukText)
+                        Text(if (isGhostActive) "Aktif" else "Nonaktif", fontSize = 12.sp, color = cilukMuted)
                     }
                     Switch(
                         checked = isGhostActive,
@@ -1097,149 +1071,30 @@ fun PusakaWebScreen(
                         },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF2563EB),
-                            uncheckedThumbColor = Color(0xFF94A3B8),
-                            uncheckedTrackColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFE2E8F0)
-                        ),
-                        modifier = Modifier.height(24.dp)
+                            checkedTrackColor = cilukAction,
+                            uncheckedThumbColor = cilukMuted,
+                            uncheckedTrackColor = cilukSubtle,
+                            uncheckedBorderColor = cilukBorder
+                        )
                     )
                 }
-            }
-            if (isAdvancedSettingsUnlocked) {
-                // Item: Pengaturan Ciluk Ba
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF2563EB).copy(alpha = if (isDarkTheme) 0.2f else 0.12f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_cilukba),
-                                    contentDescription = "Pengaturan Ciluk Ba",
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    "Pengaturan Ciluk Ba",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                )
-                                Text(
-                                    if (isGhostActive) "Aktif: $ghostLabel" else "Konfigurasi & Preferensi",
-                                    fontSize = 11.sp,
-                                    color = if (isGhostActive) {
-                                        if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                    } else {
-                                        if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        showMenu = false
-                        showGhostSettingsDialog = true
-                    }
-                )
-
-                // Item: Kunci Pengaturan Lanjutan
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFEF4444).copy(alpha = if (isDarkTheme) 0.15f else 0.12f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    "Kunci Pengaturan Lanjutan",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
-                                )
-                                Text(
-                                    "Sembunyikan kembali fitur Ciluk Ba",
-                                    fontSize = 11.sp,
-                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        showMenu = false
-                        isAdvancedSettingsUnlocked = false
-                        prefs.edit().putBoolean("advanced_settings_unlocked", false).apply()
-                        Toast.makeText(context, "Fitur Ciluk Ba disembunyikan", Toast.LENGTH_SHORT).show()
-                    }
-                )
+                PortalMenuRow(Icons.Default.Tune, "Pengaturan Ciluk Ba", isDarkTheme) {
+                    showMenu = false
+                    showGhostSettingsDialog = true
+                }
+                PortalMenuRow(Icons.Default.Lock, "Kunci pengaturan", isDarkTheme) {
+                    showMenu = false
+                    isAdvancedSettingsUnlocked = false
+                    prefs.edit().putBoolean("advanced_settings_unlocked", false).apply()
+                    Toast.makeText(context, "Fitur Ciluk Ba disembunyikan", Toast.LENGTH_SHORT).show()
+                }
             } else {
-                // Item: Pengaturan Lanjutan (Memerlukan sandi sambalterasi)
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = null,
-                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    "Pengaturan Lanjutan",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                )
-                                Text(
-                                    "Konfigurasi lanjutan & preferensi sistem",
-                                    fontSize = 11.sp,
-                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                )
-                            }
-                        }
-                    },
-                    trailingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    },
-                    onClick = {
-                        showMenu = false
-                        passwordInput = ""
-                        passwordError = false
-                        showPasswordDialog = true
-                    }
-                )
+                PortalMenuRow(Icons.Default.Lock, "Pengaturan lanjutan", isDarkTheme) {
+                    showMenu = false
+                    passwordInput = ""
+                    passwordError = false
+                    showPasswordDialog = true
+                }
             }
             PortalMenuDivider(isDarkTheme)
             PortalMenuRow(Icons.Outlined.DeleteOutline, "Hapus cache", isDarkTheme, destructive = true) {
@@ -1603,7 +1458,7 @@ fun PusakaWebScreen(
         )
     }
 
-    // ── DIALOG 1: SANDI PENGATURAN LANJUTAN (WARNA SLATE GELAP PREMIUM) ──
+    // Dialog akses lanjutan
     if (showPasswordDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -1611,75 +1466,47 @@ fun PusakaWebScreen(
                 passwordInput = ""
                 passwordError = false
             },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = Color(0xFF0F172A),
-            tonalElevation = 6.dp,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = cilukSurface,
+            tonalElevation = 0.dp,
             title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF2563EB).copy(alpha = 0.2f),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Lock,
-                                contentDescription = null,
-                                tint = Color(0xFF38BDF8),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            "Pengaturan Lanjutan",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 17.sp,
-                            color = Color(0xFFF8FAFC)
-                        )
-                        Text(
-                            "Masukkan sandi untuk membuka fitur",
-                            fontSize = 11.sp,
-                            color = Color(0xFF94A3B8)
-                        )
-                    }
-                }
+                Text("Pengaturan lanjutan", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = cilukText)
             },
             text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Masukkan kata sandi untuk membuka pengaturan.", fontSize = 14.sp, color = cilukMuted)
                     OutlinedTextField(
                         value = passwordInput,
                         onValueChange = {
                             passwordInput = it
                             passwordError = false
                         },
-                        label = { Text("Kata Sandi", color = Color(0xFF94A3B8)) },
+                        label = { Text("Kata Sandi", color = cilukMuted) },
                         singleLine = true,
                         visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         isError = passwordError,
                         supportingText = {
                             if (passwordError) {
-                                Text("Kata sandi salah! Akses ditolak.", color = Color(0xFFF87171), fontSize = 11.sp)
+                                Text("Kata sandi salah! Akses ditolak.", color = cilukError, fontSize = 12.sp)
                             }
                         },
                         trailingIcon = {
                             IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                                 Icon(
                                     imageVector = if (isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = null,
-                                    tint = Color(0xFF94A3B8),
+                                    contentDescription = if (isPasswordVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
+                                    tint = cilukMuted,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF38BDF8),
-                            unfocusedBorderColor = Color(0xFF334155),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            errorBorderColor = Color(0xFFEF4444)
+                            focusedBorderColor = cilukAccent,
+                            unfocusedBorderColor = cilukBorder,
+                            focusedTextColor = cilukText,
+                            unfocusedTextColor = cilukText,
+                            errorBorderColor = cilukError
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1700,7 +1527,7 @@ fun PusakaWebScreen(
                             passwordError = true
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB), contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = cilukAction, contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Buka Akses")
@@ -1712,42 +1539,21 @@ fun PusakaWebScreen(
                     passwordInput = ""
                     passwordError = false
                 }) {
-                    Text("Batal", color = Color(0xFF94A3B8))
+                    Text("Batal", color = cilukMuted)
                 }
             }
         )
     }
 
-    // ── DIALOG 2: PENGATURAN FITUR HANTU (WARNA SLATE GELAP ELEGAN, TANPA HIJAU, TANPA KATA TITIK UTAMA) ──
+    // Dialog pengaturan Ciluk Ba
     if (showGhostSettingsDialog) {
         AlertDialog(
             onDismissRequest = { showGhostSettingsDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = Color(0xFF0F172A),
-            tonalElevation = 6.dp,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = cilukSurface,
+            tonalElevation = 0.dp,
             title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF2563EB).copy(alpha = 0.25f),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_cilukba),
-                                contentDescription = "Ciluk Ba",
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        "Pengaturan Ciluk Ba",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp,
-                        color = Color(0xFFF8FAFC)
-                    )
-                }
+                Text("Pengaturan Ciluk Ba", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = cilukText)
             },
             text = {
                 Column(
@@ -1761,8 +1567,8 @@ fun PusakaWebScreen(
                     Surface(
                         onClick = { showInteractiveMapDialog = true },
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1E293B),
-                        border = BorderStroke(1.dp, Color(0xFF3B82F6).copy(alpha = 0.5f)),
+                        color = cilukSubtle,
+                        border = BorderStroke(1.dp, cilukAccent.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1773,7 +1579,7 @@ fun PusakaWebScreen(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF2563EB)),
+                                    .background(cilukAction),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -1785,33 +1591,33 @@ fun PusakaWebScreen(
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                "Buka Peta Penyelaras (Interaktif)",
+                                "Buka peta interaktif",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFF8FAFC),
+                                color = cilukText,
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
                                 imageVector = Icons.Default.OpenInNew,
                                 contentDescription = null,
-                                tint = Color(0xFF38BDF8),
+                                tint = cilukAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
 
-                    // Field Label Profil
+                    // Field Nama profil
                     OutlinedTextField(
                         value = ghostTempLabel,
                         onValueChange = { ghostTempLabel = it },
-                        label = { Text("Label Profil", color = Color(0xFF94A3B8)) },
-                        placeholder = { Text("Nama profil (misal: Kantor KUA, Rumah, dll.)", color = Color(0xFF64748B), fontSize = 12.sp) },
+                        label = { Text("Nama profil", color = cilukMuted) },
+                        placeholder = { Text("Nama profil (misal: Kantor KUA, Rumah, dll.)", color = cilukMuted, fontSize = 12.sp) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF38BDF8),
-                            unfocusedBorderColor = Color(0xFF334155),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = cilukAccent,
+                            unfocusedBorderColor = cilukBorder,
+                            focusedTextColor = cilukText,
+                            unfocusedTextColor = cilukText
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1825,14 +1631,14 @@ fun PusakaWebScreen(
                         OutlinedTextField(
                             value = ghostTempLat,
                             onValueChange = { ghostTempLat = it },
-                            label = { Text("Lintang (Lat)", color = Color(0xFF94A3B8)) },
+                            label = { Text("Lintang", color = cilukMuted) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF38BDF8),
-                                unfocusedBorderColor = Color(0xFF334155),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                focusedBorderColor = cilukAccent,
+                                unfocusedBorderColor = cilukBorder,
+                                focusedTextColor = cilukText,
+                                unfocusedTextColor = cilukText
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
@@ -1841,14 +1647,14 @@ fun PusakaWebScreen(
                         OutlinedTextField(
                             value = ghostTempLng,
                             onValueChange = { ghostTempLng = it },
-                            label = { Text("Bujur (Lng)", color = Color(0xFF94A3B8)) },
+                            label = { Text("Bujur", color = cilukMuted) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF38BDF8),
-                                unfocusedBorderColor = Color(0xFF334155),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                focusedBorderColor = cilukAccent,
+                                unfocusedBorderColor = cilukBorder,
+                                focusedTextColor = cilukText,
+                                unfocusedTextColor = cilukText
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
@@ -1859,14 +1665,14 @@ fun PusakaWebScreen(
                     OutlinedTextField(
                         value = ghostTempAcc,
                         onValueChange = { ghostTempAcc = it },
-                        label = { Text("Akurasi (Meter)", color = Color(0xFF94A3B8)) },
+                        label = { Text("Akurasi (m)", color = cilukMuted) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF38BDF8),
-                            unfocusedBorderColor = Color(0xFF334155),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = cilukAccent,
+                            unfocusedBorderColor = cilukBorder,
+                            focusedTextColor = cilukText,
+                            unfocusedTextColor = cilukText
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1879,10 +1685,10 @@ fun PusakaWebScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            "Daftar Profil Tersimpan",
+                            "Profil tersimpan",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFE2E8F0)
+                            color = cilukText
                         )
 
                         TextButton(
@@ -1907,9 +1713,9 @@ fun PusakaWebScreen(
                                 Toast.makeText(context, "Profil '$labelToSave' berhasil disimpan!", Toast.LENGTH_SHORT).show()
                             }
                         ) {
-                            Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.Star, contentDescription = null, tint = cilukAccent, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Simpan ke Profil", fontSize = 11.sp, color = Color(0xFFF59E0B), fontWeight = FontWeight.SemiBold)
+                            Text("Simpan profil", fontSize = 12.sp, color = cilukAccent, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -1917,8 +1723,8 @@ fun PusakaWebScreen(
                     if (favoritesList.isEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF1E293B).copy(alpha = 0.6f),
-                            border = BorderStroke(1.dp, Color(0xFF334155).copy(alpha = 0.8f)),
+                            color = cilukSubtle,
+                            border = BorderStroke(1.dp, cilukBorder.copy(alpha = 0.8f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -1928,31 +1734,16 @@ fun PusakaWebScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFF0284C7).copy(alpha = 0.2f),
-                                    border = BorderStroke(0.8.dp, Color(0xFF38BDF8).copy(alpha = 0.4f)),
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Place,
-                                            contentDescription = null,
-                                            tint = Color(0xFF38BDF8),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
                                 Text(
-                                    "Belum Ada Profil Tersimpan",
+                                    "Belum ada profil tersimpan",
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.5.sp,
-                                    color = Color(0xFFF1F5F9)
+                                    color = cilukText
                                 )
                                 Text(
-                                    "Buka peta interaktif di atas untuk menitik lokasi sendiri, lalu klik 'Simpan ke Profil'.",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF94A3B8),
+                                    "Simpan profil untuk digunakan kembali.",
+                                    fontSize = 12.sp,
+                                    color = cilukMuted,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -1965,8 +1756,8 @@ fun PusakaWebScreen(
                             favoritesList.forEach { fav ->
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFF1E293B),
-                                    border = BorderStroke(0.8.dp, if (ghostTempLat == fav.lat && ghostTempLng == fav.lng) Color(0xFF38BDF8) else Color(0xFF334155)),
+                                    color = cilukSubtle,
+                                    border = BorderStroke(0.8.dp, if (ghostTempLat == fav.lat && ghostTempLng == fav.lng) cilukAccent else cilukBorder),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -1978,7 +1769,7 @@ fun PusakaWebScreen(
                                         Icon(
                                             Icons.Default.Star,
                                             contentDescription = null,
-                                            tint = if (ghostTempLat == fav.lat && ghostTempLng == fav.lng) Color(0xFFF59E0B) else Color(0xFF64748B),
+                                            tint = if (ghostTempLat == fav.lat && ghostTempLng == fav.lng) cilukAccent else cilukMuted,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -1987,12 +1778,12 @@ fun PusakaWebScreen(
                                                 fav.name,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 12.sp,
-                                                color = Color(0xFFF8FAFC)
+                                                color = cilukText
                                             )
                                             Text(
                                                 "${fav.lat}, ${fav.lng} (±${fav.acc}m)",
-                                                fontSize = 10.sp,
-                                                color = Color(0xFF94A3B8)
+                                                fontSize = 12.sp,
+                                                color = cilukMuted
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -2006,13 +1797,13 @@ fun PusakaWebScreen(
                                                 Toast.makeText(context, "Memilih: ${fav.name}", Toast.LENGTH_SHORT).show()
                                             },
                                             shape = RoundedCornerShape(6.dp),
-                                            color = Color(0xFF2563EB).copy(alpha = 0.25f)
+                                            color = cilukAccent.copy(alpha = 0.10f)
                                         ) {
                                             Text(
                                                 "Pakai",
-                                                fontSize = 10.5.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFF38BDF8),
+                                                color = cilukAccent,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
@@ -2023,12 +1814,12 @@ fun PusakaWebScreen(
                                                 saveFavorites(updated)
                                                 Toast.makeText(context, "Profil '${fav.name}' dihapus", Toast.LENGTH_SHORT).show()
                                             },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Delete,
                                                 contentDescription = "Hapus",
-                                                tint = Color(0xFF64748B),
+                                                tint = cilukMuted,
                                                 modifier = Modifier.size(15.dp)
                                             )
                                         }
@@ -2065,7 +1856,7 @@ fun PusakaWebScreen(
                         syncSystemLocation()
                         Toast.makeText(context, "Ciluk Ba Diterapkan: $labelToApply", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB), contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = cilukAction, contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Simpan & Terapkan")
@@ -2073,7 +1864,7 @@ fun PusakaWebScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showGhostSettingsDialog = false }) {
-                    Text("Tutup", color = Color(0xFF94A3B8))
+                    Text("Tutup", color = cilukMuted)
                 }
             }
         )
@@ -2233,54 +2024,11 @@ fun PusakaWebScreen(
 
         AlertDialog(
             onDismissRequest = { showInteractiveMapDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = Color(0xFF0F172A),
-            tonalElevation = 6.dp,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = cilukSurface,
+            tonalElevation = 0.dp,
             title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF0284C7).copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.4f)),
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Place,
-                                    contentDescription = null,
-                                    tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            "Pilih Koordinat Presisi",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp,
-                            color = Color(0xFFF8FAFC)
-                        )
-                    }
-                    IconButton(
-                        onClick = { showInteractiveMapDialog = false },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Tutup",
-                            tint = Color(0xFF94A3B8),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                Text("Pilih koordinat", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = cilukText)
             },
             text = {
                 Column(
@@ -2292,8 +2040,8 @@ fun PusakaWebScreen(
                     // 1. HUD Card: Koordinat Terpilih & Salin
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1E293B),
-                        border = BorderStroke(1.dp, Color(0xFF334155)),
+                        color = cilukSubtle,
+                        border = BorderStroke(1.dp, cilukBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -2311,32 +2059,32 @@ fun PusakaWebScreen(
                                 // Latitude Chip
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFF0369A1).copy(alpha = 0.25f),
-                                    border = BorderStroke(0.6.dp, Color(0xFF0284C7).copy(alpha = 0.6f))
+                                    color = cilukAccent.copy(alpha = 0.10f),
+                                    border = BorderStroke(0.6.dp, cilukAccent.copy(alpha = 0.6f))
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("LAT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF38BDF8))
+                                        Text("LAT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = cilukAccent)
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(latStr, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF1F5F9))
+                                        Text(latStr, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = cilukText)
                                     }
                                 }
 
                                 // Longitude Chip
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFF0369A1).copy(alpha = 0.25f),
-                                    border = BorderStroke(0.6.dp, Color(0xFF0284C7).copy(alpha = 0.6f))
+                                    color = cilukAccent.copy(alpha = 0.10f),
+                                    border = BorderStroke(0.6.dp, cilukAccent.copy(alpha = 0.6f))
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("LNG", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF38BDF8))
+                                        Text("LNG", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = cilukAccent)
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(lngStr, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF1F5F9))
+                                        Text(lngStr, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = cilukText)
                                     }
                                 }
                             }
@@ -2350,14 +2098,14 @@ fun PusakaWebScreen(
                                     Toast.makeText(context, "Koordinat disalin: $latStr, $lngStr", Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFF334155).copy(alpha = 0.6f),
-                                modifier = Modifier.size(30.dp)
+                                color = cilukBorder.copy(alpha = 0.6f),
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.ContentCopy,
                                         contentDescription = "Salin Koordinat",
-                                        tint = Color(0xFF38BDF8),
+                                        tint = cilukAccent,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -2368,8 +2116,8 @@ fun PusakaWebScreen(
                     // 2. Kotak Pencarian Alamat Terintegrasi & Rapi
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1E293B),
-                        border = BorderStroke(1.dp, if (locationQuery.isNotEmpty()) Color(0xFF38BDF8).copy(alpha = 0.5f) else Color(0xFF334155)),
+                        color = cilukSubtle,
+                        border = BorderStroke(1.dp, if (locationQuery.isNotEmpty()) cilukAccent.copy(alpha = 0.5f) else cilukBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -2381,7 +2129,7 @@ fun PusakaWebScreen(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Cari",
-                                tint = if (isSearchingLocation) Color(0xFF38BDF8) else Color(0xFF94A3B8),
+                                tint = if (isSearchingLocation) cilukAccent else cilukMuted,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -2398,16 +2146,16 @@ fun PusakaWebScreen(
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
                                 placeholder = {
-                                    Text("Cari tempat, koordinat, atau link Maps", color = Color(0xFF64748B), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Cari tempat, koordinat, atau link Maps", color = cilukMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 },
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = { performSearch() }),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = Color.Transparent,
                                     unfocusedBorderColor = Color.Transparent,
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    cursorColor = Color(0xFF38BDF8),
+                                    focusedTextColor = cilukText,
+                                    unfocusedTextColor = cilukText,
+                                    cursorColor = cilukAccent,
                                     focusedContainerColor = Color.Transparent,
                                     unfocusedContainerColor = Color.Transparent
                                 )
@@ -2420,12 +2168,12 @@ fun PusakaWebScreen(
                                         locationQuery = ""
                                         locationResults = emptyList()
                                     },
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Clear,
                                         contentDescription = "Hapus",
-                                        tint = Color(0xFF94A3B8),
+                                        tint = cilukMuted,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -2435,8 +2183,8 @@ fun PusakaWebScreen(
                                 enabled = locationQuery.isNotBlank(),
                                 onClick = { performSearch() },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF2563EB),
-                                    disabledContainerColor = Color(0xFF334155).copy(alpha = 0.5f)
+                                    containerColor = cilukAction,
+                                    disabledContainerColor = cilukBorder.copy(alpha = 0.5f)
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -2455,8 +2203,8 @@ fun PusakaWebScreen(
                     if (locationResults.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF1E293B),
-                            border = BorderStroke(1.2.dp, Color(0xFF0284C7).copy(alpha = 0.6f)),
+                            color = cilukSubtle,
+                            border = BorderStroke(1.2.dp, cilukAccent.copy(alpha = 0.6f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 290.dp)
@@ -2477,16 +2225,16 @@ fun PusakaWebScreen(
                                         "Pilih Hasil Lokasi (${locationResults.size} ditemukan):",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF38BDF8)
+                                        color = cilukAccent
                                     )
                                     IconButton(
                                         onClick = { locationResults = emptyList() },
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Tutup Hasil",
-                                            tint = Color(0xFF94A3B8),
+                                            tint = cilukMuted,
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
@@ -2495,24 +2243,14 @@ fun PusakaWebScreen(
                                 locationResults.forEachIndexed { index, place ->
                                     if (index > 0) {
                                         HorizontalDivider(
-                                            color = Color(0xFF334155).copy(alpha = 0.6f),
+                                            color = cilukBorder.copy(alpha = 0.6f),
                                             thickness = 0.7.dp,
                                             modifier = Modifier.padding(horizontal = 6.dp)
                                         )
                                     }
 
-                                    val (catBgColor, catTextColor) = when (place.category) {
-                                        "KUA / Instansi" -> Color(0xFF059669).copy(alpha = 0.25f) to Color(0xFF34D399)
-                                        "Kantor Kemenag" -> Color(0xFF0D9488).copy(alpha = 0.25f) to Color(0xFF2DD4BF)
-                                        "Kantor / Instansi" -> Color(0xFF2563EB).copy(alpha = 0.25f) to Color(0xFF60A5FA)
-                                        "Tempat Ibadah" -> Color(0xFFD97706).copy(alpha = 0.25f) to Color(0xFFFBBF24)
-                                        "Pendidikan" -> Color(0xFF7C3AED).copy(alpha = 0.25f) to Color(0xFFA78BFA)
-                                        "Kesehatan" -> Color(0xFFE11D48).copy(alpha = 0.25f) to Color(0xFFFB7185)
-                                        "Alamat Jalan" -> Color(0xFF0284C7).copy(alpha = 0.25f) to Color(0xFF38BDF8)
-                                        "Kelurahan / Desa" -> Color(0xFF475569).copy(alpha = 0.35f) to Color(0xFFCBD5E1)
-                                        "Kecamatan" -> Color(0xFF334155).copy(alpha = 0.5f) to Color(0xFF94A3B8)
-                                        else -> Color(0xFF334155).copy(alpha = 0.35f) to Color(0xFF94A3B8)
-                                    }
+                                    val catBgColor = cilukSubtle
+                                    val catTextColor = cilukMuted
 
                                     Surface(
                                         onClick = { applyPlace(place) },
@@ -2568,7 +2306,7 @@ fun PusakaWebScreen(
                                                         if (place.source.isNotBlank() || distLabel != null) {
                                                             Text(
                                                                 text = listOfNotNull(place.source.ifBlank { null }, distLabel).joinToString(" • ", prefix = "• "),
-                                                                color = Color(0xFF64748B),
+                                                                color = cilukMuted,
                                                                 fontSize = 9.5.sp,
                                                                 fontWeight = FontWeight.Medium
                                                             )
@@ -2580,7 +2318,7 @@ fun PusakaWebScreen(
                                                 // Nama Tempat Spesifik (Title)
                                                 Text(
                                                     place.title,
-                                                    color = Color.White,
+                                                    color = cilukText,
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontSize = 13.sp,
                                                     maxLines = 2,
@@ -2592,7 +2330,7 @@ fun PusakaWebScreen(
                                                     Spacer(modifier = Modifier.height(2.dp))
                                                     Text(
                                                         place.roadAddress,
-                                                        color = Color(0xFFE2E8F0),
+                                                        color = cilukText,
                                                         fontSize = 11.5.sp,
                                                         fontWeight = FontWeight.Medium,
                                                         maxLines = 1,
@@ -2605,8 +2343,8 @@ fun PusakaWebScreen(
                                                     Spacer(modifier = Modifier.height(2.dp))
                                                     Text(
                                                         place.subtitle,
-                                                        color = Color(0xFF94A3B8),
-                                                        fontSize = 11.sp,
+                                                        color = cilukMuted,
+                                                        fontSize = 12.sp,
                                                         maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -2620,7 +2358,7 @@ fun PusakaWebScreen(
                     }
 
                     // 4. Area Peta Interaktif dengan Petunjuk & Floating Button GPS
-                    val mapHtml = remember(pickedLat, pickedLng, leafletCss, leafletJs) {
+                    val mapHtml = remember(pickedLat, pickedLng, leafletCss, leafletJs, isDarkTheme) {
                         buildString {
                             append("<!DOCTYPE html><html><head><meta charset='utf-8'/>")
                             append("<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'/>")
@@ -2632,7 +2370,7 @@ fun PusakaWebScreen(
                                     height: 100%;
                                     margin: 0;
                                     padding: 0;
-                                    background: #0f172a;
+                                    background: ${if (isDarkTheme) "#1C2026" else "#F5F6F8"};
                                     overflow: hidden;
                                     -webkit-user-select: none;
                                     user-select: none;
@@ -2641,7 +2379,7 @@ fun PusakaWebScreen(
                                     width: 100%;
                                     height: 100%;
                                     min-height: 250px;
-                                    background: #0f172a;
+                                    background: ${if (isDarkTheme) "#1C2026" else "#F5F6F8"};
                                 }
                                 .leaflet-control-attribution { display: none !important; }
                                 .custom-pin {
@@ -2773,7 +2511,7 @@ fun PusakaWebScreen(
                             .fillMaxWidth()
                             .height(260.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .border(1.2.dp, Color(0xFF334155), RoundedCornerShape(16.dp))
+                            .border(1.2.dp, cilukBorder, RoundedCornerShape(16.dp))
                     ) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
@@ -2783,7 +2521,7 @@ fun PusakaWebScreen(
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT
                                     )
-                                    setBackgroundColor(android.graphics.Color.parseColor("#0F172A"))
+                                    setBackgroundColor(android.graphics.Color.parseColor(if (isDarkTheme) "#1C2026" else "#F5F6F8"))
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
                                     settings.databaseEnabled = true
@@ -2839,8 +2577,8 @@ fun PusakaWebScreen(
                         // Petunjuk Intuitif Melayang (Hint Overlay)
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = Color(0xFF0F172A).copy(alpha = 0.88f),
-                            border = BorderStroke(0.6.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
+                            color = cilukSurface.copy(alpha = 0.88f),
+                            border = BorderStroke(0.6.dp, cilukAccent.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .padding(top = 8.dp)
@@ -2852,15 +2590,15 @@ fun PusakaWebScreen(
                                 Icon(
                                     imageVector = Icons.Default.Info,
                                     contentDescription = null,
-                                    tint = Color(0xFF38BDF8),
+                                    tint = cilukAccent,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     "Ketuk peta atau geser pin untuk atur titik",
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFFE2E8F0)
+                                    color = cilukText
                                 )
                             }
                         }
@@ -2869,8 +2607,8 @@ fun PusakaWebScreen(
                         Surface(
                             onClick = { getCurrentLocation() },
                             shape = CircleShape,
-                            color = Color(0xFF0F172A).copy(alpha = 0.92f),
-                            border = BorderStroke(1.2.dp, Color(0xFF38BDF8)),
+                            color = cilukSurface.copy(alpha = 0.92f),
+                            border = BorderStroke(1.2.dp, cilukAccent),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(10.dp)
@@ -2880,7 +2618,7 @@ fun PusakaWebScreen(
                                 Icon(
                                     imageVector = Icons.Default.MyLocation,
                                     contentDescription = "Lokasi Saya",
-                                    tint = Color(0xFF38BDF8),
+                                    tint = cilukAccent,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -2933,7 +2671,7 @@ fun PusakaWebScreen(
                         showInteractiveMapDialog = false
                         Toast.makeText(context, "Koordinat diselaraskan ke: $newProfileLabel", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB), contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = cilukAction, contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
                 ) {
@@ -2969,8 +2707,8 @@ fun PusakaWebScreen(
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFF334155)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF38BDF8)),
+                        border = BorderStroke(1.dp, cilukBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cilukAccent),
                         contentPadding = PaddingValues(horizontal = 9.dp, vertical = 7.dp)
                     ) {
                         Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(13.dp))
@@ -2982,7 +2720,7 @@ fun PusakaWebScreen(
                         onClick = { showInteractiveMapDialog = false },
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Batal", color = Color(0xFF94A3B8), fontSize = 12.5.sp)
+                        Text("Batal", color = cilukMuted, fontSize = 12.5.sp)
                     }
                 }
             }
