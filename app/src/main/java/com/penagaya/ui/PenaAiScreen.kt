@@ -608,7 +608,7 @@ fun PenaAiScreen(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 168.dp),
-                placeholder = { Text(penaAiText("Tanya Pena AI…", isDarkTheme), fontSize = 16.sp, color = subColor) },
+                placeholder = { Text("Tanya Pena AI…", fontSize = 16.sp, color = subColor) },
                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, fontSize = 16.sp, lineHeight = 23.sp),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
@@ -630,7 +630,7 @@ fun PenaAiScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.size(40.dp).background(if (busy || ready) PenaGreen else if (isDarkTheme) Color(0xFF334155) else Color(0xFFD5DDDD), CircleShape),
+                    Modifier.size(40.dp).background(if (busy) penaRed(isDarkTheme) else if (ready) PenaGreen else if (isDarkTheme) Color(0xFF334155) else Color(0xFFD5DDDD), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
