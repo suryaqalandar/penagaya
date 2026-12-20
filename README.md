@@ -42,7 +42,7 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pe
 | 📷 | **Kamera GPS** | Tiga gaya bingkai foto: **Minimal Glass** (bawaan), **Editorial Clean**, dan **Compact Pro**, berisi jam, tanggal dan hari, alamat lengkap, koordinat, catatan, dan mini-map. Gaya terakhir yang dipilih diingat. Panel GPS menampilkan sinyal, akurasi, arah kompas, ketinggian, tanggal Hijriah, dan koordinat DD/DMS. |
 | 📅 | **Kalender 3-in-1** | Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
 | 🗒️ | **Catatan** | Editor layar penuh dengan Markdown, kartu berwarna, favorit, ekspor catatan, dan **Tanya AI** untuk menulis naskah: langsung oleh Pena AI, atau lewat aplikasi Gemini lalu ditempel kembali (kutipan Arabnya dicocokkan dengan kitab). |
-| ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail, dan artikel. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Claude, OpenAI). |
+| ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail, dan artikel. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Mnemonic Router, Claude, OpenAI). |
 | 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive; iklan diblokir di situs rujukan. |
 | ⏰ | **Pengingat** | Pengingat kegiatan dari kalender dan pengingat jam presensi Pusaka (hanya mengingatkan; presensi tetap dilakukan sendiri). |
 | 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, dan profil dalam format JSON. |
@@ -81,7 +81,7 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pe
 | Kamera & Lokasi | CameraX, ExifInterface, Play Services Location |
 | Ekspor Dokumen | iText PDF, Apache POI |
 | Jaringan | OkHttp |
-| AI | Gemini, SandBase, Claude, OpenAI (kunci API pengguna) |
+| AI | Gemini, SandBase, Mnemonic Router, Claude, OpenAI (kunci API pengguna) |
 | Huruf | Inter (antarmuka), Source Serif 4 (bacaan), Amiri (Arab) |
 | Peta | Leaflet (lokal) |
 | Serialisasi | Gson |

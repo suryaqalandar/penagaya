@@ -834,6 +834,7 @@ fun MainScreen(
                     "claudeApiKey" to penaKeys.claude.orEmpty(),
                     "openaiApiKey" to penaKeys.openai.orEmpty(),
                     "sandbaseApiKey" to penaKeys.sandbase.orEmpty(),
+                    "mnemonicApiKey" to penaKeys.mnemonic.orEmpty(),
                     "aiProviderOrder" to penaKeys.order.joinToString(",") { it.name },
                     // RT/RW Kamera GPS yang tersimpan per lokasi
                     "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" }

@@ -1111,6 +1111,7 @@ private fun KeyRow(
                         when {
                             !active && provider == PenaAi.Provider.GEMINI -> "Gratis, dengan batas harian per akun Google"
                             !active && provider == PenaAi.Provider.SANDBASE -> "Model DeepSeek, ada versi gratisnya"
+                            !active && provider == PenaAi.Provider.MNEMONIC -> "Model DeepSeek lewat perantara, ada kuota gratis"
                             !active -> "Berbayar, isi saldo di situsnya"
                             ready == saved.size -> "${saved.size} kunci · siap dipakai"
                             ready == 0 -> "${saved.size} kunci · sedang habis"
@@ -1174,8 +1175,9 @@ private fun KeyRow(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
-                    // Langsung ke laman pembuatan kunci; saat kembali ke aplikasi, kunci di papan klip ditempel otomatis
-                    OutlinedButton(
+                    // Langsung ke laman pembuatan kunci; saat kembali ke aplikasi, kunci di papan klip ditempel otomatis.
+                    // Penyedia tanpa laman kunci (Mnemonic Router, lewat bot Telegram) tidak diberi tombol ini.
+                    if (provider.keyUrl.isNotBlank()) OutlinedButton(
                         onClick = {
                             waitingForKey = true
                             runCatching {
@@ -1202,6 +1204,7 @@ private fun KeyRow(
                             PenaAi.Provider.CLAUDE -> "Ketuk Create Key → beri nama → Salin. Kembali ke sini, kunci ditempel otomatis."
                             PenaAi.Provider.SANDBASE -> "Masuk → ketuk New key → Salin. Kembali ke sini, kunci ditempel otomatis. Yang dipakai DeepSeek versi gratis dulu, lalu versi berbayar dari saldo Anda bila yang gratis sedang penuh."
                             PenaAi.Provider.OPENAI -> "Ketuk Create new secret key → Salin. Kembali ke sini, kunci ditempel otomatis."
+                            PenaAi.Provider.MNEMONIC -> "Kunci didapat dari bot Telegram Mnemonic Router (menu Claim Free Key atau Key Saya). Buka berkas .txt dari bot, salin kuncinya, lalu tempel di sini. Satu jawaban Pena AI memakai beberapa request."
                         },
                         fontSize = 11.sp, color = subColor, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                     )
@@ -1315,7 +1318,7 @@ private fun UsageStrip(provider: PenaAi.Provider, isDarkTheme: Boolean, textColo
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Text(
+            if (PenaAiUsage.usageUrl(provider).isNotBlank()) Text(
                 "Cek sisa ↗", fontSize = 12.sp, color = penaAccent(isDarkTheme), fontWeight = FontWeight.Medium, maxLines = 1,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))

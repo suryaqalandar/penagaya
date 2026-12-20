@@ -146,5 +146,7 @@ object PenaAiUsage {
         PenaAi.Provider.CLAUDE -> "https://console.anthropic.com/settings/billing"
         PenaAi.Provider.OPENAI -> "https://platform.openai.com/usage"
         PenaAi.Provider.SANDBASE -> "https://www.sandbase.ai/console/usage"
+        // Sisa kuota Mnemonic Router dilihat lewat bot Telegram-nya (menu Key Saya)
+        PenaAi.Provider.MNEMONIC -> ""
     }
 }

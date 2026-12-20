@@ -634,7 +634,9 @@ object PenaAi {
         CLAUDE("Claude", "https://platform.claude.com/keys/api-keys"),
         GEMINI("Gemini", "https://aistudio.google.com/apikey"),
         SANDBASE("SandBase", "https://www.sandbase.ai/console/keys"),
-        OPENAI("ChatGPT", "https://platform.openai.com/api-keys");
+        OPENAI("ChatGPT", "https://platform.openai.com/api-keys"),
+        /** Perantara pihak ketiga (format OpenAI); kuncinya didapat dari bot Telegram Mnemonic Router, jadi tanpa laman kunci. */
+        MNEMONIC("Mnemonic Router", "");
 
         /**
          * Laman pembuatan kunci. Untuk kunci Gemini tambahan, pengguna diminta memilih akun Google dulu
@@ -654,6 +656,7 @@ object PenaAi {
                 CLAUDE -> t.startsWith("sk-ant-")
                 SANDBASE -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !t.startsWith("sk-proj-")
                 OPENAI -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !Regex("sk-[0-9a-f]+").matches(t)
+                MNEMONIC -> t.startsWith("sk-") && !t.startsWith("sk-ant-") && !t.startsWith("sk-proj-")
             }
         }
     }
@@ -664,12 +667,13 @@ object PenaAi {
      */
     data class Keys(
         val claude: String? = null, val gemini: String? = null, val openai: String? = null, val sandbase: String? = null,
+        val mnemonic: String? = null,
         /** Urutan pakai pilihan pengguna; penyedia yang tidak disebut menyusul di belakang. */
         val order: List<Provider> = emptyList()
     ) {
         fun providers(): List<Provider> = (order + Provider.entries).distinct()
         fun list(p: Provider): List<String> = splitKeys(
-            when (p) { Provider.CLAUDE -> claude; Provider.GEMINI -> gemini; Provider.OPENAI -> openai; Provider.SANDBASE -> sandbase }
+            when (p) { Provider.CLAUDE -> claude; Provider.GEMINI -> gemini; Provider.OPENAI -> openai; Provider.SANDBASE -> sandbase; Provider.MNEMONIC -> mnemonic }
         )
         fun ordered(): List<Pair<Provider, String>> =
             providers().flatMap { p -> list(p).map { p to it } }
@@ -766,6 +770,7 @@ object PenaAi {
             Provider.CLAUDE -> streamClaude(context, key, history, system, finish)
             Provider.OPENAI -> streamOpenAi(context, key, history, system, finish)
             Provider.SANDBASE -> streamSandBase(context, key, history, system, finish, json)
+            Provider.MNEMONIC -> streamMnemonic(context, key, history, system, finish, json)
         }.catch { e ->
             // Catat status kuota agar tampil di bawah kolom kunci
             if (e is PenaAiException && e.usageState != null && (p != Provider.GEMINI || geminiExhausted(context, key))) PenaAiUsage.block(context, p, e.usageState, key = key)
@@ -915,6 +920,7 @@ object PenaAi {
             Provider.CLAUDE -> "https://api.anthropic.com/v1/models?limit=1" to mapOf("x-api-key" to k, "anthropic-version" to "2023-06-01")
             Provider.OPENAI -> "https://api.openai.com/v1/models" to mapOf("Authorization" to "Bearer $k")
             Provider.SANDBASE -> "https://api.sandbase.ai/v1/models" to mapOf("Authorization" to "Bearer $k")
+            Provider.MNEMONIC -> "$MNEMONIC_BASE/models" to mapOf("Authorization" to "Bearer $k")
         }
         var lastTimeout: Exception? = null
         repeat(2) { attempt ->
@@ -1167,6 +1173,37 @@ object PenaAi {
         bodyFor = { m -> sandBaseBody(m, history, system, json).toString() },
         plainBody = { m -> sandBaseBody(m, history, system, json).apply { listOf("thinking", "reasoning_effort", "response_format", "stream_options").forEach { remove(it) } }.toString() },
         // "reasoning_content" (proses berpikir) tidak ditampilkan
+        textOf = { o -> o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.takeIf { !it.isNull("content") }?.optString("content").orEmpty() },
+        usageOf = { o, u -> o.optJSONObject("usage")?.let { u[0] = it.optLong("prompt_tokens"); u[1] = it.optLong("completion_tokens") } },
+        finishOf = { o -> o.optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason") },
+        finish = finish
+    )
+
+    const val MNEMONIC_BASE = "https://api.mnemonic.my.id/v1"
+    const val MNEMONIC_DEFAULT_MODEL = "deepseek-v4.1-flash-1017"
+
+    /** Mnemonic Router: model bawaan kunci gratis dulu, lalu DeepSeek Flash terbaru lain yang tersedia. */
+    internal fun rankMnemonic(ids: List<String>): List<String> {
+        val flash = ids.filter { it.contains("deepseek", true) && it.contains("flash", true) }.sortedDescending()
+        return (listOfNotNull(MNEMONIC_DEFAULT_MODEL.takeIf { it in ids }) + flash).distinct().take(2)
+    }
+
+    private suspend fun mnemonicModels(context: Context, key: String) = cachedModels(
+        context, "mnemonic_models", false,
+        { rankMnemonic(listIds("$MNEMONIC_BASE/models", mapOf("Authorization" to "Bearer ${key.trim()}"))) },
+        listOf(MNEMONIC_DEFAULT_MODEL)
+    )
+
+    /** Badan permintaan format OpenAI biasa (tanpa parameter khusus SandBase yang belum tentu dikenal perantara ini). */
+    internal fun mnemonicBody(model: String, history: List<Message>, system: String?, json: Boolean): JSONObject =
+        sandBaseBody(model, history, system, json).apply { listOf("thinking", "reasoning_effort", "response_format").forEach { remove(it) } }
+
+    private fun streamMnemonic(context: Context, key: String, history: List<Message>, system: String?, finish: Finish, json: Boolean): Flow<String> = streamSse(
+        context, Provider.MNEMONIC, key,
+        models = { mnemonicModels(context, key) },
+        open = { postConn("$MNEMONIC_BASE/chat/completions", mapOf("Authorization" to "Bearer ${key.trim()}")).apply { readTimeout = 75_000 } },
+        bodyFor = { m -> mnemonicBody(m, history, system, json).toString() },
+        plainBody = { m -> mnemonicBody(m, history, system, json).apply { remove("stream_options") }.toString() },
         textOf = { o -> o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.takeIf { !it.isNull("content") }?.optString("content").orEmpty() },
         usageOf = { o, u -> o.optJSONObject("usage")?.let { u[0] = it.optLong("prompt_tokens"); u[1] = it.optLong("completion_tokens") } },
         finishOf = { o -> o.optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason") },
