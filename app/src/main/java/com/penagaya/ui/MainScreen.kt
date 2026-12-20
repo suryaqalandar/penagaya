@@ -419,6 +419,8 @@ fun MainScreen(
     var penyuluhNip by remember(userProfile) { mutableStateOf(userProfile?.penyuluhNip ?: nip) }
     var jabatanPegawai by remember(userProfile) { mutableStateOf(userProfile?.jabatanPegawai ?: "") }
 
+    var showProfilePhotoSheet by remember { mutableStateOf(false) }
+    if (showProfilePhotoSheet) ProfilePhotoSheet(isDarkTheme) { showProfilePhotoSheet = false }
     var isUserProfileVisible by remember { mutableStateOf(false) }
     var showDialog by remember { mutableStateOf(false) }
     var showCalendarDialog by remember { mutableStateOf(false) }
@@ -835,6 +837,7 @@ fun MainScreen(
                     "openaiApiKey" to penaKeys.openai.orEmpty(),
                     "sandbaseApiKey" to penaKeys.sandbase.orEmpty(),
                     "mnemonicApiKey" to penaKeys.mnemonic.orEmpty(),
+                    "profilePhoto" to ProfilePhoto.exportBase64(context),
                     "aiProviderOrder" to penaKeys.order.joinToString(",") { it.name },
                     // RT/RW Kamera GPS yang tersimpan per lokasi
                     "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" }
@@ -2854,22 +2857,7 @@ fun MainScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .background(
-                                                if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.5f) else Color(0xFFEEF2FF),
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Person,
-                                            contentDescription = null,
-                                            tint = accentIconTint,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                    ProfileAvatar(name = name, isDark = isDarkTheme, size = 56.dp) { showProfilePhotoSheet = true }
                                     Column {
                                         Text(
                                             stringResource(R.string.user_profile),
