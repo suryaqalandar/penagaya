@@ -166,6 +166,16 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.DeleteOutline
 
 // URL SIMPENAIS
 private const val SIMPENAIS_URL = "https://simpenais.kemenag.go.id/epa/e4cb5a44-979a-11f0-a84c-b6898e2b2d62?hasSearched=true"
@@ -1754,8 +1764,19 @@ val clearBrowserCache = {
     // Tangkap tombol back Android fisik dengan Dialog Konfirmasi Keluar
     var showExitAppDialog by remember { mutableStateOf(false) }
 
+    var confirmClearCache by remember { mutableStateOf(false) }
+    if (confirmClearCache) {
+        PortalClearCacheDialog("e-PA", isDarkTheme, onConfirm = {
+            confirmClearCache = false
+            
+                                        showMenu = false
+                                        clearBrowserCache()
+                                    
+        }, onDismiss = { confirmClearCache = false })
+    }
+    // Kembali: mundur ke halaman web sebelumnya; di halaman pertama baru menawarkan keluar.
     BackHandler {
-        showExitAppDialog = true
+        if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true
     }
 
     if (showExitAppDialog) {
@@ -1775,711 +1796,65 @@ val clearBrowserCache = {
             .fillMaxSize()
             .background(bgColor)
     ) {
-        // ── Modern Sleek Header ──
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shadowElevation = if (isDarkTheme) 6.dp else 3.dp
+        PortalHeader(
+            title = "e-PA",
+            isDark = isDarkTheme,
+            isLoading = isLoading,
+            progress = animatedProgress,
+            menuOpen = showMenu,
+            onBack = { if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
+            onMenu = { showMenu = true },
+            onDismissMenu = { showMenu = false },
+            applyStatusBarInset = true
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(headerGradient)
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Tombol Kembali (Lingkaran Modern Adaptive)
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                            border = BorderStroke(0.8.dp, if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clickable {
-                                    if (canGoBack && webView?.canGoBack() == true) {
-                                        webView?.goBack()
-                                    } else {
-                                        onNavigateBack()
-                                    }
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.ArrowBack,
-                                    contentDescription = "Kembali ke Beranda",
-                                    tint = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-
-                        // Identitas: e-PA + Badge SIMPENAIS (Clean, Rapi & Tanpa Subtitle)
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "e-PA",
-                                color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 17.sp,
-                                letterSpacing = 0.4.sp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.15f) else Color(0xFFE0F2FE),
-                                border = BorderStroke(0.8.dp, if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.45f) else Color(0xFFBAE6FD))
-                            ) {
-                                Text(
-                                    text = "SIMPENAIS",
-                                    color = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        // Quick Toggle: Mode Desktop / Mobile (Sleek Adaptive Pill)
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isDesktopMode) {
-                                if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.2f) else Color(0xFFE0F2FE)
-                            } else {
-                                if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9)
-                            },
-                            border = BorderStroke(
-                                0.8.dp,
-                                if (isDesktopMode) {
-                                    if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.8f) else Color(0xFF38BDF8)
-                                } else {
-                                    if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)
-                                }
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { toggleDesktopMode() }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (isDesktopMode) Icons.Default.DesktopWindows else Icons.Default.Smartphone,
-                                    contentDescription = null,
-                                    tint = if (isDesktopMode) {
-                                        if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                    } else {
-                                        if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
-                                    },
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (isDesktopMode) "Desktop" else "Mobile",
-                                    color = if (isDesktopMode) {
-                                        if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                    } else {
-                                        if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
-                                    },
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // Tombol Reload / Batal (Lingkaran Modern Adaptive)
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                            border = BorderStroke(0.8.dp, if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    hasError = false
-                                    if (isLoading) {
-                                        webView?.stopLoading()
-                                        isLoading = false
-                                    } else {
-                                        webView?.reload()
-                                    }
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                                    contentDescription = if (isLoading) "Batal" else "Refresh",
-                                    tint = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // Menu Opsi Lainnya (Lingkaran Modern Adaptive)
-                        Box {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                                border = BorderStroke(0.8.dp, if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)),
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .clickable { showMenu = true }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.MoreVert,
-                                        contentDescription = "Menu Opsi",
-                                        tint = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-
-                            AnchoredDropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false },
-                                shape = RoundedCornerShape(18.dp),
-                                containerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFFFFFF),
-                                tonalElevation = 8.dp,
-                                shadowElevation = if (isDarkTheme) 16.dp else 12.dp,
-                                border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFE2E8F0)),
-                                modifier = Modifier.width(285.dp)
-                            ) {
-                                // Header Mini Menu
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "MENU e-PA",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 1.sp,
-                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (isIncognitoMode) {
-                                            if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.35f) else Color(0xFFE0F2FE)
-                                        } else {
-                                            if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9)
-                                        },
-                                        border = BorderStroke(
-                                            0.6.dp,
-                                            if (isIncognitoMode) {
-                                                if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.6f) else Color(0xFFBAE6FD)
-                                            } else {
-                                                if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)
-                                            }
-                                        )
-                                    ) {
-                                        Text(
-                                            text = if (isIncognitoMode) "INCOGNITO" else "NORMAL",
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isIncognitoMode) {
-                                                if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-                                            } else {
-                                                if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            },
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(0.8.dp)
-                                        .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "AKUN & TEMPLATE",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp,
-                                    color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                                )
-
-                                // Item 1: Kelola Akun e-PA
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.Center) {
-                                            Text(
-                                                text = "Kelola Akun e-PA",
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                            )
-                                            Text(
-                                                text = if (savedUsername.isNotEmpty()) "Tersimpan: $savedUsername" else "Atur username & sandi",
-                                                fontSize = 11.sp,
-                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(Color(0xFF6366F1).copy(alpha = if (isDarkTheme) 0.18f else 0.12f))
-                                                .border(0.6.dp, Color(0xFF6366F1).copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Person,
-                                                contentDescription = null,
-                                                tint = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF4F46E5),
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
+                PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
                                         showMenu = false
                                         showAccountDialog = true
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                )
-
-                                // Item: Atur Template Kegiatan
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.Center) {
-                                            Text(
-                                                text = "Atur Template Kegiatan",
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                            )
-                                            Text(
-                                                text = if (autoLokasi.isNotBlank()) "Lokasi: $autoLokasi" else "Atur teks & lokasi otomatis",
-                                                fontSize = 11.sp,
-                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(Color(0xFF4F46E5).copy(alpha = if (isDarkTheme) 0.18f else 0.12f))
-                                                .border(0.6.dp, Color(0xFF4F46E5).copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Default.TouchApp,
-                                                contentDescription = null,
-                                                tint = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF4F46E5),
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
+                                    })
+                PortalMenuDivider(isDarkTheme)
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.ListAlt, "Template kegiatan", isDarkTheme, onClick = {
                                         showMenu = false
                                         showKegiatanTemplateDialog = true
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                )
-
-                                // Divider Sekat Kelompok
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(0.8.dp)
-                                        .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "TAMPILAN & SESI",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp,
-                                    color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                                )
-
-                                // Item 3: Mode Desktop / Mobile
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.Center) {
-                                            Text(
-                                                text = if (isDesktopMode) "Mode Mobile" else "Mode Desktop",
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                            )
-                                            Text(
-                                                text = if (isDesktopMode) "Beralih ke layar HP" else "Beralih ke layar PC",
-                                                fontSize = 11.sp,
-                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(Color(0xFF3B82F6).copy(alpha = if (isDarkTheme) 0.18f else 0.12f))
-                                                .border(0.6.dp, Color(0xFF3B82F6).copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                if (isDesktopMode) Icons.Default.Smartphone else Icons.Default.DesktopWindows,
-                                                contentDescription = null,
-                                                tint = if (isDarkTheme) Color(0xFF60A5FA) else Color(0xFF2563EB),
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isDesktopMode) {
-                                                if (isDarkTheme) Color(0xFF1E3A8A).copy(alpha = 0.6f) else Color(0xFFDBEAFE)
-                                            } else {
-                                                if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFF1F5F9)
-                                            },
-                                            border = BorderStroke(
-                                                0.6.dp,
-                                                if (isDesktopMode) {
-                                                    if (isDarkTheme) Color(0xFF3B82F6).copy(alpha = 0.5f) else Color(0xFF93C5FD)
-                                                } else {
-                                                    if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.4f) else Color(0xFFCBD5E1)
-                                                }
-                                            )
-                                        ) {
-                                            Text(
-                                                text = if (isDesktopMode) "Desktop" else "Mobile",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (isDesktopMode) {
-                                                    if (isDarkTheme) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
-                                                } else {
-                                                    if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF64748B)
-                                                },
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        toggleDesktopMode()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                )
-
-                                // Item 4: Mode Incognito / Normal (Modern Sky/Slate, NO GREEN)
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.Center) {
-                                            Text(
-                                                text = if (isIncognitoMode) "Mode Normal" else "Mode Incognito",
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                            )
-                                            Text(
-                                                text = if (isIncognitoMode) "Simpan sesi & riwayat" else "Sesi privat tanpa jejak",
-                                                fontSize = 11.sp,
-                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(Color(0xFF0284C7).copy(alpha = if (isDarkTheme) 0.18f else 0.12f))
-                                                .border(0.6.dp, Color(0xFF0284C7).copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                if (isIncognitoMode) Icons.Default.Security else Icons.Default.VisibilityOff,
-                                                contentDescription = null,
-                                                tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isIncognitoMode) {
-                                                if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.35f) else Color(0xFFE0F2FE)
-                                            } else {
-                                                if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFF1F5F9)
-                                            },
-                                            border = BorderStroke(
-                                                0.6.dp,
-                                                if (isIncognitoMode) {
-                                                    if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.5f) else Color(0xFFBAE6FD)
-                                                } else {
-                                                    if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.4f) else Color(0xFFCBD5E1)
-                                                }
-                                            )
-                                        ) {
-                                            Text(
-                                                text = if (isIncognitoMode) "Aktif" else "Normal",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (isIncognitoMode) {
-                                                    if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-                                                } else {
-                                                    if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF64748B)
-                                                },
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        toggleIncognitoMode()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                )
-
-                                // Divider Sekat Kelompok
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(0.8.dp)
-                                        .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "DOKUMEN & PEMELIHARAAN",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp,
-                                    color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                                )
-
-                                // Item 5: Simpan sebagai PDF
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.Center) {
-                                            Text(
-                                                text = "Simpan sebagai PDF",
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                            )
-                                            Text(
-                                                text = "Cetak / ekspor dokumen",
-                                                fontSize = 11.sp,
-                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(Color(0xFFEF4444).copy(alpha = if (isDarkTheme) 0.18f else 0.12f))
-                                                .border(0.6.dp, Color(0xFFEF4444).copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Default.PictureAsPdf,
-                                                contentDescription = null,
-                                                tint = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626),
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.4f) else Color(0xFFFEE2E2),
-                                            border = BorderStroke(0.6.dp, Color(0xFFEF4444).copy(alpha = 0.4f))
-                                        ) {
-                                            Text(
-                                                text = "PDF",
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626),
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        saveWebPageAsPdf(context, webView)
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                )
-
-                                // Item 6: Bersihkan Cache
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.Center) {
-                                            Text(
-                                                text = "Bersihkan Cache",
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                            )
-                                            Text(
-                                                text = "Segarkan memori & web",
-                                                fontSize = 11.sp,
-                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(Color(0xFFF59E0B).copy(alpha = if (isDarkTheme) 0.18f else 0.12f))
-                                                .border(0.6.dp, Color(0xFFF59E0B).copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Default.CleaningServices,
-                                                contentDescription = null,
-                                                tint = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706),
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        clearBrowserCache()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                )
-
-                                // Item 7: Muat Ulang Halaman
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.Center) {
-                                            Text(
-                                                text = "Muat Ulang Halaman",
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                            )
-                                            Text(
-                                                text = "Refresh website e-PA",
-                                                fontSize = 11.sp,
-                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(Color(0xFF64748B).copy(alpha = if (isDarkTheme) 0.18f else 0.12f))
-                                                .border(0.6.dp, Color(0xFF64748B).copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Refresh,
-                                                contentDescription = null,
-                                                tint = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569),
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
+                                    })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
                                         showMenu = false
                                         hasError = false
                                         webView?.reload()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                )
-                            }
+                                    })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.PictureAsPdf, "Simpan PDF", isDarkTheme, onClick = {
+                                        showMenu = false
+                                        saveWebPageAsPdf(context, webView)
+                                    })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
+                    showMenu = false
+                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cb.setPrimaryClip(android.content.ClipData.newPlainText("e-PA URL", webView?.url ?: SIMPENAIS_URL))
+                    Toast.makeText(context, "Tautan disalin", Toast.LENGTH_SHORT).show()
+                })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
+                    showMenu = false
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webView?.url ?: SIMPENAIS_URL)))
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "Tidak ada browser yang dapat membuka tautan ini", Toast.LENGTH_SHORT).show()
                     }
-                }
-
-                // Loading indicators
-                AnimatedVisibility(
-                    visible = isLoading,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    LinearProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp),
-                        color = Color(0xFF38BDF8),
-                        trackColor = Color.Transparent
-                    )
-                }
-
-                // Hairline bottom border
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color(0xFF334155).copy(alpha = 0.4f))
-                )
-
-                // Offline banner when no internet
-                AnimatedVisibility(
-                    visible = !isOnline && !hasError,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFFB71C1C))
-                            .padding(8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Tidak ada koneksi internet",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            }
+                })
+                PortalMenuDivider(isDarkTheme)
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Computer, "Tampilan desktop", isDarkTheme, status = if (isDesktopMode) "Aktif" else "Mati", statusOn = isDesktopMode, onClick = {
+                                        showMenu = false
+                                        toggleDesktopMode()
+                                    })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Shield, "Mode privat", isDarkTheme, status = if (isIncognitoMode) "Aktif" else "Mati", statusOn = isIncognitoMode, onClick = {
+                                        showMenu = false
+                                        toggleIncognitoMode()
+                                    })
+                PortalMenuDivider(isDarkTheme)
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.DeleteOutline, "Hapus cache", isDarkTheme, destructive = true, onClick = {
+                    showMenu = false
+                    confirmClearCache = true
+                })
         }
-    }
+        PortalOfflineStrip(visible = !isOnline && !hasError, isDark = isDarkTheme)
 
         // ── WebView ──
         Box(modifier = Modifier.fillMaxSize()) {
@@ -2999,6 +2374,12 @@ val clearBrowserCache = {
                 }
             }
 
+        
+            PortalFillAccountButton(
+                visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(remember(isLoading) { webView?.url }),
+                isDark = isDarkTheme,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
         }
     }
 

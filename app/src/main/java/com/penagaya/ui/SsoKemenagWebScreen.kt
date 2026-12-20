@@ -130,6 +130,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.penagaya.R
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.DeleteOutline
 
 // URL Default Portal SSO Kemenag
 private const val SSO_KEMENAG_DEFAULT_URL = "https://sso.kemenag.go.id/auth/signin"
@@ -524,8 +534,22 @@ fun SsoKemenagWebScreen(
 
     var showExitAppDialog by remember { mutableStateOf(false) }
 
+    var confirmClearCache by remember { mutableStateOf(false) }
+    if (confirmClearCache) {
+        PortalClearCacheDialog("SSO Kemenag", isDarkTheme, onConfirm = {
+            confirmClearCache = false
+            
+                                        showMenu = false
+                                        webView?.clearCache(true)
+                                        WebStorage.getInstance().deleteAllData()
+                                        Toast.makeText(context, "Cache browser SSO Kemenag berhasil dibersihkan", Toast.LENGTH_SHORT).show()
+                                        webView?.reload()
+                                    
+        }, onDismiss = { confirmClearCache = false })
+    }
+    // Kembali: mundur ke halaman web sebelumnya; di halaman pertama baru menawarkan keluar.
     BackHandler {
-        showExitAppDialog = true
+        if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true
     }
 
     if (showExitAppDialog) {
@@ -557,493 +581,62 @@ fun SsoKemenagWebScreen(
             .fillMaxSize()
             .background(screenBg)
     ) {
-        // Modern Top Bar
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shadowElevation = if (isDarkTheme) 4.dp else 2.dp
+        PortalHeader(
+            title = "SSO Kemenag",
+            isDark = isDarkTheme,
+            isLoading = isLoading,
+            progress = progress,
+            menuOpen = showMenu,
+            onBack = { if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
+            onMenu = { showMenu = true },
+            onDismissMenu = { showMenu = false },
+            applyStatusBarInset = true
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(headerGradient)
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Tombol Kembali
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                            border = BorderStroke(0.8.dp, headerBorder),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .bouncePress()
-                                .clip(CircleShape)
-                                .clickable {
-                                    if (webView?.canGoBack() == true) {
-                                        webView?.goBack()
-                                    } else {
-                                        onNavigateBack()
-                                    }
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.ArrowBack,
-                                    contentDescription = "Kembali",
-                                    tint = headerText,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        // Logo SSO Kemenag & Judul
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { webView?.loadUrl(SSO_KEMENAG_DEFAULT_URL) },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White)
-                                    .border(0.8.dp, headerBorder, RoundedCornerShape(8.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.logo_sso_kemenag),
-                                    contentDescription = "Logo SSO Kemenag",
-                                    modifier = Modifier.size(26.dp),
-                                    contentScale = ContentScale.Fit
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(9.dp))
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "SSO",
-                                    color = headerText,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 16.sp,
-                                    letterSpacing = 0.3.sp
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.25f) else Color(0xFFE0F2FE),
-                                    border = BorderStroke(0.6.dp, if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.5f) else Color(0xFF7DD3FC))
-                                ) {
-                                    Text(
-                                        text = "Kemenag",
-                                        color = if (isDarkTheme) Color(0xFFBAE6FD) else Color(0xFF0369A1),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Toggle Mode Desktop
-                        IconButton(
-                            onClick = {
-                                isDesktopMode = !isDesktopMode
-                                webView?.settings?.userAgentString = if (isDesktopMode) SSO_DESKTOP_USER_AGENT else SSO_MOBILE_USER_AGENT
-                                webView?.settings?.useWideViewPort = isDesktopMode
-                                webView?.settings?.loadWithOverviewMode = isDesktopMode
-                                if (isDesktopMode) {
-                                    webView?.evaluateJavascript(SSO_DESKTOP_VIEWPORT_SCRIPT, null)
-                                }
-                                webView?.reload()
-                                Toast.makeText(
-                                    context,
-                                    if (isDesktopMode) "Beralih ke Tampilan Desktop" else "Beralih ke Tampilan Ponsel",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .bouncePress()
-                        ) {
-                            Icon(
-                                imageVector = if (isDesktopMode) Icons.Default.DesktopWindows else Icons.Default.Smartphone,
-                                contentDescription = "Mode Tampilan",
-                                tint = if (isDesktopMode) Color(0xFF0284C7) else headerSubtext,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Kunci / Kredensial Akun
-                        IconButton(
-                            onClick = {
-                                dialogUsername = savedUsername
-                                dialogPassword = savedPassword
-                                showCredentialsDialog = true
-                            },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .bouncePress()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VpnKey,
-                                contentDescription = "Akun SSO",
-                                tint = if (savedUsername.isNotBlank()) Color(0xFF0284C7) else headerSubtext,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Muat Ulang
-                        IconButton(
-                            onClick = { webView?.reload() },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .bouncePress()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Muat Ulang",
-                                tint = headerSubtext,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Menu Lainnya
-                        Box {
-                            IconButton(
-                                onClick = { showMenu = true },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .bouncePress()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Pilihan Lainnya",
-                                    tint = headerSubtext,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            AnchoredDropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false },
-                                shape = RoundedCornerShape(18.dp),
-                                containerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFFFFFF),
-                                tonalElevation = 8.dp,
-                                shadowElevation = if (isDarkTheme) 18.dp else 12.dp,
-                                border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                modifier = Modifier.width(300.dp)
-                            ) {
-                                val itemTitleColor = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                val itemSubtitleColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-
-                                // Header Mini Menu: Judul Portal + Badge Incognito Status
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "MENU SSO KEMENAG",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 1.sp,
-                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (isIncognitoMode) {
-                                            if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.35f) else Color(0xFFE0F2FE)
-                                        } else {
-                                            if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9)
-                                        },
-                                        border = BorderStroke(
-                                            0.6.dp,
-                                            if (isIncognitoMode) Color(0xFF38BDF8)
-                                            else if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)
-                                        )
-                                    ) {
-                                        Text(
-                                            text = if (isIncognitoMode) "INCOGNITO" else "NORMAL",
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isIncognitoMode) {
-                                                if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-                                            } else {
-                                                if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            },
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(0.8.dp)
-                                        .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "AKUN & PRIVASI",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp,
-                                    color = Color(0xFF64748B),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                                )
-
-                                // Item 1: Mode Incognito / Normal
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(
-                                                        if (isIncognitoMode) {
-                                                            if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.25f) else Color(0xFFE0F2FE)
-                                                        } else {
-                                                            if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)
-                                                        }
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isIncognitoMode) Icons.Default.Security else Icons.Default.VisibilityOff,
-                                                    contentDescription = null,
-                                                    tint = if (isIncognitoMode) {
-                                                        if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                                    } else {
-                                                        if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                    },
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = if (isIncognitoMode) "Mode Normal" else "Mode Incognito",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = itemTitleColor
-                                                )
-                                                Text(
-                                                    text = if (isIncognitoMode) "Beralih untuk simpan riwayat & sesi" else "Sesi privat tanpa jejak data",
-                                                    fontSize = 11.sp,
-                                                    color = itemSubtitleColor
-                                                )
-                                            }
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isIncognitoMode) {
-                                                if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.35f) else Color(0xFFE0F2FE)
-                                            } else {
-                                                if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFF1F5F9)
-                                            },
-                                            border = BorderStroke(
-                                                0.6.dp,
-                                                if (isIncognitoMode) Color(0xFF38BDF8)
-                                                else if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.4f) else Color(0xFFCBD5E1)
-                                            )
-                                        ) {
-                                            Text(
-                                                text = if (isIncognitoMode) "Aktif" else "Normal",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isIncognitoMode) {
-                                                    if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-                                                } else {
-                                                    if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF64748B)
-                                                },
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        toggleIncognitoMode()
-                                    }
-                                )
-
-                                // Item 2: Kelola Akun Login & Isi Otomatis
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (isDarkTheme) Color(0xFF3B82F6).copy(alpha = 0.2f) else Color(0xFFEFF6FF)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.VpnKey,
-                                                    contentDescription = null,
-                                                    tint = if (isDarkTheme) Color(0xFF60A5FA) else Color(0xFF2563EB),
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = "Kelola Akun Login",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = itemTitleColor
-                                                )
-                                                Text(
-                                                    text = if (savedUsername.isNotBlank()) "Tersimpan: $savedUsername" else "Simpan NIP/Email & Password",
-                                                    fontSize = 11.sp,
-                                                    color = itemSubtitleColor,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (savedUsername.isNotBlank()) {
-                                                if (isDarkTheme) Color(0xFF1E3A8A).copy(alpha = 0.4f) else Color(0xFFDBEAFE)
-                                            } else {
-                                                if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFF1F5F9)
-                                            },
-                                            border = BorderStroke(
-                                                0.6.dp,
-                                                if (savedUsername.isNotBlank()) Color(0xFF60A5FA)
-                                                else if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.4f) else Color(0xFFCBD5E1)
-                                            )
-                                        ) {
-                                            Text(
-                                                text = if (savedUsername.isNotBlank()) "Siap" else "Kosong",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (savedUsername.isNotBlank()) {
-                                                    if (isDarkTheme) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
-                                                } else {
-                                                    if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                },
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
+                PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
                                         showMenu = false
                                         dialogUsername = savedUsername
                                         dialogPassword = savedPassword
                                         showCredentialsDialog = true
-                                    }
-                                )
-
-                                // Divider Sekat Kelompok
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(0.8.dp)
-                                        .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "TAMPILAN & DOKUMEN",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp,
-                                    color = Color(0xFF64748B),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                                )
-
-                                // Item 3: Tampilan Desktop / Ponsel
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(
-                                                        if (isDesktopMode) {
-                                                            if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.25f) else Color(0xFFE0F2FE)
-                                                        } else {
-                                                            if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)
-                                                        }
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isDesktopMode) Icons.Default.DesktopWindows else Icons.Default.Smartphone,
-                                                    contentDescription = null,
-                                                    tint = if (isDesktopMode) {
-                                                        if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                                    } else {
-                                                        if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                    },
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = if (isDesktopMode) "Tampilan Desktop" else "Tampilan Ponsel",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = itemTitleColor
-                                                )
-                                                Text(
-                                                    text = if (isDesktopMode) "Beralih ke format layar ponsel" else "Beralih ke format layar PC",
-                                                    fontSize = 11.sp,
-                                                    color = itemSubtitleColor
-                                                )
-                                            }
+                                    })
+                PortalMenuDivider(isDarkTheme)
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Draw, "Kolom "Mengetahui"", isDarkTheme, onClick = {
+                                        showMenu = false
+                                        val current = webView?.url ?: ""
+                                        if (isLoginPageUrl(current)) {
+                                            Toast.makeText(context, "Fitur ini khusus untuk tanda tangan presensi/laporan (bukan login)", Toast.LENGTH_SHORT).show()
+                                        } else if (atasanNama.isNotBlank() || atasanNip.isNotBlank()) {
+                                            autofillAtasanPresensi(webView, atasanNama, atasanNip)
+                                            Toast.makeText(context, "Mengisi nama & NIP atasan...", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "Data atasan belum ada di Profil Pengguna", Toast.LENGTH_SHORT).show()
                                         }
-                                    },
-                                    trailingIcon = {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isDesktopMode) {
-                                                if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.35f) else Color(0xFFE0F2FE)
-                                            } else {
-                                                if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFF1F5F9)
-                                            },
-                                            border = BorderStroke(
-                                                0.6.dp,
-                                                if (isDesktopMode) Color(0xFF38BDF8)
-                                                else if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.4f) else Color(0xFFCBD5E1)
-                                            )
-                                        ) {
-                                            Text(
-                                                text = if (isDesktopMode) "Desktop" else "Ponsel",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDesktopMode) {
-                                                    if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-                                                } else {
-                                                    if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF64748B)
-                                                },
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
+                                    })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
+                    showMenu = false
+                    hasError = false
+                    webView?.reload()
+                })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.PictureAsPdf, "Simpan PDF", isDarkTheme, onClick = {
+                                        showMenu = false
+                                        WebDownloadHelper.printWebPage(context, webView, "Rekap_Kehadiran_SSO")
+                                    })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
+                                        showMenu = false
+                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cb.setPrimaryClip(ClipData.newPlainText("SSO Kemenag URL", currentUrl.ifBlank { SSO_KEMENAG_DEFAULT_URL }))
+                                        Toast.makeText(context, "Tautan berhasil disalin", Toast.LENGTH_SHORT).show()
+                                    })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
+                                        showMenu = false
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl.ifBlank { SSO_KEMENAG_DEFAULT_URL }))
+                                            context.startActivity(intent)
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "Tidak ada browser eksternal yang tersedia", Toast.LENGTH_SHORT).show()
                                         }
-                                    },
-                                    onClick = {
+                                    })
+                PortalMenuDivider(isDarkTheme)
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Computer, "Tampilan desktop", isDarkTheme, status = if (isDesktopMode) "Aktif" else "Mati", statusOn = isDesktopMode, onClick = {
                                         showMenu = false
                                         isDesktopMode = !isDesktopMode
                                         webView?.settings?.userAgentString = if (isDesktopMode) SSO_DESKTOP_USER_AGENT else SSO_MOBILE_USER_AGENT
@@ -1058,326 +651,18 @@ fun SsoKemenagWebScreen(
                                             if (isDesktopMode) "Beralih ke Tampilan Desktop" else "Beralih ke Tampilan Ponsel",
                                             Toast.LENGTH_SHORT
                                         ).show()
-                                    }
-                                )
-
-                                // Item: Cetak / Simpan PDF (Save as PDF)
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (isDarkTheme) Color(0xFFEF4444).copy(alpha = 0.2f) else Color(0xFFFEF2F2)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.PictureAsPdf,
-                                                    contentDescription = null,
-                                                    tint = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626),
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = "Cetak / Simpan PDF",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = itemTitleColor
-                                                )
-                                                Text(
-                                                    text = "Simpan rekapan halaman sebagai berkas PDF",
-                                                    fontSize = 11.sp,
-                                                    color = itemSubtitleColor
-                                                )
-                                            }
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.4f) else Color(0xFFFEE2E2),
-                                            border = BorderStroke(0.6.dp, if (isDarkTheme) Color(0xFFF87171).copy(alpha = 0.6f) else Color(0xFFFCA5A5))
-                                        ) {
-                                            Text(
-                                                text = "PDF",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFB91C1C),
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
+                                    })
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Shield, "Mode privat", isDarkTheme, status = if (isIncognitoMode) "Aktif" else "Mati", statusOn = isIncognitoMode, onClick = {
                                         showMenu = false
-                                        WebDownloadHelper.printWebPage(context, webView, "Rekap_Kehadiran_SSO")
-                                    }
-                                )
-
-                                // Item: Isi Data Atasan Presensi (Manual Trigger)
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (isDarkTheme) Color(0xFF10B981).copy(alpha = 0.2f) else Color(0xFFECFDF5)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Person,
-                                                    contentDescription = null,
-                                                    tint = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669),
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = "Isi Atasan Presensi",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = itemTitleColor
-                                                )
-                                                Text(
-                                                    text = if (atasanNama.isNotBlank()) "Isi: $atasanNama" else "Isi otomatis Nama & NIP Atasan",
-                                                    fontSize = 11.sp,
-                                                    color = itemSubtitleColor,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.4f) else Color(0xFFD1FAE5),
-                                            border = BorderStroke(0.6.dp, if (isDarkTheme) Color(0xFF34D399).copy(alpha = 0.6f) else Color(0xFF6EE7B7))
-                                        ) {
-                                            Text(
-                                                text = "Auto",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF047857),
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        val current = webView?.url ?: ""
-                                        if (isLoginPageUrl(current)) {
-                                            Toast.makeText(context, "Fitur ini khusus untuk tanda tangan presensi/laporan (bukan login)", Toast.LENGTH_SHORT).show()
-                                        } else if (atasanNama.isNotBlank() || atasanNip.isNotBlank()) {
-                                            autofillAtasanPresensi(webView, atasanNama, atasanNip)
-                                            Toast.makeText(context, "Mengisi nama & NIP atasan...", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            Toast.makeText(context, "Data atasan belum ada di Profil Pengguna", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                )
-
-                                // Divider Sekat Kelompok
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(0.8.dp)
-                                        .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "TAUTAN & PEMELIHARAAN",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp,
-                                    color = Color(0xFF64748B),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                                )
-
-                                // Item 4: Buka di Browser Eksternal
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.OpenInNew,
-                                                    contentDescription = null,
-                                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = "Buka di Browser Eksternal",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = itemTitleColor
-                                                )
-                                                Text(
-                                                    text = "Buka halaman ini di Chrome / browser luar",
-                                                    fontSize = 11.sp,
-                                                    color = itemSubtitleColor
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        try {
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl.ifBlank { SSO_KEMENAG_DEFAULT_URL }))
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            Toast.makeText(context, "Tidak ada browser eksternal yang tersedia", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                )
-
-                                // Item 5: Salin Tautan Halaman
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.ContentCopy,
-                                                    contentDescription = null,
-                                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = "Salin Tautan Halaman",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = itemTitleColor
-                                                )
-                                                Text(
-                                                    text = "Salin URL aktif ke clipboard",
-                                                    fontSize = 11.sp,
-                                                    color = itemSubtitleColor
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cb.setPrimaryClip(ClipData.newPlainText("SSO Kemenag URL", currentUrl.ifBlank { SSO_KEMENAG_DEFAULT_URL }))
-                                        Toast.makeText(context, "Tautan berhasil disalin", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-
-                                // Item 6: Bersihkan Cache Web
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.CleaningServices,
-                                                    contentDescription = null,
-                                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = "Bersihkan Cache & Riwayat",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = itemTitleColor
-                                                )
-                                                Text(
-                                                    text = "Hapus data web untuk segarkan halaman",
-                                                    fontSize = 11.sp,
-                                                    color = itemSubtitleColor
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        webView?.clearCache(true)
-                                        WebStorage.getInstance().deleteAllData()
-                                        Toast.makeText(context, "Cache browser SSO Kemenag berhasil dibersihkan", Toast.LENGTH_SHORT).show()
-                                        webView?.reload()
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    // Progress Bar saat Memuat
-                    if (isLoading) {
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.5.dp),
-                            color = Color(0xFF0284C7),
-                            trackColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFE2E8F0)
-                        )
-                    }
-                }
-            }
+                                        toggleIncognitoMode()
+                                    })
+                PortalMenuDivider(isDarkTheme)
+                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.DeleteOutline, "Hapus cache", isDarkTheme, destructive = true, onClick = {
+                    showMenu = false
+                    confirmClearCache = true
+                })
         }
-
-        // Peringatan Offline
-        AnimatedVisibility(
-            visible = !isOnline,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            Surface(
-                color = Color(0xFFB91C1C),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Koneksi internet terputus",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-        }
+        PortalOfflineStrip(visible = !isOnline && !hasError, isDark = isDarkTheme)
 
         // WebView Container
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1687,6 +972,12 @@ fun SsoKemenagWebScreen(
                     }
                 }
             }
+        
+            PortalFillAccountButton(
+                visible = savedUsername.isNotBlank() && !isLoading && !hasError && isLoginPageUrl(currentUrl),
+                isDark = isDarkTheme,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
         }
     }
 
