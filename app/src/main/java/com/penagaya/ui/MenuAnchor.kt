@@ -71,7 +71,7 @@ fun AnchoredDropdownMenu(
             ): IntOffset {
                 // Posisi dihitung untuk menunya sendiri (tanpa ruang bayangan), lalu digeser sebesar ruang itu
                 val top = anchorBounds.bottom + gap
-                val available = (windowSize.height - top - edge * 2).coerceAtLeast(edge * 20)
+                val available = (windowSize.height - top - edge - room).coerceAtLeast(edge * 20)
                 if (available != maxHeightPx) maxHeightPx = available
                 val menuWidth = popupContentSize.width - room * 2
                 val maxX = (windowSize.width - menuWidth - edge).coerceAtLeast(edge)
