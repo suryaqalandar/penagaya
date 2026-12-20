@@ -51,6 +51,37 @@ class PortalHeaderScreenshotTest {
     @Test fun menuGelap() = shot("portal_header_2_menu-gelap", dark = true, menu = true)
     @Test fun halamanMasuk() = shot("portal_header_3_masuk", dark = false, menu = false)
 
+    @Test fun akun() = shotOf("portal_inner_1_akun") { d -> Base(d) { com.penagaya.ui.PortalAccountDialog("e-PA", "199108142023211027", "rahasia", d, {}, { _, _ -> }, { _, _ -> }, {}) } }
+    @Test fun template() = shotOf("portal_inner_2_template") { d -> Base(d) {
+        com.penagaya.ui.EpaTemplateSheet(
+            listOf("Bimbingan Tatap Muka:::Melaksanakan bimbingan dan penyuluhan agama Islam kepada jamaah binaan.", "Konsultasi Agama:::Memberikan layanan konsultasi keagamaan.", "Bimwin Catin"),
+            listOf("Masjid Al-Falah, RT 019 RW 005, Ngares, Trenggalek", "KUA Kecamatan Trenggalek"),
+            { r -> val p = r.split(":::", limit = 2); p[0] to p.getOrElse(1) { p[0] } }, d, {}, {}, {}
+        ) } }
+    @Test fun lokasi() = shotOf("portal_inner_3_lokasi") { d -> Base(d) {
+        com.penagaya.ui.EpaLocationSheet(listOf("Masjid Al-Falah, RT 019 RW 005, Ngares, Trenggalek", "KUA Kecamatan Trenggalek"), "Masjid Al-Falah, RT 019 RW 005, Ngares, Trenggalek", d, {}, {}, {}, {}, {})
+    } }
+    @Test fun keluarGelap() = shotOf("portal_inner_4_keluar-gelap", dark = true) { d -> Base(d) { com.penagaya.ui.ModernExitDialog(d, "SSO Kemenag", {}, {}) } }
+    @Test fun gagalMuat() = shotOf("portal_inner_5_gagal") { d -> Base(d) {
+        com.penagaya.ui.PortalErrorScreen("ASN Digital", "", isOffline = true, isDark = d) {}
+        androidx.compose.runtime.LaunchedEffect(Unit) { com.penagaya.ui.PortalSnack.show("Tautan disalin") }
+        Box(Modifier.fillMaxSize()) { com.penagaya.ui.PortalSnackHost(d, Modifier.align(Alignment.BottomCenter)) }
+    } }
+
+    @Composable private fun Base(dark: Boolean, content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF0F1316) else Color(0xFFF3F4F6))) {
+            Column {
+                PortalHeader(title = "e-PA", isDark = dark, isLoading = false, progress = 0f, menuOpen = false, onBack = {}, onMenu = {}, onDismissMenu = {}) {}
+                Box(Modifier.fillMaxSize()) { content() }
+            }
+        }
+    }
+
+    private fun shotOf(name: String, dark: Boolean = false, body: @Composable (Boolean) -> Unit) {
+        rule.setContent { PenagayaTheme(darkTheme = dark) { body(dark) } }
+        capture(name)
+    }
+
     @Composable private fun Screen(dark: Boolean, menu: Boolean) {
         Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF0F1316) else Color(0xFFF3F4F6))) {
             Column {
@@ -78,6 +109,10 @@ class PortalHeaderScreenshotTest {
 
     private fun shot(name: String, dark: Boolean, menu: Boolean) {
         rule.setContent { PenagayaTheme(darkTheme = dark) { Screen(dark, menu) } }
+        capture(name)
+    }
+
+    private fun capture(name: String) {
         rule.waitForIdle(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
         val main = rule.activity.window.decorView
         val bmp = Bitmap.createBitmap(main.width, main.height, Bitmap.Config.ARGB_8888)
