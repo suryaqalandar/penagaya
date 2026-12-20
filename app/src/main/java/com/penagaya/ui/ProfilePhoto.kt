@@ -190,7 +190,8 @@ fun ProfileAvatar(name: String, isDark: Boolean, size: Dp = 56.dp, onClick: () -
                 else -> Icon(Icons.Outlined.Person, null, tint = if (isDark) Color(0xFF9FE1CB) else Color(0xFF0F6E56), modifier = Modifier.size(size * 0.45f))
             }
         }
-        Box(
+        // Lencana kamera hanya saat belum ada foto; setelah ada foto, lingkaran cukup diketuk untuk mengganti
+        if (photo == null) Box(
             Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape)
                 .background(if (isDark) Color(0xFF1D9E75) else Color(0xFF0F6E56))
                 .border(2.dp, if (isDark) Color(0xFF1E293B) else Color.White, CircleShape),

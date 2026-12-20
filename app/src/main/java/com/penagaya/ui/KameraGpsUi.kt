@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.selected
@@ -597,9 +598,8 @@ internal fun NoteSheetBody(initial: String, onSave: (String) -> Unit, autoFocus:
         containerColor = Color.Transparent, labelColor = Cam.OnDark, iconColor = Cam.OnDarkSub,
         selectedContainerColor = Cam.Accent.copy(alpha = 0.18f), selectedLabelColor = Cam.OnDark, selectedLeadingIconColor = Cam.Accent
     )
-    Column {
-        SheetTitle("Catatan foto")
-        Spacer(Modifier.height(16.dp))
+    // Tanpa judul agar lebih bersih; pembaca layar tetap menyebut "Catatan foto"
+    Column(Modifier.semantics { paneTitle = "Catatan foto" }) {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
