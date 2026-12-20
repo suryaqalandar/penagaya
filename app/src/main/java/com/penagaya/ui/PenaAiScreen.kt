@@ -127,8 +127,8 @@ import kotlinx.coroutines.launch
 
 internal val PenaGreen = Color(0xFF06706C) // hijau toska logo Pena AI
 
-/** Merah gelembung "AI" pada logo Pena AI; di latar gelap dicerahkan seperti logonya. */
-internal fun penaRed(isDark: Boolean) = if (isDark) Color(0xFFFF7373) else Color(0xFFC02222)
+/** Merah gelembung "AI" pada logo Pena AI; di latar gelap sedikit lebih terang agar tetap terbaca. */
+internal fun penaRed(isDark: Boolean) = if (isDark) Color(0xFFEF5350) else Color(0xFFC02222)
 
 /** Teks dengan setiap "AI" pada "Pena AI" diberi warna merah logo. Teks lain tidak berubah. */
 fun penaAiText(text: String, isDark: Boolean): androidx.compose.ui.text.AnnotatedString =
@@ -926,7 +926,7 @@ fun PenaLogo(modifier: Modifier = Modifier, bright: Boolean = false) {
         painter = androidx.compose.ui.res.painterResource(com.penagaya.R.drawable.ic_pena_ai_3d),
         contentDescription = "Pena AI",
         // Di latar gelap, hijau logo dicerahkan agar tidak tenggelam
-        colorFilter = if (bright) PenaLogoBright else null,
+        colorFilter = null, // logo baru sudah kontras di latar gelap; tidak dicerahkan lagi
         modifier = modifier
     )
 }

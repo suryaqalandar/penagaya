@@ -5380,7 +5380,7 @@ private fun ModernFeatureGridItem(
                     painter = painterResource(id = iconRes),
                     contentDescription = contentDescription,
                     modifier = Modifier.size(if (isCompactScreen) 27.dp else 30.dp),
-                    colorFilter = if (isDarkTheme && iconRes == R.drawable.ic_pena_ai_3d) PenaLogoBright else null,
+                    colorFilter = null,
                     contentScale = ContentScale.Fit
                 )
             }
@@ -5641,7 +5641,7 @@ private fun InfoFeatureItem(
                 when {
                     image != null -> androidx.compose.foundation.Image(
                         painter = painterResource(id = image), contentDescription = null, modifier = Modifier.size(24.dp),
-                        colorFilter = if (isDarkTheme) PenaLogoBright else null
+                        colorFilter = null
                     )
                     icon != null -> Icon(icon, contentDescription = null, tint = if (isDarkTheme) accent.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.25f)) else accent, modifier = Modifier.size(21.dp))
                 }
