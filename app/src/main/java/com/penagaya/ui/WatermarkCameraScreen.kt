@@ -1,5 +1,6 @@
 package com.penagaya.ui
 
+import androidx.compose.ui.semantics.paneTitle
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -2121,10 +2122,10 @@ internal fun WatermarkStylePicker(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
+                .semantics { paneTitle = "Gaya bingkai foto" },
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Gaya bingkai foto", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             GpsWatermarkStyle.values().forEach { style ->
                 val isSelected = style == selected
                 val shape = RoundedCornerShape(16.dp)
