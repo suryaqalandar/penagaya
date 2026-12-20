@@ -28,95 +28,23 @@ import kotlin.math.min
 object BuktiDukungExporter {
 
     /**
-     * Compress image to ensure it's under 200KB
-     * Uses iterative quality reduction if needed
+     * Foto Bukti Dukung: sama dengan e-PA (arah diluruskan, foto kecil tidak diperbesar, ukuran diperkecil
+     * bertahap), dengan batas 200 KB agar tetap tajam di dokumen. Bila gagal, foto asli dipakai.
      */
     private fun compressImage(imageBytes: ByteArray): ByteArray {
-        try {
-            // Decode original image
-            val options = BitmapFactory.Options()
-            options.inJustDecodeBounds = true
-            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, options)
-            
-            val originalWidth = options.outWidth
-            val originalHeight = options.outHeight
-            
-            // Calculate target dimensions (max 750x750 for balanced quality/size)
-            val maxDimension = 750f
-            val scale = min(
-                maxDimension / originalWidth,
-                maxDimension / originalHeight
-            )
-            
-            val targetWidth = (originalWidth * scale).toInt()
-            val targetHeight = (originalHeight * scale).toInt()
-            
-            // Decode with downsampling
-            val decodeOptions = BitmapFactory.Options()
-            decodeOptions.inSampleSize = calculateInSampleSize(options, targetWidth, targetHeight)
-            val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, decodeOptions)
-                ?: return imageBytes
-            
-            // Scale to exact target dimensions
-            val scaledBitmap = Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
-            if (scaledBitmap != bitmap) {
-                bitmap.recycle()
-            }
-            
-            // Compress with iterative quality reduction to stay under 200KB
-            val maxSizeBytes = 200 * 1024 // 200KB
-            var quality = 90  // Start with higher quality
-            var compressedBytes: ByteArray
-            
-            do {
-                val outputStream = ByteArrayOutputStream()
-                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, outputStream)
-                compressedBytes = outputStream.toByteArray()
-                outputStream.close()
-                
-                if (compressedBytes.size <= maxSizeBytes) {
-                    break
-                }
-                
-                quality -= 5  // Smaller quality reduction steps
-            } while (quality > 30)  // Don't go below 30% quality
-            
-            scaledBitmap.recycle()
-            
-            Log.d("BuktiDukungExporter", "Image compressed from ${imageBytes.size / 1024}KB to ${compressedBytes.size / 1024}KB (quality: $quality)")
-            
-            return compressedBytes
-            
-        } catch (e: Exception) {
-            Log.e("BuktiDukungExporter", "Error compressing image: ${e.message}", e)
-            return imageBytes
-        }
-    }
-    
-    /**
-     * Calculate sample size for efficient bitmap decoding
-     */
-    private fun calculateInSampleSize(
-        options: BitmapFactory.Options,
-        reqWidth: Int,
-        reqHeight: Int
-    ): Int {
-        val height = options.outHeight
-        val width = options.outWidth
-        var inSampleSize = 1
-        
-        if (height > reqHeight || width > reqWidth) {
-            val halfHeight = height / 2
-            val halfWidth = width / 2
-            
-            while (halfHeight / inSampleSize >= reqHeight && halfWidth / inSampleSize >= reqWidth) {
-                inSampleSize *= 2
-            }
-        }
-        
-        return inSampleSize
+        if (imageBytes.size <= MAX_PHOTO_BYTES && !needsRotation(imageBytes)) return imageBytes
+        return runCatching { EpaPhotoCompressor.encode(imageBytes, MAX_PHOTO_BYTES) }.getOrNull() ?: imageBytes
     }
 
+    private const val MAX_PHOTO_BYTES = 200 * 1024
+
+    private fun needsRotation(bytes: ByteArray): Boolean = runCatching {
+        androidx.exifinterface.media.ExifInterface(java.io.ByteArrayInputStream(bytes)).getAttributeInt(
+            androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+        ) !in listOf(androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL, androidx.exifinterface.media.ExifInterface.ORIENTATION_UNDEFINED)
+    }.getOrDefault(false)
+    
     fun createBuktiDukungPdfToStream(
         context: Context,
         title: String,
