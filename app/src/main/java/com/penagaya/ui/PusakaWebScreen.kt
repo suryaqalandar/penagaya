@@ -77,6 +77,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Check
@@ -915,9 +922,24 @@ fun PusakaWebScreen(
 
 
     var showExitAppDialog by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
+
+    if (confirmClearCache) {
+        PortalClearCacheDialog("Pusaka", isDarkTheme, onConfirm = {
+            confirmClearCache = false
+            webView?.clearCache(true)
+            webView?.clearHistory()
+            WebStorage.getInstance().deleteAllData()
+            CookieManager.getInstance().removeSessionCookies(null)
+            PortalSnack.show("Cache dan sesi browser berhasil dibersihkan")
+            webView?.reload()
+        }, onDismiss = { confirmClearCache = false })
+    }
 
     BackHandler {
-        showExitAppDialog = true
+        if (showMenu) showMenu = false
+        else if (webView?.canGoBack() == true) webView?.goBack()
+        else showExitAppDialog = true
     }
 
     if (showExitAppDialog) {
@@ -932,865 +954,300 @@ fun PusakaWebScreen(
         )
     }
 
-    // ── WARNA HEADER & LAYAR: PREMIUM DARK TITANIUM / SLATE (TIDAK HIJAU) ──
-    val headerGradient = Brush.verticalGradient(
-        if (isDarkTheme) listOf(
-            Color(0xFF0F172A), // Deep Slate Navy
-            Color(0xFF1E293B)  // Dark Graphite Slate
-        ) else listOf(
-            Color(0xFFFFFFFF), // Pure Crisp White
-            Color(0xFFF1F5F9)  // Subtle Light Slate
-        )
-    )
-    val screenBg = if (isDarkTheme) Color(0xFF0A0F1D) else Color(0xFFF1F5F9)
+    val screenBg = Pc.bg(isDarkTheme)
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(screenBg)
+        modifier = Modifier.fillMaxSize().background(screenBg)
     ) {
-        // ── Modern Sleek Header Bar ──
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shadowElevation = if (isDarkTheme) 5.dp else 3.dp
+        PortalHeader(
+            title = "Pusaka",
+            isDark = isDarkTheme,
+            isLoading = isLoading,
+            progress = loadingProgress,
+            menuOpen = showMenu,
+            onBack = {
+                if (webView?.canGoBack() == true) webView?.goBack()
+                else showExitAppDialog = true
+            },
+            onMenu = { showMenu = true },
+            onDismissMenu = { showMenu = false },
+            applyStatusBarInset = true
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(headerGradient)
-            ) {
-                Column {
-                    Row(
+            PortalMenuAccount(savedUsername, isDarkTheme) {
+                showMenu = false
+                showAccountDialog = true
+            }
+            if (savedUsername.isNotBlank() || savedPassword.isNotBlank()) {
+                PortalMenuRow(Icons.Outlined.Key, "Isi akun tersimpan", isDarkTheme) {
+                    showMenu = false
+                    autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true)
+                }
+            }
+            PortalMenuDivider(isDarkTheme)
+            PortalMenuRow(Icons.Outlined.Home, "Beranda Pusaka", isDarkTheme) {
+                showMenu = false
+                webView?.loadUrl(PUSAKA_DEFAULT_URL)
+            }
+            PortalMenuRow(Icons.Outlined.Refresh, if (isLoading) "Hentikan pemuatan" else "Muat ulang", isDarkTheme) {
+                showMenu = false
+                hasError = false
+                webErrorCode = null
+                if (isLoading) {
+                    webView?.stopLoading()
+                    isLoading = false
+                } else {
+                    webView?.reload()
+                }
+            }
+            PortalMenuRow(Icons.Outlined.PictureAsPdf, "Simpan PDF", isDarkTheme) {
+                showMenu = false
+                WebDownloadHelper.printWebPage(context, webView, "Dokumen_Pusaka")
+            }
+            PortalMenuDivider(isDarkTheme)
+            PortalMenuRow(Icons.Outlined.Computer, "Tampilan desktop", isDarkTheme,
+                status = if (isDesktopMode) "Aktif" else "Mati", statusOn = isDesktopMode) {
+                showMenu = false
+                isDesktopMode = !isDesktopMode
+                webView?.let { wv ->
+                    wv.settings.userAgentString = if (isDesktopMode) PUSAKA_DESKTOP_USER_AGENT else PUSAKA_MOBILE_USER_AGENT
+                    wv.settings.useWideViewPort = isDesktopMode
+                    wv.settings.loadWithOverviewMode = isDesktopMode
+                    wv.reload()
+                }
+            }
+            PortalMenuRow(Icons.Outlined.Shield, "Mode privat", isDarkTheme,
+                status = if (isIncognitoMode) "Aktif" else "Mati", statusOn = isIncognitoMode) {
+                showMenu = false
+                val newMode = !isIncognitoMode
+                isIncognitoMode = newMode
+                if (newMode) {
+                    webView?.clearCache(true)
+                    WebStorage.getInstance().deleteAllData()
+                    CookieManager.getInstance().removeSessionCookies(null)
+                    webView?.reload()
+                    PortalSnack.show("Mode Incognito (Penyamaran) Aktif")
+                } else {
+                    PortalSnack.show("Mode Normal Aktif")
+                }
+            }
+            PortalMenuDivider(isDarkTheme)
+            // Pengaturan khusus: biarkan perilaku, kondisi akses, dan callback lama tetap utuh.
+            if (isAdvancedSettingsUnlocked) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.6.dp)
+                        .background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Sakelar Fitur Hantu (Warna Biru Safir & Slate)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (isGhostActive) Color(0xFF2563EB).copy(alpha = 0.25f)
+                                else (if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9))
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        // Tombol Kembali
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                            border = BorderStroke(0.8.dp, if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    if (webView?.canGoBack() == true) {
-                                        webView?.goBack()
-                                    } else {
-                                        onNavigateBack()
-                                    }
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.ArrowBack,
-                                    contentDescription = "Kembali",
-                                    tint = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                    modifier = Modifier.size(19.dp)
-                                )
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_cilukba),
+                            contentDescription = "Ciluk Ba",
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(9.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Ciluk Ba",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+                        )
+                        Text(
+                            text = if (isGhostActive) "● Pemberitahuan: Ciluk Ba Aktif" else "○ Pemberitahuan: Ciluk Ba Nonaktif",
+                            fontSize = 10.5.sp,
+                            fontWeight = if (isGhostActive) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isGhostActive) {
+                                if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                            } else {
+                                if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
                             }
-                        }
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        // Logo Pusaka + Identitas (TANPA SUBTEXT DI BAWAHNYA AGAR CLEAN)
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { webView?.loadUrl(PUSAKA_DEFAULT_URL) },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        )
+                    }
+                    Switch(
+                        checked = isGhostActive,
+                        onCheckedChange = { checked ->
+                            isGhostActive = checked
+                            prefs.edit().putBoolean("ghost_active", checked).apply()
+                            webView?.let { wv ->
+                                applyGhostScript(wv)
+                                wv.reload()
+                            }
+                            syncSystemLocation()
+                            val msg = if (checked) "Ciluk Ba Diaktifkan" else "Ciluk Ba Dinonaktifkan"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Color(0xFF2563EB),
+                            uncheckedThumbColor = Color(0xFF94A3B8),
+                            uncheckedTrackColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFE2E8F0)
+                        ),
+                        modifier = Modifier.height(24.dp)
+                    )
+                }
+            }
+            if (isAdvancedSettingsUnlocked) {
+                // Item: Pengaturan Ciluk Ba
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(32.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White)
-                                    .border(0.8.dp, if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.4f) else Color(0xFFBAE6FD), RoundedCornerShape(8.dp)),
+                                    .background(Color(0xFF2563EB).copy(alpha = if (isDarkTheme) 0.2f else 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Image(
-                                    painter = painterResource(id = R.drawable.logo_pusaka),
-                                    contentDescription = "Logo Pusaka",
-                                    modifier = Modifier.size(28.dp),
-                                    contentScale = ContentScale.Fit
+                                    painter = painterResource(id = R.drawable.ic_cilukba),
+                                    contentDescription = "Pengaturan Ciluk Ba",
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
-
-                            Spacer(modifier = Modifier.width(9.dp))
-
-                            // Hanya Judul & Badge v3 (Super Clean, Bebas Teks Ekstra)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
                                 Text(
-                                    text = "Pusaka",
-                                    color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+                                    "Pengaturan Ciluk Ba",
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 16.sp,
-                                    letterSpacing = 0.3.sp
+                                    fontSize = 13.sp,
+                                    color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.2f) else Color(0xFFE0F2FE),
-                                    border = BorderStroke(0.6.dp, if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.5f) else Color(0xFFBAE6FD))
-                                ) {
-                                    Text(
-                                        text = "v3",
-                                        color = if (isDarkTheme) Color(0xFFBAE6FD) else Color(0xFF0284C7),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Tombol Reload
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                            border = BorderStroke(0.8.dp, if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    hasError = false
-                                    if (isLoading) {
-                                        webView?.stopLoading()
-                                        isLoading = false
-                                    } else {
-                                        webView?.reload()
-                                    }
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                                    contentDescription = if (isLoading) "Batal" else "Refresh",
-                                    tint = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // Tombol Kunci / Isi Akun Pusaka Cepat
-                        Surface(
-                            shape = CircleShape,
-                            color = if (savedUsername.isNotEmpty()) {
-                                if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.35f) else Color(0xFFE0F2FE)
-                            } else {
-                                if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9)
-                            },
-                            border = BorderStroke(
-                                0.8.dp,
-                                if (savedUsername.isNotEmpty()) Color(0xFF38BDF8)
-                                else if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)
-                            ),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    if (savedUsername.isNotEmpty() || savedPassword.isNotEmpty()) {
-                                        autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true)
-                                    } else {
-                                        showAccountDialog = true
-                                    }
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.VpnKey,
-                                    contentDescription = "Isi Akun Pusaka",
-                                    tint = if (savedUsername.isNotEmpty()) {
+                                Text(
+                                    if (isGhostActive) "Aktif: $ghostLabel" else "Konfigurasi & Preferensi",
+                                    fontSize = 11.sp,
+                                    color = if (isGhostActive) {
                                         if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
                                     } else {
                                         if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                    },
-                                    modifier = Modifier.size(17.dp)
+                                    }
                                 )
                             }
                         }
+                    },
+                    onClick = {
+                        showMenu = false
+                        showGhostSettingsDialog = true
+                    }
+                )
 
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // Tombol Menu Titik Tiga
-                        Box {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                                border = BorderStroke(0.8.dp, if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)),
+                // Item: Kunci Pengaturan Lanjutan
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .clickable { showMenu = true }
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFEF4444).copy(alpha = if (isDarkTheme) 0.15f else 0.12f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = "Opsi",
-                                        tint = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626),
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
-
-                            // ── DROPDOWN MENU ELEGAN (ADAPTIF TEMA TERANG & GELAP, TANPA HIJAU) ──
-                            AnchoredDropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false },
-                                shape = RoundedCornerShape(20.dp),
-                                containerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFFFFFF),
-                                tonalElevation = 8.dp,
-                                shadowElevation = if (isDarkTheme) 18.dp else 12.dp,
-                                border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                modifier = Modifier.width(320.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                ) {
-                                    // ── BANNER SIMPEL PI7 STYLE ──
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                                        border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color.White)
-                                                        .border(0.6.dp, if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.4f) else Color(0xFFCBD5E1), RoundedCornerShape(8.dp)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Image(
-                                                        painter = painterResource(id = R.drawable.logo_pusaka),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(26.dp),
-                                                        contentScale = ContentScale.Fit
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = "Pusaka SuperApps",
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                                    )
-                                                    Text(
-                                                        text = "pusaka-v3.kemenag.go.id",
-                                                        fontSize = 10.5.sp,
-                                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                                // Badge status Incognito / Normal di banner
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = if (isIncognitoMode) {
-                                                        if (isDarkTheme) Color(0xFF0C4A6E).copy(alpha = 0.6f) else Color(0xFFE0F2FE)
-                                                    } else {
-                                                        if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9)
-                                                    },
-                                                    border = BorderStroke(
-                                                        0.6.dp,
-                                                        if (isIncognitoMode) {
-                                                            if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.6f) else Color(0xFFBAE6FD)
-                                                        } else {
-                                                            if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color(0xFFCBD5E1)
-                                                        }
-                                                    )
-                                                ) {
-                                                    Text(
-                                                        text = if (isIncognitoMode) "INCOGNITO" else "NORMAL",
-                                                        fontSize = 9.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = if (isIncognitoMode) {
-                                                            if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-                                                        } else {
-                                                            if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                        },
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                            }
-
-                                            if (isAdvancedSettingsUnlocked) {
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(0.6.dp)
-                                                        .background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
-                                                )
-                                                Spacer(modifier = Modifier.height(10.dp))
-
-                                                // Sakelar Fitur Hantu (Warna Biru Safir & Slate)
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(30.dp)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(
-                                                                if (isGhostActive) Color(0xFF2563EB).copy(alpha = 0.25f)
-                                                                else (if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9))
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Image(
-                                                            painter = painterResource(id = R.drawable.ic_cilukba),
-                                                            contentDescription = "Ciluk Ba",
-                                                            modifier = Modifier.size(24.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(9.dp))
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = "Ciluk Ba",
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                                        )
-                                                        Text(
-                                                            text = if (isGhostActive) "● Pemberitahuan: Ciluk Ba Aktif" else "○ Pemberitahuan: Ciluk Ba Nonaktif",
-                                                            fontSize = 10.5.sp,
-                                                            fontWeight = if (isGhostActive) FontWeight.SemiBold else FontWeight.Normal,
-                                                            color = if (isGhostActive) {
-                                                                if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                                            } else {
-                                                                if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                            }
-                                                        )
-                                                    }
-                                                    Switch(
-                                                        checked = isGhostActive,
-                                                        onCheckedChange = { checked ->
-                                                            isGhostActive = checked
-                                                            prefs.edit().putBoolean("ghost_active", checked).apply()
-                                                            webView?.let { wv ->
-                                                                applyGhostScript(wv)
-                                                                wv.reload()
-                                                            }
-                                                            syncSystemLocation()
-                                                            val msg = if (checked) "Ciluk Ba Diaktifkan" else "Ciluk Ba Dinonaktifkan"
-                                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                                        },
-                                                        colors = SwitchDefaults.colors(
-                                                            checkedThumbColor = Color.White,
-                                                            checkedTrackColor = Color(0xFF2563EB),
-                                                            uncheckedThumbColor = Color(0xFF94A3B8),
-                                                            uncheckedTrackColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFE2E8F0)
-                                                        ),
-                                                        modifier = Modifier.height(24.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(8.dp))
-
-                                    Text(
-                                        text = "AKUN & PENGATURAN",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 0.8.sp,
-                                        color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-
-                                    // Item: Kelola Akun Pusaka
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Lock,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569),
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column {
-                                                    Text(
-                                                        "Kelola Akun Pusaka",
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontSize = 13.sp,
-                                                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                                    )
-                                                    Text(
-                                                        "Atur username & password tersimpan",
-                                                        fontSize = 11.sp,
-                                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            showMenu = false
-                                            showAccountDialog = true
-                                        }
-                                    )
-
-                                    if (isAdvancedSettingsUnlocked) {
-                                        // Item: Pengaturan Ciluk Ba
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(32.dp)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(Color(0xFF2563EB).copy(alpha = if (isDarkTheme) 0.2f else 0.12f)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Image(
-                                                            painter = painterResource(id = R.drawable.ic_cilukba),
-                                                            contentDescription = "Pengaturan Ciluk Ba",
-                                                            modifier = Modifier.size(24.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Column {
-                                                        Text(
-                                                            "Pengaturan Ciluk Ba",
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            fontSize = 13.sp,
-                                                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                                        )
-                                                        Text(
-                                                            if (isGhostActive) "Aktif: $ghostLabel" else "Konfigurasi & Preferensi",
-                                                            fontSize = 11.sp,
-                                                            color = if (isGhostActive) {
-                                                                if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                                            } else {
-                                                                if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                showGhostSettingsDialog = true
-                                            }
-                                        )
-
-                                        // Item: Kunci Pengaturan Lanjutan
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(32.dp)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(Color(0xFFEF4444).copy(alpha = if (isDarkTheme) 0.15f else 0.12f)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Lock,
-                                                            contentDescription = null,
-                                                            tint = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626),
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Column {
-                                                        Text(
-                                                            "Kunci Pengaturan Lanjutan",
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            fontSize = 13.sp,
-                                                            color = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
-                                                        )
-                                                        Text(
-                                                            "Sembunyikan kembali fitur Ciluk Ba",
-                                                            fontSize = 11.sp,
-                                                            color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                isAdvancedSettingsUnlocked = false
-                                                prefs.edit().putBoolean("advanced_settings_unlocked", false).apply()
-                                                Toast.makeText(context, "Fitur Ciluk Ba disembunyikan", Toast.LENGTH_SHORT).show()
-                                            }
-                                        )
-                                    } else {
-                                        // Item: Pengaturan Lanjutan (Memerlukan sandi sambalterasi)
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(32.dp)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Tune,
-                                                            contentDescription = null,
-                                                            tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569),
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Column {
-                                                        Text(
-                                                            "Pengaturan Lanjutan",
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            fontSize = 13.sp,
-                                                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                                        )
-                                                        Text(
-                                                            "Konfigurasi lanjutan & preferensi sistem",
-                                                            fontSize = 11.sp,
-                                                            color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            trailingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Default.Lock,
-                                                    contentDescription = null,
-                                                    tint = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                passwordInput = ""
-                                                passwordError = false
-                                                showPasswordDialog = true
-                                            }
-                                        )
-                                    }
-
-                                    // Divider Sekat Kelompok
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp)
-                                            .height(0.8.dp)
-                                            .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "TAMPILAN & SESI",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 0.8.sp,
-                                        color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-
-                                    // Item: Mode Incognito / Normal
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(
-                                                            if (isIncognitoMode) Color(0xFF0284C7).copy(alpha = if (isDarkTheme) 0.2f else 0.12f)
-                                                            else (if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9))
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isIncognitoMode) Icons.Default.Security else Icons.Default.VisibilityOff,
-                                                        contentDescription = null,
-                                                        tint = if (isIncognitoMode) {
-                                                            if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                                        } else {
-                                                            if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                        },
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column {
-                                                    Text(
-                                                        text = if (isIncognitoMode) "Mode Normal" else "Mode Incognito",
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontSize = 13.sp,
-                                                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                                    )
-                                                    Text(
-                                                        text = if (isIncognitoMode) "Beralih untuk simpan riwayat & sesi" else "Sesi privat tanpa jejak data",
-                                                        fontSize = 11.sp,
-                                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        trailingIcon = {
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = if (isIncognitoMode) {
-                                                    if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.35f) else Color(0xFFE0F2FE)
-                                                } else {
-                                                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFF1F5F9)
-                                                },
-                                                border = BorderStroke(
-                                                    0.6.dp,
-                                                    if (isIncognitoMode) {
-                                                        if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.6f) else Color(0xFFBAE6FD)
-                                                    } else {
-                                                        if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.4f) else Color(0xFFCBD5E1)
-                                                    }
-                                                )
-                                            ) {
-                                                Text(
-                                                    text = if (isIncognitoMode) "Aktif" else "Normal",
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (isIncognitoMode) {
-                                                        if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-                                                    } else {
-                                                        if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF64748B)
-                                                    },
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        },
-                                        onClick = {
-                                            showMenu = false
-                                            val newMode = !isIncognitoMode
-                                            isIncognitoMode = newMode
-                                            if (newMode) {
-                                                webView?.clearCache(true)
-                                                WebStorage.getInstance().deleteAllData()
-                                                CookieManager.getInstance().removeSessionCookies(null)
-                                                webView?.reload()
-                                                Toast.makeText(context, "Mode Incognito (Penyamaran) Aktif", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                Toast.makeText(context, "Mode Normal Aktif", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    )
-
-                                    // Item: Beralih Desktop / Mobile
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color(0xFF6366F1).copy(alpha = if (isDarkTheme) 0.2f else 0.12f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isDesktopMode) Icons.Default.Smartphone else Icons.Default.DesktopWindows,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF4F46E5),
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column {
-                                                    Text(
-                                                        if (isDesktopMode) "Tampilan Mobile" else "Tampilan Desktop",
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontSize = 13.sp,
-                                                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                                    )
-                                                    Text(
-                                                        if (isDesktopMode) "Beralih ke antarmuka HP" else "Beralih ke antarmuka PC",
-                                                        fontSize = 11.sp,
-                                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            showMenu = false
-                                            isDesktopMode = !isDesktopMode
-                                            webView?.let { wv ->
-                                                wv.settings.userAgentString = if (isDesktopMode) PUSAKA_DESKTOP_USER_AGENT else PUSAKA_MOBILE_USER_AGENT
-                                                wv.settings.useWideViewPort = isDesktopMode
-                                                wv.settings.loadWithOverviewMode = isDesktopMode
-                                                wv.reload()
-                                            }
-                                        }
-                                    )
-
-                                    // Divider Sekat Kelompok
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp)
-                                            .height(0.8.dp)
-                                            .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "DOKUMEN & PERAWATAN",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 0.8.sp,
-                                        color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF64748B),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-
-                                    // Item: Cetak / Simpan PDF (Modern Blue/Indigo, NO GREEN!)
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color(0xFF0284C7).copy(alpha = if (isDarkTheme) 0.25f else 0.12f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.PictureAsPdf,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column {
-                                                    Text(
-                                                        "Cetak / Simpan PDF",
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontSize = 13.sp,
-                                                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                                                    )
-                                                    Text(
-                                                        "Simpan rekapan/dokumen sebagai berkas PDF",
-                                                        fontSize = 11.sp,
-                                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            showMenu = false
-                                            WebDownloadHelper.printWebPage(context, webView, "Dokumen_Pusaka")
-                                        }
-                                    )
-
-                                    // Item: Bersihkan Cache
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color(0xFFEF4444).copy(alpha = if (isDarkTheme) 0.2f else 0.12f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.CleaningServices,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626),
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column {
-                                                    Text(
-                                                        "Bersihkan Jejak & Cache",
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontSize = 13.sp,
-                                                        color = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
-                                                    )
-                                                    Text(
-                                                        "Hapus cookies, cache & sesi",
-                                                        fontSize = 11.sp,
-                                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            showMenu = false
-                                            webView?.clearCache(true)
-                                            webView?.clearHistory()
-                                            WebStorage.getInstance().deleteAllData()
-                                            CookieManager.getInstance().removeSessionCookies(null)
-                                            Toast.makeText(context, "Cache dan sesi browser berhasil dibersihkan", Toast.LENGTH_SHORT).show()
-                                            webView?.reload()
-                                        }
-                                    )
-                                }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    "Kunci Pengaturan Lanjutan",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
+                                )
+                                Text(
+                                    "Sembunyikan kembali fitur Ciluk Ba",
+                                    fontSize = 11.sp,
+                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                )
                             }
                         }
+                    },
+                    onClick = {
+                        showMenu = false
+                        isAdvancedSettingsUnlocked = false
+                        prefs.edit().putBoolean("advanced_settings_unlocked", false).apply()
+                        Toast.makeText(context, "Fitur Ciluk Ba disembunyikan", Toast.LENGTH_SHORT).show()
                     }
-
-                    if (isLoading) {
-                        LinearProgressIndicator(
-                            progress = { loadingProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.5.dp),
-                            color = Color(0xFF38BDF8),
-                            trackColor = Color(0xFF0F172A)
+                )
+            } else {
+                // Item: Pengaturan Lanjutan (Memerlukan sandi sambalterasi)
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = null,
+                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    "Pengaturan Lanjutan",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
+                                )
+                                Text(
+                                    "Konfigurasi lanjutan & preferensi sistem",
+                                    fontSize = 11.sp,
+                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                )
+                            }
+                        }
+                    },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
+                            modifier = Modifier.size(15.dp)
                         )
+                    },
+                    onClick = {
+                        showMenu = false
+                        passwordInput = ""
+                        passwordError = false
+                        showPasswordDialog = true
                     }
-                }
+                )
+            }
+            PortalMenuDivider(isDarkTheme)
+            PortalMenuRow(Icons.Outlined.DeleteOutline, "Hapus cache", isDarkTheme, destructive = true) {
+                showMenu = false
+                confirmClearCache = true
             }
         }
-
-        // Peringatan Offline
-        AnimatedVisibility(
-            visible = !isConnected,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFFDC2626)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        "Koneksi internet terputus. Memeriksa kembali jaringan...",
-                        color = Color.White,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
+        PortalOfflineStrip(visible = !isConnected && !hasError, isDark = isDarkTheme)
 
         // Area WebView
         Box(modifier = Modifier.fillMaxSize()) {
@@ -2095,415 +1552,55 @@ fun PusakaWebScreen(
             )
             }
 
-            if (hasError) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = screenBg
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFEF4444).copy(alpha = 0.15f),
-                            modifier = Modifier.size(72.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = Color(0xFFEF4444),
-                                    modifier = Modifier.size(36.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            "Gagal Memuat Pusaka",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 18.sp,
-                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            com.penagaya.util.WebReliability.errorMessage(webErrorCode, isConnected),
-                            fontSize = 13.sp,
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Button(
-                            onClick = {
-                                hasError = false
-                                webView?.loadUrl(currentUrl)
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color.White),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Muat Ulang Halaman")
-                        }
-                    }
-                }
+            if (hasError || !isConnected) {
+                PortalErrorScreen(
+                    portalName = "Pusaka",
+                    message = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isConnected),
+                    isOffline = !isConnected,
+                    isDark = isDarkTheme,
+                    onRetry = { hasError = false; webErrorCode = null; webView?.reload() }
+                )
             }
+            PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
+
         }
     }
 
-    // ── DIALOG KELOLA AKUN PUSAKA (SIMPAN USERNAME & PASSWORD) - Modern Flat 2D Redesign ──
+    // Dialog akun menggunakan komponen bersama portal.
     if (showAccountDialog) {
-        var inputUsername by remember { mutableStateOf(savedUsername) }
-        var inputPassword by remember { mutableStateOf(savedPassword) }
-        var isPasswordVisible by remember { mutableStateOf(false) }
-
-        val pusakaBlueGradient = Brush.horizontalGradient(
-            listOf(
-                Color(0xFF0369A1), // Ocean Blue
-                Color(0xFF0284C7)  // Vibrant Sky Blue
-            )
-        )
-        val pusakaAutofillGradient = Brush.horizontalGradient(
-            listOf(
-                Color(0xFF0284C7), // Sky Blue
-                Color(0xFF4F46E5)  // Royal Indigo
-            )
-        )
-
-        Dialog(
-            onDismissRequest = { showAccountDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 420.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .border(
-                        1.dp,
-                        if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFDDE5E0),
-                        RoundedCornerShape(28.dp)
-                    ),
-                shape = RoundedCornerShape(28.dp),
-                color = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF1F5F9),
-                shadowElevation = 18.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
-                ) {
-                    // Header Bar with Key Squircle Icon, Bold Navy Title, and Sleek Circular Close Button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .shadow(4.dp, RoundedCornerShape(14.dp), spotColor = Color(0xFF0284C7).copy(alpha = 0.35f))
-                                .background(pusakaBlueGradient, RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VpnKey,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Text(
-                            text = "Akun Pusaka SuperApps",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 17.5.sp,
-                            color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFE2E8F0))
-                                .clickable { showAccountDialog = false }
-                                .bouncePress(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    // Input 1: Username / NIP
-                    OutlinedTextField(
-                        value = inputUsername,
-                        onValueChange = { inputUsername = it },
-                        placeholder = {
-                            Text(
-                                text = "Username / NIP",
-                                fontSize = 14.sp,
-                                color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                fontWeight = FontWeight.Normal
-                            )
-                        },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = 6.dp, end = 2.dp)
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkTheme) Color(0xFF0C4A6E) else Color(0xFFE0F2FE)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = Color(0xFF0284C7),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF0284C7),
-                            unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFCBD5E1),
-                            focusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                            unfocusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                            focusedTextColor = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            unfocusedTextColor = if (isDarkTheme) Color.White.copy(alpha = 0.9f) else Color(0xFF0F172A),
-                            focusedPlaceholderColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                            unfocusedPlaceholderColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Input 2: Password
-                    OutlinedTextField(
-                        value = inputPassword,
-                        onValueChange = { inputPassword = it },
-                        placeholder = {
-                            Text(
-                                text = "Password Pusaka",
-                                fontSize = 14.sp,
-                                color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                fontWeight = FontWeight.Normal
-                            )
-                        },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = 6.dp, end = 2.dp)
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkTheme) Color(0xFF0C4A6E) else Color(0xFFE0F2FE)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = Color(0xFF0284C7),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        },
-                        trailingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0))
-                                    .clickable { isPasswordVisible = !isPasswordVisible }
-                                    .bouncePress(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (isPasswordVisible) "Sembunyikan Password" else "Lihat Password",
-                                    tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF0284C7),
-                            unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFCBD5E1),
-                            focusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                            unfocusedContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                            focusedTextColor = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                            unfocusedTextColor = if (isDarkTheme) Color.White.copy(alpha = 0.9f) else Color(0xFF0F172A),
-                            focusedPlaceholderColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                            unfocusedPlaceholderColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    // Prominent Banner: Isi Otomatis Sekarang
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .shadow(
-                                elevation = 4.dp,
-                                shape = CircleShape,
-                                spotColor = Color(0xFF0284C7).copy(alpha = 0.35f)
-                            )
-                            .clip(CircleShape)
-                            .background(pusakaAutofillGradient)
-                            .clickable {
-                                val u = inputUsername.trim()
-                                val p = inputPassword.trim()
-                                if (u.isNotBlank() || p.isNotBlank()) {
-                                    credPrefs.edit().putString("saved_username", u).putString("saved_password", p).apply()
-                                    savedUsername = u
-                                    savedPassword = p
-                                    autofillCredentials(webView, u, p)
-                                    showAccountDialog = false
-                                    Toast.makeText(context, "Mencoba mengisi otomatis ke form...", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "Masukkan Username atau Password terlebih dahulu", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            .bouncePress(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FlashOn,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Spacer(modifier = Modifier.width(7.dp))
-                            Text(
-                                "Isi Otomatis Sekarang (Autofill)",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Action Buttons Row: Tutup & Simpan
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (savedUsername.isNotBlank() || savedPassword.isNotBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .shadow(2.dp, CircleShape, spotColor = Color(0xFFEF4444).copy(alpha = 0.25f))
-                                    .background(if (isDarkTheme) Color(0xFF450A0A) else Color(0xFFFEE2E2), CircleShape)
-                                    .clickable {
-                                        credPrefs.edit().remove("saved_username").remove("saved_password").apply()
-                                        savedUsername = ""
-                                        savedPassword = ""
-                                        inputUsername = ""
-                                        inputPassword = ""
-                                        showAccountDialog = false
-                                        Toast.makeText(context, "Akun Pusaka berhasil dihapus", Toast.LENGTH_SHORT).show()
-                                    }
-                                    .bouncePress(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Hapus",
-                                    tint = Color(0xFFEF4444),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        // Bottom-left: Tutup (Ghost outline button)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(CircleShape)
-                                .border(1.2.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8), CircleShape)
-                                .clickable { showAccountDialog = false }
-                                .bouncePress(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Tutup",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569)
-                            )
-                        }
-
-                        // Bottom-right: Simpan
-                        Box(
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .height(46.dp)
-                                .shadow(4.dp, CircleShape, spotColor = Color(0xFF0284C7).copy(alpha = 0.35f))
-                                .clip(CircleShape)
-                                .background(pusakaBlueGradient)
-                                .clickable {
-                                    val u = inputUsername.trim()
-                                    val p = inputPassword.trim()
-                                    credPrefs.edit().putString("saved_username", u).putString("saved_password", p).apply()
-                                    savedUsername = u
-                                    savedPassword = p
-                                    showAccountDialog = false
-                                    Toast.makeText(context, "Akun Pusaka berhasil disimpan di perangkat", Toast.LENGTH_SHORT).show()
-                                }
-                                .bouncePress(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Save,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Simpan",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.5.sp,
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
+        PortalAccountDialog(
+            portalName = "Pusaka SuperApps",
+            initialUser = savedUsername,
+            initialPassword = savedPassword,
+            isDark = isDarkTheme,
+            onDismiss = { showAccountDialog = false },
+            onSave = { u, p ->
+                credPrefs.edit().putString("saved_username", u).putString("saved_password", p).apply()
+                savedUsername = u
+                savedPassword = p
+                showAccountDialog = false
+                PortalSnack.show("Akun Pusaka berhasil disimpan di perangkat")
+            },
+            onSaveAndFill = { u, p ->
+                if (u.isNotBlank() || p.isNotBlank()) {
+                    credPrefs.edit().putString("saved_username", u).putString("saved_password", p).apply()
+                    savedUsername = u
+                    savedPassword = p
+                    autofillCredentials(webView, u, p)
+                    showAccountDialog = false
+                    PortalSnack.show("Mencoba mengisi otomatis ke form...")
+                } else {
+                    PortalSnack.show("Masukkan Username atau Password terlebih dahulu")
                 }
+            },
+            onDelete = {
+                credPrefs.edit().remove("saved_username").remove("saved_password").apply()
+                savedUsername = ""
+                savedPassword = ""
+                showAccountDialog = false
+                PortalSnack.show("Akun Pusaka berhasil dihapus")
             }
-        }
+        )
     }
 
     // ── DIALOG 1: SANDI PENGATURAN LANJUTAN (WARNA SLATE GELAP PREMIUM) ──
