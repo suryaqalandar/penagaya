@@ -1,5 +1,7 @@
 package com.penagaya.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.semantics.paneTitle
 import android.Manifest
@@ -939,6 +941,21 @@ private fun WatermarkStyleSheet(
         contentColor = Color.White,
         dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.3f)) }
     ) {
+        // Tinggi lembar tetap setengah layar. Daftar gaya digulir di dalamnya; gulirannya tidak diteruskan ke lembar,
+        // jadi lembar hanya bergerak lewat pegangan di atas (tarik ke bawah untuk menutup) atau ketuk di luar.
+        val keepInside = androidx.compose.runtime.remember {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPostScroll(
+                    consumed: androidx.compose.ui.geometry.Offset,
+                    available: androidx.compose.ui.geometry.Offset,
+                    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+                ) = available
+                override suspend fun onPostFling(
+                    consumed: androidx.compose.ui.unit.Velocity,
+                    available: androidx.compose.ui.unit.Velocity
+                ) = available
+            }
+        }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollFactory provides null) {
             WatermarkStylePicker(
                 selected = selected,
@@ -946,7 +963,9 @@ private fun WatermarkStyleSheet(
                 typeface = typeface,
                 onSelect = onSelect,
                 modifier = Modifier
+                    .fillMaxHeight(0.5f)
                     .navigationBarsPadding()
+                    .nestedScroll(keepInside)
                     .verticalScroll(rememberScrollState())
             )
         }
