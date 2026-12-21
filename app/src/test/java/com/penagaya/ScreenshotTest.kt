@@ -56,6 +56,10 @@ class ScreenshotTest {
         // Tema diatur lewat tombol bulan di aplikasi, bukan tema HP: aplikasi gelap di HP bertema terang
         Device("8_hp-standar-gelap", "in-rID-w360dp-h780dp-notnight-xxhdpi", 1.0f, dark = true),
         Device("9_tablet-gelap", "in-rID-w800dp-h1280dp-night-xhdpi", 1.0f, dark = true),
+        // Lanskap (HP diputar)
+        Device("L1_hp-standar-lanskap", "in-rID-w780dp-h360dp-land-notnight-xxhdpi", 1.0f),
+        Device("L2_hp-kecil-lanskap", "in-rID-w640dp-h320dp-land-notnight-xhdpi", 1.0f),
+        Device("L3_tablet-lanskap", "in-rID-w1280dp-h800dp-land-notnight-xhdpi", 1.0f),
     )
 
     private val outDir = File("build/screenshots").apply { mkdirs() }
@@ -109,7 +113,14 @@ class ScreenshotTest {
                 composeRule.mainClock.advanceTimeBy(1000)
                 composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
             }
-            if (device.name.startsWith("2_") || device.name.startsWith("8_")) {
+            if (device.name.startsWith("2_") || device.name.startsWith("L")) {
+                capture(device, "n_kamera-gps", failures) {
+                    bukaMenu()
+                    composeRule.waitForIdle()
+                    composeRule.onNodeWithContentDescription("Kamera GPS").performClick()
+                }
+            }
+            if (device.name.startsWith("2_") || device.name.startsWith("8_") || device.name.startsWith("L1")) {
                 // Keadaan sedang ditekan (jari belum diangkat): latar, garis tepi dan sorotan harus mengecil bersama
                 for ((nama, teks) in listOf("a3_tekan-aktivitas" to "+ Aktivitas", "a4_tekan-pena-ai" to "Pena", "a5_tekan-kalender" to "Kalender & Penanggalan"))
                     capture(device, nama, failures) {
