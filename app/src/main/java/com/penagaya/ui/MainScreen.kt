@@ -3254,7 +3254,7 @@ fun MainScreen(
                             // Sisa tinggi untuk dua baris kotak: tinggi daftar dikurangi profil, kalender, bar menu,
                             // jarak antar-item (3), jarak atas grid (6 dp) dan jarak antar-baris (8 dp).
                             // Bar menu belum terukur bila masih di luar layar: pakai perkiraannya.
-                            val menuH = if (homeMenuH > 0) homeMenuH.toDp() else 112.dp
+                            val menuH = if (homeMenuH > 0) homeMenuH.toDp() else 122.dp
                             (homeListH.toDp() - homeProfileH.toDp() - homeCalendarH.toDp() - menuH - listGap * 3 - 14.dp) / 2
                         } else null
                         Column {
@@ -3273,7 +3273,7 @@ fun MainScreen(
                         Column(Modifier.onSizeChanged { homeMenuH = it.height }) {
                             Spacer(Modifier.height(6.dp))
                             BerandaMenuBar(isDarkTheme = isDarkTheme, onMenu = { showSheet = true }, onThemeToggle = onThemeToggle)
-                            Spacer(Modifier.height(36.dp))
+                            Spacer(Modifier.height(46.dp))
                         }
                     }
                 }

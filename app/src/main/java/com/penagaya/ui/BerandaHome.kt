@@ -29,6 +29,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,10 +125,13 @@ private fun FeatureTile(
                 // Ukuran huruf mengikuti ukuran kotak (bukan setelan huruf HP), jadi label tidak terpotong.
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val labelSp = (size.value * 0.1f).coerceIn(11f, 16f) / fontScale
+                // Bila tetap tidak muat (kotak sangat kecil), huruf dikecilkan sampai label utuh terlihat.
+                var shrink by androidx.compose.runtime.remember(label, size) { androidx.compose.runtime.mutableFloatStateOf(1f) }
                 Text(
                     text = penaAiText(label, isDarkTheme),
-                    fontSize = labelSp.sp,
-                    lineHeight = (labelSp * 1.2f).sp,
+                    fontSize = (labelSp * shrink).sp,
+                    lineHeight = (labelSp * shrink * 1.2f).sp,
+                    onTextLayout = { if (it.didOverflowWidth && shrink > 0.55f) shrink *= 0.92f },
                     fontWeight = FontWeight.SemiBold,
                     color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1F2A30),
                     textAlign = TextAlign.Center,
@@ -171,12 +176,14 @@ internal fun BerandaMenuBar(
                 Icon(Icons.Rounded.GridView, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
                 Spacer(Modifier.width(14.dp))
                 val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                var shrink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
                 Text(
                     "Menu lainnya",
                     // Huruf besar di HP kecil: dikecilkan secukupnya supaya tidak terpotong.
-                    fontSize = (17f * (1.15f / fs).coerceAtMost(1f)).sp,
+                    fontSize = (17f * (1.15f / fs).coerceAtMost(1f) * shrink).sp,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    softWrap = false,
+                    onTextLayout = { if (it.didOverflowWidth && shrink > 0.55f) shrink *= 0.92f },
                     fontWeight = FontWeight.SemiBold,
                     color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B)
                 )
