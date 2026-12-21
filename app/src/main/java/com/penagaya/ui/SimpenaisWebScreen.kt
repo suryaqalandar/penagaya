@@ -698,10 +698,11 @@ private fun injectLocationPickerScript(
             var oldBar = document.getElementById('epa-web-lokasi-picker-bar');
             if (oldBar) oldBar.remove();
 
+            // Mengisi kolom dari chip TANPA memfokuskannya, agar papan ketik tidak muncul.
+            // Papan ketik baru muncul bila pengguna sendiri mengetuk kolom untuk menyunting.
             function setElValue(el, val) {
                 if (!el || !val) return false;
                 try {
-                    el.focus();
                     var proto = (el instanceof HTMLTextAreaElement) ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
                     var setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
                     if (setter) {
@@ -711,12 +712,17 @@ private fun injectLocationPickerScript(
                     }
                     el.dispatchEvent(new Event('input', { bubbles: true }));
                     el.dispatchEvent(new Event('change', { bubbles: true }));
+                    // Untuk formulir yang baru menyimpan saat kolom ditinggalkan (wire:model.blur)
+                    el.dispatchEvent(new Event('blur'));
+                    el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+                    if (document.activeElement === el) el.blur();
                     return true;
                 } catch(e) {
                     try {
                         el.value = val;
                         el.dispatchEvent(new Event('input', { bubbles: true }));
                         el.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (document.activeElement === el) el.blur();
                         return true;
                     } catch(err) {
                         return false;
@@ -742,10 +748,14 @@ private fun injectLocationPickerScript(
                 return null;
             }
 
+            // Warna emas krem, senada dengan kotak e-PA di beranda; chip terpilih diberi tanda centang
             function styleChip(chip, isSelected) {
-                chip.style.cssText = 'display: inline-flex; align-items: center; padding: 6px 13px; font-size: 11.5px; border-radius: 14px; cursor: pointer; transition: all 0.15s ease; outline: none; -webkit-tap-highlight-color: transparent; text-align: left; max-width: 100%; white-space: normal; line-height: 1.3; margin: 0; box-sizing: border-box; ' +
-                    (isSelected ? 'background: linear-gradient(135deg, #4f46e5 0%, #2563eb 50%, #06b6d4 100%) !important; color: #ffffff !important; border: 1px solid #2563eb !important; font-weight: 500; box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35) !important;' 
-                               : 'background: #f8fafc !important; color: #334155 !important; border: 1px solid #cbd5e1 !important; font-weight: 500;');
+                chip.style.cssText = 'display: inline-flex; align-items: center; padding: 6px 12px; font-size: 12px; border-radius: 16px; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; outline: none; -webkit-tap-highlight-color: transparent; text-align: left; max-width: 100%; white-space: normal; line-height: 1.3; margin: 0; box-sizing: border-box; font-weight: 500; box-shadow: none !important; ' +
+                    (isSelected ? 'background: #B7791F !important; color: #ffffff !important; border: 1px solid #B7791F !important;'
+                               : 'background: #FBF3E1 !important; color: #7A4E0F !important; border: 1px solid #EFE1C0 !important;');
+                var label = chip.getAttribute('data-label');
+                if (label === null) { label = chip.textContent.replace(/^\u2713\s*/, ''); chip.setAttribute('data-label', label); }
+                chip.textContent = (isSelected ? '\u2713 ' : '') + label;
             }
 
             function updateChipsState(bar, curVal) {
@@ -805,7 +815,7 @@ private fun injectLocationPickerScript(
 
                 var bar = document.createElement('div');
                 bar.id = 'epa-chips-deskripsi-bar';
-                bar.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; width: 100% !important; flex: 0 0 100% !important; margin: 4px 0 6px 0; padding: 0; background: transparent; border: none; box-sizing: border-box; clear: both;';
+                bar.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; width: 100% !important; flex: 0 0 100% !important; margin: 4px 0 10px 0; padding: 0; background: transparent; border: none; box-sizing: border-box; clear: both;';
 
                 renderDeskripsiChips(bar, descList, deskripsiEl);
 
@@ -870,7 +880,7 @@ private fun injectLocationPickerScript(
 
                 var bar = document.createElement('div');
                 bar.id = 'epa-chips-lokasi-bar';
-                bar.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; width: 100% !important; flex: 0 0 100% !important; margin: 4px 0 6px 0; padding: 0; background: transparent; border: none; box-sizing: border-box; clear: both;';
+                bar.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; width: 100% !important; flex: 0 0 100% !important; margin: 4px 0 10px 0; padding: 0; background: transparent; border: none; box-sizing: border-box; clear: both;';
 
                 renderLokasiChips(bar, locList, lokasiEl);
 
