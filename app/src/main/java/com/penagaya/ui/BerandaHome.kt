@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,9 +51,9 @@ import com.penagaya.R
 private data class TileColors(val bgLight: Color, val borderLight: Color, val bgDark: Color, val borderDark: Color)
 
 private val PENA_TILE = TileColors(Color(0xFFE2F4EF), Color(0xFFCBE9E0), Color(0xFF134E4A).copy(alpha = 0.45f), Color(0xFF2DD4BF).copy(alpha = 0.30f))
-private val AKTIVITAS_TILE = TileColors(Color(0xFFE6EDF4), Color(0xFFD2DEE9), Color(0xFF1E3A5F).copy(alpha = 0.55f), Color(0xFF60A5FA).copy(alpha = 0.30f))
+private val AKTIVITAS_TILE = TileColors(Color(0xFFEDE9F8), Color(0xFFD9D1F0), Color(0xFF3B2F6B).copy(alpha = 0.55f), Color(0xFFA78BFA).copy(alpha = 0.30f))
 private val EPA_TILE = TileColors(Color(0xFFFBF3E1), Color(0xFFEFE1C0), Color(0xFF78350F).copy(alpha = 0.35f), Color(0xFFFBBF24).copy(alpha = 0.30f))
-private val PUSAKA_TILE = TileColors(Color(0xFFE3EFF6), Color(0xFFCDE1EC), Color(0xFF0C4A6E).copy(alpha = 0.45f), Color(0xFF38BDF8).copy(alpha = 0.30f))
+private val PUSAKA_TILE = TileColors(Color(0xFFE0F0FA), Color(0xFFC6E1F2), Color(0xFF0C4A6E).copy(alpha = 0.45f), Color(0xFF38BDF8).copy(alpha = 0.30f))
 
 /**
  * Empat fitur utama di beranda (2×2): Pena AI, Aktivitas Harian, e-PA, Pusaka.
@@ -76,18 +77,18 @@ internal fun BerandaFeatureGrid(
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 FeatureTile(tile, "Pena AI", isDarkTheme, PENA_TILE, onPenaAi) {
-                    Image(painterResource(R.drawable.ic_pena_ai_3d), contentDescription = null, modifier = Modifier.fillMaxWidth(0.46f).aspectRatio(1f))
+                    Image(painterResource(R.drawable.ic_pena_ai_3d), contentDescription = null, modifier = Modifier.fillMaxHeight(0.92f).aspectRatio(1f))
                 }
                 FeatureTile(tile, "+ Aktivitas", isDarkTheme, AKTIVITAS_TILE, onAktivitas) {
-                    Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.fillMaxWidth(0.5f).aspectRatio(1f))
+                    Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.fillMaxHeight(0.92f).aspectRatio(1f))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 FeatureTile(tile, "e-PA", isDarkTheme, EPA_TILE, onEpa) {
-                    Image(painterResource(R.drawable.logo_epa), contentDescription = null, modifier = Modifier.fillMaxWidth(0.7f).aspectRatio(2.29f))
+                    Image(painterResource(R.drawable.logo_epa), contentDescription = null, modifier = Modifier.fillMaxWidth(0.74f).aspectRatio(2.29f))
                 }
                 FeatureTile(tile, "Pusaka", isDarkTheme, PUSAKA_TILE, onPusaka) {
-                    Image(painterResource(R.drawable.logo_pusaka), contentDescription = null, modifier = Modifier.fillMaxWidth(0.42f).aspectRatio(0.87f))
+                    Image(painterResource(R.drawable.logo_pusaka), contentDescription = null, modifier = Modifier.fillMaxHeight(0.92f).aspectRatio(0.87f))
                 }
             }
         }
@@ -113,32 +114,41 @@ private fun FeatureTile(
             .bounceClick(scaleDown = 0.96f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
+        // Ikon (dalam kotak setinggi tetap) + label disusun sebagai satu kelompok yang diletakkan
+        // tepat di tengah kotak: jarak atas dan bawah sama, garis tengah ikon & label segaris.
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Ikon dan label diukur dari lebar kotak, jadi tetap pas di HP kecil maupun besar.
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) { icon() }
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().weight(0.62f), contentAlignment = Alignment.TopCenter) {
-                // Ukuran huruf mengikuti ukuran kotak (bukan setelan huruf HP), jadi label tidak terpotong.
-                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                val labelSp = (size.value * 0.1f).coerceIn(11f, 16f) / fontScale
-                // Bila tetap tidak muat (kotak sangat kecil), huruf dikecilkan sampai label utuh terlihat.
-                var shrink by androidx.compose.runtime.remember(label, size) { androidx.compose.runtime.mutableFloatStateOf(1f) }
-                Text(
-                    text = penaAiText(label, isDarkTheme),
-                    fontSize = (labelSp * shrink).sp,
-                    lineHeight = (labelSp * shrink * 1.2f).sp,
-                    onTextLayout = { if (it.didOverflowWidth && shrink > 0.55f) shrink *= 0.92f },
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1F2A30),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            Box(
+                Modifier.fillMaxWidth().height(size * 0.44f),
+                contentAlignment = Alignment.Center
+            ) { icon() }
+            Spacer(Modifier.height(size * 0.07f))
+            // Ukuran huruf mengikuti ukuran kotak (bukan setelan huruf HP), jadi label tidak terpotong.
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val labelSp = (size.value * 0.1f).coerceIn(11f, 16f) / fontScale
+            // Bila tetap tidak muat (kotak sangat kecil), huruf dikecilkan sampai label utuh terlihat.
+            var shrink by androidx.compose.runtime.remember(label, size) { androidx.compose.runtime.mutableFloatStateOf(1f) }
+            Text(
+                text = penaAiText(label, isDarkTheme),
+                fontSize = (labelSp * shrink).sp,
+                lineHeight = (labelSp * shrink * 1.2f).sp,
+                onTextLayout = { if (it.didOverflowWidth && shrink > 0.55f) shrink *= 0.92f },
+                style = androidx.compose.ui.text.TextStyle(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                        alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                        trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both
+                    )
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1F2A30),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

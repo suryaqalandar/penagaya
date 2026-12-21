@@ -5,6 +5,8 @@
     android:height="64dp"
     android:viewportWidth="256"
     android:viewportHeight="256">
+    <!-- Digeser 6 unit ke atas agar bentuknya tepat di tengah bidang ikon. -->
+    <group android:translateY="-6">
     <path
         android:fillColor="#13878A"
         android:fillType="evenOdd"
@@ -13,4 +15,5 @@
         android:fillColor="#13878A"
         android:fillType="evenOdd"
         android:pathData="M117,30A12,12 0,0 1,139 30H153Q163,30 163,40V62Q163,69 156,69H100Q93,69 93,62V40Q93,30 103,30ZM128,34A4.5,4.5 0,1 0,128 43A4.5,4.5 0,1 0,128 34Z" />
+    </group>
 </vector>
