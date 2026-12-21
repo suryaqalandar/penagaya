@@ -2752,23 +2752,20 @@ fun MainScreen(
             }))
             
             // KONTEN SCROLLABLE: batasi lebar pada layar besar agar kartu tetap mudah dibaca.
-            LazyColumn(
-                state = activityListState,
-                modifier = Modifier
-                    .onSizeChanged { homeListH = it.height }
-                    .widthIn(max = 1000.dp)
-                    .fillMaxWidth()
-                    .align(Alignment.CenterHorizontally)
-                    .weight(1f)
-                    .padding(horizontal = responsivePadding.horizontal)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(when (screenHeight) {
-                    ScreenHeight.SHORT -> 6.dp
-                    ScreenHeight.TALL -> 8.dp
-                })
-            ) {
+            val listGap = when (screenHeight) {
+                ScreenHeight.SHORT -> 6.dp
+                ScreenHeight.TALL -> 8.dp
+            }
+            val listWidthMod = Modifier
+                .widthIn(max = 1000.dp)
+                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = responsivePadding.horizontal)
+            // part 0 = beranda; part 1 = bagian atas halaman Aktivitas (diam, sampai kotak Daftar Aktivitas);
+            // part 2 = daftar kegiatan (satu-satunya bagian yang digulir).
+            val listContent: androidx.compose.foundation.lazy.LazyListScope.(Int) -> Unit = { part ->
                 // Tombol hapus massal jika mode seleksi aktif
-                if (isSelectionMode) {
+                if (isSelectionMode && part == 1) {
                     item(key = "delete_selected_button") {
                         Row(
                             modifier = Modifier
@@ -2801,7 +2798,7 @@ fun MainScreen(
                         }
                     }
                 }
-                if (!showAktivitas) {
+                if (part == 0) {
                 item(key = "user_profile_section") { Box(Modifier.onSizeChanged { homeProfileH = it.height }) {
                     val arrowRotation by animateFloatAsState(
                         targetValue = if (isUserProfileVisible) 180f else 0f,
@@ -3240,7 +3237,7 @@ fun MainScreen(
                     }
                 } }
                 }
-                if (!showAktivitas) {
+                if (part == 0) {
                     item(key = "home_calendar") {
                         Column(Modifier.onSizeChanged { homeCalendarH = it.height }) {
                             Spacer(Modifier.height(4.dp))
@@ -3278,7 +3275,7 @@ fun MainScreen(
                     }
                 }
 
-                if (showAktivitas) {
+                if (part == 1) {
                 item {
                     val circleBtnSize = responsiveButtonSize.height
                     val circleIconSize = if (screenSize == ScreenSize.SMALL) 20.dp else 22.dp
@@ -3832,7 +3829,7 @@ fun MainScreen(
                 item {
                     Spacer(modifier = Modifier.height(8.dp))
                 }
-                stickyHeader {
+                item(key = "daftar_aktivitas_header") {
                     Surface(
                         color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.92f) else Color(0xFFFBFBFD).copy(alpha = 0.92f),
                         shape = RoundedCornerShape(14.dp),
@@ -3901,6 +3898,8 @@ fun MainScreen(
                     }
                 }
 
+                }
+                if (part == 2) {
                 val displayActivities = if (sortNewestFirst) {
                     activities.sortedByDescending { it.date }
                 } else {
@@ -4212,6 +4211,32 @@ fun MainScreen(
                     }
                 }
                 }
+            }
+            if (!showAktivitas) {
+                LazyColumn(
+                    state = activityListState,
+                    modifier = listWidthMod
+                        .onSizeChanged { homeListH = it.height }
+                        .weight(1f)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(listGap)
+                ) { listContent(0) }
+            } else {
+                // Bagian atas diam di tempat; hanya daftar kegiatan yang bergulir di bawah kotak Daftar Aktivitas.
+                LazyColumn(
+                    userScrollEnabled = false,
+                    modifier = listWidthMod,
+                    verticalArrangement = Arrangement.spacedBy(listGap)
+                ) { listContent(1) }
+                LazyColumn(
+                    state = activityListState,
+                    modifier = listWidthMod
+                        .weight(1f)
+                        .fadingTopEdge(enabled = activityListState.canScrollBackward)
+                        .navigationBarsPadding(),
+                    contentPadding = PaddingValues(top = listGap, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(listGap)
+                ) { listContent(2) }
             }
         }
     }

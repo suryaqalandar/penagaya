@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -78,6 +79,11 @@ class ScreenshotTest {
 
             capture(device, "a_beranda", failures) { }
             capture(device, "a2_aktivitas-harian", failures) { bukaAktivitas() }
+            capture(device, "a6_aktivitas-digulir", failures) {
+                bukaAktivitas()
+                composeRule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).let { it[it.fetchSemanticsNodes().size - 1] }
+                    .performScrollToIndex(3)
+            }
             capture(device, "b_menu-layanan", failures) {
                 bukaMenu()
             }
@@ -111,7 +117,7 @@ class ScreenshotTest {
                     }
                 capture(device, "g_profil", failures) { composeRule.onAllNodesWithText("Profil Pengguna")[0].performClick() }
                 for ((nama, teks) in listOf("h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
-                    capture(device, nama, failures) { bukaAktivitas(); composeRule.onAllNodesWithText(teks)[0].performScrollTo(); composeRule.onAllNodesWithText(teks)[0].performClick() }
+                    capture(device, nama, failures) { bukaAktivitas(); runCatching { composeRule.onAllNodesWithText(teks)[0].performScrollTo() }; composeRule.onAllNodesWithText(teks)[0].performClick() }
                 for ((nama, teks) in listOf("k_info" to "Information", "m_bukti-dukung" to "Bukti Dukung"))
                     capture(device, nama, failures) {
                         bukaMenu()
