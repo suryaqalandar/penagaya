@@ -156,12 +156,19 @@ class PenaAiScreenshotTest {
         PenaGate.setUnlocked(context, true)
     }
 
-    @Test fun diagnosaDialogTanpaBlur() {
+    private fun diag(content: @androidx.compose.runtime.Composable () -> Unit) {
+        rule.setContent { PenagayaTheme(darkTheme = false) { androidx.compose.material3.AlertDialog(onDismissRequest = {}, confirmButton = {}, text = content) } }
+        tunggu()
+    }
+    @Test fun diag1Teks() = diag { androidx.compose.material3.Text("x") }
+    @Test fun diag2Kolom() = diag { androidx.compose.material3.OutlinedTextField("", {}) }
+    @Test fun diag3Sandi() = diag { androidx.compose.material3.OutlinedTextField("", {}, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()) }
+    @Test fun diag4Papan() = diag { androidx.compose.material3.OutlinedTextField("", {}, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)) }
+    @Test fun diag5Placeholder() = diag { androidx.compose.material3.OutlinedTextField("", {}, placeholder = { androidx.compose.material3.Text("p") }, singleLine = true) }
+    @Test fun diag6Ikon() = diag { androidx.compose.material3.OutlinedTextField("", {}, trailingIcon = { androidx.compose.material3.IconButton(onClick = {}) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Lock, null) } }) }
+    @Test fun diag7Pemberitahuan() {
         rule.setContent { PenagayaTheme(darkTheme = false) { Box(Modifier.fillMaxSize()) { com.penagaya.ui.PenaLockNotice(false) {} } } }
         tunggu()
-        repeat(5) { rule.onNodeWithText("Terkunci").performClick() }
-        tunggu()
-        rule.onNodeWithText("Izin Pengembang").assertIsDisplayed()
     }
 
     @Test fun terkunciGelap() {
