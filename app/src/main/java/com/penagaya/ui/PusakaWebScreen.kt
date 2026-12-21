@@ -78,7 +78,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Computer
@@ -989,12 +988,6 @@ fun PusakaWebScreen(
                 showMenu = false
                 showAccountDialog = true
             }
-            if (savedUsername.isNotBlank() || savedPassword.isNotBlank()) {
-                PortalMenuRow(Icons.Outlined.Key, "Isi akun tersimpan", isDarkTheme) {
-                    showMenu = false
-                    autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true)
-                }
-            }
             PortalMenuDivider(isDarkTheme)
             PortalQuickActions {
                 PortalQuickTile(Icons.Outlined.Home, "Beranda", isDarkTheme) {
@@ -1421,6 +1414,12 @@ fun PusakaWebScreen(
                     onRetry = { hasError = false; webErrorCode = null; webView?.reload() }
                 )
             }
+            // Sama seperti portal lain: tombol mengambang di halaman login untuk mengisi ulang akun tersimpan
+            PortalFillAccountButton(
+                visible = savedUsername.isNotBlank() && !isLoading && !hasError && isConnected && isPortalLoginUrl(currentUrl),
+                isDark = isDarkTheme, accent = PortalAccents.Pusaka,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
 
         }
