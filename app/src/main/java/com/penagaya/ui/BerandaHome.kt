@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -72,18 +73,18 @@ internal fun BerandaFeatureGrid(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FeatureTile(Modifier.weight(1f), "Pena AI", isDarkTheme, PENA_TILE, onPenaAi) {
-                    Image(painterResource(R.drawable.ic_pena_ai_3d), contentDescription = null, modifier = Modifier.size(58.dp))
+                    Image(painterResource(R.drawable.ic_pena_ai_3d), contentDescription = null, modifier = Modifier.fillMaxWidth(0.46f).aspectRatio(1f))
                 }
                 FeatureTile(Modifier.weight(1f), "Aktivitas Harian", isDarkTheme, AKTIVITAS_TILE, onAktivitas) {
-                    Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.size(62.dp))
+                    Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.fillMaxWidth(0.5f).aspectRatio(1f))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FeatureTile(Modifier.weight(1f), "e-PA", isDarkTheme, EPA_TILE, onEpa) {
-                    Image(painterResource(R.drawable.logo_epa), contentDescription = null, modifier = Modifier.width(96.dp).height(42.dp))
+                    Image(painterResource(R.drawable.logo_epa), contentDescription = null, modifier = Modifier.fillMaxWidth(0.7f).aspectRatio(2.29f))
                 }
                 FeatureTile(Modifier.weight(1f), "Pusaka", isDarkTheme, PUSAKA_TILE, onPusaka) {
-                    Image(painterResource(R.drawable.logo_pusaka), contentDescription = null, modifier = Modifier.size(60.dp))
+                    Image(painterResource(R.drawable.logo_pusaka), contentDescription = null, modifier = Modifier.fillMaxWidth(0.42f).aspectRatio(0.87f))
                 }
             }
         }
@@ -109,17 +110,25 @@ private fun FeatureTile(
             .bounceClick(scaleDown = 0.96f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.height(64.dp), contentAlignment = Alignment.Center) { icon() }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = penaAiText(label, isDarkTheme),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1F2A30),
-                textAlign = TextAlign.Center,
-                maxLines = 1
-            )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            // Ikon dan label diukur dari lebar kotak, jadi tetap pas di HP kecil maupun besar.
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) { icon() }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().weight(0.62f), contentAlignment = Alignment.TopCenter) {
+                Text(
+                    text = penaAiText(label, isDarkTheme),
+                    fontSize = 14.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1F2A30),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
+                )
+            }
         }
     }
 }

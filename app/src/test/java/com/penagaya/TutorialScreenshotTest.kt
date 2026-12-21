@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -50,7 +51,7 @@ class TutorialScreenshotTest {
     private val log = StringBuilder()
 
     private fun menu() {
-        composeRule.onAllNodesWithText("Menu lainnya")[0].performClick(); composeRule.waitForIdle()
+        bukaMenu(); composeRule.waitForIdle()
     }
     private fun aktivitas() { tapText("Aktivitas Harian") }
     private fun tapText(t: String, i: Int = 0) { composeRule.onAllNodesWithText(t)[i].performClick(); composeRule.waitForIdle() }
@@ -104,6 +105,13 @@ class TutorialScreenshotTest {
         capture("t22_menu-gelap") { menu() }
         theme.edit().clear().commit()
         File(outDir, "_laporan.txt").writeText(log.toString().ifEmpty { "Semua langkah berhasil.\n" })
+    }
+
+    private fun bukaMenu() {
+        composeRule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasText("Menu lainnya"))
+        composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
+        composeRule.waitForIdle()
     }
 
     private fun capture(name: String, dismissPermission: Boolean = true, navigate: () -> Unit) {

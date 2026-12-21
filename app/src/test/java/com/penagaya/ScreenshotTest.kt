@@ -8,6 +8,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -76,10 +78,10 @@ class ScreenshotTest {
             capture(device, "a_beranda", failures) { }
             capture(device, "a2_aktivitas-harian", failures) { bukaAktivitas() }
             capture(device, "b_menu-layanan", failures) {
-                composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
+                bukaMenu()
             }
             capture(device, "c_kalender", failures) {
-                composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
+                bukaMenu()
                 composeRule.waitForIdle()
                 composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick()
             }
@@ -88,12 +90,12 @@ class ScreenshotTest {
                 composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick()
             }
             capture(device, "e_catatan", failures) {
-                composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
+                bukaMenu()
                 composeRule.waitForIdle()
                 composeRule.onNodeWithContentDescription("Catatan").performClick()
             }
             capture(device, "f_catatan-editor", failures) {
-                composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
+                bukaMenu()
                 composeRule.waitForIdle()
                 composeRule.onNodeWithContentDescription("Catatan").performClick()
                 composeRule.waitForIdle()
@@ -103,10 +105,10 @@ class ScreenshotTest {
             if (device.name.startsWith("2_") || device.name.startsWith("8_")) {
                 capture(device, "g_profil", failures) { composeRule.onAllNodesWithText("Profil Pengguna")[0].performClick() }
                 for ((nama, teks) in listOf("h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
-                    capture(device, nama, failures) { bukaAktivitas(); composeRule.onAllNodesWithText(teks)[0].performClick() }
+                    capture(device, nama, failures) { bukaAktivitas(); composeRule.onAllNodesWithText(teks)[0].performScrollTo(); composeRule.onAllNodesWithText(teks)[0].performClick() }
                 for ((nama, teks) in listOf("k_info" to "Information", "m_bukti-dukung" to "Bukti Dukung"))
                     capture(device, nama, failures) {
-                        composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
+                        bukaMenu()
                         composeRule.waitForIdle()
                         composeRule.onNodeWithContentDescription(teks).performClick()
                     }
@@ -121,6 +123,13 @@ class ScreenshotTest {
 
     private fun bukaAktivitas() {
         composeRule.onAllNodesWithText("Aktivitas Harian")[0].performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun bukaMenu() {
+        composeRule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0]
+            .performScrollToNode(androidx.compose.ui.test.hasText("Menu lainnya"))
+        composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
         composeRule.waitForIdle()
     }
 
