@@ -1940,7 +1940,8 @@ fun MainScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(520.dp)
+                        // Di lanskap layar lebih pendek dari 520 dp: sesuaikan agar dialog tidak terpotong
+                        .height((configuration.screenHeightDp * 0.62f).dp.coerceAtMost(520.dp))
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
