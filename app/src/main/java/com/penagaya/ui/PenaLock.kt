@@ -70,6 +70,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.penagaya.util.PenaGate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Jumlah ketukan beruntun pada pemberitahuan kunci untuk memunculkan kolom kata sandi. */
 private const val TAPS_TO_OPEN = 5
@@ -213,18 +216,29 @@ private fun DeveloperPasswordDialog(isDarkTheme: Boolean, onDismiss: () -> Unit,
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+
     fun submit() {
+        if (checking || value.isEmpty()) return
         val chars = value.toCharArray()
-        val result = PenaGate.tryUnlock(context, chars)
-        chars.fill('\u0000')
         value = ""
-        when (result) {
-            PenaGate.Result.Opened -> {
-                Toast.makeText(context, "Pena AI terbuka. Silakan isi kunci API.", Toast.LENGTH_SHORT).show()
-                onOpened()
+        checking = true
+        scope.launch {
+            // Pencocokan PBKDF2 cukup berat, jadi dijalankan di luar utas tampilan
+            val result = withContext(Dispatchers.Default) {
+                try { PenaGate.tryUnlock(context, chars) } finally { chars.fill('\u0000') }
             }
-            PenaGate.Result.Wrong -> message = "Kata sandi salah."
-            is PenaGate.Result.Paused -> message = "Terlalu banyak percobaan. Coba lagi dalam ${result.seconds} detik."
+            checking = false
+            when (result) {
+                PenaGate.Result.Opened -> {
+                    PenaGate.unlocked(context).value = true
+                    Toast.makeText(context, "Pena AI terbuka. Silakan isi kunci API.", Toast.LENGTH_SHORT).show()
+                    onOpened()
+                }
+                PenaGate.Result.Wrong -> message = "Kata sandi salah."
+                is PenaGate.Result.Paused -> message = "Terlalu banyak percobaan. Coba lagi dalam ${result.seconds} detik."
+            }
         }
     }
 
@@ -262,7 +276,7 @@ private fun DeveloperPasswordDialog(isDarkTheme: Boolean, onDismiss: () -> Unit,
         confirmButton = {
             Button(
                 onClick = { submit() },
-                enabled = value.isNotEmpty(),
+                enabled = value.isNotEmpty() && !checking,
                 colors = ButtonDefaults.buttonColors(containerColor = PenaGreen, contentColor = Color.White),
                 shape = RoundedCornerShape(12.dp)
             ) { Text("Buka") }

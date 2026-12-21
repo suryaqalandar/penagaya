@@ -149,7 +149,8 @@ class PenaAiScreenshotTest {
         rule.onNodeWithText("Izin Pengembang").assertIsDisplayed()
         simpan("00b_kata-sandi")
         rule.onNode(hasSetTextAction()).performTextInput("bukan-kata-sandinya")
-        rule.onNodeWithText("Buka").performClick(); tunggu()
+        rule.onNodeWithText("Buka").performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Kata sandi salah.").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Kata sandi salah.").assertIsDisplayed()
         assertTrue(!PenaGate.unlocked(context).value)
         PenaGate.setUnlocked(context, true)

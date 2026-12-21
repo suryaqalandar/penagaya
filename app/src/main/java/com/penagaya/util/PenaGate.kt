@@ -57,7 +57,6 @@ object PenaGate {
         val p = prefs(context)
         return if (ok) {
             p.edit().putBoolean(KEY_UNLOCKED, true).putInt(KEY_FAILS, 0).remove(KEY_LOCK_UNTIL).apply()
-            unlocked(context).value = true
             Result.Opened
         } else {
             val fails = p.getInt(KEY_FAILS, 0) + 1
