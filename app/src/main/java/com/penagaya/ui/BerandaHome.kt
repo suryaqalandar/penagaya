@@ -108,10 +108,9 @@ private fun FeatureTile(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(shape)
+            .bounceClick(scaleDown = 0.96f, shape = shape, onClick = onClick)
             .background(if (isDarkTheme) colors.bgDark else colors.bgLight, shape)
-            .border(1.dp, if (isDarkTheme) colors.borderDark else colors.borderLight, shape)
-            .bounceClick(scaleDown = 0.96f, onClick = onClick),
+            .border(1.dp, if (isDarkTheme) colors.borderDark else colors.borderLight, shape),
         contentAlignment = Alignment.Center
     ) {
         // Ikon + label disusun sebagai satu kelompok yang diletakkan

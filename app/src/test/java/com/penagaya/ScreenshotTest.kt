@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -103,6 +104,11 @@ class ScreenshotTest {
                 composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
             }
             if (device.name.startsWith("2_") || device.name.startsWith("8_")) {
+                // Keadaan sedang ditekan (jari belum diangkat): latar, garis tepi dan sorotan harus mengecil bersama
+                for ((nama, teks) in listOf("a3_tekan-aktivitas" to "+ Aktivitas", "a4_tekan-pena-ai" to "Pena", "a5_tekan-kalender" to "Kalender & Penanggalan"))
+                    capture(device, nama, failures) {
+                        composeRule.onAllNodesWithText(teks, substring = true)[0].performTouchInput { down(center) }
+                    }
                 capture(device, "g_profil", failures) { composeRule.onAllNodesWithText("Profil Pengguna")[0].performClick() }
                 for ((nama, teks) in listOf("h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
                     capture(device, nama, failures) { bukaAktivitas(); composeRule.onAllNodesWithText(teks)[0].performScrollTo(); composeRule.onAllNodesWithText(teks)[0].performClick() }

@@ -16,6 +16,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -73,11 +75,16 @@ fun Modifier.bouncePress(
 fun Modifier.bounceClick(
     enabled: Boolean = true,
     scaleDown: Float = 0.93f,
+    shape: Shape? = null,
     onClick: () -> Unit
 ): Modifier = composed {
     val indication = LocalIndication.current
+    // Urutan penting: skala dulu, baru bentuk (clip) dan efek sentuh, sehingga latar,
+    // garis tepi, bayangan dan sorotan sentuh mengecil bersama dan sudutnya tetap pas.
+    // Pasang bounceClick SEBELUM background/border/shadow pada rantai modifier.
     this
         .bouncePress(scaleDown = scaleDown, enabled = enabled)
+        .then(if (shape != null) Modifier.clip(shape) else Modifier)
         .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = indication,

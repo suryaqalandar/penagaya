@@ -3300,6 +3300,7 @@ fun MainScreen(
                         Box(
                             modifier = Modifier
                                 .size(circleBtnSize)
+                                .bouncePress()
                                 .shadow(
                                     elevation = if (isDarkTheme) 0.dp else 3.dp,
                                     shape = CircleShape,
@@ -3316,7 +3317,7 @@ fun MainScreen(
                                     shape = CircleShape
                                 )
                                 .clip(CircleShape)
-                                .bounceClick { showAktivitas = false },
+                                .clickable { showAktivitas = false },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -3333,6 +3334,7 @@ fun MainScreen(
                         Box(
                             modifier = Modifier
                                 .size(circleBtnSize)
+                                .bouncePress()
                                 .shadow(
                                     elevation = if (isDarkTheme) 0.dp else 3.dp,
                                     shape = CircleShape,
@@ -3349,7 +3351,7 @@ fun MainScreen(
                                     shape = CircleShape
                                 )
                                 .clip(CircleShape)
-                                .bounceClick { showSheet = true },
+                                .clickable { showSheet = true },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -3553,6 +3555,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .size(calBtnSize)
+                                    .bouncePress()
                                     .shadow(
                                         elevation = 4.dp,
                                         shape = RoundedCornerShape(14.dp),
@@ -3568,7 +3571,7 @@ fun MainScreen(
                                         shape = RoundedCornerShape(14.dp)
                                     )
                                     .clip(RoundedCornerShape(14.dp))
-                                    .bounceClick { showFilterDatePicker = true },
+                                    .clickable { showFilterDatePicker = true },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -4059,8 +4062,7 @@ fun MainScreen(
                                                 Box(
                                                     modifier = Modifier
                                                         .size(22.dp)
-                                                        .clip(CircleShape)
-                                                        .bounceClick { menuExpanded = true },
+                                                        .bounceClick(shape = CircleShape) { menuExpanded = true },
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
@@ -4106,8 +4108,7 @@ fun MainScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .size(22.dp)
-                                                    .clip(CircleShape)
-                                                    .bounceClick {
+                                                    .bounceClick(shape = CircleShape) {
                                                         selectedActivity = activity
                                                         showDialog = true
                                                     },
@@ -5391,6 +5392,7 @@ private fun ModernFeatureGridItem(
         Box(
             modifier = Modifier
                 .size(squircleSize)
+                .bouncePress()
                 .shadow(
                     elevation = if (isDarkTheme) 0.dp else 1.5.dp,
                     shape = squircleShape,
@@ -5404,7 +5406,7 @@ private fun ModernFeatureGridItem(
                     color = containerBorder,
                     shape = squircleShape
                 )
-                .bounceClick { onClick() },
+                .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {
             if (isWideLogo) {
@@ -5461,6 +5463,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, horizontalPadding: androidx.co
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding)
+            .bouncePress()
             .shadow(
                 elevation = if (isDarkTheme) 0.dp else 2.dp,
                 shape = RoundedCornerShape(20.dp),
@@ -5468,7 +5471,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, horizontalPadding: androidx.co
                 spotColor = Color.Black.copy(alpha = 0.06f)
             )
             .clip(RoundedCornerShape(20.dp))
-            .bounceClick { onClick() },
+            .clickable { onClick() },
         color = cardBg,
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, borderColor)
