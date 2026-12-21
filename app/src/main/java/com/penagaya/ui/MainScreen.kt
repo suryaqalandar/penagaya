@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EditNote
@@ -7904,7 +7905,12 @@ fun NoteFullScreenInterface(
     }
     var aiClipHtml by remember { mutableStateOf<String?>(null) }
     // Pena AI di editor catatan: kunci API, pratinjau tulisan yang sedang mengalir, galat
-    val penaKeys by com.penagaya.data.AiPreferences.getKeys(context).collectAsState(initial = null)
+    val penaKeysStored by com.penagaya.data.AiPreferences.getKeys(context).collectAsState(initial = null)
+    // Pena AI terkunci sampai diizinkan Pengembang: selama terkunci, kunci API dianggap tidak ada
+    val penaGateOpen by com.penagaya.util.PenaGate.unlocked(context)
+    val penaKeys = if (penaGateOpen) penaKeysStored else penaKeysStored?.let { com.penagaya.util.PenaAi.Keys() }
+    var showPenaLock by remember { mutableStateOf(false) }
+    var showPenaKeySetup by remember { mutableStateOf(false) }
     var penaPreview by remember { mutableStateOf<String?>(null) }
     var penaError by remember { mutableStateOf<String?>(null) }
     var penaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -7918,6 +7924,20 @@ fun NoteFullScreenInterface(
     LaunchedEffect(penaKeys) {
         if (aiEngine == "auto" && penaKeys != null) aiEngine = if (penaKeys?.any == true) "pena" else "gemini"
     }
+    if (showPenaLock) {
+        PenaLockDialog(
+            isDarkTheme = isDarkTheme,
+            onDismiss = { showPenaLock = false },
+            onUnlocked = {
+                showPenaLock = false
+                aiEngine = "pena"
+                context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).edit().putString("note_engine", "pena").apply()
+                // Sesudah dibuka, arahkan ke pengisian kunci API
+                showPenaKeySetup = true
+            }
+        )
+    }
+    if (showPenaKeySetup) PenaKeySetupPage(isDarkTheme = isDarkTheme, onClose = { showPenaKeySetup = false })
     if (penaPreview != null || penaError != null) {
         PenaWritingDialog(
             isDarkTheme = isDarkTheme,
@@ -8216,7 +8236,9 @@ fun NoteFullScreenInterface(
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                     } else {
                                         val key = penaKeys?.takeIf { it.any }
-                                        if (aiEngine == "pena" && key == null) {
+                                        if (aiEngine == "pena" && !penaGateOpen) {
+                                            showPenaLock = true
+                                        } else if (aiEngine == "pena" && key == null) {
                                             Toast.makeText(context, "Aktifkan Pena AI dulu: buka Pena AI di menu, lalu isi kunci API Gemini.", Toast.LENGTH_LONG).show()
                                         } else if (aiEngine == "pena" && key != null) {
                                             // Pena AI: langsung ditulis di sini, tanpa salin-tempel dari Gemini
@@ -8291,7 +8313,10 @@ fun NoteFullScreenInterface(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     listOf("gemini" to "Gemini", "pena" to "Pena AI").forEach { (id, label) ->
-                                        val selected = aiEngine == id || (aiEngine == "auto" && id == "gemini")
+                                        val penaLocked = id == "pena" && !penaGateOpen
+                                        // Selama Pena AI terkunci, pilihan yang berlaku adalah Gemini
+                                        val selected = if (id == "pena") aiEngine == "pena" && penaGateOpen
+                                            else aiEngine == id || aiEngine == "auto" || (aiEngine == "pena" && !penaGateOpen)
                                         val accent = if (id == "pena") Color(0xFF06706C) else Color(0xFF4285F4)
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
@@ -8302,8 +8327,13 @@ fun NoteFullScreenInterface(
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)), RoundedCornerShape(14.dp))
                                                 .clickable {
-                                                    aiEngine = id
-                                                    context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).edit().putString("note_engine", id).apply()
+                                                    if (penaLocked) {
+                                                        showAiMenu = false
+                                                        showPenaLock = true
+                                                    } else {
+                                                        aiEngine = id
+                                                        context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).edit().putString("note_engine", id).apply()
+                                                    }
                                                 }
                                         ) {
                                             Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -8319,8 +8349,14 @@ fun NoteFullScreenInterface(
                                                     else Icon(Icons.Default.AutoAwesome, contentDescription = "Gemini", tint = accent, modifier = Modifier.size(30.dp))
                                                 }
                                                 Spacer(Modifier.height(4.dp))
-                                                Text(penaAiText(label, isDarkTheme), fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (selected) accent else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)))
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (penaLocked) {
+                                                        Icon(Icons.Default.Lock, contentDescription = "Terkunci", tint = penaRed(isDarkTheme), modifier = Modifier.size(12.dp))
+                                                        Spacer(Modifier.width(3.dp))
+                                                    }
+                                                    Text(penaAiText(label, isDarkTheme), fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) accent else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)))
+                                                }
                                             }
                                         }
                                     }

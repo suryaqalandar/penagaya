@@ -62,6 +62,7 @@ class PenaAiScreenshotTest {
     private val TAFSIR_CONTOH = "﴿يا أيّها الَّذِينَ آمَنُوا اسْتَعِينُوا﴾ عَلى الآخِرَة ﴿بِالصَّبْرِ﴾ عَلى الطّاعَة والبَلاء ﴿والصَّلاة﴾ خَصَّها بِالذِّكْرِ لِتَكَرُّرِها وعِظَمها ﴿إنّ اللَّه مَعَ الصّابِرِينَ﴾ بِالعَوْنِ"
 
     @Before fun siapkan() = runBlocking {
+        PenaGate.setUnlocked(context, true)
         PenaAi.Store.clear(context)
         context.getSharedPreferences("pena_ui_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         AiPreferences.saveKey(context, PenaAi.Provider.GEMINI, "")
@@ -130,6 +131,36 @@ class PenaAiScreenshotTest {
             }
             File(outDir, "pena_$nama.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+
+    @Test fun terkunciSampaiDiizinkan() {
+        PenaGate.setUnlocked(context, false)
+        isi(); tampilkan()
+        rule.onNodeWithText("Terkunci").assertIsDisplayed()
+        rule.onNodeWithText("Menunggu izin Pengembang Penagaya.").assertIsDisplayed()
+        // Latar tidak bisa dipakai: kolom ketik asli tidak ada
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        simpan("00_terkunci")
+        // Kurang dari 5 ketukan: kolom kata sandi belum muncul
+        repeat(4) { rule.onNodeWithText("Terkunci").performClick() }
+        tunggu()
+        rule.onAllNodesWithText("Izin Pengembang").assertCountEquals(0)
+        rule.onNodeWithText("Terkunci").performClick(); tunggu()
+        rule.onNodeWithText("Izin Pengembang").assertIsDisplayed()
+        simpan("00b_kata-sandi")
+        rule.onNode(hasSetTextAction()).performTextInput("bukan-kata-sandinya")
+        rule.onNodeWithText("Buka").performClick(); tunggu()
+        rule.onNodeWithText("Kata sandi salah.").assertIsDisplayed()
+        assertTrue(!PenaGate.unlocked(context).value)
+        PenaGate.setUnlocked(context, true)
+    }
+
+    @Test fun terkunciGelap() {
+        PenaGate.setUnlocked(context, false)
+        isi(); tampilkan(gelap = true)
+        rule.onNodeWithText("Terkunci").assertIsDisplayed()
+        simpan("00c_terkunci-gelap")
+        PenaGate.setUnlocked(context, true)
     }
 
     @Test fun layarAwalBersih() {

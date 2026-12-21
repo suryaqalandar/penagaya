@@ -160,6 +160,12 @@ fun PenaAiScreen(
     onSaveAsNote: (String) -> Unit
 ) {
     val context = LocalContext.current
+    // Pena AI hanya untuk HP yang sudah diizinkan Pengembang Penagaya
+    val gateOpen by com.penagaya.util.PenaGate.unlocked(context)
+    if (!gateOpen) {
+        PenaLockedScreen(isDarkTheme = isDarkTheme, onNavigateBack = onNavigateBack)
+        return
+    }
     val scope = rememberCoroutineScope()
     val keys by AiPreferences.getKeys(context).collectAsState(initial = null)
     val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD) // sama dengan latar aplikasi, agar menyatu di tablet
@@ -180,6 +186,15 @@ fun PenaAiScreen(
     var showUji by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    // Baru dibuka dari layar terkunci: langsung arahkan ke pengisian kunci API.
+    // Bila belum ada kunci, panduan kunci sudah tampil memenuhi layar; bila sudah ada, buka halaman Kunci API.
+    LaunchedEffect(keys) {
+        val k = keys ?: return@LaunchedEffect
+        if (com.penagaya.util.PenaGate.openKeySetup) {
+            com.penagaya.util.PenaGate.openKeySetup = false
+            if (k.any) showKeyDialog = true
+        }
+    }
     // Hanya untuk sapaan di layar awal; tidak pernah dikirim ke AI
     val namePrefs = remember { context.getSharedPreferences(PENA_UI_PREFS, Context.MODE_PRIVATE) }
     var nickname by remember { mutableStateOf(namePrefs.getString(NICKNAME, null).orEmpty()) }
@@ -682,6 +697,24 @@ fun PenaAiScreen(
                 onSaved = { showKeyDialog = false }, compact = true
             )
         }
+    }
+}
+
+/** Halaman Kunci API berdiri sendiri (dipakai editor Catatan sesudah Pena AI dibuka). */
+@Composable
+internal fun PenaKeySetupPage(isDarkTheme: Boolean, onClose: () -> Unit) {
+    val accent = penaAccent(isDarkTheme)
+    val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    PenaPage(
+        title = "Kunci API", subtitle = "Pena AI", isDarkTheme = isDarkTheme, onClose = onClose,
+        actions = { TextButton(onClick = onClose) { Text("Selesai", color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+    ) {
+        KeySetupCard(
+            modifier = Modifier.weight(1f).imePadding().padding(horizontal = 20.dp).padding(top = 10.dp), isDarkTheme = isDarkTheme, card = Color.Transparent,
+            textColor = textColor, subColor = subColor, border = Color.Transparent,
+            onSaved = onClose, compact = true
+        )
     }
 }
 
