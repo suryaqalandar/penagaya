@@ -937,6 +937,21 @@ fun MainScreen(
     var showSheet by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = showAktivitas) { showAktivitas = false }
     LaunchedEffect(showAktivitas) { activityListState.scrollToItem(0) }
+    // Aktivitas baru langsung terlihat: gulir ke posisinya begitu ia masuk ke daftar.
+    // (Tanpa ini daftar tetap "menempel" pada kartu lama, sehingga kartu baru tersembunyi di atas.)
+    var knownActivityIds by remember { mutableStateOf<Set<Any>?>(null) }
+    LaunchedEffect(activities) {
+        val ids: Set<Any> = activities.map { it.id as Any }.toSet()
+        val before = knownActivityIds
+        knownActivityIds = ids
+        if (before == null || !showAktivitas) return@LaunchedEffect
+        val added = ids - before
+        if (added.size != 1) return@LaunchedEffect
+        val newId = added.first()
+        val ordered = if (sortNewestFirst) activities.sortedByDescending { it.date } else activities.sortedBy { it.date }
+        val index = ordered.indexOfFirst { it.id == newId }
+        if (index >= 0) activityListState.animateScrollToItem(index)
+    }
     // Tinggi panel Menu terakhir (px); panel Catatan memakai tinggi yang persis sama
     var menuSheetHeightPx by remember { mutableIntStateOf(0) }
     val defaultSheetFraction = when {
@@ -4233,7 +4248,6 @@ fun MainScreen(
                     state = activityListState,
                     modifier = listWidthMod
                         .weight(1f)
-                        .fadingTopEdge(enabled = activityListState.canScrollBackward)
                         .navigationBarsPadding(),
                     contentPadding = PaddingValues(top = listGap, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(listGap)

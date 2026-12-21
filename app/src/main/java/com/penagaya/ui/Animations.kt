@@ -194,32 +194,3 @@ fun Modifier.bounceOverscroll(
             }
         }
 }
-
-/**
- * Memudarkan tepi atas konten yang digulir: isi daftar tampak menghilang perlahan (kabur)
- * sebelum menyentuh elemen diam di atasnya. Hanya aktif bila daftar sudah tergulir.
- */
-fun Modifier.fadingTopEdge(
-    enabled: Boolean,
-    fadeHeight: androidx.compose.ui.unit.Dp = 14.dp
-): Modifier = composed {
-    val alpha by animateFloatAsState(if (enabled) 1f else 0f, label = "FadingTopEdge")
-    this
-        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            if (alpha > 0f) {
-                val h = fadeHeight.toPx().coerceAtMost(size.height)
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                        0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 1f - alpha),
-                        1f to androidx.compose.ui.graphics.Color.Black,
-                        startY = 0f,
-                        endY = h
-                    ),
-                    size = androidx.compose.ui.geometry.Size(size.width, h),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
-                )
-            }
-        }
-}
