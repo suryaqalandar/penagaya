@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ikon Aktivitas Harian (papan klip), dari desain pemilik proyek. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="64dp"
+    android:width="52dp"
     android:height="64dp"
-    android:viewportWidth="256"
-    android:viewportHeight="256">
-    <!-- Digeser 6 unit ke atas agar bentuknya tepat di tengah bidang ikon. -->
-    <group android:translateY="-6">
+    android:viewportWidth="168"
+    android:viewportHeight="208">
+    <!-- Bidang ikon dipangkas pas ke bentuknya (tanpa ruang kosong) agar bisa diletakkan tepat di tengah. -->
+    <group android:translateX="-44" android:translateY="-30">
     <path
         android:fillColor="#13878A"
         android:fillType="evenOdd"

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,18 +76,18 @@ internal fun BerandaFeatureGrid(
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 FeatureTile(tile, "Pena AI", isDarkTheme, PENA_TILE, onPenaAi) {
-                    Image(painterResource(R.drawable.ic_pena_ai_3d), contentDescription = null, modifier = Modifier.fillMaxHeight(0.92f).aspectRatio(1f))
+                    Image(painterResource(R.drawable.ic_pena_ai_beranda), contentDescription = null, modifier = Modifier.height(tile * 0.40f).aspectRatio(253f / 300f))
                 }
                 FeatureTile(tile, "+ Aktivitas", isDarkTheme, AKTIVITAS_TILE, onAktivitas) {
-                    Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.fillMaxHeight(0.92f).aspectRatio(1f))
+                    Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.height(tile * 0.40f).aspectRatio(168f / 208f))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 FeatureTile(tile, "e-PA", isDarkTheme, EPA_TILE, onEpa) {
-                    Image(painterResource(R.drawable.logo_epa), contentDescription = null, modifier = Modifier.fillMaxWidth(0.74f).aspectRatio(2.29f))
+                    Image(painterResource(R.drawable.logo_epa_beranda), contentDescription = null, modifier = Modifier.width(tile * 0.68f).aspectRatio(252f / 106f))
                 }
                 FeatureTile(tile, "Pusaka", isDarkTheme, PUSAKA_TILE, onPusaka) {
-                    Image(painterResource(R.drawable.logo_pusaka), contentDescription = null, modifier = Modifier.fillMaxHeight(0.92f).aspectRatio(0.87f))
+                    Image(painterResource(R.drawable.logo_pusaka_beranda), contentDescription = null, modifier = Modifier.height(tile * 0.40f).aspectRatio(173f / 218f))
                 }
             }
         }
@@ -114,18 +113,16 @@ private fun FeatureTile(
             .bounceClick(scaleDown = 0.96f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        // Ikon (dalam kotak setinggi tetap) + label disusun sebagai satu kelompok yang diletakkan
+        // Ikon + label disusun sebagai satu kelompok yang diletakkan
         // tepat di tengah kotak: jarak atas dan bawah sama, garis tengah ikon & label segaris.
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Box(
-                Modifier.fillMaxWidth().height(size * 0.44f),
-                contentAlignment = Alignment.Center
-            ) { icon() }
-            Spacer(Modifier.height(size * 0.07f))
+            // Gambar ikon sudah dipangkas pas ke bentuknya, jadi kelompok ikon+label benar-benar di tengah.
+            icon()
+            Spacer(Modifier.height(size * 0.08f))
             // Ukuran huruf mengikuti ukuran kotak (bukan setelan huruf HP), jadi label tidak terpotong.
             val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
             val labelSp = (size.value * 0.1f).coerceIn(11f, 16f) / fontScale
