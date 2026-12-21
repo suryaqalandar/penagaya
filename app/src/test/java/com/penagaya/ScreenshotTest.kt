@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ActivityScenario
@@ -117,7 +118,7 @@ class ScreenshotTest {
                 capture(device, "n_kamera-gps", failures) {
                     bukaMenu()
                     composeRule.waitForIdle()
-                    composeRule.onNodeWithContentDescription("Kamera GPS").performClick()
+                    klikMenu("Kamera GPS")
                 }
             }
             if (device.name.startsWith("2_") || device.name.startsWith("8_") || device.name.startsWith("L1")) {
@@ -133,7 +134,7 @@ class ScreenshotTest {
                     capture(device, nama, failures) {
                         bukaMenu()
                         composeRule.waitForIdle()
-                        composeRule.onNodeWithContentDescription(teks).performClick()
+                        klikMenu(teks)
                     }
             }
         }
@@ -153,6 +154,14 @@ class ScreenshotTest {
         gulirKe("Menu lainnya")
         composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
         composeRule.waitForIdle()
+    }
+
+    /** Ketuk ikon di lembar Menu lainnya; di lanskap ikon bisa di luar layar, jadi digulir dulu. */
+    private fun klikMenu(deskripsi: String) {
+        val node = composeRule.onNodeWithContentDescription(deskripsi)
+        runCatching { node.performScrollTo() }
+        composeRule.waitForIdle()
+        node.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
     }
 
     /** Gulir daftar mana pun yang memuat [teks] (lanskap punya lebih dari satu daftar). */
