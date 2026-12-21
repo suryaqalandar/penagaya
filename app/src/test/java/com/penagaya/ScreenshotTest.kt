@@ -128,7 +128,7 @@ class ScreenshotTest {
                     }
                 capture(device, "g_profil", failures) { composeRule.onAllNodesWithText("Profil Pengguna")[0].performClick() }
                 for ((nama, teks) in listOf("h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
-                    capture(device, nama, failures) { bukaAktivitas(); runCatching { composeRule.onAllNodesWithText(teks)[0].performScrollTo() }; composeRule.onAllNodesWithText(teks)[0].performClick() }
+                    capture(device, nama, failures) { bukaAktivitas(); gulirKe(teks); composeRule.onAllNodesWithText(teks)[0].performClick() }
                 for ((nama, teks) in listOf("k_info" to "Information", "m_bukti-dukung" to "Bukti Dukung"))
                     capture(device, nama, failures) {
                         bukaMenu()
@@ -150,10 +150,17 @@ class ScreenshotTest {
     }
 
     private fun bukaMenu() {
-        composeRule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0]
-            .performScrollToNode(androidx.compose.ui.test.hasText("Menu lainnya"))
+        gulirKe("Menu lainnya")
         composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
         composeRule.waitForIdle()
+    }
+
+    /** Gulir daftar mana pun yang memuat [teks] (lanskap punya lebih dari satu daftar). */
+    private fun gulirKe(teks: String) {
+        val lists = composeRule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())
+        for (i in 0 until lists.fetchSemanticsNodes().size) {
+            if (runCatching { lists[i].performScrollToNode(androidx.compose.ui.test.hasText(teks)) }.isSuccess) return
+        }
     }
 
     private fun capture(device: Device, screen: String, failures: MutableList<String>, navigate: () -> Unit) {
