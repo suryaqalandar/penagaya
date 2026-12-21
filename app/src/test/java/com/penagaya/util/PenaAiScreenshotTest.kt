@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Add
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.penagaya.data.AiPreferences
@@ -165,7 +166,7 @@ class PenaAiScreenshotTest {
     @Test fun diag3Sandi() = diag { androidx.compose.material3.OutlinedTextField("", {}, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()) }
     @Test fun diag4Papan() = diag { androidx.compose.material3.OutlinedTextField("", {}, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)) }
     @Test fun diag5Placeholder() = diag { androidx.compose.material3.OutlinedTextField("", {}, placeholder = { androidx.compose.material3.Text("p") }, singleLine = true) }
-    @Test fun diag6Ikon() = diag { androidx.compose.material3.OutlinedTextField("", {}, trailingIcon = { androidx.compose.material3.IconButton(onClick = {}) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Lock, null) } }) }
+    @Test fun diag6Ikon() = diag { androidx.compose.material3.OutlinedTextField("", {}, trailingIcon = { androidx.compose.material3.IconButton(onClick = {}) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Add, null) } }) }
     @Test fun diag7Pemberitahuan() {
         rule.setContent { PenagayaTheme(darkTheme = false) { Box(Modifier.fillMaxSize()) { com.penagaya.ui.PenaLockNotice(false) {} } } }
         tunggu()
