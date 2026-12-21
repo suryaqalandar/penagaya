@@ -170,9 +170,11 @@ internal fun BerandaMenuBar(
             ) {
                 Icon(Icons.Rounded.GridView, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
                 Spacer(Modifier.width(14.dp))
+                val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 Text(
                     "Menu lainnya",
-                    fontSize = 17.sp,
+                    // Huruf besar di HP kecil: dikecilkan secukupnya supaya tidak terpotong.
+                    fontSize = (17f * (1.15f / fs).coerceAtMost(1f)).sp,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     fontWeight = FontWeight.SemiBold,
