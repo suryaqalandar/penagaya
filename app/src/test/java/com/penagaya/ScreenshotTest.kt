@@ -74,24 +74,26 @@ class ScreenshotTest {
             context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit().putBoolean("is_dark_theme", device.dark).commit()
 
             capture(device, "a_beranda", failures) { }
+            capture(device, "a2_aktivitas-harian", failures) { bukaAktivitas() }
             capture(device, "b_menu-layanan", failures) {
-                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
             }
             capture(device, "c_kalender", failures) {
-                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
                 composeRule.waitForIdle()
                 composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick()
             }
             capture(device, "d_tambah-aktivitas", failures) {
+                bukaAktivitas()
                 composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick()
             }
             capture(device, "e_catatan", failures) {
-                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
                 composeRule.waitForIdle()
                 composeRule.onNodeWithContentDescription("Catatan").performClick()
             }
             capture(device, "f_catatan-editor", failures) {
-                composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
                 composeRule.waitForIdle()
                 composeRule.onNodeWithContentDescription("Catatan").performClick()
                 composeRule.waitForIdle()
@@ -99,11 +101,12 @@ class ScreenshotTest {
                 composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
             }
             if (device.name.startsWith("2_") || device.name.startsWith("8_")) {
-                for ((nama, teks) in listOf("g_profil" to "Profil Pengguna", "h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
-                    capture(device, nama, failures) { composeRule.onAllNodesWithText(teks)[0].performClick() }
+                capture(device, "g_profil", failures) { composeRule.onAllNodesWithText("Profil Pengguna")[0].performClick() }
+                for ((nama, teks) in listOf("h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
+                    capture(device, nama, failures) { bukaAktivitas(); composeRule.onAllNodesWithText(teks)[0].performClick() }
                 for ((nama, teks) in listOf("k_info" to "Information", "m_bukti-dukung" to "Bukti Dukung"))
                     capture(device, nama, failures) {
-                        composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick()
+                        composeRule.onAllNodesWithText("Menu lainnya")[0].performClick()
                         composeRule.waitForIdle()
                         composeRule.onNodeWithContentDescription(teks).performClick()
                     }
@@ -114,6 +117,11 @@ class ScreenshotTest {
             if (failures.isEmpty()) "Semua langkah navigasi berhasil.\n"
             else failures.joinToString("\n", postfix = "\n")
         )
+    }
+
+    private fun bukaAktivitas() {
+        composeRule.onAllNodesWithText("Aktivitas Harian")[0].performClick()
+        composeRule.waitForIdle()
     }
 
     private fun capture(device: Device, screen: String, failures: MutableList<String>, navigate: () -> Unit) {

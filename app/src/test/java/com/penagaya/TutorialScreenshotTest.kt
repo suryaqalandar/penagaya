@@ -50,8 +50,9 @@ class TutorialScreenshotTest {
     private val log = StringBuilder()
 
     private fun menu() {
-        composeRule.onNodeWithContentDescription("Layanan Lainnya").performClick(); composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Menu lainnya")[0].performClick(); composeRule.waitForIdle()
     }
+    private fun aktivitas() { tapText("Aktivitas Harian") }
     private fun tapText(t: String, i: Int = 0) { composeRule.onAllNodesWithText(t)[i].performClick(); composeRule.waitForIdle() }
     private fun tapDesc(t: String, i: Int = 0) { composeRule.onAllNodesWithContentDescription(t)[i].performClick(); composeRule.waitForIdle() }
     private fun settle() { composeRule.waitForIdle(); composeRule.mainClock.advanceTimeBy(1500); composeRule.waitForIdle() }
@@ -87,12 +88,12 @@ class TutorialScreenshotTest {
             menu(); composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); settle()
             tapText(LocalDate.now().plusDays(if (LocalDate.now().dayOfMonth > 25) -3 else 3).dayOfMonth.toString())
         }
-        capture("t10_tambah-aktivitas") { tapText("Tambah Aktivitas") }
-        capture("t11_kegiatan") { tapText("Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi") }
-        capture("t12_opsi-aktivitas") { tapDesc("Opsi") }
-        capture("t13_pilih-bulan") { tapText("Pilih Bulan") }
-        capture("t14_ekspor") { tapText("Ekspor") }
-        capture("t15_ekspor-pdf") { tapText("Ekspor"); settle(); tapText("Ekspor ke PDF") }
+        capture("t10_tambah-aktivitas") { aktivitas(); tapText("Tambah Aktivitas") }
+        capture("t11_kegiatan") { aktivitas(); tapText("Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi") }
+        capture("t12_opsi-aktivitas") { aktivitas(); tapDesc("Opsi") }
+        capture("t13_pilih-bulan") { aktivitas(); tapText("Pilih Bulan") }
+        capture("t14_ekspor") { aktivitas(); tapText("Ekspor") }
+        capture("t15_ekspor-pdf") { aktivitas(); tapText("Ekspor"); settle(); tapText("Ekspor ke PDF") }
         capture("t16_bukti-dukung") { menu(); tapDesc("Bukti Dukung") }
         capture("t17_catatan") { menu(); tapDesc("Catatan") }
         capture("t18_catatan-editor") { menu(); tapDesc("Catatan"); settle(); tapText("Makna Sabar") }

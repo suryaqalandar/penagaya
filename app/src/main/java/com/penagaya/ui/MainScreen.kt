@@ -424,6 +424,8 @@ fun MainScreen(
     var isUserProfileVisible by remember { mutableStateOf(false) }
     var showDialog by remember { mutableStateOf(false) }
     var showCalendarDialog by remember { mutableStateOf(false) }
+    // Beranda menampilkan fitur utama; daftar aktivitas dibuka dari kotak "Aktivitas Harian".
+    var showAktivitas by rememberSaveable { mutableStateOf(false) }
     var selectedActivity by remember { mutableStateOf<Activity?>(null) }
     
     // PDF Preview State
@@ -925,6 +927,8 @@ fun MainScreen(
     
     // Bottom Sheet Menu state
     var showSheet by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = showAktivitas) { showAktivitas = false }
+    LaunchedEffect(showAktivitas) { activityListState.scrollToItem(0) }
     // Tinggi panel Menu terakhir (px); panel Catatan memakai tinggi yang persis sama
     var menuSheetHeightPx by remember { mutableIntStateOf(0) }
     val defaultSheetFraction = when {
@@ -2755,6 +2759,9 @@ fun MainScreen(
                     ScreenHeight.TALL -> 8.dp
                 })
             ) {
+                if (showAktivitas) {
+                    item(key = "aktivitas_header") { AktivitasHeader(isDarkTheme = isDarkTheme, onBack = { showAktivitas = false }) }
+                }
                 // Tombol hapus massal jika mode seleksi aktif
                 if (isSelectionMode) {
                     item(key = "delete_selected_button") {
@@ -2789,6 +2796,7 @@ fun MainScreen(
                         }
                     }
                 }
+                if (!showAktivitas) {
                 item(key = "user_profile_section") {
                     val arrowRotation by animateFloatAsState(
                         targetValue = if (isUserProfileVisible) 180f else 0f,
@@ -3226,7 +3234,36 @@ fun MainScreen(
                         }
                     }
                 }
+                }
+                if (!showAktivitas) {
+                    item(key = "home_calendar") {
+                        Column {
+                            Spacer(Modifier.height(4.dp))
+                            CalendarInfoRow(isDarkTheme = isDarkTheme, horizontalPadding = 0.dp, onClick = { showCalendarDialog = true })
+                        }
+                    }
+                    item(key = "home_features") {
+                        Column {
+                            Spacer(Modifier.height(6.dp))
+                            BerandaFeatureGrid(
+                                isDarkTheme = isDarkTheme,
+                                onPenaAi = { showPenaAiScreen = true },
+                                onAktivitas = { showAktivitas = true },
+                                onEpa = { showSimpenaisScreen = true },
+                                onPusaka = { showPusakaScreen = true }
+                            )
+                        }
+                    }
+                    item(key = "home_menu") {
+                        Column {
+                            Spacer(Modifier.height(6.dp))
+                            BerandaMenuBar(isDarkTheme = isDarkTheme, onMenu = { showSheet = true }, onThemeToggle = onThemeToggle)
+                            Spacer(Modifier.height(24.dp))
+                        }
+                    }
+                }
 
+                if (showAktivitas) {
                 item {
                     val circleBtnSize = responsiveButtonSize.height
                     val circleIconSize = if (screenSize == ScreenSize.SMALL) 20.dp else 22.dp
@@ -4157,6 +4194,7 @@ fun MainScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -5390,7 +5428,7 @@ private fun ModernFeatureGridItem(
 }
 
 @Composable
-private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
+private fun CalendarInfoRow(isDarkTheme: Boolean, horizontalPadding: androidx.compose.ui.unit.Dp = 16.dp, onClick: () -> Unit) {
     val date = remember { com.penagaya.util.CalendarUtils.todayLocalDate() }
     val idLocale = remember { java.util.Locale("id", "ID") }
     val dayName = remember(date) { date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", idLocale)) }
@@ -5407,7 +5445,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = horizontalPadding)
             .shadow(
                 elevation = if (isDarkTheme) 0.dp else 2.dp,
                 shape = RoundedCornerShape(20.dp),

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikon Aktivitas Harian (papan klip), dari desain pemilik proyek. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:fillColor="#13878A"
+        android:fillType="evenOdd"
+        android:pathData="M67,46H86V65Q86,76 99,76H157Q170,76 170,65V46H189Q212,46 212,69V215Q212,238 189,238H67Q44,238 44,215V69Q44,46 67,46ZM77,109A5,5 0,0 0,77 119H179A5,5 0,0 0,179 109ZM77,153A5,5 0,0 0,77 163H179A5,5 0,0 0,179 153ZM77,197A5,5 0,0 0,77 207H179A5,5 0,0 0,179 197Z" />
+    <path
+        android:fillColor="#13878A"
+        android:fillType="evenOdd"
+        android:pathData="M117,30A12,12 0,0 1,139 30H153Q163,30 163,40V62Q163,69 156,69H100Q93,69 93,62V40Q93,30 103,30ZM128,34A4.5,4.5 0,1 0,128 43A4.5,4.5 0,1 0,128 34Z" />
+</vector>
