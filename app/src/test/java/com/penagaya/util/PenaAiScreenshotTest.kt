@@ -156,6 +156,14 @@ class PenaAiScreenshotTest {
         PenaGate.setUnlocked(context, true)
     }
 
+    @Test fun diagnosaDialogTanpaBlur() {
+        rule.setContent { PenagayaTheme(darkTheme = false) { Box(Modifier.fillMaxSize()) { com.penagaya.ui.PenaLockNotice(false) {} } } }
+        tunggu()
+        repeat(5) { rule.onNodeWithText("Terkunci").performClick() }
+        tunggu()
+        rule.onNodeWithText("Izin Pengembang").assertIsDisplayed()
+    }
+
     @Test fun terkunciGelap() {
         PenaGate.setUnlocked(context, false)
         isi(); tampilkan(gelap = true)
