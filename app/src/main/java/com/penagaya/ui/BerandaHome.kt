@@ -22,12 +22,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,29 +59,32 @@ private val PUSAKA_TILE = TileColors(Color(0xFFE3EFF6), Color(0xFFCDE1EC), Color
 @Composable
 internal fun BerandaFeatureGrid(
     isDarkTheme: Boolean,
+    tileSize: Dp? = null,
     onPenaAi: () -> Unit,
     onAktivitas: () -> Unit,
     onEpa: () -> Unit,
     onPusaka: () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(
-            modifier = Modifier.fillMaxWidth(0.78f).widthIn(max = 360.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FeatureTile(Modifier.weight(1f), "Pena AI", isDarkTheme, PENA_TILE, onPenaAi) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val gap = 8.dp
+        // Lebar grid ±78% lebar konten (desain pemilik); bila tinggi layar tidak cukup, kotak mengecil
+        // agar beranda muat satu layar tanpa digulir.
+        val byWidth = ((maxWidth * 0.78f).coerceAtMost(360.dp) - gap) / 2
+        val tile = (if (tileSize != null) minOf(byWidth, tileSize) else byWidth).coerceAtLeast(64.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                FeatureTile(tile, "Pena AI", isDarkTheme, PENA_TILE, onPenaAi) {
                     Image(painterResource(R.drawable.ic_pena_ai_3d), contentDescription = null, modifier = Modifier.fillMaxWidth(0.46f).aspectRatio(1f))
                 }
-                FeatureTile(Modifier.weight(1f), "Aktivitas Harian", isDarkTheme, AKTIVITAS_TILE, onAktivitas) {
+                FeatureTile(tile, "+ Aktivitas", isDarkTheme, AKTIVITAS_TILE, onAktivitas) {
                     Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.fillMaxWidth(0.5f).aspectRatio(1f))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FeatureTile(Modifier.weight(1f), "e-PA", isDarkTheme, EPA_TILE, onEpa) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                FeatureTile(tile, "e-PA", isDarkTheme, EPA_TILE, onEpa) {
                     Image(painterResource(R.drawable.logo_epa), contentDescription = null, modifier = Modifier.fillMaxWidth(0.7f).aspectRatio(2.29f))
                 }
-                FeatureTile(Modifier.weight(1f), "Pusaka", isDarkTheme, PUSAKA_TILE, onPusaka) {
+                FeatureTile(tile, "Pusaka", isDarkTheme, PUSAKA_TILE, onPusaka) {
                     Image(painterResource(R.drawable.logo_pusaka), contentDescription = null, modifier = Modifier.fillMaxWidth(0.42f).aspectRatio(0.87f))
                 }
             }
@@ -93,7 +94,7 @@ internal fun BerandaFeatureGrid(
 
 @Composable
 private fun FeatureTile(
-    modifier: Modifier,
+    size: Dp,
     label: String,
     isDarkTheme: Boolean,
     colors: TileColors,
@@ -102,8 +103,8 @@ private fun FeatureTile(
 ) {
     val shape = RoundedCornerShape(22.dp)
     Box(
-        modifier = modifier
-            .aspectRatio(1f)
+        modifier = Modifier
+            .size(size)
             .clip(shape)
             .background(if (isDarkTheme) colors.bgDark else colors.bgLight, shape)
             .border(1.dp, if (isDarkTheme) colors.borderDark else colors.borderLight, shape)
@@ -119,14 +120,18 @@ private fun FeatureTile(
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) { icon() }
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().weight(0.62f), contentAlignment = Alignment.TopCenter) {
+                // Ukuran huruf mengikuti ukuran kotak (bukan setelan huruf HP), jadi label tidak terpotong.
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val labelSp = (size.value * 0.1f).coerceIn(11f, 16f) / fontScale
                 Text(
                     text = penaAiText(label, isDarkTheme),
-                    fontSize = 14.sp,
-                    lineHeight = 17.sp,
+                    fontSize = labelSp.sp,
+                    lineHeight = (labelSp * 1.2f).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1F2A30),
                     textAlign = TextAlign.Center,
-                    maxLines = 2
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -168,6 +173,8 @@ internal fun BerandaMenuBar(
                 Text(
                     "Menu lainnya",
                     fontSize = 17.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B)
                 )
@@ -231,32 +238,6 @@ private fun ThemeSegment(
                 else -> Color(0xFF13777A)
             },
             modifier = Modifier.size(24.dp)
-        )
-    }
-}
-
-/** Judul halaman Aktivitas Harian dengan tombol kembali ke beranda. */
-@Composable
-internal fun AktivitasHeader(isDarkTheme: Boolean, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(
-                Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Kembali ke beranda",
-                tint = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1E293B)
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(
-            "Aktivitas Harian",
-            fontSize = 19.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B)
         )
     }
 }

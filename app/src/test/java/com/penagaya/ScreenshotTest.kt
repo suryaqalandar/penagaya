@@ -122,7 +122,7 @@ class ScreenshotTest {
     }
 
     private fun bukaAktivitas() {
-        composeRule.onAllNodesWithText("Aktivitas Harian")[0].performClick()
+        composeRule.onAllNodesWithText("+ Aktivitas")[0].performClick()
         composeRule.waitForIdle()
     }
 

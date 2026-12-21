@@ -297,6 +297,7 @@ import com.penagaya.util.ScreenSize
 import com.penagaya.util.ScreenHeight
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import com.penagaya.util.CalendarUtils
@@ -426,6 +427,12 @@ fun MainScreen(
     var showCalendarDialog by remember { mutableStateOf(false) }
     // Beranda menampilkan fitur utama; daftar aktivitas dibuka dari kotak "Aktivitas Harian".
     var showAktivitas by rememberSaveable { mutableStateOf(false) }
+    // Ukuran beranda diukur saat tampil, supaya kotak fitur mengisi sisa layar tanpa perlu digulir
+    // (di semua resolusi, DPI, dan ukuran huruf).
+    var homeListH by remember { mutableStateOf(0) }
+    var homeProfileH by remember { mutableStateOf(0) }
+    var homeCalendarH by remember { mutableStateOf(0) }
+    var homeMenuH by remember { mutableStateOf(0) }
     var selectedActivity by remember { mutableStateOf<Activity?>(null) }
     
     // PDF Preview State
@@ -2748,6 +2755,7 @@ fun MainScreen(
             LazyColumn(
                 state = activityListState,
                 modifier = Modifier
+                    .onSizeChanged { homeListH = it.height }
                     .widthIn(max = 1000.dp)
                     .fillMaxWidth()
                     .align(Alignment.CenterHorizontally)
@@ -2759,9 +2767,6 @@ fun MainScreen(
                     ScreenHeight.TALL -> 8.dp
                 })
             ) {
-                if (showAktivitas) {
-                    item(key = "aktivitas_header") { AktivitasHeader(isDarkTheme = isDarkTheme, onBack = { showAktivitas = false }) }
-                }
                 // Tombol hapus massal jika mode seleksi aktif
                 if (isSelectionMode) {
                     item(key = "delete_selected_button") {
@@ -2797,7 +2802,7 @@ fun MainScreen(
                     }
                 }
                 if (!showAktivitas) {
-                item(key = "user_profile_section") {
+                item(key = "user_profile_section") { Box(Modifier.onSizeChanged { homeProfileH = it.height }) {
                     val arrowRotation by animateFloatAsState(
                         targetValue = if (isUserProfileVisible) 180f else 0f,
                         animationSpec = spring(
@@ -3233,20 +3238,28 @@ fun MainScreen(
                             }
                         }
                     }
-                }
+                } }
                 }
                 if (!showAktivitas) {
                     item(key = "home_calendar") {
-                        Column {
+                        Column(Modifier.onSizeChanged { homeCalendarH = it.height }) {
                             Spacer(Modifier.height(4.dp))
                             CalendarInfoRow(isDarkTheme = isDarkTheme, horizontalPadding = 0.dp, onClick = { showCalendarDialog = true })
                         }
                     }
                     item(key = "home_features") {
+                        val density = LocalDensity.current
+                        val listGap = when (screenHeight) { ScreenHeight.SHORT -> 6.dp; ScreenHeight.TALL -> 8.dp }
+                        val homeTileSize = if (homeListH > 0 && homeProfileH > 0 && homeCalendarH > 0 && homeMenuH > 0) with(density) {
+                            // Sisa tinggi untuk dua baris kotak: tinggi daftar dikurangi profil, kalender, bar menu,
+                            // jarak antar-item (3), jarak atas grid (6 dp) dan jarak antar-baris (8 dp).
+                            (homeListH.toDp() - homeProfileH.toDp() - homeCalendarH.toDp() - homeMenuH.toDp() - listGap * 3 - 14.dp) / 2
+                        } else null
                         Column {
                             Spacer(Modifier.height(6.dp))
                             BerandaFeatureGrid(
                                 isDarkTheme = isDarkTheme,
+                                tileSize = homeTileSize,
                                 onPenaAi = { showPenaAiScreen = true },
                                 onAktivitas = { showAktivitas = true },
                                 onEpa = { showSimpenaisScreen = true },
@@ -3255,10 +3268,10 @@ fun MainScreen(
                         }
                     }
                     item(key = "home_menu") {
-                        Column {
+                        Column(Modifier.onSizeChanged { homeMenuH = it.height }) {
                             Spacer(Modifier.height(6.dp))
                             BerandaMenuBar(isDarkTheme = isDarkTheme, onMenu = { showSheet = true }, onThemeToggle = onThemeToggle)
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(36.dp))
                         }
                     }
                 }
@@ -3281,7 +3294,7 @@ fun MainScreen(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 1. Paling Kiri: Toggle mode terang/gelap (berbentuk lingkaran)
+                        // 1. Paling Kiri: kembali ke beranda (berbentuk lingkaran)
                         Box(
                             modifier = Modifier
                                 .size(circleBtnSize)
@@ -3301,12 +3314,12 @@ fun MainScreen(
                                     shape = CircleShape
                                 )
                                 .clip(CircleShape)
-                                .bounceClick { onThemeToggle() },
+                                .bounceClick { showAktivitas = false },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                contentDescription = "Toggle Theme",
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Kembali ke beranda",
                                 modifier = Modifier.size(circleIconSize),
                                 tint = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
                             )

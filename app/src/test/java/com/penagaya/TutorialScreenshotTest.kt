@@ -53,7 +53,7 @@ class TutorialScreenshotTest {
     private fun menu() {
         bukaMenu(); composeRule.waitForIdle()
     }
-    private fun aktivitas() { tapText("Aktivitas Harian") }
+    private fun aktivitas() { tapText("+ Aktivitas") }
     private fun tapText(t: String, i: Int = 0) { composeRule.onAllNodesWithText(t)[i].performClick(); composeRule.waitForIdle() }
     private fun tapDesc(t: String, i: Int = 0) { composeRule.onAllNodesWithContentDescription(t)[i].performClick(); composeRule.waitForIdle() }
     private fun settle() { composeRule.waitForIdle(); composeRule.mainClock.advanceTimeBy(1500); composeRule.waitForIdle() }
