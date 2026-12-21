@@ -42,7 +42,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -54,8 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -213,8 +210,6 @@ private fun DeveloperPasswordDialog(isDarkTheme: Boolean, onDismiss: () -> Unit,
     var value by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) } // kata sandi tersembunyi secara bawaan
     var message by remember { mutableStateOf<String?>(null) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
@@ -268,7 +263,7 @@ private fun DeveloperPasswordDialog(isDarkTheme: Boolean, onDismiss: () -> Unit,
                     },
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = accent, focusedTextColor = textColor, unfocusedTextColor = textColor),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRequester(focus)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 )
                 message?.let { Text(it, fontSize = 13.sp, color = penaRed(isDarkTheme)) }
             }
