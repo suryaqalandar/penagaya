@@ -201,7 +201,7 @@ fun Modifier.bounceOverscroll(
  */
 fun Modifier.fadingTopEdge(
     enabled: Boolean,
-    fadeHeight: androidx.compose.ui.unit.Dp = 28.dp
+    fadeHeight: androidx.compose.ui.unit.Dp = 14.dp
 ): Modifier = composed {
     val alpha by animateFloatAsState(if (enabled) 1f else 0f, label = "FadingTopEdge")
     this

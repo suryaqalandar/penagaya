@@ -248,7 +248,7 @@ private fun ThemeSegment(
 ) {
     Box(
         modifier = Modifier
-            .size(width = 52.dp, height = 44.dp)
+            .size(width = 52.dp, height = 36.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) selectedBg else Color.Transparent)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
