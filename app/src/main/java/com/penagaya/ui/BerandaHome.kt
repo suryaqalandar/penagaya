@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -115,8 +116,15 @@ private fun FeatureTile(
     ) {
         // Ikon + label disusun sebagai satu kelompok yang diletakkan
         // tepat di tengah kotak: jarak atas dan bawah sama, garis tengah ikon & label segaris.
+        // Ruang di bawah garis dasar huruf (descent) membuat kelompok tampak terlalu tinggi;
+        // geser turun separuhnya supaya tinta ikon+label benar-benar di tengah.
+        var descentPx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .offset(y = with(density) { (descentPx / 2f).toDp() }),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -132,7 +140,10 @@ private fun FeatureTile(
                 text = penaAiText(label, isDarkTheme),
                 fontSize = (labelSp * shrink).sp,
                 lineHeight = (labelSp * shrink * 1.2f).sp,
-                onTextLayout = { if (it.didOverflowWidth && shrink > 0.55f) shrink *= 0.92f },
+                onTextLayout = {
+                    if (it.didOverflowWidth && shrink > 0.55f) shrink *= 0.92f
+                    descentPx = it.size.height - it.lastBaseline
+                },
                 style = androidx.compose.ui.text.TextStyle(
                     platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
