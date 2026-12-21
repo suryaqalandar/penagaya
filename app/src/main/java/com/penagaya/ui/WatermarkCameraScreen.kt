@@ -130,6 +130,19 @@ fun WatermarkCameraScreen(
 
     BackHandler(onBack = onNavigateBack)
 
+    // Tampilan kamera dikunci tegak (seperti aplikasi kamera bawaan): di lanskap jendela bidik 3:4
+    // dan tombol-tombolnya tidak muat. Foto tetap mengikuti arah HP lewat OrientationEventListener di bawah.
+    DisposableEffect(Unit) {
+        var c: android.content.Context? = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        val activity = c as? android.app.Activity
+        val previous = activity?.requestedOrientation
+        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose {
+            activity?.requestedOrientation = previous ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     // Permission States
     var hasCameraPermission by remember {
         mutableStateOf(

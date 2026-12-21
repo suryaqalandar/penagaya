@@ -428,6 +428,7 @@ fun MainScreen(
     var showCalendarDialog by remember { mutableStateOf(false) }
     // Beranda menampilkan fitur utama; daftar aktivitas dibuka dari kotak "Aktivitas Harian".
     var showAktivitas by rememberSaveable { mutableStateOf(false) }
+    var homeRightH by remember { mutableIntStateOf(0) }
     // Ukuran beranda diukur saat tampil, supaya kotak fitur mengisi sisa layar tanpa perlu digulir
     // (di semua resolusi, DPI, dan ukuran huruf).
     var homeListH by remember { mutableStateOf(0) }
@@ -2814,7 +2815,7 @@ fun MainScreen(
                         }
                     }
                 }
-                if (part == 0) {
+                if (part == 0 || part == 3) {
                 item(key = "user_profile_section") { Box(Modifier.onSizeChanged { homeProfileH = it.height }) {
                     val arrowRotation by animateFloatAsState(
                         targetValue = if (isUserProfileVisible) 180f else 0f,
@@ -3253,17 +3254,23 @@ fun MainScreen(
                     }
                 } }
                 }
-                if (part == 0) {
+                if (part == 0 || part == 3) {
                     item(key = "home_calendar") {
                         Column(Modifier.onSizeChanged { homeCalendarH = it.height }) {
                             Spacer(Modifier.height(4.dp))
                             CalendarInfoRow(isDarkTheme = isDarkTheme, horizontalPadding = 0.dp, onClick = { showCalendarDialog = true })
                         }
                     }
+                }
+                if (part == 0 || part == 4) {
                     item(key = "home_features") {
                         val density = LocalDensity.current
                         val listGap = when (screenHeight) { ScreenHeight.SHORT -> 6.dp; ScreenHeight.TALL -> 8.dp }
-                        val homeTileSize = if (homeListH > 0 && homeProfileH > 0 && homeCalendarH > 0) with(density) {
+                        val homeTileSize = if (part == 4 && homeRightH > 0) with(density) {
+                            // Lanskap: kolom kanan hanya berisi kotak fitur dan bar menu
+                            val menuH = if (homeMenuH > 0) homeMenuH.toDp() else 122.dp
+                            (homeRightH.toDp() - menuH - listGap - 14.dp) / 2
+                        } else if (homeListH > 0 && homeProfileH > 0 && homeCalendarH > 0) with(density) {
                             // Sisa tinggi untuk dua baris kotak: tinggi daftar dikurangi profil, kalender, bar menu,
                             // jarak antar-item (3), jarak atas grid (6 dp) dan jarak antar-baris (8 dp).
                             // Bar menu belum terukur bila masih di luar layar: pakai perkiraannya.
@@ -3286,7 +3293,7 @@ fun MainScreen(
                         Column(Modifier.onSizeChanged { homeMenuH = it.height }) {
                             Spacer(Modifier.height(6.dp))
                             BerandaMenuBar(isDarkTheme = isDarkTheme, onMenu = { showSheet = true }, onThemeToggle = onThemeToggle)
-                            Spacer(Modifier.height(46.dp))
+                            Spacer(Modifier.height(if (part == 4) 8.dp else 46.dp))
                         }
                     }
                 }
@@ -4228,7 +4235,35 @@ fun MainScreen(
                 }
                 }
             }
-            if (!showAktivitas) {
+            // HP diputar (lanskap): layar terlalu pendek untuk susunan tegak
+            val isShortLandscape = configuration.screenWidthDp > configuration.screenHeightDp && configuration.screenHeightDp < 600
+            if (!showAktivitas && isShortLandscape) {
+                // Beranda dua kolom: profil dan kalender di kiri, kotak fitur dan menu di kanan
+                Row(
+                    Modifier.widthIn(max = 1000.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+                        .padding(horizontal = responsivePadding.horizontal).weight(1f).navigationBarsPadding(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    LazyColumn(
+                        state = activityListState,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(listGap),
+                        contentPadding = PaddingValues(bottom = 12.dp)
+                    ) { listContent(3) }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxHeight().onSizeChanged { homeRightH = it.height },
+                        verticalArrangement = Arrangement.spacedBy(listGap)
+                    ) { listContent(4) }
+                }
+            } else if (showAktivitas && isShortLandscape) {
+                // Lanskap: seluruh halaman Aktivitas bergulir bersama agar daftar tetap terlihat
+                LazyColumn(
+                    state = activityListState,
+                    modifier = listWidthMod.weight(1f).navigationBarsPadding(),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(listGap)
+                ) { listContent(1); listContent(2) }
+            } else if (!showAktivitas) {
                 LazyColumn(
                     state = activityListState,
                     modifier = listWidthMod
