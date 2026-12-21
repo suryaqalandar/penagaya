@@ -181,6 +181,8 @@ fun SsoKemenagWebScreen(
     isDarkTheme: Boolean,
     onNavigateBack: () -> Unit
 ) {
+    // Warna aksen portal ini juga dipakai oleh dialog dan lembar bersama (PortalDialogs)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides PortalAccents.Sso) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by remember { mutableStateOf(SSO_KEMENAG_DEFAULT_URL) }
@@ -590,6 +592,7 @@ fun SsoKemenagWebScreen(
             onBack = { if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
             onMenu = { showMenu = true },
             onDismissMenu = { showMenu = false },
+            accent = PortalAccents.Sso,
             applyStatusBarInset = true
         ) {
                 PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
@@ -599,6 +602,23 @@ fun SsoKemenagWebScreen(
                                         showCredentialsDialog = true
                                     })
                 PortalMenuDivider(isDarkTheme)
+                PortalQuickActions {
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
+                                    showMenu = false
+                                    hasError = false
+                                    webView?.reload()
+                                })
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.PictureAsPdf, "PDF", isDarkTheme, onClick = {
+                                                        showMenu = false
+                                                        WebDownloadHelper.printWebPage(context, webView, "Rekap_Kehadiran_SSO")
+                                                    })
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
+                                                        showMenu = false
+                                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                        cb.setPrimaryClip(ClipData.newPlainText("SSO Kemenag URL", currentUrl.ifBlank { SSO_KEMENAG_DEFAULT_URL }))
+                                                        PortalSnack.show("Tautan berhasil disalin")
+                                                    })
+                }
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Draw, "Kolom \"Mengetahui\"", isDarkTheme, onClick = {
                                         showMenu = false
                                         val current = webView?.url ?: ""
@@ -610,21 +630,6 @@ fun SsoKemenagWebScreen(
                                         } else {
                                             PortalSnack.show("Data atasan belum ada di Profil Pengguna")
                                         }
-                                    })
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
-                    showMenu = false
-                    hasError = false
-                    webView?.reload()
-                })
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.PictureAsPdf, "Simpan PDF", isDarkTheme, onClick = {
-                                        showMenu = false
-                                        WebDownloadHelper.printWebPage(context, webView, "Rekap_Kehadiran_SSO")
-                                    })
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
-                                        showMenu = false
-                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cb.setPrimaryClip(ClipData.newPlainText("SSO Kemenag URL", currentUrl.ifBlank { SSO_KEMENAG_DEFAULT_URL }))
-                                        PortalSnack.show("Tautan berhasil disalin")
                                     })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                                         showMenu = false
@@ -932,7 +937,7 @@ if (hasError || !isOnline) {
         
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isLoginPageUrl(currentUrl),
-                isDark = isDarkTheme,
+                isDark = isDarkTheme, accent = PortalAccents.Sso,
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
@@ -976,5 +981,6 @@ if (hasError || !isOnline) {
                                     PortalSnack.show("Kredensial berhasil dihapus")
                                  }
         )
+    }
     }
 }

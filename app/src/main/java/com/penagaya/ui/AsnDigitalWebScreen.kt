@@ -177,6 +177,8 @@ fun AsnDigitalWebScreen(
     isDarkTheme: Boolean,
     onNavigateBack: () -> Unit
 ) {
+    // Warna aksen portal ini juga dipakai oleh dialog dan lembar bersama (PortalDialogs)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides PortalAccents.Asn) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by remember { mutableStateOf(ASN_DIGITAL_DEFAULT_URL) }
@@ -406,6 +408,7 @@ fun AsnDigitalWebScreen(
             onBack = { if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
             onMenu = { showMenu = true },
             onDismissMenu = { showMenu = false },
+            accent = PortalAccents.Asn,
             applyStatusBarInset = true
         ) {
                 PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
@@ -415,21 +418,23 @@ fun AsnDigitalWebScreen(
                                         showCredentialsDialog = true
                                     })
                 PortalMenuDivider(isDarkTheme)
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
-                    showMenu = false
-                    hasError = false
-                    webView?.reload()
-                })
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.PictureAsPdf, "Simpan PDF", isDarkTheme, onClick = {
-                                        showMenu = false
-                                        WebDownloadHelper.printWebPage(context, webView, "Dokumen_ASN")
-                                    })
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
-                                        showMenu = false
-                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cb.setPrimaryClip(ClipData.newPlainText("ASN Digital URL", currentUrl.ifBlank { ASN_DIGITAL_DEFAULT_URL }))
-                                        PortalSnack.show("Tautan berhasil disalin")
-                                    })
+                PortalQuickActions {
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
+                                    showMenu = false
+                                    hasError = false
+                                    webView?.reload()
+                                })
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.PictureAsPdf, "PDF", isDarkTheme, onClick = {
+                                                        showMenu = false
+                                                        WebDownloadHelper.printWebPage(context, webView, "Dokumen_ASN")
+                                                    })
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
+                                                        showMenu = false
+                                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                        cb.setPrimaryClip(ClipData.newPlainText("ASN Digital URL", currentUrl.ifBlank { ASN_DIGITAL_DEFAULT_URL }))
+                                                        PortalSnack.show("Tautan berhasil disalin")
+                                                    })
+                }
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                                         showMenu = false
                                         try {
@@ -711,7 +716,7 @@ if (hasError || !isOnline) {
         
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(currentUrl),
-                isDark = isDarkTheme,
+                isDark = isDarkTheme, accent = PortalAccents.Asn,
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
@@ -755,5 +760,6 @@ if (hasError || !isOnline) {
                                     PortalSnack.show("Kredensial berhasil dihapus")
                                  }
         )
+    }
     }
 }

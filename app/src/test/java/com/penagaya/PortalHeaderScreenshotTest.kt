@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import com.penagaya.ui.PortalQuickActions
+import com.penagaya.ui.PortalQuickTile
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Refresh
@@ -50,6 +53,8 @@ class PortalHeaderScreenshotTest {
     @Test fun menuTerang() = shot("portal_header_1_menu-terang", dark = false, menu = true)
     @Test fun menuGelap() = shot("portal_header_2_menu-gelap", dark = true, menu = true)
     @Test fun halamanMasuk() = shot("portal_header_3_masuk", dark = false, menu = false)
+    @Test fun menuEpa() = shot("portal_header_4_menu-epa", dark = false, menu = true, epa = true)
+    @Test fun menuEpaGelap() = shot("portal_header_5_menu-epa-gelap", dark = true, menu = true, epa = true)
 
     @Test fun akun() = shotOf("portal_inner_1_akun") { d -> Base(d) { com.penagaya.ui.PortalAccountDialog("e-PA", "199108142023211027", "rahasia", d, {}, { _, _ -> }, { _, _ -> }, {}) } }
     @Test fun template() = shotOf("portal_inner_2_template") { d -> Base(d) {
@@ -71,8 +76,10 @@ class PortalHeaderScreenshotTest {
     @Composable private fun Base(dark: Boolean, content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF0F1316) else Color(0xFFF3F4F6))) {
             Column {
-                PortalHeader(title = "e-PA", isDark = dark, isLoading = false, progress = 0f, menuOpen = false, onBack = {}, onMenu = {}, onDismissMenu = {}) {}
-                Box(Modifier.fillMaxSize()) { content() }
+                PortalHeader(title = "e-PA", isDark = dark, isLoading = false, progress = 0f, menuOpen = false, onBack = {}, onMenu = {}, onDismissMenu = {}, accent = com.penagaya.ui.PortalAccents.Epa) {}
+                Box(Modifier.fillMaxSize()) {
+                    androidx.compose.runtime.CompositionLocalProvider(com.penagaya.ui.LocalPortalAccent provides com.penagaya.ui.PortalAccents.Epa) { content() }
+                }
             }
         }
     }
@@ -82,19 +89,23 @@ class PortalHeaderScreenshotTest {
         capture(name)
     }
 
-    @Composable private fun Screen(dark: Boolean, menu: Boolean) {
+    @Composable private fun Screen(dark: Boolean, menu: Boolean, epa: Boolean) {
+        val accent = if (epa) com.penagaya.ui.PortalAccents.Epa else com.penagaya.ui.PortalAccents.Sso
         Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF0F1316) else Color(0xFFF3F4F6))) {
             Column {
                 PortalHeader(
-                    title = "SSO Kemenag", isDark = dark, isLoading = !menu, progress = 0.45f, menuOpen = menu,
-                    onBack = {}, onMenu = {}, onDismissMenu = {}
+                    title = if (epa) "e-PA" else "SSO Kemenag", isDark = dark, isLoading = !menu, progress = 0.45f, menuOpen = menu,
+                    onBack = {}, onMenu = {}, onDismissMenu = {}, accent = accent
                 ) {
                     PortalMenuAccount("199108142023211027", dark) {}
                     PortalMenuDivider(dark)
-                    PortalMenuRow(Icons.Outlined.Draw, "Kolom \"Mengetahui\"", dark) {}
-                    PortalMenuRow(Icons.Outlined.Refresh, "Muat ulang", dark) {}
-                    PortalMenuRow(Icons.Outlined.PictureAsPdf, "Simpan PDF", dark) {}
-                    PortalMenuRow(Icons.Outlined.Link, "Salin tautan", dark) {}
+                    PortalQuickActions {
+                        PortalQuickTile(Icons.Outlined.Refresh, "Muat ulang", dark) {}
+                        PortalQuickTile(Icons.Outlined.PictureAsPdf, "PDF", dark) {}
+                        PortalQuickTile(Icons.Outlined.Link, "Salin tautan", dark) {}
+                    }
+                    if (epa) PortalMenuRow(Icons.Outlined.ListAlt, "Template kegiatan", dark) {}
+                    else PortalMenuRow(Icons.Outlined.Draw, "Kolom \"Mengetahui\"", dark) {}
                     PortalMenuRow(Icons.Outlined.OpenInBrowser, "Buka di browser", dark) {}
                     PortalMenuDivider(dark)
                     PortalMenuRow(Icons.Outlined.Computer, "Tampilan desktop", dark, status = "Mati") {}
@@ -103,12 +114,12 @@ class PortalHeaderScreenshotTest {
                     PortalMenuRow(Icons.Outlined.DeleteOutline, "Hapus cache", dark, destructive = true) {}
                 }
             }
-            PortalFillAccountButton(!menu, dark, Modifier.align(Alignment.BottomCenter)) {}
+            PortalFillAccountButton(!menu, dark, Modifier.align(Alignment.BottomCenter), accent = accent) {}
         }
     }
 
-    private fun shot(name: String, dark: Boolean, menu: Boolean) {
-        rule.setContent { PenagayaTheme(darkTheme = dark) { Screen(dark, menu) } }
+    private fun shot(name: String, dark: Boolean, menu: Boolean, epa: Boolean = false) {
+        rule.setContent { PenagayaTheme(darkTheme = dark) { Screen(dark, menu, epa) } }
         capture(name)
     }
 

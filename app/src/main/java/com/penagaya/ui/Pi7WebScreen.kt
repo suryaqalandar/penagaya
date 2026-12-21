@@ -488,6 +488,8 @@ fun Pi7WebScreen(
     isDarkTheme: Boolean,
     onNavigateBack: () -> Unit
 ) {
+    // Warna aksen portal ini juga dipakai oleh dialog dan lembar bersama (PortalDialogs)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides PortalAccents.Pi7) {
     val context = LocalContext.current
     val primaryColor = Color(0xFF4449A6) // Warna Brand Pi7 Image Tool
     val accentColor = Color(0xFF5C6BC0)
@@ -699,23 +701,26 @@ fun Pi7WebScreen(
                 onBack = { if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
                 onMenu = { showMenu = true },
                 onDismissMenu = { showMenu = false },
-                applyStatusBarInset = false
+                accent = PortalAccents.Pi7,
+            applyStatusBarInset = false
             ) {
-                    PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Home, "Beranda Pi7", isDarkTheme, onClick = {
-                                                    showMenu = false
-                                                    webView?.loadUrl(PI7_URL)
-                                                })
-                    PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
-                        showMenu = false
-                        hasError = false
-                        webView?.reload()
-                    })
-                    PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
-                                                    showMenu = false
-                                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                    clipboard.setPrimaryClip(ClipData.newPlainText("URL Pi7", currentUrl))
-                                                    PortalSnack.show("Tautan berhasil disalin")
-                                                })
+                    PortalQuickActions {
+                        PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Home, "Beranda", isDarkTheme, onClick = {
+                                                                        showMenu = false
+                                                                        webView?.loadUrl(PI7_URL)
+                                                                    })
+                        PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
+                                            showMenu = false
+                                            hasError = false
+                                            webView?.reload()
+                                        })
+                        PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
+                                                                        showMenu = false
+                                                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                                        clipboard.setPrimaryClip(ClipData.newPlainText("URL Pi7", currentUrl))
+                                                                        PortalSnack.show("Tautan berhasil disalin")
+                                                                    })
+                    }
                     PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                                                     showMenu = false
                                                     try {
@@ -999,5 +1004,6 @@ if (hasError || !isOnline) {
                 PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
             }
         }
+    }
     }
 }

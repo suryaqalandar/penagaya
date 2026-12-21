@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -65,6 +66,38 @@ internal object Pc {
     fun pressed(d: Boolean) = if (d) Color(0xFF232A30) else Color(0xFFF1F3F4)
 }
 
+/** Warna aksen tiap portal, agar tidak semuanya toska. */
+data class PortalAccent(
+    val light: Color, val dark: Color,
+    val tileLight: Color, val tileDark: Color,
+    val onTileLight: Color, val onTileDark: Color,
+    /** Warna tombol utama di tema gelap (teks putih di atasnya) */
+    val buttonDark: Color = light
+) {
+    fun button(d: Boolean) = if (d) buttonDark else light
+    /** Warna untuk tulisan beraksen (lebih gelap agar terbaca di latar putih) */
+    fun text(d: Boolean) = if (d) dark else onTileLight
+    fun fg(d: Boolean) = if (d) dark else light
+    fun tile(d: Boolean) = if (d) tileDark else tileLight
+    fun onTile(d: Boolean) = if (d) onTileDark else onTileLight
+}
+
+object PortalAccents {
+    val Default = PortalAccent(Color(0xFF0F6E56), Color(0xFF5DCAA5), Color(0xFFE1F5EE), Color(0xFF12352C), Color(0xFF0F5E4A), Color(0xFFA7E3CF), buttonDark = Color(0xFF1D9E75))
+    /** e-PA: emas krem, senada dengan kotak e-PA di beranda */
+    val Epa = PortalAccent(Color(0xFFB7791F), Color(0xFFE0B25C), Color(0xFFFBF3E1), Color(0xFF3A2C12), Color(0xFF7A4E0F), Color(0xFFF1D9A6))
+    /** Pusaka: biru langit, senada dengan kotak Pusaka di beranda */
+    val Pusaka = PortalAccent(Color(0xFF0369A1), Color(0xFF7CC8F0), Color(0xFFE0F0FA), Color(0xFF0F2E44), Color(0xFF0C4A6E), Color(0xFFBFE3F7))
+    /** SSO Kemenag: hijau Kemenag */
+    val Sso = PortalAccent(Color(0xFF15803D), Color(0xFF6FD08F), Color(0xFFE8F5E9), Color(0xFF14321F), Color(0xFF14532D), Color(0xFFBDE8C9))
+    /** ASN Digital: nila */
+    val Asn = PortalAccent(Color(0xFF4338CA), Color(0xFFA5B4FC), Color(0xFFEEF2FF), Color(0xFF23224A), Color(0xFF3730A3), Color(0xFFD3D9FE))
+    /** Pi7: koral */
+    val Pi7 = PortalAccent(Color(0xFFC2410C), Color(0xFFFDA77F), Color(0xFFFDECEA), Color(0xFF3D2018), Color(0xFF9A3412), Color(0xFFFBCDB8))
+}
+
+internal val LocalPortalAccent = androidx.compose.runtime.staticCompositionLocalOf { PortalAccents.Default }
+
 @Composable
 fun PortalHeader(
     title: String,
@@ -76,8 +109,10 @@ fun PortalHeader(
     onMenu: () -> Unit,
     onDismissMenu: () -> Unit,
     applyStatusBarInset: Boolean = true,
+    accent: PortalAccent = PortalAccents.Default,
     menu: @Composable () -> Unit
 ) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides accent) {
     val insets = if (applyStatusBarInset) WindowInsets.statusBars.union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     else WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
@@ -106,13 +141,13 @@ fun PortalHeader(
                     Icon(
                         Icons.Outlined.GridView,
                         contentDescription = "Menu lainnya",
-                        tint = if (menuOpen) Pc.accent(isDark) else Pc.text(isDark)
+                        tint = if (menuOpen) accent.fg(isDark) else Pc.text(isDark)
                     )
                 }
                 AnchoredDropdownMenu(
                     expanded = menuOpen,
                     onDismissRequest = onDismissMenu,
-                    modifier = Modifier.width(248.dp),
+                    modifier = Modifier.width(276.dp),
                     containerColor = Pc.bg(isDark),
                     shadowElevation = 12.dp,
                     shape = RoundedCornerShape(16.dp),
@@ -129,12 +164,13 @@ fun PortalHeader(
                 LinearProgressIndicator(
                     progress = { p.coerceIn(0.05f, 1f) },
                     modifier = Modifier.fillMaxSize().semantics { contentDescription = "Memuat halaman" },
-                    color = Pc.accent(isDark),
+                    color = accent.fg(isDark),
                     trackColor = Color.Transparent,
                     drawStopIndicator = {}
                 )
             }
         }
+    }
     }
 }
 
@@ -146,7 +182,7 @@ fun PortalMenuAccount(savedUser: String, isDark: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Outlined.Key, null, tint = Pc.accent(isDark), modifier = Modifier.size(22.dp))
+        Icon(Icons.Outlined.Key, null, tint = LocalPortalAccent.current.fg(isDark), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column {
             Text("Kelola akun", color = Pc.text(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -180,9 +216,50 @@ fun PortalMenuRow(
         Spacer(Modifier.width(14.dp))
         Text(label, color = color, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (status != null) {
-            Text(status, color = if (statusOn) Pc.accent(isDark) else Pc.sub(isDark), fontSize = 12.sp,
-                fontWeight = if (statusOn) FontWeight.Medium else FontWeight.Normal)
+            // Saklar hanya penanda; ketukan diterima oleh seluruh baris
+            val acc = LocalPortalAccent.current
+            androidx.compose.material3.Switch(
+                checked = statusOn,
+                onCheckedChange = null,
+                modifier = Modifier.padding(start = 8.dp).graphicsLayer { scaleX = 0.82f; scaleY = 0.82f },
+                colors = androidx.compose.material3.SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = acc.fg(isDark),
+                    checkedBorderColor = acc.fg(isDark),
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = if (isDark) Color(0xFF3A4148) else Color(0xFFD5D9DE),
+                    uncheckedBorderColor = Color.Transparent
+                )
+            )
         }
+    }
+}
+
+/** Deret tiga tombol cepat di bawah baris akun (Muat ulang, PDF, Salin tautan, dst.). */
+@Composable
+fun PortalQuickActions(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+        content = content
+    )
+}
+
+@Composable
+fun androidx.compose.foundation.layout.RowScope.PortalQuickTile(icon: ImageVector, label: String, isDark: Boolean, onClick: () -> Unit) {
+    val acc = LocalPortalAccent.current
+    Column(
+        Modifier.weight(1f)
+            .bounceClick(scaleDown = 0.95f, shape = RoundedCornerShape(14.dp), onClick = onClick)
+            .background(acc.tile(isDark), RoundedCornerShape(14.dp))
+            .heightIn(min = 68.dp)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+    ) {
+        Icon(icon, null, tint = acc.onTile(isDark), modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, color = acc.onTile(isDark), fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -206,14 +283,14 @@ fun PortalOfflineStrip(visible: Boolean, isDark: Boolean) {
 
 /** Tombol mengambang di halaman masuk: isi formulir dengan akun yang tersimpan. */
 @Composable
-fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifier = Modifier, accent: PortalAccent = PortalAccents.Default, onClick: () -> Unit) {
     if (!visible) return
     Row(
         modifier
             .navigationBarsPadding()
             .padding(bottom = 20.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (isDark) Color(0xFF1D9E75) else Color(0xFF0F6E56))
+            .background(accent.button(isDark))
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = 20.dp),

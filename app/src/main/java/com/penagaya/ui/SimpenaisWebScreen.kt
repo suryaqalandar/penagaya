@@ -750,7 +750,7 @@ private fun injectLocationPickerScript(
 
             // Warna emas krem, senada dengan kotak e-PA di beranda; chip terpilih diberi tanda centang
             function styleChip(chip, isSelected) {
-                chip.style.cssText = 'display: inline-flex; align-items: center; padding: 6px 12px; font-size: 12px; border-radius: 16px; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; outline: none; -webkit-tap-highlight-color: transparent; text-align: left; max-width: 100%; white-space: normal; line-height: 1.3; margin: 0; box-sizing: border-box; font-weight: 500; box-shadow: none !important; ' +
+                chip.style.cssText = 'display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 6px 12px; font-size: 12px; border-radius: 16px; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; outline: none; -webkit-tap-highlight-color: transparent; text-align: left; max-width: 100%; white-space: normal; word-break: break-word; line-height: 1.35; margin: 0; box-sizing: border-box; font-weight: 500; box-shadow: none !important; ' +
                     (isSelected ? 'background: #B7791F !important; color: #ffffff !important; border: 1px solid #B7791F !important;'
                                : 'background: #FBF3E1 !important; color: #7A4E0F !important; border: 1px solid #EFE1C0 !important;');
                 var label = chip.getAttribute('data-label');
@@ -767,6 +767,34 @@ private fun injectLocationPickerScript(
                     var match = (val.trim() === (curVal || '').trim());
                     styleChip(b, match);
                 }
+            }
+
+            // Kotak bergaris milik e-PA yang membungkus kolom isian. Deretan chip diletakkan DI ATAS kotak ini
+            // (di luar garis), agar chip tidak menabrak tepinya. Bila tidak dikenali, chip diletakkan tepat
+            // sebelum kolom isian itu sendiri (juga di luar garisnya).
+            function fieldBox(el) {
+                var n = el;
+                for (var i = 0; i < 3 && n.parentElement; i++) {
+                    var p = n.parentElement;
+                    if (p.tagName === 'FORM' || p.tagName === 'BODY') break;
+                    try {
+                        var cs = window.getComputedStyle(p);
+                        var bordered = parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none';
+                        // Hanya pembungkus rapat: kolom isian mengisi sebagian besar kotaknya
+                        var pr = p.getBoundingClientRect(), er = el.getBoundingClientRect();
+                        var snug = pr.width > 0 && er.width / pr.width > 0.8;
+                        if (bordered && snug && p.querySelectorAll('textarea, input').length === 1) return p;
+                    } catch (e) {}
+                    n = p;
+                }
+                return el;
+            }
+
+            function placeBar(bar, el) {
+                var box = fieldBox(el);
+                if (!box.parentNode) return;
+                if (bar.parentNode === box.parentNode && bar.nextSibling === box) return;
+                box.parentNode.insertBefore(bar, box);
             }
 
             function getDescLabel(text) {
@@ -810,19 +838,17 @@ private fun injectLocationPickerScript(
                 var existingBar = document.getElementById('epa-chips-deskripsi-bar');
                 if (existingBar && document.body.contains(existingBar)) {
                     renderDeskripsiChips(existingBar, descList, deskripsiEl);
+                    placeBar(existingBar, deskripsiEl);
                     return;
                 }
 
                 var bar = document.createElement('div');
                 bar.id = 'epa-chips-deskripsi-bar';
-                bar.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; width: 100% !important; flex: 0 0 100% !important; margin: 4px 0 10px 0; padding: 0; background: transparent; border: none; box-sizing: border-box; clear: both;';
+                bar.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; width: 100% !important; flex: 0 0 100% !important; margin: 6px 0 8px 0; padding: 0; background: transparent; border: none; box-sizing: border-box; clear: both;';
 
                 renderDeskripsiChips(bar, descList, deskripsiEl);
 
-                if (deskripsiEl.parentNode) {
-                    deskripsiEl.parentNode.style.flexWrap = 'wrap';
-                    deskripsiEl.parentNode.insertBefore(bar, deskripsiEl);
-                }
+                placeBar(bar, deskripsiEl);
 
                 deskripsiEl.addEventListener('input', function() {
                     updateChipsState(bar, deskripsiEl.value);
@@ -873,6 +899,7 @@ private fun injectLocationPickerScript(
 
                 if (existingBar && document.body.contains(existingBar)) {
                     renderLokasiChips(existingBar, locList, lokasiEl);
+                    placeBar(existingBar, lokasiEl);
                     return;
                 }
 
@@ -880,14 +907,11 @@ private fun injectLocationPickerScript(
 
                 var bar = document.createElement('div');
                 bar.id = 'epa-chips-lokasi-bar';
-                bar.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; width: 100% !important; flex: 0 0 100% !important; margin: 4px 0 10px 0; padding: 0; background: transparent; border: none; box-sizing: border-box; clear: both;';
+                bar.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; width: 100% !important; flex: 0 0 100% !important; margin: 6px 0 8px 0; padding: 0; background: transparent; border: none; box-sizing: border-box; clear: both;';
 
                 renderLokasiChips(bar, locList, lokasiEl);
 
-                if (lokasiEl.parentNode) {
-                    lokasiEl.parentNode.style.flexWrap = 'wrap';
-                    lokasiEl.parentNode.insertBefore(bar, lokasiEl);
-                }
+                placeBar(bar, lokasiEl);
 
                 lokasiEl.addEventListener('input', function() {
                     updateChipsState(bar, lokasiEl.value);
@@ -998,6 +1022,8 @@ fun SimpenaisWebScreen(
     isDarkTheme: Boolean,
     onNavigateBack: () -> Unit
 ) {
+    // Warna aksen portal ini juga dipakai oleh dialog dan lembar bersama (PortalDialogs)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides PortalAccents.Epa) {
     val context = LocalContext.current
     val primaryColor = Color(0xFF1B6B3A)   // Hijau Kemenag
     val accentColor  = Color(0xFFD4A017)   // Emas
@@ -1811,6 +1837,7 @@ val clearBrowserCache = {
             onBack = { if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
             onMenu = { showMenu = true },
             onDismissMenu = { showMenu = false },
+            accent = PortalAccents.Epa,
             applyStatusBarInset = true
         ) {
                 PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
@@ -1818,25 +1845,27 @@ val clearBrowserCache = {
                                         showAccountDialog = true
                                     })
                 PortalMenuDivider(isDarkTheme)
+                PortalQuickActions {
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
+                                                        showMenu = false
+                                                        hasError = false
+                                                        webView?.reload()
+                                                    })
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.PictureAsPdf, "PDF", isDarkTheme, onClick = {
+                                                        showMenu = false
+                                                        saveWebPageAsPdf(context, webView)
+                                                    })
+                    PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
+                                    showMenu = false
+                                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cb.setPrimaryClip(android.content.ClipData.newPlainText("e-PA URL", webView?.url ?: SIMPENAIS_URL))
+                                    PortalSnack.show("Tautan disalin")
+                                })
+                }
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.ListAlt, "Template kegiatan", isDarkTheme, onClick = {
                                         showMenu = false
                                         showKegiatanTemplateDialog = true
                                     })
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
-                                        showMenu = false
-                                        hasError = false
-                                        webView?.reload()
-                                    })
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.PictureAsPdf, "Simpan PDF", isDarkTheme, onClick = {
-                                        showMenu = false
-                                        saveWebPageAsPdf(context, webView)
-                                    })
-                PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
-                    showMenu = false
-                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    cb.setPrimaryClip(android.content.ClipData.newPlainText("e-PA URL", webView?.url ?: SIMPENAIS_URL))
-                    PortalSnack.show("Tautan disalin")
-                })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                     showMenu = false
                     try {
@@ -2332,7 +2361,7 @@ val clearBrowserCache = {
         
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(remember(isLoading) { webView?.url }),
-                isDark = isDarkTheme,
+                isDark = isDarkTheme, accent = PortalAccents.Epa,
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
@@ -2442,5 +2471,6 @@ val clearBrowserCache = {
                                 },
             onDismiss = { showLocationPickerDialog = false }
         )
+    }
     }
 }

@@ -92,8 +92,8 @@ import androidx.compose.ui.window.DialogProperties
 
 @Composable
 private fun fieldColors(d: Boolean) = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Pc.accent(d), unfocusedBorderColor = Pc.line(d), focusedLabelColor = Pc.accent(d),
-    unfocusedLabelColor = Pc.sub(d), cursorColor = Pc.accent(d), focusedTextColor = Pc.text(d), unfocusedTextColor = Pc.text(d),
+    focusedBorderColor = LocalPortalAccent.current.fg(d), unfocusedBorderColor = Pc.line(d), focusedLabelColor = LocalPortalAccent.current.fg(d),
+    unfocusedLabelColor = Pc.sub(d), cursorColor = LocalPortalAccent.current.fg(d), focusedTextColor = Pc.text(d), unfocusedTextColor = Pc.text(d),
     focusedContainerColor = Pc.bg(d), unfocusedContainerColor = Pc.bg(d)
 )
 
@@ -101,7 +101,7 @@ private fun fieldColors(d: Boolean) = OutlinedTextFieldDefaults.colors(
 private fun PrimaryButton(text: String, isDark: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
         onClick = onClick, enabled = enabled, shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (isDark) Color(0xFF1D9E75) else Color(0xFF0F6E56), contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = LocalPortalAccent.current.button(isDark), contentColor = Color.White),
         modifier = modifier.heightIn(min = 48.dp)
     ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 }
@@ -125,7 +125,7 @@ internal fun DialogButtons(confirm: String, isDark: Boolean, destructive: Boolea
         Button(
             onClick = onConfirm, enabled = enabled, shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (destructive) Pc.danger(isDark) else if (isDark) Color(0xFF1D9E75) else Color(0xFF0F6E56),
+                containerColor = if (destructive) Pc.danger(isDark) else LocalPortalAccent.current.button(isDark),
                 contentColor = if (destructive && isDark) Color(0xFF3B0A0A) else Color.White
             ),
             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
@@ -219,7 +219,7 @@ fun PortalAccountDialog(
                     OutlinedButton(onClick = { if (canSave) onSave(user.trim(), pass.trim()) }, enabled = canSave, shape = RoundedCornerShape(12.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Pc.line(isDark)),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("Simpan saja", color = if (canSave) Pc.accent(isDark) else Pc.sub(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Simpan saja", color = if (canSave) LocalPortalAccent.current.text(isDark) else Pc.sub(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -250,11 +250,12 @@ private fun Segments(options: List<String>, selected: Int, isDark: Boolean, onSe
             Box(
                 Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(9.dp))
                     .background(if (on) Pc.bg(isDark) else Color.Transparent)
+                    .then(if (on) Modifier.border(1.dp, LocalPortalAccent.current.fg(isDark).copy(alpha = 0.35f), RoundedCornerShape(9.dp)) else Modifier)
                     .clickable(role = Role.Tab) { onSelect(i) }
                     .semantics { stateDescription = if (on) "Dipilih" else "" },
                 contentAlignment = Alignment.Center
             ) {
-                Text(label, color = if (on) Pc.text(isDark) else Pc.sub(isDark), fontSize = 14.sp,
+                Text(label, color = if (on) LocalPortalAccent.current.text(isDark) else Pc.sub(isDark), fontSize = 14.sp,
                     fontWeight = if (on) FontWeight.Medium else FontWeight.Normal)
             }
         }
@@ -267,9 +268,9 @@ private fun AddRow(label: String, isDark: Boolean, onClick: () -> Unit) {
         Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Outlined.Add, null, tint = Pc.accent(isDark), modifier = Modifier.size(20.dp))
+        Icon(Icons.Outlined.Add, null, tint = LocalPortalAccent.current.fg(isDark), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
-        Text(label, color = Pc.accent(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = LocalPortalAccent.current.text(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -422,16 +423,16 @@ fun EpaLocationSheet(
                 val on = loc.trim() == selected.trim()
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .background(if (on) (if (isDark) Color(0xFF12352C) else Color(0xFFE1F5EE)) else Color.Transparent)
+                        .background(if (on) LocalPortalAccent.current.tile(isDark) else Color.Transparent)
                         .clickable(role = Role.Button) { onPick(loc) }
                         .semantics { if (on) stateDescription = "Dipilih" }
                         .padding(start = 20.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Outlined.LocationOn, null, tint = if (on) Pc.accent(isDark) else Pc.sub(isDark), modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.LocationOn, null, tint = if (on) LocalPortalAccent.current.fg(isDark) else Pc.sub(isDark), modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(14.dp))
                     Text(loc, color = Pc.text(isDark), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (on) Icon(Icons.Outlined.Check, null, tint = Pc.accent(isDark), modifier = Modifier.padding(horizontal = 8.dp).size(20.dp))
+                    if (on) Icon(Icons.Outlined.Check, null, tint = LocalPortalAccent.current.fg(isDark), modifier = Modifier.padding(horizontal = 8.dp).size(20.dp))
                     IconButton(onClick = { deleting = loc }) { Icon(Icons.Outlined.DeleteOutline, "Hapus $loc", tint = Pc.sub(isDark), modifier = Modifier.size(20.dp)) }
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = Pc.line(isDark))

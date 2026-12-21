@@ -410,6 +410,8 @@ fun PusakaWebScreen(
     isDarkTheme: Boolean = false,
     onNavigateBack: () -> Unit
 ) {
+    // Warna aksen portal ini juga dipakai oleh dialog dan lembar bersama (PortalDialogs)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides PortalAccents.Pusaka) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("pusaka_browser_prefs", Context.MODE_PRIVATE) }
@@ -980,6 +982,7 @@ fun PusakaWebScreen(
             },
             onMenu = { showMenu = true },
             onDismissMenu = { showMenu = false },
+            accent = PortalAccents.Pusaka,
             applyStatusBarInset = true
         ) {
             PortalMenuAccount(savedUsername, isDarkTheme) {
@@ -993,24 +996,26 @@ fun PusakaWebScreen(
                 }
             }
             PortalMenuDivider(isDarkTheme)
-            PortalMenuRow(Icons.Outlined.Home, "Beranda Pusaka", isDarkTheme) {
-                showMenu = false
-                webView?.loadUrl(PUSAKA_DEFAULT_URL)
-            }
-            PortalMenuRow(Icons.Outlined.Refresh, if (isLoading) "Hentikan pemuatan" else "Muat ulang", isDarkTheme) {
-                showMenu = false
-                hasError = false
-                webErrorCode = null
-                if (isLoading) {
-                    webView?.stopLoading()
-                    isLoading = false
-                } else {
-                    webView?.reload()
-                }
-            }
-            PortalMenuRow(Icons.Outlined.PictureAsPdf, "Simpan PDF", isDarkTheme) {
-                showMenu = false
-                WebDownloadHelper.printWebPage(context, webView, "Dokumen_Pusaka")
+            PortalQuickActions {
+                PortalQuickTile(Icons.Outlined.Home, "Beranda", isDarkTheme) {
+                            showMenu = false
+                            webView?.loadUrl(PUSAKA_DEFAULT_URL)
+                        }
+                PortalQuickTile(Icons.Outlined.Refresh, if (isLoading) "Hentikan" else "Muat ulang", isDarkTheme) {
+                            showMenu = false
+                            hasError = false
+                            webErrorCode = null
+                            if (isLoading) {
+                                webView?.stopLoading()
+                                isLoading = false
+                            } else {
+                                webView?.reload()
+                            }
+                        }
+                PortalQuickTile(Icons.Outlined.PictureAsPdf, "PDF", isDarkTheme) {
+                            showMenu = false
+                            WebDownloadHelper.printWebPage(context, webView, "Dokumen_Pusaka")
+                        }
             }
             PortalMenuDivider(isDarkTheme)
             PortalMenuRow(Icons.Outlined.Computer, "Tampilan desktop", isDarkTheme,
@@ -2725,6 +2730,7 @@ fun PusakaWebScreen(
                 }
             }
         )
+    }
     }
 }
 
