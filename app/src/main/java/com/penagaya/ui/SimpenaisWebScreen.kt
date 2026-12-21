@@ -769,32 +769,54 @@ private fun injectLocationPickerScript(
                 }
             }
 
-            // Kotak bergaris milik e-PA yang membungkus kolom isian. Deretan chip diletakkan DI ATAS kotak ini
-            // (di luar garis), agar chip tidak menabrak tepinya. Bila tidak dikenali, chip diletakkan tepat
-            // sebelum kolom isian itu sendiri (juga di luar garisnya).
+            // Pembungkus kolom isian milik e-PA (kotak bergaris; garisnya bisa berupa border atau bayangan "ring",
+            // dan bisa berupa baris flex). Deretan chip diletakkan DI ATAS pembungkus terluar yang hanya berisi
+            // kolom itu, jadi di luar garis kotak dan tidak ikut terdorong di dalam baris flex.
+            function hasOwnText(node, el) {
+                var w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null);
+                var t;
+                while ((t = w.nextNode())) {
+                    if (el.contains(t)) continue;
+                    var par = t.parentNode;
+                    if (par && par.closest && par.closest('[id^="epa-chips-"]')) continue;
+                    if (t.nodeValue && t.nodeValue.trim().length > 0) return true;
+                }
+                return false;
+            }
+            function visibleControls(node) {
+                var all = node.querySelectorAll('textarea, input, select');
+                var n = 0;
+                for (var i = 0; i < all.length; i++) {
+                    var c = all[i];
+                    if ((c.type || '').toLowerCase() === 'hidden') continue;
+                    try { if (window.getComputedStyle(c).display === 'none') continue; } catch (e) {}
+                    n++;
+                }
+                return n;
+            }
             function fieldBox(el) {
-                var n = el;
-                for (var i = 0; i < 3 && n.parentElement; i++) {
+                var box = el, n = el;
+                for (var i = 0; i < 4 && n.parentElement; i++) {
                     var p = n.parentElement;
                     if (p.tagName === 'FORM' || p.tagName === 'BODY') break;
-                    try {
-                        var cs = window.getComputedStyle(p);
-                        var bordered = parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none';
-                        // Hanya pembungkus rapat: kolom isian mengisi sebagian besar kotaknya
-                        var pr = p.getBoundingClientRect(), er = el.getBoundingClientRect();
-                        var snug = pr.width > 0 && er.width / pr.width > 0.8;
-                        if (bordered && snug && p.querySelectorAll('textarea, input').length === 1) return p;
-                    } catch (e) {}
+                    // Berhenti di kelompok yang juga memuat judul kolom atau kolom lain
+                    if (visibleControls(p) !== 1 || hasOwnText(p, el)) break;
+                    box = p;
                     n = p;
                 }
-                return el;
+                return box;
             }
 
             function placeBar(bar, el) {
                 var box = fieldBox(el);
-                if (!box.parentNode) return;
-                if (bar.parentNode === box.parentNode && bar.nextSibling === box) return;
-                box.parentNode.insertBefore(bar, box);
+                var parent = box.parentNode;
+                if (!parent) return;
+                if (!(bar.parentNode === parent && bar.nextSibling === box)) parent.insertBefore(bar, box);
+                // Jaga-jaga: bila tempatnya ternyata baris flex, biarkan chip turun ke baris sendiri
+                try {
+                    var cs = window.getComputedStyle(parent);
+                    if (cs.display.indexOf('flex') >= 0 && cs.flexDirection.indexOf('row') === 0) parent.style.flexWrap = 'wrap';
+                } catch (e) {}
             }
 
             function getDescLabel(text) {
