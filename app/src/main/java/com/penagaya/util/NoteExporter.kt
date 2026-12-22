@@ -522,6 +522,7 @@ object NoteExporter {
                 currentPage = null
             }
 
+            if (pageCanvasOverride != null) return // tes pratinjau: tidak ada halaman PDF
             pdfDocument.writeTo(outputStream)
             outputStream.flush()
             Log.d("NoteExporter", "Note PDF created successfully with clean layout & mandatory justification")
