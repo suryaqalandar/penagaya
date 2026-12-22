@@ -369,8 +369,7 @@ object PenaAi {
     fun forGeminiApp(prompt: String, prepared: Prepared?): String = buildString {
         append(prompt)
         if (!prompt.contains("ATURAN DALIL")) append("\n\n").append(AiHelper.dalilRules)
-        append("\n\n").append(GEMINI_APP_MARK).append(" tulis langsung naskahnya, tanpa kalimat pengantar (\"Berikut…\") dan tanpa tawaran atau pertanyaan di akhir. ")
-            .append("Jangan memakai huruf tebal, tanda #, atau tabel. Setiap teks Arab di barisnya sendiri, terjemahannya di baris berikutnya diawali \"Artinya:\", lalu rujukannya dalam kurung.")
+        append("\n\n").append(GEMINI_APP_MARK).append(" tulis langsung naskahnya, diawali judul pada baris pertama, tanpa kalimat pengantar (\"Berikut…\") dan tanpa tawaran atau pertanyaan di akhir.")
         if (prepared?.mode == Mode.KHUTBAH || Regex("""(?i)\bkhutbah\b""").containsMatchIn(prompt.takeLast(600)))
             append("\n\nKHUTBAH KEDUA seluruhnya berbahasa Arab, tanpa uraian atau terjemahan dalam bahasa lain. Pakai teks ini:\n").append(PenaKhutbah.secondForGemini())
         prepared?.bahasa?.takeIf { it != PenaBahasa.ID }?.let { append("\n\nBAHASA NASKAH: $it, dengan tata bahasa dan rasa bahasa penutur asli yang terpelajar.") }

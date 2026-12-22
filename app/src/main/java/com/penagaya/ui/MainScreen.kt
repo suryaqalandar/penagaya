@@ -8022,29 +8022,22 @@ fun NoteFullScreenInterface(
     }
     // Kembali dari Gemini: tawarkan tempel bila papan klip berisi teks hasil AI yang baru
     val noteLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    val noteWindowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-    var resumeTick by remember { mutableStateOf(0) }
     DisposableEffect(noteLifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && awaitingAiResult) resumeTick++
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && awaitingAiResult) {
+                // Android hanya mengizinkan membaca papan klip saat aplikasi sudah fokus
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    val clip = readClipboard()
+                    val hash = clip?.hashCode() ?: 0
+                    if (com.penagaya.util.AiTextParser.looksLikeAiResult(clip) && hash != clipboardAtAsk && hash != com.penagaya.util.AiHelper.copiedPromptHash) {
+                        aiClipCandidate = clip
+                        aiClipHtml = readClipboardHtml()
+                    }
+                }, 500)
+            }
         }
         noteLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { noteLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    // Android hanya mengizinkan membaca papan klip saat jendela aplikasi sudah fokus: tunggu fokusnya,
-    // lalu coba beberapa kali (HP lambat kadang belum memberi isi papan klip pada percobaan pertama)
-    LaunchedEffect(resumeTick, noteWindowInfo.isWindowFocused) {
-        if (resumeTick == 0 || !awaitingAiResult || !noteWindowInfo.isWindowFocused) return@LaunchedEffect
-        for (wait in listOf(150L, 400L, 800L)) {
-            kotlinx.coroutines.delay(wait)
-            val clip = readClipboard()
-            val hash = clip?.hashCode() ?: 0
-            if (com.penagaya.util.AiTextParser.looksLikeAiResult(clip) && hash != clipboardAtAsk && hash != com.penagaya.util.AiHelper.copiedPromptHash) {
-                aiClipCandidate = clip
-                aiClipHtml = readClipboardHtml()
-                break
-            }
-        }
     }
     // Teks yang dibagikan dari aplikasi lain (Gemini, Chrome, WhatsApp) → langsung jadi catatan
     LaunchedEffect(initialSharedText) {

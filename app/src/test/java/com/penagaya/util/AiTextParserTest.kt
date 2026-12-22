@@ -242,4 +242,11 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(p.contains("ATURAN DALIL"))
         assertTrue(p.contains(PenaAi.GEMINI_APP_MARK))
     }
+
+    @Test fun judulPolosGeminiMasukKeJudul() {
+        val raw = "Keutamaan Bulan Rajab: Bulan Mulia Penuh Berkah\n\nRajab termasuk empat bulan haram yang dimuliakan Allah.\n\nPenutupnya, mari kita isi Rajab dengan amal saleh.\n\nSemoga naskah ini bermanfaat!"
+        val r = AiTextParser.split(raw)
+        assertEquals("Keutamaan Bulan Rajab: Bulan Mulia Penuh Berkah", r.title)
+        assertTrue(r.body.startsWith("Rajab termasuk"))
+    }
 }
