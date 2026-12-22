@@ -63,7 +63,21 @@ internal object PenaConversationMemory {
         }
     }
 
-    data class Context(val messages: List<PenaAi.Message>, val researchContext: String)
+    /** [planQuestion]: pertanyaan untuk perencana bila pengguna merujuk pertanyaan sebelumnya ("kembali ke pertanyaan pertama"). */
+    data class Context(val messages: List<PenaAi.Message>, val researchContext: String, val planQuestion: String? = null)
+
+    private val backReference = Regex("""(?i)\bpertanyaan\s+(?:saya\s+)?(?:yang\s+)?(pertama|kedua|ketiga|keempat|kelima|sebelumnya|tadi|terakhir)\b""")
+    private val ORDINALS = listOf("pertama", "kedua", "ketiga", "keempat", "kelima")
+
+    /** Pertanyaan yang dirujuk oleh pesan terbaru, atau null. */
+    internal fun referredQuestion(thread: List<PenaAi.Message>): String? {
+        val m = backReference.find(thread.lastOrNull()?.text.orEmpty()) ?: return null
+        val users = thread.dropLast(1).filter { it.role == "user" }
+        if (users.isEmpty()) return null
+        val word = m.groupValues[1].lowercase()
+        val i = ORDINALS.indexOf(word)
+        return (if (i >= 0) users.getOrNull(i) else users.last())?.text
+    }
 
     fun from(thread: List<PenaAi.Message>): Context {
         require(thread.isNotEmpty() && thread.last().role == "user")
@@ -108,6 +122,7 @@ internal object PenaConversationMemory {
         val lastPairSize = prior.size - recent
         val research = listOf(excerpt(researchText(previous.dropLast(lastPairSize)), 4000, query),
             researchText(previous.takeLast(lastPairSize))).filter(String::isNotBlank).joinToString("\n\n")
-        return Context(previous + question, research)
+        val planQuestion = referredQuestion(thread)?.let { "${question.text}\n\nPertanyaan yang dirujuk: $it" }
+        return Context(previous + question, research, planQuestion)
     }
 }

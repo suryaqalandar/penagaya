@@ -1472,7 +1472,8 @@ object PenaAi {
             try {
             var planError: String? = null
             var plan: JSONObject? = null
-            for (attempt in 0..1) {
+            // Tiga kali: rencana lengkap, rencana sederhana, lalu sekali lagi rencana sederhana (jawaban JSON kadang rusak di tengah)
+            for (attempt in 0..2) {
                 try {
                     val raw = generate(context, keys, if (attempt == 0) planPrompt(question + panjang.planNote, researchContext) else simplePlanPrompt(question, researchContext), json = true)
                     val candidate = parsePlan(raw)
@@ -1480,17 +1481,24 @@ object PenaAi {
                     val religiousTask = (Mode.of(candidate.optString("jenis")) ?: guessed).religious || (guessed == Mode.ARTIKEL && looksReligious(question))
                     if (planIsEmpty(candidate) && !(guessed == Mode.ARTIKEL && !looksReligious(question)) && religiousTask) {
                         planError = "tidak memilih sumber"
-                        if (attempt == 0) continue
+                        if (attempt < 2) continue
                     }
                     plan = candidate; break
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: ConnectionFailure) { throw e }
-                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt < 1) kotlinx.coroutines.delay(500) else break }
+                catch (e: Exception) { planError = e.message ?: e.javaClass.simpleName; if (attempt < 2) kotlinx.coroutines.delay(800L * (attempt + 1)) else break }
             }
             if (plan == null) {
-                val religious = guessed.religious
+                // Tanpa rencana: tugas umum ("tulis artikel tentang sayuran") jangan dianggap tugas keagamaan
+                val fallback = when {
+                    looksReligious(question) -> guessed
+                    guessed == Mode.ARTIKEL || guessed == Mode.KULTUM -> Mode.NASKAH
+                    guessed == Mode.JAWAB -> Mode.UMUM
+                    else -> guessed
+                }
+                val religious = fallback.religious
                 return@coroutineScope Prepared(if (religious) NO_SOURCE_RULE else "", listOf(question), emptyList(), emptyList(),
-                    fiqh = religious && asksForRuling(question), mode = guessed, bahasa = PenaBahasa.asked(question) ?: PenaBahasa.ID, note = "perencana gagal: ${planError.orEmpty().take(80)}")
+                    fiqh = religious && asksForRuling(question), mode = fallback, bahasa = PenaBahasa.asked(question) ?: PenaBahasa.ID, note = "perencana gagal: ${planError.orEmpty().take(80)}")
             }
             // Perencana menentukan jenis; jenis naskah yang tersurat di permintaan (khutbah/kultum/artikel) tetap diutamakan.
             // Khutbah/kultum hanya bila permintaan memang menyebutnya.
@@ -2109,10 +2117,25 @@ object PenaAi {
     private val TRANSLIT = mapOf('ا' to "a", 'ن' to "n", 'ل' to "l", 'م' to "m", 'ه' to "h", 'ة' to "h", 'ي' to "i", 'و' to "u", 'ر' to "r", 'ب' to "b", 'ت' to "t", 'د' to "d", 'س' to "s", 'ك' to "k", 'ع' to "'", 'ف' to "f", 'ق' to "q")
     private fun transliterate(arabic: String) = arabic.map { TRANSLIT[it] ?: "" }.joinToString("")
 
+    /** Jawaban umum (bukan keagamaan): ayat, kutipan Arab, rujukan, dan terjemahnya tidak dipasang. */
+    internal fun withoutDalil(text: String): String {
+        val lines = text.lines()
+        val out = mutableListOf<String>()
+        for (raw in lines) {
+            val t = raw.trim()
+            if (PenaAiSources.AYAT_TAG.containsMatchIn(t) && PenaAiSources.AYAT_TAG.replace(t, "").isBlank()) continue
+            if (isArabicLine(t) || isCitation(t) && t.any { it in '\u0621'..'\u064A' }) continue
+            if (QUOTE_TRANSLATION.containsMatchIn(t)) continue
+            out += raw
+        }
+        // Pengantar yang tinggal (diakhiri titik dua) sebelum baris kosong terakhir ikut dibuang oleh cleanProse
+        return out.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
     internal val TERMINAL = setOf('.', '!', '?', ':', ';', ')', ']', '"', '”', '»', '…', '\'', '’')
     private val SEPARATOR = Regex("""^[ \t]*(?:[*_\-=~•·][ \t]*){3,}$""")
     private val FOREIGN_LETTER = Regex("""[äöüßÄÖÜẞ]""")
-    private val LEFT_MARKER = Regex("""\{\{\s*(?:NUKIL|[KTHP]\d)""")
+    private val LEFT_MARKER = Regex("""\{\{\s*(?:NUKIL|KHUTBA|[KTHP]\d)|^\s*\{\{(?!\s*AYAT)[^{}]*\}\}\s*$""")
     private val QUOTE_TRANSLATION = Regex("""^(?:Artinya|Tegesipun|Meaning|Terjemah(?:an)?):""")
     internal val LIST_ITEM = Regex("""^(?:\d{1,2}[.)]|[a-z][.)]|•)\s""")
 
@@ -2160,6 +2183,18 @@ object PenaAi {
                 }
                 i++
             }
+        }
+        // Judul pendek berhuruf Arab ("فصل", "القضاء والقدر") yang berdiri sendiri di atas kutipan
+        run {
+            val keep = BooleanArray(out.size) { true }
+            for (i in out.indices) {
+                val t = out[i].trim()
+                if (!isArabicLine(t) || isCitation(t) || t.split(Regex("\\s+")).size > 3) continue
+                val next = (i + 1 until out.size).firstOrNull { out[it].isNotBlank() }?.let { out[it].trim() } ?: continue
+                if (isArabicLine(next) && !isCitation(next)) keep[i] = false
+            }
+            val kept = out.filterIndexed { i, _ -> keep[i] }
+            out.clear(); out.addAll(kept)
         }
         // Baris rujukan "( … )" yang tidak didahului kutipan Arab atau terjemahnya adalah sisa nukilan yang dibuang
         run {
@@ -2388,7 +2423,9 @@ object PenaAi {
         val bahasa = prepared?.bahasa ?: PenaBahasa.ID
         val tidied = cleanProse(fixOpeningTotal(tidyFormat(PenaKhutbah.expand(answer)).trimEnd()), bahasa)
         val religious = prepared?.mode?.religious == true && prepared.mode != Mode.KHUTBAH
-        val marked = PenaBahasa.localize(if (religious) addCitations(dropOrphans(tidied), prepared!!.labeled) else tidied, bahasa) +
+        val general = prepared?.mode in setOf(Mode.UMUM, Mode.NASKAH, Mode.LAPKIN)
+        val plain = if (general) withoutDalil(tidied) else tidied
+        val marked = cleanProse(PenaBahasa.localize(if (religious) addCitations(dropOrphans(plain), prepared!!.labeled) else plain, bahasa), bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")
         val p = prepared ?: return marked
         if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.piss.isEmpty() && p.nuTopic.isBlank()) return marked

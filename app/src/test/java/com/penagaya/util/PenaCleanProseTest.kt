@@ -98,4 +98,32 @@ class PenaCleanProseTest {
         assertTrue(PenaAiSources.bannedVoice("رد عليهم أهل السنة بإثبات استواء الله سبحانه على عرشه المجيد بذاته، وأنه سبحانه بائن من خلقه، وأنه استواء حقيقة."))
         assertFalse(PenaAiSources.bookAllowed(97806))
     }
+
+    // ---- Laporan uji mutu 22 Des 2026 21:18 ----
+    @Test fun penandaKhutbahYangSalahTulisDibuang() {
+        assertEquals("Para jamaah ingkang dipun rahmati Allah,", PenaAi.cleanProse("{{KHUTBA I}}\n\nPara jamaah ingkang dipun rahmati Allah,"))
+    }
+
+    @Test fun judulPendekArabDiAtasKutipanDibuang() {
+        val t = "Penjelasan qadha dan qadar.\n\nالْقَضَاء وَالْقدر\n\nفصل\n\nفِي الْقَضَاء وَالْقدر اعْلَم بِأَن الْقدر سر وَالْقَضَاء ظُهُور السِّرّ\n(أصول الدين — الغزنوي، ج ١، ص ١٨٣)\nArtinya: Ketahuilah bahwa qadar adalah rahasia."
+        val out = PenaAi.cleanProse(t)
+        assertFalse(out.lines().any { it.trim() == "فصل" || it.trim() == "الْقَضَاء وَالْقدر" })
+        assertTrue(out.contains("اعْلَم بِأَن الْقدر سر"))
+    }
+
+    @Test fun jawabanUmumTanpaDalil() {
+        val t = "Gunakan rumus SUMIF.\n\n{{AYAT 2:1}}\n\nRumusnya adalah:\n\n=SUMIF(B:B, \"Hadir\", C:C)"
+        assertEquals("Gunakan rumus SUMIF.\n\nRumusnya adalah:\n\n=SUMIF(B:B, \"Hadir\", C:C)", PenaAi.withoutDalil(t))
+    }
+
+    @Test fun rujukanKePertanyaanPertama() {
+        val thread = listOf(
+            PenaAi.Message("user", "Apa penyebab ban motor cepat gundul dan bagaimana mencegahnya?"),
+            PenaAi.Message("model", "Tekanan angin yang tidak sesuai."),
+            PenaAi.Message("user", "Bolehkah berwudu memakai air hujan yang ditampung di ember?"),
+            PenaAi.Message("model", "Boleh."),
+            PenaAi.Message("user", "Kembali ke pertanyaan saya yang pertama tadi: ringkas jawabannya dalam dua kalimat."))
+        assertEquals("Apa penyebab ban motor cepat gundul dan bagaimana mencegahnya?", PenaConversationMemory.referredQuestion(thread))
+        assertTrue(PenaConversationMemory.from(thread).planQuestion!!.contains("ban motor"))
+    }
 }

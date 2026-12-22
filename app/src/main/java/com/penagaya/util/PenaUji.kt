@@ -220,7 +220,7 @@ object PenaUji {
             checks += Check("Tiap sifat punya dalil sendiri", n >= 8, "$n ayat berbeda")
         }
         if (case.ayat) checks += Check("Memuat ayat dari mushaf", body.contains("{{AYAT"))
-        val raw = Regex("""\{\{\s*(NUKIL|KHUTBAH|[KTH]\d)""").find(body)
+        val raw = Regex("""\{\{\s*(NUKIL|KHUTBA|[KTHP]\d)""").find(body)
             ?: Regex("""\}\}""").find(body.replace(Regex("""\{\{[^{}]*\}\}"""), ""))
         checks += Check("Tanpa penanda mentah", raw == null, raw?.value.orEmpty())
         val broken = PenaAi.BROKEN_WORD.find(body)
@@ -397,7 +397,7 @@ object PenaUji {
                 val memory = PenaConversationMemory.from(thread)
                 val history = memory.messages
                 val t0 = System.currentTimeMillis(); var planned = 0L; var firstWord = 0L
-                val prepared = try { PenaAi.prepare(context, keys, turn, memory.researchContext) { st -> if (planned == 0L && st.startsWith("Mengambil")) planned = System.currentTimeMillis(); onStage(st) } }
+                val prepared = try { PenaAi.prepare(context, keys, memory.planQuestion ?: turn, memory.researchContext) { st -> if (planned == 0L && st.startsWith("Mengambil")) planned = System.currentTimeMillis(); onStage(st) } }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 val mode = prepared?.mode ?: PenaAi.guessMode(turn)
                 diag.setLength(0); diag.append(prepared?.note?.ifBlank { null } ?: if (prepared == null) "perencanaan gagal" else "")

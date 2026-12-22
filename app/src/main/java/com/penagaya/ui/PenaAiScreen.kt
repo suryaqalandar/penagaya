@@ -283,7 +283,7 @@ fun PenaAiScreen(
                 prepared = try {
                     previousEvidence?.takeIf { it.first == previousAnswer }?.second
                         ?.let { PenaAi.reuseEvidence(question, it) }
-                        ?: PenaAi.prepare(context, key, question, memory.researchContext, length) {
+                        ?: PenaAi.prepare(context, key, memory.planQuestion ?: question, memory.researchContext, length) {
                             if (it.startsWith("Mengambil ayat")) sourceStart = android.os.SystemClock.elapsedRealtime()
                             if (version == replyVersion) stage = it
                         }
