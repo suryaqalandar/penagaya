@@ -219,4 +219,18 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertEquals(body, listOf("1", "2", "3", "4"), nums)
         assertTrue(body, body.contains("4. Balasan tanpa takaran"))
     }
+
+    @Test fun basaBasiPenutupDibuang() {
+        val raw = "Syukur Nikmat\n\nBersyukur adalah kunci kebahagiaan.\n\nSemoga Allah menjadikan kita hamba yang bersyukur.\n\n---\n\nSemoga naskah ini bermanfaat untuk kultum Anda!\nApakah Anda ingin saya menambahkan dalil hadis?"
+        val r = AiTextParser.split(raw)
+        assertEquals("Syukur Nikmat", r.title)
+        assertTrue(r.body.endsWith("Semoga Allah menjadikan kita hamba yang bersyukur."))
+        assertTrue(AiTextParser.isEpilogue("Mau saya buatkan versi yang lebih singkat?"))
+        assertTrue(AiTextParser.isEpilogue("Jika Anda ingin, saya bisa menyesuaikan gayanya."))
+        assertTrue(AiTextParser.isEpilogue("**Silakan beri tahu** bila ada yang perlu diubah."))
+        // Penutup naskah yang sah tidak ikut dibuang
+        listOf("Semoga Allah menjadikan kita hamba yang bersyukur.", "Apakah saya sudah menjadi hamba yang bersyukur?",
+            "Wallahu a'lam bish-shawab.", "Semoga bermanfaat, wassalamu alaikum warahmatullahi wabarakatuh.")
+            .forEach { assertFalse(it, AiTextParser.isEpilogue(it)) }
+    }
 }

@@ -30,6 +30,21 @@ object AiTextParser {
     private val numbered = Regex("""^\s*(\d{1,3})[.)]\s+""")
     private val listItem = Regex("""^(\d{1,3}\. |• )""")
 
+    private val epilogue = listOf(
+        Regex("""^(semoga|mudah-mudahan|harapannya)\s+(naskah|materi|artikel|tulisan|draf|draft|teks|khutbah|kultum|ceramah|ringkasan|jawaban|penjelasan|contoh|pengumuman|surat)\s+ini\b.*"""),
+        Regex("""^(apakah|mau|ingin|perlu|butuh)\b.*\b(anda|bapak|ibu|kamu|panjenengan)\b.*\bsaya\b.*\?$"""),
+        Regex("""^(mau|perlu|ingin|boleh)\s+saya\s+(buatkan|tambahkan|ringkas|ubah|sesuaikan|lanjutkan|bantu|perpanjang|persingkat)\b.*\?$"""),
+        Regex("""^(jika|kalau|bila|apabila)\s+(anda|bapak|ibu|kamu|panjenengan)\s+(ingin|mau|butuh|memerlukan|perlu|menginginkan)\b.*\b(saya|beri tahu|kabari)\b.*"""),
+        Regex("""^(silakan|jangan ragu)\s+(beri tahu|kabari|hubungi|untuk (bertanya|memberi tahu|meminta))\b.*"""),
+        Regex("""^(saya|aku)\s+(bisa|dapat|siap|juga bisa|juga dapat)\s+(membantu|menyesuaikan|membuatkan|menambahkan|merevisi|meringkas|mengubah)\b.*"""),
+    )
+
+    /** Kalimat penutup yang ditujukan AI kepada penanya, bukan bagian naskah. */
+    internal fun isEpilogue(line: String): Boolean {
+        val t = line.replace("**", "").replace(Regex("""^[^\p{L}]+"""), "").trim().lowercase()
+        return t.length in 8..300 && epilogue.any { it.matches(t) }
+    }
+
     /** True bila teks layak dianggap hasil AI (cukup panjang, lebih dari satu baris). */
     fun looksLikeAiResult(text: String?): Boolean {
         val t = text?.trim().orEmpty()
@@ -63,6 +78,10 @@ object AiTextParser {
         // Buang baris kosong & basa-basi di awal
         while (lines.isNotEmpty() && (lines.first().isBlank() || preamble.matches(lines.first().trim()))) {
             lines.removeAt(0)
+        }
+        // Buang basa-basi penutup AI di akhir ("Semoga naskah ini bermanfaat", "Apakah Anda ingin saya …?")
+        while (lines.isNotEmpty() && (lines.last().isBlank() || rule.matches(lines.last()) || isEpilogue(lines.last()))) {
+            lines.removeAt(lines.lastIndex)
         }
         if (lines.isEmpty()) return Result("", "")
 

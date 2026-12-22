@@ -14,6 +14,12 @@ enum class NoteAiMode {
 
 object AiHelper {
 
+    /** Batas panjang prompt yang masih aman dimasukkan ke alamat web Gemini. */
+    internal const val WEB_PROMPT_LIMIT = 1500
+
+    /** Prompt yang disalin ke papan klip untuk Gemini web: jangan dikira jawaban Gemini saat kembali. */
+    @Volatile var copiedPromptHash: Int = 0
+
     /** Aturan dalil & rujukan untuk naskah keagamaan (Pendek/Sedang/Panjang). */
     private val DALIL_RULES = """
         ATURAN DALIL & RUJUKAN (WAJIB, TIDAK BOLEH DILANGGAR):
@@ -58,11 +64,15 @@ object AiHelper {
             Logger.warning("Aplikasi Gemini tidak ditemukan, mencoba browser web...", "AiHelper-$featureName")
             // Fallback to web browser
             try {
-                val webIntent = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://gemini.google.com/app?text=${Uri.encode(prompt)}")
-                )
-                context.startActivity(webIntent)
+                // Prompt panjang terpotong bila dimasukkan ke alamat web: salin ke papan klip, lalu buka Gemini web
+                val url = if (prompt.length <= WEB_PROMPT_LIMIT) "https://gemini.google.com/app?text=${Uri.encode(prompt)}" else {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Prompt Pena AI", prompt))
+                    copiedPromptHash = prompt.hashCode()
+                    Toast.makeText(context, "Prompt sudah disalin. Tempel di kotak Gemini, lalu kirim.", Toast.LENGTH_LONG).show()
+                    "https://gemini.google.com/app"
+                }
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             } catch (ex: Exception) {
                 Toast.makeText(context, "Tidak ada aplikasi browser untuk membuka Gemini.", Toast.LENGTH_LONG).show()
                 Logger.logFeatureError("AiHelper", featureName, ex)
