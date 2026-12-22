@@ -1561,7 +1561,7 @@ fun PusakaWebScreen(
             containerColor = cilukSurface,
             tonalElevation = 0.dp,
             title = {
-                Text("Pengaturan Ciluk Ba", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = cilukText)
+                Text("Pengaturan Ciluk Ba", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = cilukText, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             },
             text = {
                 Column(
@@ -2036,7 +2036,7 @@ fun PusakaWebScreen(
             containerColor = cilukSurface,
             tonalElevation = 0.dp,
             title = {
-                Text("Pilih koordinat", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = cilukText)
+                Text("Pilih koordinat", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = cilukText, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             },
             text = {
                 Column(
