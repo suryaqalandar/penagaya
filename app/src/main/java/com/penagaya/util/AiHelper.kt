@@ -51,7 +51,7 @@ object AiHelper {
     }
 
     private fun launchGemini(context: Context, rawPrompt: String, featureName: String) {
-        // Aturan sama persis dengan Pena AI (jati diri, gaya, dalil Aswaja, larangan sumber Wahabi)
+        // Tugas, aturan dalil Aswaja dan larangan sumber Wahabi; tanpa jati diri dan aturan internal Pena AI
         val prompt = if (rawPrompt.contains(PenaAi.GEMINI_APP_MARK)) rawPrompt else PenaAi.forGeminiApp(rawPrompt, null)
         try {
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -67,7 +67,7 @@ object AiHelper {
                 // Prompt panjang terpotong bila dimasukkan ke alamat web: salin ke papan klip, lalu buka Gemini web
                 val url = if (prompt.length <= WEB_PROMPT_LIMIT) "https://gemini.google.com/app?text=${Uri.encode(prompt)}" else {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Prompt Pena AI", prompt))
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Prompt Gemini", prompt))
                     copiedPromptHash = prompt.hashCode()
                     Toast.makeText(context, "Prompt sudah disalin. Tempel di kotak Gemini, lalu kirim.", Toast.LENGTH_LONG).show()
                     "https://gemini.google.com/app"
