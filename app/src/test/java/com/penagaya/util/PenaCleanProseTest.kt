@@ -152,4 +152,29 @@ class PenaCleanProseTest {
         assertTrue(PenaAi.everydayTopic("HP Android saya terasa lambat dan memorinya hampir penuh. Apa yang sebaiknya saya lakukan?"))
         assertFalse(PenaAi.looksReligious("HP Android saya terasa lambat dan memorinya hampir penuh. Apa yang sebaiknya saya lakukan?"))
     }
+
+    @Test fun kataArabDalamKurungDiKalimatLatin() {
+        val t = "Artinya: suami memenuhi hak istri berupa mahar, nafkah, giliran (قسم), dan pergaulan yang baik."
+        assertEquals("Artinya: suami memenuhi hak istri berupa mahar, nafkah, giliran, dan pergaulan yang baik.", PenaAi.cleanProse(t))
+    }
+
+    @Test fun pengumumanBukanKultum() {
+        assertEquals(PenaAi.Mode.UMUM, PenaAi.guessMode("Buatkan pengumuman singkat bahwa pengajian Kamis malam minggu ini diliburkan karena ada kerja bakti."))
+        assertEquals(PenaAi.Mode.UMUM, PenaAi.guessMode("Buat surat undangan rapat pengurus masjid"))
+        assertEquals(PenaAi.Mode.KULTUM, PenaAi.guessMode("Buatkan materi pengajian tentang syukur"))
+    }
+
+    @Test fun ulamaYangDitanyakan() {
+        assertEquals("الغزالي", PenaAi.namedAuthor("Bagaimana cara mengobati penyakit hasad menurut Imam al-Ghazali?"))
+        assertEquals("النووي", PenaAi.namedAuthor("Apa pendapat Imam an-Nawawi tentang ini?"))
+        assertEquals(null, PenaAi.namedAuthor("Apa perbedaan qadha dan qadar?"))
+    }
+
+    @Test fun catatanIkutBahasaJawaban() {
+        val t = "Answer text.\n\n" + PenaAi.RULING_NOTE
+        val out = PenaAi.localizedNotes(t, PenaBahasa.INGGRIS)
+        assertTrue(out.contains("Note: this legal conclusion"))
+        assertFalse(out.contains("Catatan:"))
+        assertEquals(t, PenaAi.localizedNotes(t, PenaBahasa.ID))
+    }
 }

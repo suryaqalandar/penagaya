@@ -181,6 +181,8 @@ object PenaAi {
             has("""^\s*(tolong\s+|mohon\s+|coba\s+)?(terjemahkan|alih ?bahasakan|translate)\b""") && has("""\bbahasa\s+\p{L}|\b(?:into|to)\s+\p{L}""") && !has("""\b(tafsir\w*|jelaskan|hukumnya)\b""") -> Mode.TERJEMAH
             has("""^\s*(tolong\s+|mohon\s+)?(rapikan|ringkaskan|ringkas teks|perbaiki ejaan|parafrasekan|parafrasakan|sunting teks)\b""") -> Mode.RAPIKAN
             has("""\bkhutbah\b""") && !has("""khutbah nikah""") -> Mode.KHUTBAH
+            // Pengumuman, undangan, surat: tulisan umum walau isinya tentang pengajian (tidak perlu dalil)
+            has("""^\s*(tolong\s+|mohon\s+)?(buatkan|buat|tuliskan|susun)\s+(\w+\s+){0,2}(pengumuman|undangan|surat|pemberitahuan|edaran)\b""") -> Mode.UMUM
             has("""\b(kultum|ceramah|pengajian|tausiyah|mau'?idhah|khutbah nikah)\b""") -> Mode.KULTUM
             has("""\b(artikel|esai|opini|tulisan|naskah|materi|modul|bimbingan perkawinan|bimwin)\b""") -> Mode.ARTIKEL
             else -> Mode.JAWAB
@@ -1502,6 +1504,12 @@ object PenaAi {
         kotlinx.coroutines.coroutineScope {
             val guessed = guessMode(question)
             // Jalur cepat: tugas administratif/teks tidak perlu perencanaan dan pencarian kitab
+            // "Kembali ke pertanyaan pertama: ringkas jawabannya" cukup meringkas jawaban yang sudah ada, tanpa mencari dalil baru
+            val summarising = "\n\nPertanyaan yang dirujuk:" in question &&
+                Regex("""(?i)\b(ringkas\w*|rangkum\w*|singkat\w*|ulang\w*|intisari|kesimpulan\w*)\b""").containsMatchIn(question.substringBefore("\n\nPertanyaan yang dirujuk:"))
+            if (summarising || guessed == Mode.UMUM) {
+                return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = Mode.UMUM, bahasa = PenaBahasa.asked(question) ?: PenaBahasa.written(question) ?: PenaBahasa.ID)
+            }
             if (guessed == Mode.LAPKIN || guessed == Mode.RAPIKAN || guessed == Mode.TERJEMAH) {
                 return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = guessed, bahasa = PenaBahasa.asked(question) ?: PenaBahasa.ID)
             }
@@ -2036,14 +2044,18 @@ object PenaAi {
         val notes = mutableListOf<String>()
         fun note() { lastQaulNote = "qaul tambahan: ${qaulCount(out, p).first - startCount} dipasang" + (if (notes.isEmpty()) "" else " (${notes.joinToString("; ")})") }
         lastQaulNote = ""
-        for (attempt in 0..1) {
+        // Tiga kesempatan: pilihan model ringan kadang tanpa JSON atau salah nomor
+        for (attempt in 0..2) {
             val (have, pool) = qaulCount(out, p)
-            val need = minOf(maxOf(p.minQaul, MIN_QAUL), pool) - have
-            if (need <= 0) { if (attempt > 0) note(); return out }
+            // Ulama yang disebut di pertanyaan ("menurut Imam al-Ghazali") tetapi kitabnya yang sudah dibaca belum dinukil
+            val author = namedAuthor(p.sourceTexts.firstOrNull().orEmpty())
             val hadith = p.kitab.filter { it.isHadith }.map { it.url }.toSet()
             val quotes = PenaAiSources.arabicQuotes(out, max = 40)
-            val unused = p.labeled.filter { (label, s) -> !label.startsWith("H") && s.url !in hadith && s.citation !in rejected && quotes.none { PenaAiSources.locate(s.text, it) != null } }
-                .values.take(8)
+            val unusedAll = p.labeled.filter { (label, s) -> !label.startsWith("H") && s.url !in hadith && s.citation !in rejected && quotes.none { PenaAiSources.locate(s.text, it) != null } }.values
+            val authorMissing = author != null && !out.contains(author) && unusedAll.any { author in it.citation }
+            val need = maxOf(minOf(maxOf(p.minQaul, MIN_QAUL), pool) - have, if (authorMissing) 1 else 0)
+            if (need <= 0) { if (attempt > 0) note(); return out }
+            val unused = (if (authorMissing) unusedAll.filter { author!! in it.citation } else unusedAll).take(8)
             // Nomor → (sumber, kalimat). Model hanya memilih nomor, jadi teks Arabnya pasti persis seperti di kitab.
             val options = unused.flatMap { s -> PenaAiSources.sentences(s.text).filter { PenaAiSources.matchAyah(context, it).let { match -> match.checked && match.ref == null } }.take(9).map { s to it } }
             if (options.isEmpty()) { notes += "tidak ada kalimat kitab yang bisa dipilih"; note(); return out }
@@ -2071,6 +2083,22 @@ object PenaAi {
         note()
         return out
     }
+
+    private val AUTHORS = listOf(
+        Regex("""(?i)\bal-?\s?gh?az[aā]l[iī]""") to "الغزالي",
+        Regex("""(?i)\b(an-?|al-?)?\s?naw[aā]w[iī]""") to "النووي",
+        Regex("""(?i)\b(as-?|al-?)?\s?suy[uū]th?[iī]""") to "السيوطي",
+        Regex("""(?i)\b(al-?)?\s?qurth?ub[iī]""") to "القرطبي",
+        Regex("""(?i)\bibnu?\s+hajar\s+(al-?)?\s?haitam[iī]""") to "الهيتمي",
+        Regex("""(?i)\bibnu?\s+hajar\s+(al-?)?\s?(asqal[aā]n[iī]|'asqal[aā]n[iī])""") to "العسقلاني",
+        Regex("""(?i)\b(az-?|al-?)?\s?zab[iī]d[iī]""") to "الزبيدي",
+        Regex("""(?i)\b(ar-?|al-?)?\s?r[aā]z[iī]\b""") to "الرازي",
+        Regex("""(?i)\b(al-?)?\s?qusyair[iī]""") to "القشيري",
+        Regex("""(?i)\b(al-?)?\s?haddad\b""") to "الحداد",
+    )
+
+    /** Nama Arab ulama yang disebut di pertanyaan, bila termasuk yang dikenal (untuk mendahulukan kitabnya). */
+    internal fun namedAuthor(question: String): String? = AUTHORS.firstOrNull { it.first.containsMatchIn(question) }?.second
 
     /** Pasang pilihan model: satu kalimat per sumber, paling banyak [need]. Pilihan yang tidak lengkap dilewati. */
     /** Alasan pilihan qaul ditolak pada pemanggilan [insertChosen] terakhir (untuk laporan uji mutu). */
@@ -2168,6 +2196,24 @@ object PenaAi {
     private val TRANSLIT = mapOf('ا' to "a", 'ن' to "n", 'ل' to "l", 'م' to "m", 'ه' to "h", 'ة' to "h", 'ي' to "i", 'و' to "u", 'ر' to "r", 'ب' to "b", 'ت' to "t", 'د' to "d", 'س' to "s", 'ك' to "k", 'ع' to "'", 'ف' to "f", 'ق' to "q")
     private fun transliterate(arabic: String) = arabic.map { TRANSLIT[it] ?: "" }.joinToString("")
 
+    /** Catatan aplikasi mengikuti bahasa jawaban (jawaban berbahasa Inggris tidak ditutup catatan berbahasa Indonesia). */
+    internal fun localizedNotes(text: String, bahasa: String): String {
+        val map = when (bahasa) {
+            PenaBahasa.INGGRIS -> mapOf(
+                RULING_NOTE to "Note: this legal conclusion could not yet be fully matched with the passages of the references that were checked. For a practical decision, please confirm with a local kiai or bahtsul masail institution.",
+                UNCHECKED_NOTE to "Note: some quotations were withheld because matching them with their sources has not finished.",
+                SKIPPED_NOTE to "Note: the AI server is slow, so the accuracy of some quotations could not be assessed yet. Please check the references again.",
+                BUSY_NOTE to "Note: the book sites are limiting requests, so the book references for this answer are incomplete. Please ask again in a few minutes.")
+            PenaBahasa.JAWA -> mapOf(
+                RULING_NOTE to "Cathetan: dudutan hukum menika dereng sedaya saged dipuncocogaken kaliyan pethikan rujukan ingkang dipunpriksa. Kangge kaputusan ingkang praktis, mangga dipunpastekaken dhumateng kiai utawi lembaga bahtsul masail ing papan panjenengan.",
+                UNCHECKED_NOTE to "Cathetan: sawetawis kutipan dipunendhegaken amargi pencocokan sumberipun dereng rampung.",
+                SKIPPED_NOTE to "Cathetan: server AI saweg alon, saengga leresipun sawetawis nukilan dereng sempat dipunbiji. Mangga rujukanipun dipunpriksa malih.",
+                BUSY_NOTE to "Cathetan: situs kitab saweg mbatesi panyuwunan, saengga rujukan kitab kangge wangsulan menika dereng jangkep. Mangga dipuntakenaken malih sawetawis menit malih.")
+            else -> return text
+        }
+        return map.entries.fold(text) { t, (id, local) -> t.replace(id, local) }
+    }
+
     /** Jawaban umum (bukan keagamaan): ayat, kutipan Arab, rujukan, dan terjemahnya tidak dipasang. */
     internal fun withoutDalil(text: String): String {
         val lines = text.lines()
@@ -2218,6 +2264,8 @@ object PenaAi {
                 l = kept
             }
             if (latinScript) l = GLUED_ARABIC.replace(l) { m -> m.groupValues[1] + transliterate(m.groupValues[2]) }
+            // Kata Arab dalam kurung di kalimat Latin ("giliran (قسم)"): padanan Latinnya sudah ada
+            if (latinScript) l = l.replace(Regex("""\s*\(\s*[\u0600-\u06FF][\u0600-\u06FF\s]*\)"""), "")
             if (bahasa in NO_UMLAUT && FOREIGN_LETTER.containsMatchIn(l)) {
                 l = l.replace(Regex("""\s*\p{L}*[äöüßÄÖÜẞ]\p{L}*"""), "").replace(Regex("""\s+:"""), ":")
             }
@@ -2476,7 +2524,8 @@ object PenaAi {
         val tidied = cleanProse(fixOpeningTotal(tidyFormat(PenaKhutbah.expand(answer)).trimEnd()), bahasa)
         val religious = prepared?.mode?.religious == true && prepared.mode != Mode.KHUTBAH
         val general = prepared?.mode in setOf(Mode.UMUM, Mode.NASKAH, Mode.LAPKIN)
-        val plain = if (general) withoutDalil(tidied) else tidied
+        val tidiedNotes = localizedNotes(tidied, bahasa)
+        val plain = if (general) withoutDalil(tidiedNotes) else tidiedNotes
         val marked = cleanProse(PenaBahasa.localize(if (religious) addCitations(dropOrphans(plain), prepared!!.labeled) else plain, bahasa), bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")
         val p = prepared ?: return marked
