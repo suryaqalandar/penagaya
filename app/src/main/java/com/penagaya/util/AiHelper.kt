@@ -50,47 +50,52 @@ object AiHelper {
         return prompt.substring(0, headerAt) + "\n\n" + rules + prompt.substring(headerAt)
     }
 
-    private fun copyPrompt(context: Context, prompt: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Prompt Gemini", prompt))
-        copiedPromptHash = prompt.hashCode()
-    }
+    internal const val PROMPT_FILE = "Prompt-Penagaya.txt"
+    internal const val PROMPT_FILE_MESSAGE = "Baca berkas $PROMPT_FILE yang terlampir, lalu kerjakan seluruh permintaan dan aturannya. Balas langsung dengan naskahnya saja."
 
-    /** Tautan Gemini berisi prompt, hanya bila ditangani aplikasi Gemini/Google (bukan peramban yang membatasi panjang alamat). */
-    private fun geminiPrefillIntent(context: Context, prompt: String): Intent? {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/app?text=${Uri.encode(prompt)}"))
-        val handler = context.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }
-            .firstOrNull { it == "com.google.android.apps.bard" || it == "com.google.android.googlequicksearchbox" } ?: return null
-        return intent.setPackage(handler).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    /** Intent berbagi ke Gemini: prompt dalam berkas .txt di cache, ditemani satu kalimat perintah. */
+    private fun promptFileIntent(context: Context, prompt: String): Intent {
+        val dir = java.io.File(context.cacheDir, "gemini").apply { mkdirs() }
+        val file = java.io.File(dir, PROMPT_FILE).apply { writeText(prompt, Charsets.UTF_8) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, PROMPT_FILE_MESSAGE)
+            clipData = android.content.ClipData.newUri(context.contentResolver, PROMPT_FILE, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     }
 
     private fun launchGemini(context: Context, rawPrompt: String, featureName: String) {
         // Tugas, aturan dalil Aswaja dan larangan sumber Wahabi; tanpa jati diri dan aturan internal Pena AI
         val prompt = if (rawPrompt.contains(PenaAi.GEMINI_APP_MARK)) rawPrompt else PenaAi.forGeminiApp(rawPrompt, null)
-        // Prompt yang dibagikan (teks atau berkas .txt) dijawab Gemini "tidak memiliki akses ke konten tersebut".
-        // Jadi prompt disalin ke papan klip, lalu aplikasi Gemini dibuka biasa: pengguna tinggal tempel dan kirim.
-        val app = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.bard")
         try {
-            copyPrompt(context, prompt)
-            // Percobaan: tautan gemini.google.com/app?text= dibuka langsung oleh aplikasi Gemini (bukan dibagikan),
-            // sehingga prompt bisa terisi di kotak pesan. Papan klip tetap berisi prompt sebagai cadangan.
-            val prefill = geminiPrefillIntent(context, prompt)
-            if (prefill != null) {
-                context.startActivity(prefill)
-            } else if (app != null) {
-                context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } else {
-                Logger.warning("Aplikasi Gemini tidak ditemukan, membuka Gemini web...", "AiHelper-$featureName")
-                val url = if (prompt.length <= WEB_PROMPT_LIMIT) "https://gemini.google.com/app?text=${Uri.encode(prompt)}" else "https://gemini.google.com/app"
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            // Prompt dikirim sebagai berkas .txt dengan pesan pendek: prompt panjang yang ditempel ke kotak pesan
+            // pernah dijawab Gemini "tidak memiliki akses ke konten tersebut". Bila berkas gagal, kirim sebagai teks.
+            val intent = runCatching { promptFileIntent(context, prompt) }.getOrNull() ?: Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, prompt)
             }
-            if (prefill != null)
-                Toast.makeText(context, "Periksa prompt di kotak Gemini, lalu kirim. Bila kosong, tempel; prompt sudah disalin.", Toast.LENGTH_LONG).show()
-            else if (app != null || prompt.length > WEB_PROMPT_LIMIT)
-                Toast.makeText(context, "Prompt sudah disalin. Tempel di kotak Gemini, lalu kirim.", Toast.LENGTH_LONG).show()
-        } catch (ex: Exception) {
-            Toast.makeText(context, "Gemini tidak dapat dibuka. Prompt sudah disalin; tempel di aplikasi AI lain.", Toast.LENGTH_LONG).show()
-            Logger.logFeatureError("AiHelper", featureName, ex)
+            intent.setPackage("com.google.android.apps.bard") // Gemini's package name
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            Logger.warning("Aplikasi Gemini tidak ditemukan, mencoba browser web...", "AiHelper-$featureName")
+            // Fallback to web browser
+            try {
+                // Prompt panjang terpotong bila dimasukkan ke alamat web: salin ke papan klip, lalu buka Gemini web
+                val url = if (prompt.length <= WEB_PROMPT_LIMIT) "https://gemini.google.com/app?text=${Uri.encode(prompt)}" else {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Prompt Gemini", prompt))
+                    copiedPromptHash = prompt.hashCode()
+                    Toast.makeText(context, "Prompt sudah disalin. Tempel di kotak Gemini, lalu kirim.", Toast.LENGTH_LONG).show()
+                    "https://gemini.google.com/app"
+                }
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (ex: Exception) {
+                Toast.makeText(context, "Tidak ada aplikasi browser untuk membuka Gemini.", Toast.LENGTH_LONG).show()
+                Logger.logFeatureError("AiHelper", featureName, ex)
+            }
         }
     }
 
