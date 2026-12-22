@@ -2133,7 +2133,7 @@ object PenaAi {
                 l = kept
             }
             if (latinScript && FOREIGN_LETTER.containsMatchIn(l)) {
-                l = l.replace(Regex("""\s*\S*[äöüßÄÖÜẞ]\S*"""), "").replace(Regex("""\s+:"""), ":")
+                l = l.replace(Regex("""\s*\p{L}*[äöüßÄÖÜẞ]\p{L}*"""), "").replace(Regex("""\s+:"""), ":")
             }
             l
         }.toMutableList()
