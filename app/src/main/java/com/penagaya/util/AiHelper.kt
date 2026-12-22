@@ -52,7 +52,7 @@ object AiHelper {
 
     private fun launchGemini(context: Context, rawPrompt: String, featureName: String) {
         // Aturan sama persis dengan Pena AI (jati diri, gaya, dalil Aswaja, larangan sumber Wahabi)
-        val prompt = if (rawPrompt.contains("Bertindaklah sebagai Pena AI")) rawPrompt else PenaAi.forGeminiApp(rawPrompt, null)
+        val prompt = if (rawPrompt.contains(PenaAi.GEMINI_APP_MARK)) rawPrompt else PenaAi.forGeminiApp(rawPrompt, null)
         try {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"

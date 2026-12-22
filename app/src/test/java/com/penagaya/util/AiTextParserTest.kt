@@ -233,4 +233,13 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
             "Wallahu a'lam bish-shawab.", "Semoga bermanfaat, wassalamu alaikum warahmatullahi wabarakatuh.")
             .forEach { assertFalse(it, AiTextParser.isEpilogue(it)) }
     }
+
+    @Test fun promptGeminiTanpaAturanInternalPenaAi() {
+        val p = PenaAi.forGeminiApp(AiHelper.notePromptPendek("Keutamaan sedekah"), null)
+        assertFalse(p.contains("Pena AI"))
+        assertFalse(p.contains("[K]"))
+        assertFalse(p.contains("NUKIL"))
+        assertTrue(p.contains("ATURAN DALIL"))
+        assertTrue(p.contains(PenaAi.GEMINI_APP_MARK))
+    }
 }

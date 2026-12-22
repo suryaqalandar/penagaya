@@ -359,17 +359,21 @@ object PenaAi {
         12. Terjemahan itu sendiri tidak diberi ringkasan, tafsiran pribadi, atau komentar tambahan. Bila pengguna hanya meminta terjemahan, berikan terjemahannya saja (beserta catatan nomor 7 dan 11 bila ada), tanpa artikel atau ulasan.
     """.trimIndent()
 
+    /** Penanda prompt yang sudah dibungkus untuk aplikasi Gemini (agar tidak dibungkus dua kali). */
+    const val GEMINI_APP_MARK = "ATURAN KELUARAN:"
+
+    /**
+     * Prompt untuk aplikasi Gemini: Gemini ya Gemini, tanpa jati diri dan aturan internal Pena AI
+     * (label sumber [K]/[T], penanda AYAT/NUKIL), yang membuat Gemini mengira ada konten yang tidak bisa ia buka.
+     */
     fun forGeminiApp(prompt: String, prepared: Prepared?): String = buildString {
-        append(personaRules.replace("Kamu adalah Pena AI, asisten cerdas di aplikasi Penagaya", "Bertindaklah sebagai Pena AI, asisten cerdas aplikasi Penagaya,"))
-        append("\n\n")
         append(prompt)
         if (!prompt.contains("ATURAN DALIL")) append("\n\n").append(AiHelper.dalilRules)
-        append("\n\nATURAN SUMBER KITAB: ").append(KITAB_RULE)
-        append("\n\n").append(TRANSLATION_RULES)
+        append("\n\n").append(GEMINI_APP_MARK).append(" tulis langsung naskahnya, tanpa kalimat pengantar (\"Berikut…\") dan tanpa tawaran atau pertanyaan di akhir. ")
+            .append("Jangan memakai huruf tebal, tanda #, atau tabel. Setiap teks Arab di barisnya sendiri, terjemahannya di baris berikutnya diawali \"Artinya:\", lalu rujukannya dalam kurung.")
         if (prepared?.mode == Mode.KHUTBAH || Regex("""(?i)\bkhutbah\b""").containsMatchIn(prompt.takeLast(600)))
             append("\n\nKHUTBAH KEDUA seluruhnya berbahasa Arab, tanpa uraian atau terjemahan dalam bahasa lain. Pakai teks ini:\n").append(PenaKhutbah.secondForGemini())
         prepared?.bahasa?.takeIf { it != PenaBahasa.ID }?.let { append("\n\nBAHASA NASKAH: $it, dengan tata bahasa dan rasa bahasa penutur asli yang terpelajar.") }
-        prepared?.geminiBlock?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it) }
     }
 
     internal class ConnectionFailure(message: String) : Exception(message)

@@ -8338,29 +8338,10 @@ fun NoteFullScreenInterface(
                                         } else {
                                             clipboardAtAsk = readClipboard()?.hashCode() ?: 0
                                             aiClipCandidate = null
-                                            val keysForSources = penaKeys?.takeIf { it.any }
-                                            if (keysForSources != null && mode != NoteAiMode.RAPIKAN_TEKS) {
-                                                // Ada kunci Pena AI: siapkan ayat & ibarat terverifikasi untuk dikirim ke Gemini
-                                                penaPreview = ""
-                                                penaError = null
-                                                penaJob = coroutineScope.launch {
-                                                    try {
-                                                        val prepared = runCatching {
-                                                            com.penagaya.util.PenaAi.prepare(context, keysForSources, inputPrompt, "", noteLength(mode)) { penaStage = "$it (untuk Gemini)" }
-                                                        }.getOrNull()
-                                                        penaPreview = null
-                                                        awaitingAiResult = true
-                                                        geminiSources = prepared
-                                                        com.penagaya.util.AiHelper.askGeminiNoteWithSources(context, inputPrompt, mode, prepared)
-                                                    } catch (e: kotlinx.coroutines.CancellationException) {
-                                                        penaPreview = null
-                                                    } finally { penaJob = null; penaStage = null }
-                                                }
-                                            } else {
-                                                awaitingAiResult = true
-                                                geminiSources = null
-                                                com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
-                                            }
+                                            // Buka Gemini: langsung ke Gemini, tanpa tahap Pena AI (Gemini ya Gemini, Pena AI ya Pena AI)
+                                            awaitingAiResult = true
+                                            geminiSources = null
+                                            com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
                                         }
                                     }
                                 }
