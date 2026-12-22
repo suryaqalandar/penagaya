@@ -56,6 +56,14 @@ object AiHelper {
         copiedPromptHash = prompt.hashCode()
     }
 
+    /** Tautan Gemini berisi prompt, hanya bila ditangani aplikasi Gemini/Google (bukan peramban yang membatasi panjang alamat). */
+    private fun geminiPrefillIntent(context: Context, prompt: String): Intent? {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/app?text=${Uri.encode(prompt)}"))
+        val handler = context.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }
+            .firstOrNull { it == "com.google.android.apps.bard" || it == "com.google.android.googlequicksearchbox" } ?: return null
+        return intent.setPackage(handler).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
     private fun launchGemini(context: Context, rawPrompt: String, featureName: String) {
         // Tugas, aturan dalil Aswaja dan larangan sumber Wahabi; tanpa jati diri dan aturan internal Pena AI
         val prompt = if (rawPrompt.contains(PenaAi.GEMINI_APP_MARK)) rawPrompt else PenaAi.forGeminiApp(rawPrompt, null)
@@ -64,14 +72,21 @@ object AiHelper {
         val app = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.bard")
         try {
             copyPrompt(context, prompt)
-            if (app != null) {
+            // Percobaan: tautan gemini.google.com/app?text= dibuka langsung oleh aplikasi Gemini (bukan dibagikan),
+            // sehingga prompt bisa terisi di kotak pesan. Papan klip tetap berisi prompt sebagai cadangan.
+            val prefill = geminiPrefillIntent(context, prompt)
+            if (prefill != null) {
+                context.startActivity(prefill)
+            } else if (app != null) {
                 context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } else {
                 Logger.warning("Aplikasi Gemini tidak ditemukan, membuka Gemini web...", "AiHelper-$featureName")
                 val url = if (prompt.length <= WEB_PROMPT_LIMIT) "https://gemini.google.com/app?text=${Uri.encode(prompt)}" else "https://gemini.google.com/app"
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             }
-            if (app != null || prompt.length > WEB_PROMPT_LIMIT)
+            if (prefill != null)
+                Toast.makeText(context, "Periksa prompt di kotak Gemini, lalu kirim. Bila kosong, tempel; prompt sudah disalin.", Toast.LENGTH_LONG).show()
+            else if (app != null || prompt.length > WEB_PROMPT_LIMIT)
                 Toast.makeText(context, "Prompt sudah disalin. Tempel di kotak Gemini, lalu kirim.", Toast.LENGTH_LONG).show()
         } catch (ex: Exception) {
             Toast.makeText(context, "Gemini tidak dapat dibuka. Prompt sudah disalin; tempel di aplikasi AI lain.", Toast.LENGTH_LONG).show()

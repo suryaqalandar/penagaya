@@ -21,6 +21,7 @@
     <!-- Untuk menampilkan ikon aplikasi Gemini di pilihan Tanya AI -->
     <queries>
         <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.google.android.googlequicksearchbox" />
     </queries>
 
     <application
