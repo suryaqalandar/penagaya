@@ -1276,6 +1276,9 @@ object PenaAi {
 
     internal fun asksForRuling(question: String): Boolean = legalQuestion.containsMatchIn(question)
 
+    private val akidahQuestion = Regex("""(?i)\b(?:sifat\s+(?:dua\s+puluh|20|wajib|mustahil|ja'?iz)|akidah|aqidah|tauhid|asy'?ariy\w*|maturidi\w*|istiwa'?|qadha\s+dan\s+qadar|takdir|rukun\s+iman|sifat\s+allah)\b""")
+    internal fun akidahTopic(question: String): Boolean = akidahQuestion.containsMatchIn(question)
+
     internal fun mayUseEarlySources(question: String, mode: Mode, length: PenaPanjang, plan: JSONObject): Boolean =
         mode == Mode.JAWAB && length <= PenaPanjang.SEDANG &&
             plan.optBoolean("hukum") && plan.optBoolean("sederhana") &&
@@ -1532,7 +1535,8 @@ object PenaAi {
                 else -> emptyList()
             }
             val hadisQueries = jsonList(plan, "hadis").take(3)
-            val fiqh = plan.optBoolean("hukum", false) || asksForRuling(question)
+            // Soal akidah ("sifat wajib bagi Allah") bukan soal hukum fikih walau perencana menandainya "hukum"
+            val fiqh = (plan.optBoolean("hukum", false) && !akidahTopic(question)) || asksForRuling(question)
             val targetQaul = plan.optInt("targetQaul", MIN_QAUL).coerceAtLeast(0)
             if (ayat.isEmpty() && tafsirRefs.isEmpty() && queries.isEmpty() && hadisQueries.isEmpty() && rujukan.isEmpty() && !fiqh) {
                 return@coroutineScope Prepared(NO_SOURCE_RULE, listOf(question), emptyList(), emptyList(), mode = mode, bahasa = bahasa, note = "perencana tidak memilih sumber")
@@ -2101,9 +2105,15 @@ object PenaAi {
         return out.joinToString("\n")
     }
 
+    private val GLUED_ARABIC = Regex("""([A-Za-z]['’]?)([\u0621-\u064A]{1,4})(?![\u0621-\u064A])""")
+    private val TRANSLIT = mapOf('ا' to "a", 'ن' to "n", 'ل' to "l", 'م' to "m", 'ه' to "h", 'ة' to "h", 'ي' to "i", 'و' to "u", 'ر' to "r", 'ب' to "b", 'ت' to "t", 'د' to "d", 'س' to "s", 'ك' to "k", 'ع' to "'", 'ف' to "f", 'ق' to "q")
+    private fun transliterate(arabic: String) = arabic.map { TRANSLIT[it] ?: "" }.joinToString("")
+
     internal val TERMINAL = setOf('.', '!', '?', ':', ';', ')', ']', '"', '”', '»', '…', '\'', '’')
     private val SEPARATOR = Regex("""^[ \t]*(?:[*_\-=~•·][ \t]*){3,}$""")
     private val FOREIGN_LETTER = Regex("""[äöüßÄÖÜẞ]""")
+    private val LEFT_MARKER = Regex("""\{\{\s*(?:NUKIL|[KTHP]\d)""")
+    private val QUOTE_TRANSLATION = Regex("""^(?:Artinya|Tegesipun|Meaning|Terjemah(?:an)?):""")
     internal val LIST_ITEM = Regex("""^(?:\d{1,2}[.)]|[a-z][.)]|•)\s""")
 
     /**
@@ -2132,11 +2142,49 @@ object PenaAi {
                 if (kept.isBlank()) return@mapNotNull null
                 l = kept
             }
+            if (latinScript) l = GLUED_ARABIC.replace(l) { m -> m.groupValues[1] + transliterate(m.groupValues[2]) }
             if (latinScript && FOREIGN_LETTER.containsMatchIn(l)) {
                 l = l.replace(Regex("""\s*\p{L}*[äöüßÄÖÜẞ]\p{L}*"""), "").replace(Regex("""\s+:"""), ":")
             }
             l
         }.toMutableList()
+        // Penanda nukilan yang tidak terpasang ({{NUKIL P1|terjemah Indonesia}}) dibuang beserta pengantarnya
+        run {
+            var i = 0
+            while (i < out.size) {
+                if (LEFT_MARKER.containsMatchIn(out[i])) {
+                    out.removeAt(i)
+                    val prev = (i - 1 downTo 0).firstOrNull { out[it].isNotBlank() }
+                    if (prev != null && out[prev].trim().endsWith(":") && !isArabicLine(out[prev].trim())) { out.removeAt(prev); i = prev } 
+                    continue
+                }
+                i++
+            }
+        }
+        // Baris rujukan "( … )" yang tidak didahului kutipan Arab atau terjemahnya adalah sisa nukilan yang dibuang
+        run {
+            val keep = BooleanArray(out.size) { true }
+            for (i in out.indices) {
+                val t = out[i].trim()
+                if (!isCitation(t)) continue
+                val prev = (i - 1 downTo 0).firstOrNull { out[it].isNotBlank() }?.let { out[it].trim() }.orEmpty()
+                if (!isArabicLine(prev) && !QUOTE_TRANSLATION.containsMatchIn(prev)) keep[i] = false
+            }
+            val kept = out.filterIndexed { i, _ -> keep[i] }
+            out.clear(); out.addAll(kept)
+        }
+        // Pengantar beruntun ("… sebagai berikut:" lalu "Mengenai niat …:") yang kehilangan nukilannya: yang tertinggal hanya pengantar terakhir
+        run {
+            val keep = BooleanArray(out.size) { true }
+            for (i in out.indices) {
+                val t = out[i].trim()
+                if (!t.endsWith(":") || isArabicLine(t) || LIST_ITEM.containsMatchIn(t) || t.length < 25) continue
+                val next = (i + 1 until out.size).firstOrNull { out[it].isNotBlank() }?.let { out[it].trim() } ?: continue
+                if (next.endsWith(":") && !isArabicLine(next) && !LIST_ITEM.containsMatchIn(next) && !next.startsWith("{{") && next.length >= 25) keep[i] = false
+            }
+            val kept = out.filterIndexed { i, _ -> keep[i] }
+            out.clear(); out.addAll(kept)
+        }
         // Paragraf terakhir terpotong ("… penjelasan para")
         val last = out.indexOfLast { it.isNotBlank() }
         if (last >= 0) {
@@ -2236,7 +2284,7 @@ object PenaAi {
     private val ARABIC_LETTER = Regex("[\u0621-\u064A]")
     private val LATIN_WORD = Regex("""[A-Za-z]{2,}""")
     /** Huruf Arab dan Latin menempel dalam satu kata: tanda teks rusak dari model. */
-    internal val BROKEN_WORD = Regex("""[A-Za-z][\u0621-\u0652]|[\u0621-\u0652][A-Za-z]""")
+    internal val BROKEN_WORD = Regex("""[A-Za-z]['’]?[\u0621-\u0652]|[\u0621-\u0652]['’]?[A-Za-z]""")
 
     /** Baris prosa Latin yang kemasukan kata Arab (di luar tanda petik dan penanda). */
     internal fun mixedLines(text: String): List<String> = text.lines().map { it.trim() }.filter { l ->

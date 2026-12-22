@@ -473,7 +473,8 @@ object PenaAiSources {
         6446, 14088,                    // al-Hujjah fi Bayan al-Mahajjah (at-Taimi), al-I'tiqad al-Khalish (Ibnu al-'Aththar)
         20879,                          // al-Jami' li 'Ulum al-Imam Ahmad, bagian akidah (himpunan modern)
         9680, 9118,                     // Umm al-Qura & memoar politik: bukan rujukan keagamaan
-        132, 151140         // Fadhl 'Ilm as-Salaf (Ibnu Rajab): isinya akidah walau dikatalogkan sebagai akhlak
+        132, 151140,        // Fadhl 'Ilm as-Salaf (Ibnu Rajab): isinya akidah walau dikatalogkan sebagai akhlak
+        97806               // 'Aqidah as-Salaf (Muqaddimah ar-Risalah): pengantar penyunting menolak takwil dan tafwid Asy'ariyah
     )
 
     /** Sejarah, biografi, nasab, negeri, syair, daftar pustaka, kedokteran, lain-lain: tidak dicari untuk soal keagamaan biasa. */
@@ -545,7 +546,7 @@ object PenaAiSources {
 
     /** Sumber berlabel untuk penanda {{NUKIL}}. */
     /** Tokoh yang tidak dipakai, bila dikutip DI DALAM teks kitab lain ("وقال الشوكاني في تحفة الذاكرين"). */
-    private val BANNED_VOICES = listOf("ابن تيميه", "ابن القيم", "ابن قيم الجوزيه", "الشوكاني", "الالباني", "ابن باز", "ابن عثيمين", "محمد بن عبد الوهاب", "جمال الدين القاسمي")
+    private val BANNED_VOICES = listOf("ابن تيميه", "ابن القيم", "ابن قيم الجوزيه", "الشوكاني", "الالباني", "ابن باز", "ابن عثيمين", "محمد بن عبد الوهاب", "جمال الدين القاسمي", "استواء حقيقه", "بائن من خلقه", "على عرشه بذاته")
 
     internal fun bannedVoice(arabic: String): Boolean = (" " + wordKey(arabic) + " ").let { t -> BANNED_VOICES.any { " $it " in t || " و$it " in t } }
 

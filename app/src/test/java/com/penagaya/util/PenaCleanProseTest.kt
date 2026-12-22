@@ -60,4 +60,42 @@ class PenaCleanProseTest {
         assertTrue(checks.first { it.name == "Nukilan bukan sekadar judul bab" }.ok)
         assertTrue(checks.first { it.name == "Jawaban utuh (tidak terpotong)" }.ok)
     }
+
+    // ---- Laporan uji mutu 22 Des 2026 20:13 ----
+    @Test fun penandaNukilanSisaDibuangBesertaPengantarnya() {
+        val t = "Rincian adab murid sudah disebutkan.\n\nPenjelasan mengenai adab-adab tersebut termuat dalam kitab al-Adab fid Din:\n\n{{NUKIL P1|Adab murid bersama gurunya. Memulai mengucapkan salam.}}\n\nSelain itu, kedudukan guru sangat mulia."
+        assertEquals("Rincian adab murid sudah disebutkan.\n\nSelain itu, kedudukan guru sangat mulia.", PenaAi.cleanProse(t))
+    }
+
+    @Test fun rujukanYatimDibuang() {
+        val t = "Menjenguk orang sakit hukumnya sunnah.\n\n(Mukhtasar Minhaj Al-Qasidin — Ibnu Qudamah Al-Maqdisi, juz 1, hlm. 107)\n\nإِنْ تَعُدْ يَوْمًا مَرِيضًا فَلْيَكُنْ فِي زَمَانٍ لَاقَ فِيهِ أَنْ تَعُودْ\nArtinya: Jika engkau menjenguk orang sakit, pilihlah waktu yang pantas.\n(Najm al-Din al-Ghazzi, Husn al-Tanabbuh, juz 1, hlm. 29)"
+        val out = PenaAi.cleanProse(t)
+        assertFalse(out.contains("Mukhtasar Minhaj"))
+        assertTrue(out.contains("(Najm al-Din al-Ghazzi"))
+    }
+
+    @Test fun pengantarBeruntunTanpaNukilanDibuang() {
+        val t = "The following are the specific acts that invalidate a fast in the Shafi'i school:\n\nRegarding the intention and the definition of fasting, the Shafi'i school emphasizes:\n\nConcerning the specific act of sexual intercourse, it is a major breach:\n\n(والحاصل) الواطئ عليه ثلاثة أشياء: القضاء، والكفارة، والتعزير"
+        val out = PenaAi.cleanProse(t, PenaBahasa.INGGRIS)
+        assertFalse(out.contains("The following"))
+        assertFalse(out.contains("Regarding the intention"))
+        assertTrue(out.contains("Concerning the specific act"))
+        // "Catatan penting:" yang diikuti paragraf tetap
+        val note = "Catatan penting:\nPersentuhan yang membatalkan wudu adalah kulit dengan kulit."
+        assertEquals(note, PenaAi.cleanProse(note))
+    }
+
+    @Test fun hurufArabMenempelDiKataLatinDibetulkan() {
+        assertEquals("Allah berfirman di dalam Al-Qur'an:", PenaAi.cleanProse("Allah berfirman di dalam Al-Qur'ان:"))
+    }
+
+    @Test fun soalAkidahBukanSoalHukum() {
+        assertTrue(PenaAi.akidahTopic("Sebutkan sifat dua puluh yang wajib bagi Allah secara ringkas beserta dalil naqlinya."))
+        assertFalse(PenaAi.akidahTopic("Bolehkah membayar zakat fitrah dengan uang?"))
+    }
+
+    @Test fun pengantarPenyuntingYangMenolakTakwilDibuang() {
+        assertTrue(PenaAiSources.bannedVoice("رد عليهم أهل السنة بإثبات استواء الله سبحانه على عرشه المجيد بذاته، وأنه سبحانه بائن من خلقه، وأنه استواء حقيقة."))
+        assertFalse(PenaAiSources.bookAllowed(97806))
+    }
 }
