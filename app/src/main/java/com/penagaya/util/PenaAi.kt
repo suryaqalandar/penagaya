@@ -77,6 +77,45 @@ object PenaAi {
         return line.length > 200 && (line.last().isLetter() || line.last() == ',')
     }
 
+    /**
+     * Lanjutan jawaban terpotong sering mengulang potongan kata terakhir ("يَحْتَ" lalu «يَحْتَاجُ …») atau membungkusnya dengan
+     * tanda petik. Awal lanjutan ditahan sebentar; bagian yang sudah tertulis dibuang, tanda petik pembuka dan pasangannya juga.
+     */
+    internal class Stitch(private val before: String) {
+        private val head = StringBuilder()
+        private var started = false
+        private var dropClose: Char? = null
+        fun feed(chunk: String): String {
+            if (started) return closeQuote(chunk)
+            head.append(chunk)
+            return if (head.length < 60) "" else flush()
+        }
+        fun flush(): String {
+            if (started) return ""
+            started = true
+            var c = head.toString()
+            val lead = c.trimStart()
+            val open = lead.firstOrNull()
+            if (open != null && open in "«“\"" && before.count { it == open } == before.count { it == closer(open) }) {
+                dropClose = closer(open); c = lead.drop(1)
+            }
+            val max = minOf(200, before.length, c.length)
+            // Yang diulang harus dimulai di awal kata pada teks sebelumnya ("… يَحْتَ" + "يَحْتَاجُ"), bukan kebetulan ("pada" + "da …")
+            val k = (max downTo 2).firstOrNull { n ->
+                before.endsWith(c.take(n)) && (before.length == n || !before[before.length - n - 1].isLetterOrDigit())
+            } ?: 0
+            return closeQuote(c.drop(k))
+        }
+        private fun closer(o: Char) = when (o) { '«' -> '»'; '“' -> '”'; else -> '"' }
+        private fun closeQuote(s: String): String {
+            val q = dropClose ?: return s
+            val i = s.indexOf(q)
+            if (i < 0) return s
+            dropClose = null
+            return s.removeRange(i, i + 1)
+        }
+    }
+
     const val CONTINUE_PROMPT = "Jawabanmu terpotong. Lanjutkan tepat dari kata terakhir yang sudah kamu tulis: jangan mengulang kalimat sebelumnya, tanpa salam, tanpa judul, tanpa pengantar. Tulis hanya lanjutannya sampai jawaban selesai."
 
     class PenaAiException(message: String, val code: Int = 0, val usageState: PenaAiUsage.State? = null) : Exception(message)
@@ -183,6 +222,9 @@ object PenaAi {
     }
 
     /** Permintaan yang jelas menyentuh keagamaan. */
+    private val EVERYDAY = Regex("""(?i)\b(?:hp|ponsel|handphone|android|iphone|aplikasi|laptop|komputer|printer|wifi|internet|baterai|memori|penyimpanan|excel|spreadsheet|rumus|word|motor|mobil|ban|oli|mesin|resep|masak|kulkas|listrik)\b""")
+    internal fun everydayTopic(question: String) = EVERYDAY.containsMatchIn(question)
+
     internal fun looksReligious(question: String): Boolean =
         RELIGIOUS_WORD.containsMatchIn(question.lowercase()) || question.any { it in '\u0621'..'\u064A' }
 
@@ -845,8 +887,14 @@ object PenaAi {
                         val more = Finish()
                         val cont = history + Message("model", acc.toString()) + Message("user", CONTINUE_PROMPT)
                         var got = false
+                        val stitch = Stitch(acc.toString())
                         try {
-                            providerStream(context, cp, ck, cont, system, more, model = cm, quick = quick).collect { emit(it); acc.append(it); got = true }
+                            providerStream(context, cp, ck, cont, system, more, model = cm, quick = quick).collect { chunk ->
+                                val part = stitch.feed(chunk)
+                                if (part.isNotEmpty()) { emit(part); acc.append(part) }
+                                got = true
+                            }
+                            stitch.flush().takeIf { it.isNotEmpty() }?.let { emit(it); acc.append(it) }
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) {
                             connections.record(cp, e)
@@ -1517,9 +1565,12 @@ object PenaAi {
                 guessed in setOf(Mode.KHUTBAH, Mode.KULTUM, Mode.ARTIKEL) -> guessed
                 guessed == Mode.JAWAB && asksForRuling(question) && looksReligious(question) -> Mode.JAWAB
                 planned == Mode.NASKAH -> Mode.UMUM
+                // Soal perangkat atau keperluan sehari-hari tanpa kata keagamaan sama sekali: jawaban umum
+                planned == Mode.JAWAB && everydayTopic(question) && !looksReligious(question) -> Mode.UMUM
                 else -> planned
             }
-            val bahasa = PenaBahasa.normalize(plan.optString("bahasa")) ?: PenaBahasa.asked(question) ?: PenaBahasa.ID
+            // Bahasa yang diminta tersurat diutamakan, lalu bahasa tulisan pertanyaannya (pertanyaan berbahasa Inggris dijawab berbahasa Inggris)
+            val bahasa = PenaBahasa.asked(question) ?: PenaBahasa.written(question) ?: PenaBahasa.normalize(plan.optString("bahasa")) ?: PenaBahasa.ID
             if (!mode.religious) return@coroutineScope Prepared("", listOf(question), emptyList(), emptyList(), targetQaul = 0, mode = mode, bahasa = bahasa)
             // Model ringan kadang hanya memilih ayat. Tanpa frasa pencarian tidak ada qaul ulama, jadi frasanya diminta khusus.
             if (jsonList(plan, "kitab").isEmpty()) completePlan(plan) { generate(context, keys, simplePlanPrompt(question, researchContext), json = true) }
@@ -2010,7 +2061,7 @@ object PenaAi {
                         appendLine("${i + 1}. $t")
                     }
                 }, json = true)
-                JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).optJSONArray("pilihan")
+                JSONArray(PenaEvidence.looseRows(raw, "pilihan"))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notes += "AI gagal memilih (${e.javaClass.simpleName})"; null } ?: continue
             // Pilihan yang ternyata tidak cocok dilewati; kesempatan kedua memakai kalimat lain
             val before = out
@@ -2134,6 +2185,7 @@ object PenaAi {
 
     internal val TERMINAL = setOf('.', '!', '?', ':', ';', ')', ']', '"', '”', '»', '…', '\'', '’')
     private val SEPARATOR = Regex("""^[ \t]*(?:[*_\-=~•·][ \t]*){3,}$""")
+    private val NO_UMLAUT = setOf(PenaBahasa.ID, PenaBahasa.JAWA, PenaBahasa.INGGRIS, "Sunda", "Melayu")
     private val FOREIGN_LETTER = Regex("""[äöüßÄÖÜẞ]""")
     private val LEFT_MARKER = Regex("""\{\{\s*(?:NUKIL|KHUTBA|[KTHP]\d)|^\s*\{\{(?!\s*AYAT)[^{}]*\}\}\s*$""")
     private val QUOTE_TRANSLATION = Regex("""^(?:Artinya|Tegesipun|Meaning|Terjemah(?:an)?):""")
@@ -2166,7 +2218,7 @@ object PenaAi {
                 l = kept
             }
             if (latinScript) l = GLUED_ARABIC.replace(l) { m -> m.groupValues[1] + transliterate(m.groupValues[2]) }
-            if (latinScript && FOREIGN_LETTER.containsMatchIn(l)) {
+            if (bahasa in NO_UMLAUT && FOREIGN_LETTER.containsMatchIn(l)) {
                 l = l.replace(Regex("""\s*\p{L}*[äöüßÄÖÜẞ]\p{L}*"""), "").replace(Regex("""\s+:"""), ":")
             }
             l

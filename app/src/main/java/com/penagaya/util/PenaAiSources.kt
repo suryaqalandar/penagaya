@@ -1098,13 +1098,16 @@ object PenaAiSources {
     internal data class AyahMatch(val ref: String?, val checked: Boolean)
 
     internal suspend fun matchAyah(context: Context, quote: String): AyahMatch {
-        val key = wordKey(quote)
+        // Nomor ayat di depan teks ("٣٥ - يَا أَيُّهَا …", gaya Mukhtashar Tafsir) bukan bagian lafaz ayat
+        val key = verseKey(quote)
         if (key.count { it == ' ' } < 2) return AyahMatch(null, true)
         val idx = quranIndex(context) ?: return AyahMatch(null, false)
         return AyahMatch(findAyah(idx, key), true)
     }
 
     suspend fun ayahOf(context: Context, quote: String): String? = matchAyah(context, quote).ref
+
+    internal fun verseKey(quote: String) = wordKey(quote).split(' ').filter { w -> w.any { it.isLetter() } }.joinToString(" ")
 
     private fun findAyah(idx: List<Triple<Int, Int, String>>, key: String): String? {
         val target = " $key "

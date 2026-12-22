@@ -99,6 +99,17 @@ object PenaBahasa {
     private val ID_WORDS = setOf("yang", "dan", "dengan", "untuk", "adalah", "ini", "itu", "dari", "pada", "atau", "tidak", "kamu", "engkau", "kepada", "mereka", "jika", "maka", "kami", "karena", "sesungguhnya", "bahwa", "telah", "akan", "barangsiapa", "kalian")
 
     /** Baris yang masih berbahasa Indonesia di naskah berbahasa lain. */
+    private val EN_WORDS = setOf("what", "the", "is", "are", "does", "do", "how", "why", "which", "according", "during", "of", "to", "can", "should", "when", "who", "breaks", "school")
+
+    /** Bahasa tulisan pertanyaan bila jelas bukan Indonesia (saat ini: Inggris). */
+    fun written(question: String): String? {
+        val words = Regex("[A-Za-z']+").findAll(question.lowercase()).map { it.value }.toList()
+        if (words.size < 4) return null
+        val en = words.count { it in EN_WORDS }
+        val id = words.count { it in ID_WORDS }
+        return if (en >= 2 && en > id * 2) INGGRIS else null
+    }
+
     internal fun looksIndonesian(line: String): Boolean {
         val words = Regex("[A-Za-z]+").findAll(line).map { it.value.lowercase() }.toList()
         val hits = words.count { it in ID_WORDS }

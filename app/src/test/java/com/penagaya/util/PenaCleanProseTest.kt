@@ -126,4 +126,30 @@ class PenaCleanProseTest {
         assertEquals("Apa penyebab ban motor cepat gundul dan bagaimana mencegahnya?", PenaConversationMemory.referredQuestion(thread))
         assertTrue(PenaConversationMemory.from(thread).planQuestion!!.contains("ban motor"))
     }
+
+    // ---- Lanjutan perbaikan 21:35 ----
+    @Test fun lanjutanTidakMengulangPotonganKata() {
+        val st = PenaAi.Stitch("طَلَبُ العِلْمِ يَحْتَ")
+        val out = st.feed("«يَحْتَاجُ إِلَى الصَّبْرِ، وَالصِّدْقِ، وَشَيْخٍ يُرْشِدُهُ».") + st.flush()
+        assertEquals("طَلَبُ العِلْمِ يَحْتَاجُ إِلَى الصَّبْرِ، وَالصِّدْقِ، وَشَيْخٍ يُرْشِدُهُ.", "طَلَبُ العِلْمِ يَحْتَ" + out)
+        // Lanjutan biasa tidak terpotong walau huruf awalnya kebetulan sama
+        val st2 = PenaAi.Stitch("Hal ini berlaku pada")
+        assertEquals(" dasarnya untuk semua orang.", st2.feed(" dasarnya untuk semua orang.") + st2.flush())
+        val st3 = PenaAi.Stitch("Hal ini berlaku pa")
+        assertEquals("da semua orang.", st3.feed("da semua orang.") + st3.flush())
+    }
+
+    @Test fun nomorAyatDiDepanTidakMenghalangiPencocokanAyat() {
+        assertFalse(PenaAiSources.verseKey("٣٥ - يَا أَيُّهَا الَّذِينَ آمَنُواْ اتَّقُوا اللَّهَ").contains("٣٥"))
+    }
+
+    @Test fun pertanyaanBerbahasaInggris() {
+        assertEquals(PenaBahasa.INGGRIS, PenaBahasa.written("What breaks the fast during Ramadan according to the Shafi'i school?"))
+        assertEquals(null, PenaBahasa.written("Apakah bersentuhan kulit dengan istri membatalkan wudu?"))
+    }
+
+    @Test fun soalPerangkatBukanSoalAgama() {
+        assertTrue(PenaAi.everydayTopic("HP Android saya terasa lambat dan memorinya hampir penuh. Apa yang sebaiknya saya lakukan?"))
+        assertFalse(PenaAi.looksReligious("HP Android saya terasa lambat dan memorinya hampir penuh. Apa yang sebaiknya saya lakukan?"))
+    }
 }
