@@ -111,6 +111,7 @@ object NoteExporter {
         }
 
         fun startNewPage(): Canvas {
+            pageCanvasOverride?.let { return it(pageNumber++) }
             currentPage?.let { page ->
                 drawFooter(page.canvas, pageNumber - 1)
                 pdfDocument.finishPage(page)
@@ -283,10 +284,15 @@ object NoteExporter {
                 11.5f
             }
 
-            val paragraphSpacing = maxOf(10.5f, contentFontSize * 0.85f)
-            val emptyLineSpacing = maxOf(13f, contentFontSize)
-            val intraListSpacing = 5f
-            val sameParagraphLineSpacing = 2f
+            // Jarak mengikuti tampilan jawaban Pena AI: tinggi baris tetap (Latin 1,55×, paragraf
+            // ber-huruf Arab 2,0× ukuran huruf), tanpa jarak tambahan antarbaris yang berurutan,
+            // dan satu baris kosong = satu tinggi baris Latin.
+            val bodyLineHeight = contentFontSize * BODY_LINE_EM
+            val arabicLineHeight = contentFontSize * ARABIC_LINE_EM
+            val paragraphSpacing = bodyLineHeight * 0.6f
+            val emptyLineSpacing = bodyLineHeight
+            val intraListSpacing = 4f
+            val sameParagraphLineSpacing = 0f
 
             val bodyPaint = TextPaint().apply {
                 typeface = Typeface.DEFAULT
@@ -463,13 +469,17 @@ object NoteExporter {
                         // Keep every body paragraph, including list items, consistently justified.
                         val paragraphAlignment = Layout.Alignment.ALIGN_NORMAL
 
+                        val lineHeightPx = if (ArabicText.containsArabicText(textToRender)) arabicLineHeight else bodyLineHeight
+                        val sized = SpannableStringBuilder(textToRender).apply {
+                            setSpan(ExactLineHeightSpan(lineHeightPx), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+                        }
                         val layoutBuilder = StaticLayout.Builder.obtain(
-                            textToRender, 0, textToRender.length, bodyPaint, layoutWidth
+                            sized, 0, sized.length, bodyPaint, layoutWidth
                         )
                             .setAlignment(paragraphAlignment)
                             .setTextDirection(if (isArabic) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
-                            .setLineSpacing(1f, 1.12f)
-                            .setIncludePad(true)
+                            .setLineSpacing(0f, 1f)
+                            .setIncludePad(false)
 
                         layoutBuilder.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
 
@@ -493,8 +503,8 @@ object NoteExporter {
                         val nextBlock = blocks.getOrNull(blockIndex + 1)
                         val spaceBelow = if (block.isList && nextBlock is ContentBlock.Paragraph && nextBlock.isList) {
                             intraListSpacing
-                        } else if (nextBlock is ContentBlock.BlankSpace) {
-                            2f
+                        } else if (nextBlock is ContentBlock.BlankSpace || nextBlock == null) {
+                            0f
                         } else if (!block.isList && nextBlock is ContentBlock.Paragraph && !nextBlock.isList) {
                             sameParagraphLineSpacing
                         } else {
@@ -579,11 +589,14 @@ object NoteExporter {
             onDrawSlice?.invoke(activeCanvas, currentY, sliceHeight)
 
             activeCanvas.save()
+            // Sedikit kelonggaran di tepi atas/bawah layout agar harakat Arab tidak terpotong
+            val padTop = if (startLine == 0) CLIP_PAD else 0f
+            val padBottom = if (endLine == layout.lineCount) CLIP_PAD else 0f
             activeCanvas.clipRect(
-                drawLeft,
-                currentY,
-                drawLeft + drawWidth,
-                currentY + sliceHeight
+                drawLeft - 2f,
+                currentY - padTop,
+                drawLeft + drawWidth + 2f,
+                currentY + sliceHeight + padBottom
             )
             activeCanvas.translate(drawLeft, currentY - sliceTop)
             layout.draw(activeCanvas)
@@ -699,5 +712,31 @@ object NoteExporter {
             }
         }
         return false
+    }
+
+    /** Hanya untuk tes: gambar halaman ke kanvas lain (mis. Bitmap) alih-alih PDF. */
+    @androidx.annotation.VisibleForTesting
+    internal var pageCanvasOverride: ((page: Int) -> Canvas)? = null
+
+    private const val BODY_LINE_EM = 1.55f
+    private const val ARABIC_LINE_EM = 2.0f
+    private const val CLIP_PAD = 8f
+
+    /** Tinggi baris tetap (seperti lineHeight di Compose); kelebihan/kekurangan dibagi rata atas-bawah. */
+    private class ExactLineHeightSpan(private val heightPx: Float) : android.text.style.LineHeightSpan {
+        override fun chooseHeight(
+            text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int,
+            fm: Paint.FontMetricsInt
+        ) {
+            val target = kotlin.math.round(heightPx).toInt()
+            val current = fm.descent - fm.ascent
+            if (current <= 0 || target <= 0) return
+            val diff = target - current
+            val up = diff / 2
+            fm.ascent -= up
+            fm.descent += diff - up
+            fm.top = fm.ascent
+            fm.bottom = fm.descent
+        }
     }
 }
