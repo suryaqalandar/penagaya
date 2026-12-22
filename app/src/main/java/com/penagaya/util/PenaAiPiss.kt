@@ -78,7 +78,8 @@ object PenaAiPiss {
         return terms.count { t -> title.any { it == t || (t.length >= 5 && it.contains(t)) } }
     }
 
-    private val BANNED_LATIN = Regex("""(?i)\bibn?u?\s*(?:taimiy|taymiy|qay+im|qoy+im|utsaimin|baa?z\b)|\bsyau?k[aā]ni|\bal-?b[aā]ni\b|\bbin\s+baa?z\b|\butsaimin|muhammad bin abdul wahh?ab""")
+    // "Ibnu Qayyim", "Ibnul Qayyim", "Ibn al-Qayyim", "Ibnu Taimiyah", "al-Albani", "Bin Baz", "Utsaimin", "Fauzan", "Syaukani", "Muhammad bin Abdul Wahhab"
+    private val BANNED_LATIN = Regex("""(?i)\bibn?u?(?:l|\s+al)?[-\s]*(?:taimiy|taymiy|tamiy|qay+im|qoy+im|utsaimin|uthaymin|baa?z\b)|\bsyau?k[aā]ni|\bshawk[aā]ni|\bal-?\s?alb[aā]ni\b|\bal-?b[aā]ni\b|\bnashiruddin\b|\bbin\s+baa?z\b|\butsaimin|\buthaymeen|\bal-?\s?fauzan\b|\bmuhammad\s+(?:bin|ibn)\s+(?:abdul|abd\s?al-?)\s?wahh?[aā]b""")
     internal fun bannedLatin(s: String) = BANNED_LATIN.containsMatchIn(s)
 
     private fun isArabic(p: String): Boolean {

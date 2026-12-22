@@ -664,7 +664,8 @@ object PenaAiSources {
         }
     }
 
-    private val HEADING = Regex("""^(?:باب|كتاب|فصل|مسألة|تنبيه|فرع)(?: |$)""")
+    // Termasuk kepala pembahasan Tafsir ath-Thabari: "القول في تأويل قوله تعالى …"
+    private val HEADING = Regex("""^(?:باب|كتاب|فصل|مسألة|تنبيه|فرع|القول في تاويل)(?: |$)""")
     private val HANGING = setOf("ان", "في", "من", "على", "الي", "الى", "عن", "او", "ثم", "قال", "لان", "اذا", "اي", "وهو", "وان", "ما", "لا", "بل")
 
     /** Hanya judul bab ("باب قوله …"), bukan penjelasan ulama. */

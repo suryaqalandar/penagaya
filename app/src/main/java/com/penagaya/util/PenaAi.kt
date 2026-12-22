@@ -2101,6 +2101,55 @@ object PenaAi {
         return out.joinToString("\n")
     }
 
+    internal val TERMINAL = setOf('.', '!', '?', ':', ';', ')', ']', '"', '”', '»', '…', '\'', '’')
+    private val SEPARATOR = Regex("""^[ \t]*(?:[*_\-=~•·][ \t]*){3,}$""")
+    private val FOREIGN_LETTER = Regex("""[äöüßÄÖÜẞ]""")
+    internal val LIST_ITEM = Regex("""^(?:\d{1,2}[.)]|[a-z][.)]|•)\s""")
+
+    /**
+     * Pembersihan akhir prosa (tanpa memanggil AI):
+     * - baris pemisah markdown ("***", "---") dibuang;
+     * - kalimat Latin yang menyebut tokoh terlarang (Wahabi, Asy-Syaukani, …) dibuang, sesuai aturan sumber;
+     * - "Artinya: … .Artinya: …" yang terulang dalam satu baris dirapikan menjadi satu;
+     * - kata berhuruf Jerman/asing (ä ö ü ß) yang nyelonong ke jawaban bahasa Indonesia/Jawa dibuang;
+     * - paragraf penutup yang terpotong di tengah kalimat dipangkas sampai akhir kalimat terakhir yang utuh.
+     */
+    internal fun cleanProse(text: String, bahasa: String = PenaBahasa.ID): String {
+        val latinScript = !PenaBahasa.arabicScript(bahasa)
+        val out = text.lines().mapNotNull { raw ->
+            if (SEPARATOR.matches(raw)) return@mapNotNull ""
+            val line = raw.trimEnd()
+            val t = line.trim()
+            if (t.isEmpty() || isArabicLine(t) || isCitation(t) || t.startsWith("{{")) return@mapNotNull line
+            var l = line
+            // Terjemah ganda dalam satu baris: pakai bagian terakhir (yang lengkap)
+            if (t.startsWith("Artinya:")) {
+                val again = l.indexOf("Artinya:", l.indexOf("Artinya:") + 8)
+                if (again > 0) l = l.substring(0, l.indexOf("Artinya:")) + l.substring(again)
+            }
+            if (PenaAiPiss.bannedLatin(l)) {
+                val kept = l.split(Regex("""(?<=[.!?])\s+""")).filterNot { PenaAiPiss.bannedLatin(it) }.joinToString(" ").trimEnd()
+                if (kept.isBlank()) return@mapNotNull null
+                l = kept
+            }
+            if (latinScript && FOREIGN_LETTER.containsMatchIn(l)) {
+                l = l.replace(Regex("""\s*\S*[äöüßÄÖÜẞ]\S*"""), "").replace(Regex("""\s+:"""), ":")
+            }
+            l
+        }.toMutableList()
+        // Paragraf terakhir terpotong ("… penjelasan para")
+        val last = out.indexOfLast { it.isNotBlank() }
+        if (last >= 0) {
+            val t = out[last].trim()
+            val prose = !isArabicLine(t) && !isCitation(t) && !t.startsWith("{{") && !LIST_ITEM.containsMatchIn(t)
+            if (prose && t.length >= 60 && t.last() !in TERMINAL && !t.last().isDigit()) {
+                val cut = Regex("""[.!?…](?=\s)""").findAll(t).lastOrNull()?.range?.last
+                if (cut != null) out[last] = out[last].substring(0, out[last].indexOf(t) + cut + 1) else out.removeAt(last)
+            }
+        }
+        return out.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
     /** Rapikan sisa tanda tulis model: tanda miring dan tebal, penanda ayat di tengah kalimat, dan potongan kata yang menempel pada penanda. */
     internal fun tidyFormat(text: String): String {
         val plain = text.replace(Regex("""(?<![\p{L}\p{N}*])\*{1,2}(?=\S)([^*\n]{1,160}?)(?<=\S)\*{1,2}(?![\p{L}\p{N}*])"""), "$1")
@@ -2289,7 +2338,7 @@ object PenaAi {
     /** Tahap 3 (setelah jawaban selesai): tambahkan daftar sumber yang dibaca. */
     fun finalize(answer: String, prepared: Prepared?): String {
         val bahasa = prepared?.bahasa ?: PenaBahasa.ID
-        val tidied = fixOpeningTotal(tidyFormat(PenaKhutbah.expand(answer)).trimEnd())
+        val tidied = cleanProse(fixOpeningTotal(tidyFormat(PenaKhutbah.expand(answer)).trimEnd()), bahasa)
         val religious = prepared?.mode?.religious == true && prepared.mode != Mode.KHUTBAH
         val marked = PenaBahasa.localize(if (religious) addCitations(dropOrphans(tidied), prepared!!.labeled) else tidied, bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")

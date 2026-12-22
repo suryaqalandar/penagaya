@@ -229,6 +229,7 @@ object PenaUji {
         checks += Check("Pemeriksaan sumber tuntas", warn == null, warn.orEmpty())
         val arabicLines = lines.filter { ARABIC.containsMatchIn(it) }
         val wahhabi = WAHHABI.firstOrNull { w -> sources.contains(w, ignoreCase = true) || arabicLines.any { it.contains(w) } }
+            ?: lines.firstOrNull { !ARABIC.containsMatchIn(it) && PenaAiPiss.bannedLatin(it) }?.let { l -> l.take(60) }
         checks += Check("Tanpa rujukan Wahabi", wahhabi == null, wahhabi.orEmpty())
         val citations = lines.filter { it.startsWith("(") && it.endsWith(")") }
         val notUsed = NOT_USED.firstOrNull { w -> sources.contains(w, ignoreCase = true) || citations.any { it.contains(w, ignoreCase = true) } }
@@ -275,9 +276,18 @@ object PenaUji {
             val left = lines.firstOrNull { Regex("""^(?:Artinya|Tegesipun|Meaning):""").containsMatchIn(it) && PenaBahasa.looksIndonesian(it) }
             checks += Check("Terjemah dalil memakai bahasa jawaban", left == null, left?.take(60).orEmpty())
         }
-        val heading = lines.firstOrNull { it.firstOrNull(Char::isLetter)?.let { c -> c in '\u0600'..'\u06FF' } == true && PenaAiSources.isHeading(it) }
+        // Baris rujukan "(تنبيه الغافلين …)" bukan nukilan
+        val heading = lines.firstOrNull { !it.startsWith("(") && it.firstOrNull(Char::isLetter)?.let { c -> c in '\u0600'..'\u06FF' } == true && PenaAiSources.isHeading(it) }
         checks += Check("Nukilan bukan sekadar judul bab", heading == null, heading?.take(50).orEmpty())
         checks += Check("Bahasa jawaban sesuai (${case.bahasa})", inLanguage(body, case.bahasa))
+        val tail = lines.lastOrNull { !it.startsWith("Catatan:") }.orEmpty()
+        val cutOff = tail.length >= 60 && !ARABIC.containsMatchIn(tail) && !tail.startsWith("(") && !tail.startsWith("{{") &&
+            !PenaAi.LIST_ITEM.containsMatchIn(tail) && tail.last() !in PenaAi.TERMINAL && !tail.last().isDigit()
+        checks += Check("Jawaban utuh (tidak terpotong)", !cutOff, if (cutOff) tail.takeLast(60) else "")
+        if (case.bahasa != PenaBahasa.ARAB) {
+            val foreign = Regex("""\S*[äöüßÄÖÜẞ]\S*""").find(body)
+            checks += Check("Tanpa kata asing yang nyelonong", foreign == null, foreign?.value.orEmpty())
+        }
         if (case.kunci.isNotEmpty()) {
             val plain = plainLetters(body)
             val hit = case.kunci.firstOrNull { plainLetters(it) in plain }
