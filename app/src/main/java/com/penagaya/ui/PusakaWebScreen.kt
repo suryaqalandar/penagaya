@@ -152,6 +152,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1041,7 +1042,7 @@ fun PusakaWebScreen(
             if (isAdvancedSettingsUnlocked) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
@@ -1049,7 +1050,7 @@ fun PusakaWebScreen(
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Ciluk Ba", fontSize = 14.sp, color = cilukText)
                         Text(if (isGhostActive) "Aktif" else "Nonaktif", fontSize = 12.sp, color = cilukMuted)
@@ -1067,12 +1068,15 @@ fun PusakaWebScreen(
                             val msg = if (checked) "Ciluk Ba Diaktifkan" else "Ciluk Ba Dinonaktifkan"
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         },
+                        // Ukuran dan warna disamakan dengan saklar baris menu di atasnya
+                        modifier = Modifier.padding(start = 8.dp).graphicsLayer { scaleX = 0.82f; scaleY = 0.82f },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = cilukAction,
-                            uncheckedThumbColor = cilukMuted,
-                            uncheckedTrackColor = cilukSubtle,
-                            uncheckedBorderColor = cilukBorder
+                            checkedTrackColor = LocalPortalAccent.current.fg(isDarkTheme),
+                            checkedBorderColor = LocalPortalAccent.current.fg(isDarkTheme),
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = if (isDarkTheme) Color(0xFF3A4148) else Color(0xFFD5D9DE),
+                            uncheckedBorderColor = Color.Transparent
                         )
                     )
                 }
