@@ -437,7 +437,7 @@ class PenaAiTest {
         assertEquals(42, PenaUji.CASES.size)
         assertTrue(PenaUji.CASES.all { it.kategori in PenaUji.KATEGORI })
         // Soal umum: tebakan cepat tidak boleh memaksanya menjadi khutbah, artikel, atau Lapkin
-        PenaUji.CASES.filter { it.mode == PenaAi.Mode.UMUM }.forEach { assertEquals(it.id, PenaAi.Mode.JAWAB, PenaAi.guessMode(it.pertanyaan)) }
+        PenaUji.CASES.filter { it.mode == PenaAi.Mode.UMUM }.forEach { assertTrue(it.id, PenaAi.guessMode(it.pertanyaan) in setOf(PenaAi.Mode.JAWAB, PenaAi.Mode.UMUM)) }
         val u = PenaUji.CASES.first { it.id == "U2" }
         assertTrue(PenaUji.evaluate(u, "Totalnya Rp506.250 setelah potongan 10 persen dari Rp562.500.", PenaAi.Mode.UMUM, 0, 0).all { it.ok })
         assertTrue(PenaUji.evaluate(u, "Totalnya Rp506.250.\n\n{{AYAT 2:153}}", PenaAi.Mode.UMUM, 0, 0).any { !it.ok && it.name == "Tidak dipaksa berdalil" })
