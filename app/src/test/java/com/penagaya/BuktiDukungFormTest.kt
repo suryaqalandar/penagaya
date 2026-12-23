@@ -20,6 +20,7 @@ import com.itextpdf.kernel.pdf.PdfDocument
 import com.itextpdf.kernel.pdf.PdfReader
 import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor
 import com.penagaya.data.BuktiDukungTemplate
+import com.penagaya.data.TemplatePreferences
 import com.penagaya.data.database.entity.UserProfile
 import com.penagaya.ui.BuktiDukungForm
 import com.penagaya.ui.IsianBuktiDukung
@@ -118,13 +119,33 @@ class BuktiDukungFormTest {
 
     @Test fun templateMenyimpanJenisDanYangLamaTetapTerbaca() {
         val a = isi(IsianBuktiDukung()).apply { jenis = JenisBukti.MANUAL; judulManual = "JUDUL"; subjudulManual = "Sub" }
-        val gson = com.google.gson.Gson()
-        val b = IsianBuktiDukung().apply { terapkan(gson.fromJson(gson.toJson(a.jadiTemplate("x")), BuktiDukungTemplate::class.java)) }
+        fun ulang(t: BuktiDukungTemplate) = TemplatePreferences.bacaJson(TemplatePreferences.tulisJson(listOf(t))).single()
+        val b = IsianBuktiDukung().apply { terapkan(ulang(a.jadiTemplate("x"))) }
         assertEquals(JenisBukti.MANUAL, b.jenis); assertEquals("JUDUL", b.data().judul); assertEquals(a.materi, b.materi)
-        val lama = """{"id":"1","name":"Lama","sasaranBinaan":"S","alamat":"A","tanggal":"","waktu":"W","materi":"M","keterangan":"K"}"""
-        val c = IsianBuktiDukung().apply { jenis = JenisBukti.KHUSUS; terapkan(gson.fromJson(lama, BuktiDukungTemplate::class.java)) }
-        assertEquals(JenisBukti.KHUSUS, c.jenis); assertEquals("M", c.materi)
+        // Tersimpan oleh APK rilis 2.0 sampai 2.0.3: nama kolom berupa huruf, belum ada jenis
+        val t = TemplatePreferences.bacaJson(LAMA).also { assertEquals(2, it.size) }
+        val c = IsianBuktiDukung().apply { jenis = JenisBukti.KHUSUS; terapkan(t[0]) }
+        assertEquals(JenisBukti.KHUSUS, c.jenis)
+        assertEquals(listOf("Majelis Lama", "Ngares", "19.00", "Fikih", "Terlampir"), listOf(c.sasaran, c.alamat, c.waktu, c.materi, c.keterangan))
+        assertEquals("Kedua", t[1].name); assertEquals("", t[1].materi)
+        assertEquals(t, TemplatePreferences.bacaJson(TemplatePreferences.tulisJson(t)))
+        assertTrue(TemplatePreferences.bacaJson("rusak{").isEmpty()); assertTrue(TemplatePreferences.bacaJson(null).isEmpty())
     }
+
+    @Test fun templateLamaBisaDipilihDariFormulir() {
+        kotlinx.coroutines.runBlocking { TemplatePreferences.restoreTemplatesJson(context, LAMA) }
+        ActivityScenario.launch(ComponentActivity::class.java).use { sc ->
+            val isian = IsianBuktiDukung()
+            sc.onActivity { a -> a.setContent { PenagayaTheme(darkTheme = false) { BuktiDukungForm(isian, profil, false, true, false, true, false, {}, {}, {}, {}, {}, {}) } } }
+            rule.onNodeWithText("Template").performClick()
+            rule.waitUntil(5000) { rule.onAllNodesWithText("Rutin Lama").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("Rutin Lama").performClick(); rule.waitForIdle()
+            assertEquals("Majelis Lama", isian.sasaran)
+            assertTrue(rule.onAllNodesWithText("Majelis Lama").fetchSemanticsNodes().isNotEmpty())
+        }
+    }
+
+    private val LAMA = """[{"a":"1","b":"Rutin Lama","c":"Majelis Lama","d":"Ngares","e":"19.00","f":"Fikih","g":"Terlampir"},{"a":"2","b":"Kedua","c":"S"}]"""
 
     @Test fun tampilanDiBeberapaUkuran() {
         for ((w, h, dpi) in listOf(Triple(280, 653, "xxhdpi"), Triple(360, 800, "xxhdpi"), Triple(436, 970, "xxhdpi"), Triple(915, 412, "xxhdpi"), Triple(777, 1163, "xhdpi"), Triple(1163, 777, "xhdpi")))
