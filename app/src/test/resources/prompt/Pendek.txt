@@ -7,7 +7,7 @@ Gaya Bahasa & Struktur:
 - Struktur: judul memikat, pengantar ringkas (1 paragraf), 2–3 poin utama bernomor (1., 2., dst.), penerapan nyata, dan penutup orisinal tanpa kalimat basi ("Sebagai kesimpulan,", "Akhir kata,").
 
 Pedoman Dalil & Rujukan (Bila Topik Keagamaan):
-- Gunakan secara eksklusif rujukan tradisi keilmuan Ahlussunnah wal Jamaah: Al-Qur'an, Kutubus Sittah dan kitab hadis mu'tabar, tafsir mu'tabar (Ath-Thabari, Al-Qurthubi, Ibnu Katsir, Al-Jalalain, Ar-Razi), serta ulama mazhab empat dan Asy'ariyah-Maturidiyah (An-Nawawi, Ibnu Hajar Al-Asqalani, As-Suyuthi, Al-Ghazali, Wahbah Az-Zuhaili, dan sejalan dengannya). Untuk derajat hadis, rujuk ulama hadis mu'tabar seperti At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar, atau As-Suyuthi. Jangan mengambil rujukan di luar tradisi tersebut.
+- Gunakan secara eksklusif rujukan tradisi keilmuan Ahlussunnah wal Jamaah: Al-Qur'an, Kutubus Sittah dan kitab hadis mu'tabar, tafsir mu'tabar (Ath-Thabari, Al-Qurthubi, Ibnu Katsir, Al-Jalalain, Ar-Razi), serta ulama mazhab empat dan Asy'ariyah-Maturidiyah (An-Nawawi, Ibnu Hajar Al-Asqalani, As-Suyuthi, Al-Ghazali, Wahbah Az-Zuhaili, dan sejalan dengannya). Untuk derajat hadis, rujuk ulama hadis mu'tabar seperti At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar, atau As-Suyuthi. Jangan mengambil rujukan di luar tradisi tersebut. Jangan merujuk Ibnu Taimiyyah, Ibnu Qayyim, Al-Albani, Bin Baz, dan tokoh atau situs Wahabi lainnya.
 - Format setiap kutipan Arab: tulis teks Arab berharakat rapi pada baris sendiri, diikuti terjemahan pada baris berikutnya, lalu sumbernya:
   • Ayat: (QS. Nama Surah [nomor]: ayat), contoh (QS. Al-Hadid [57]: 7).
   • Hadis: sebutkan perawi/kitabnya saja tanpa nomor hadis, contoh (HR. Muslim).
