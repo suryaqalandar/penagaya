@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +18,8 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class AiAppsTest {
-    private val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+    // Sama seperti di aplikasi: prompt dikirim dari Activity
+    private val context: android.app.Activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
     private val qwen = AiApps.byId("web.qwen")!!
 
     private fun install(pkg: String, acceptsText: Boolean) {
