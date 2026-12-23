@@ -249,4 +249,13 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertEquals("Keutamaan Bulan Rajab: Bulan Mulia Penuh Berkah", r.title)
         assertTrue(r.body.startsWith("Rajab termasuk"))
     }
+
+    @Test fun promptGeminiTanpaNomorHadisDanTanpaKarangan() {
+        val p = PenaAi.forGeminiApp(AiHelper.notePromptPendek("Keutamaan sedekah"), null)
+        assertFalse(p.contains("no. 2588"))
+        assertFalse(p.contains("juz 16"))
+        assertTrue(p.contains("TANPA nomor hadis"))
+        assertTrue(p.contains("DILARANG KERAS mengarang"))
+        assertTrue(p.contains("Wahabi"))
+    }
 }
