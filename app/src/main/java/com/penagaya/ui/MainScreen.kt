@@ -8140,7 +8140,7 @@ fun NoteFullScreenInterface(
                                                         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: plain
                                                     val prepared = sources.copy(mode = H.noteMode(sources.mode, mode))
                                                     // Satu perintah sistem sesuai jenis naskah (khutbah, kultum, artikel, …), bukan selalu artikel
-                                                    val system = P.systemFor(prepared.mode, prepared.bahasa)
+                                                    val system = P.systemFor(prepared)
                                                     val prompt = H.noteTask(inputPrompt, mode) +
                                                         (if (prepared.isEmpty) "" else "\n\n" + prepared.contextBlock)
                                                     P.stream(context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)), system = system,

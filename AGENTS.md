@@ -29,13 +29,14 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Uji mutu (Pena AI → Uji mutu) adalah ukuran utama. Perubahan yang menurunkan nilainya harus dibatalkan.
 - Jawaban Pendek dan Sedang memakai "berpikir singkat" (`quick`). Jangan dikembalikan ke berpikir penuh: Gemini tidak mengirim apa pun selama berpikir, sehingga jawaban dianggap macet dan gagal ("Server AI terlalu lama merespons").
 - Jawaban keagamaan, termasuk fikih, wajib memuat qaul ulama berteks Arab. Langkah `addMissingQaul` jangan dilewati untuk fikih, dan bila semua nukilan terbuang saat pemeriksaan, pakai versi sebelum pemeriksaan.
-- Penilai nukilan memakai sikap "bila ragu, tepat". Jangan perketat definisi "tepat" sampai nukilan yang benar ikut terbuang.
+- Teks prompt Pena AI ada di `PenaPrompt.kt`, disalin persis dari pemilik (`src/test/resources/prompt/PenaAi1.txt` dan `PenaAi2.txt`); `PenaPromptTest` menjaganya. Ubah hanya bila pemilik memberi teks baru.
+- Penilai nukilan (prompt pemilik) memilih "belum_pasti" bila ragu pada soal hukum. Nukilan "belum_pasti" TETAP DITAMPILKAN; yang dibuang hanya "melenceng" (dan contoh كقوله yang konteksnya tidak bisa dilengkapi). Jangan ubah kode sehingga "belum_pasti" ikut terbuang.
 
 ## Kecepatan tanpa mengurangi pemeriksaan
 - Sesudah jawaban ditulis, pemeriksaan kata campuran, ayat tiap butir, klaim, dan ketepatan nukilan berjalan bersamaan pada teks yang sama; hasil ayat dipasang lewat `PenaNukilan.carryVerses`, kata campuran lewat pasangan baris. Jangan kembalikan menjadi antrean satu per satu.
 - Pencarian PISS-KTB dan situs pesantren dimulai bersamaan dengan perencanaan (`earlyOrSearch`); hasilnya dipakai hanya bila judulnya memuat seluruh kata inti pertanyaan.
 - Soal X1 (uji mutu, kategori Campuran) memilih empat tema acak dalam satu obrolan lalu kembali ke tema pertama; tiap giliran dinilai sendiri.
-- Jumlah qaul ulama adalah batas BAWAH, tidak pernah batas atas: Pendek 2, Sedang 3, Panjang 4, Detail 5 (`PenaPanjang.minQaul`, `qaulRule`). Jangan menambah aturan yang membatasi jumlah nukilan atau mengurangi sumber demi kecepatan.
+- Jumlah qaul ulama adalah batas BAWAH, tidak pernah batas atas: Pendek 2, Sedang 3, Panjang 4, Detail 5 (`PenaPanjang.minQaul`, `PenaPrompt.nukilan`). Jangan menambah aturan yang membatasi jumlah nukilan atau mengurangi sumber demi kecepatan.
 - Jangan memasang rem jumlah permintaan ke situs kitab untuk pemakaian biasa (mengurangi sumber). Jeda hanya di uji mutu (`PenaUji.JEDA_SOAL`).
 
 ## Kamera GPS

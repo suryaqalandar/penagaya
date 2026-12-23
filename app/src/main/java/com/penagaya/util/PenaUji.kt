@@ -401,7 +401,7 @@ object PenaUji {
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 val mode = prepared?.mode ?: PenaAi.guessMode(turn)
                 diag.setLength(0); diag.append(prepared?.note?.ifBlank { null } ?: if (prepared == null) "perencanaan gagal" else "")
-                val system = PenaAi.systemFor(mode, prepared?.bahasa ?: PenaBahasa.asked(turn) ?: PenaBahasa.ID)
+                val system = prepared?.let { PenaAi.systemFor(it) } ?: PenaAi.systemFor(mode, PenaBahasa.asked(turn) ?: PenaBahasa.ID)
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                     else history.dropLast(1) + PenaAi.Message("user", turn + "\n\n" + prepared.contextBlock)
                 onStage("Menulis jawaban…")

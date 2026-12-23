@@ -303,8 +303,8 @@ fun PenaAiScreen(
                 previewsNeedChecking = mode.religious
                 writingStart = android.os.SystemClock.elapsedRealtime()
                 stage = "Menulis jawaban…"
-                val system = PenaAi.systemFor(mode,
-                    prepared?.bahasa ?: com.penagaya.util.PenaBahasa.asked(question) ?: com.penagaya.util.PenaBahasa.ID, length)
+                val system = prepared?.let { PenaAi.systemFor(it, length) }
+                    ?: PenaAi.systemFor(mode, com.penagaya.util.PenaBahasa.asked(question) ?: com.penagaya.util.PenaBahasa.ID, length)
                 val apiHistory = if (prepared == null || prepared.isEmpty) history
                 else history.dropLast(1) + PenaAi.Message("user", question + "\n\n" + prepared.contextBlock)
                 PenaAi.stream(context, key, apiHistory, system = system, quick = !mode.religious || length <= com.penagaya.util.PenaPanjang.SEDANG, onProvider = { p -> if (version == replyVersion) stage = "Menulis jawaban (${p.label})…" }).collect { part ->

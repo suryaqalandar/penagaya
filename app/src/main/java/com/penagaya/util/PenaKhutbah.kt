@@ -6,7 +6,8 @@ package com.penagaya.util
  * AI hanya menulis isi khutbah pertama (dalam bahasa yang diminta); khutbah kedua seluruhnya berbahasa Arab dan dipasang aplikasi.
  */
 object PenaKhutbah {
-    private val TAG = Regex("""\{\{\s*KHUTBAH\s+(PEMBUKA|PENUTUP)\s+(II|I|2|1)\s*\}\}""", RegexOption.IGNORE_CASE)
+    private val TAG = Regex("""\{\{\s*KHUTBAH\s+(?:ID\s+)?(PEMBUKA|PENUTUP)\s+(II|I|2|1)\s*\}\}""", RegexOption.IGNORE_CASE)
+    private val ID_TAG = Regex("""(\{\{\s*KHUTBAH)\s+ID(?=\s+(?:PEMBUKA|PENUTUP))""", RegexOption.IGNORE_CASE)
 
     private val PEMBUKA_1 = """
         اَلْحَمْدُ لِلّٰهِ نَحْمَدُهُ وَنَسْتَعِينُهُ وَنَسْتَغْفِرُهُ، وَنَعُوذُ بِاللهِ مِنْ شُرُورِ أَنْفُسِنَا وَمِنْ سَيِّئَاتِ أَعْمَالِنَا، مَنْ يَهْدِهِ اللهُ فَلَا مُضِلَّ لَهُ، وَمَنْ يُضْلِلْ فَلَا هَادِيَ لَهُ.
@@ -59,7 +60,8 @@ object PenaKhutbah {
     fun expand(text: String): String = TAG.replace(ownLines(text)) { m ->
         val second = m.groupValues[2] == "II" || m.groupValues[2] == "2"
         when (m.groupValues[1].uppercase()) {
-            "PEMBUKA" -> if (second) PEMBUKA_2 else PEMBUKA_1
+            // Penanda khutbah hari raya yang belum lewat [complete] (pratinjau): takbirnya ikut dipasang
+            "PEMBUKA" -> (if (!ID_TAG.containsMatchIn(m.value)) "" else if (second) TAKBIR_7 else TAKBIR_9) + (if (second) PEMBUKA_2 else PEMBUKA_1)
             else -> if (second) PENUTUP_2 else PENUTUP_1
         }
     }
@@ -85,16 +87,25 @@ object PenaKhutbah {
 
     private const val TAKBIR = "اَللهُ أَكْبَرُ"
     private val TAKBIR_3 = List(3) { TAKBIR }.joinToString("، ")
+    private val TAKBIR_9 = List(3) { TAKBIR_3 }.joinToString("\n") + "\n\n"
+    private val TAKBIR_7 = "$TAKBIR_3\n$TAKBIR_3\n$TAKBIR\n\n"
     private val HARI_RAYA = Regex("""(?i)\b(?:idul|iedul|eid|'?id(?:ain|ul)?)\s*(?:al-?)?(?:fitri|fithri|fitr|adha|adlha|qurban)\b|\bhari raya\b|\briyaya\b""")
 
     internal fun isIdKhutbah(request: String) = HARI_RAYA.containsMatchIn(request.take(400)) && !Regex("""(?i)\bjum'?at\b""").containsMatchIn(request.take(400))
 
+    /** Khutbah hari raya menurut permintaan, atau menurut perencana bila permintaannya tidak menyebut Jumat. */
+    internal fun isId(request: String, subjenis: String): Boolean =
+        isIdKhutbah(request) || (subjenis.trim().lowercase().startsWith("idul") && !Regex("""(?i)\bjum'?at\b""").containsMatchIn(request.take(400)))
+
     /**
      * Pengaman terakhir: rukun khutbah pertama yang tidak ditulis AI dipasang, dan khutbah kedua SELURUHNYA memakai
      * teks Arab baku (hamdalah, syahadat, shalawat, wasiat takwa, ayat, dan doa), tanpa uraian bahasa lain.
-     * [id] = khutbah hari raya: dibuka sembilan takbir, khutbah kedua tujuh takbir.
+     * [idRequested] = khutbah hari raya: dibuka sembilan takbir, khutbah kedua tujuh takbir.
      */
-    internal fun complete(text: String, id: Boolean = false): String {
+    internal fun complete(answer: String, idRequested: Boolean = false): String {
+        // Penanda hari raya dijadikan penanda biasa; takbirnya dipasang satu kali di bawah
+        val id = idRequested || ID_TAG.containsMatchIn(answer)
+        val text = ID_TAG.replace(answer, "$1")
         val second = Regex("""(?im)^[ \t]*KHUTBAH (?:KEDUA|KAPING KALIH|KAPINDHO)[ \t]*:?[ \t]*$|\{\{\s*KHUTBAH\s+PEMBUKA\s+(?:II|2)\s*\}\}""")
         var first = second.find(text)?.let { text.substring(0, it.range.first) }?.trim() ?: text.trim()
         if (!has(first, "KHUTBAH PERTAMA")) {
@@ -108,9 +119,9 @@ object PenaKhutbah {
         }
         if (!hasTag(first, "PENUTUP", false)) first += "\n\n{{KHUTBAH PENUTUP I}}"
         if (id) TAG.find(first)?.range?.first?.let { at ->
-            if (first.substring(0, at).none { it in '\u0621'..'\u064A' }) first = first.substring(0, at) + List(3) { TAKBIR_3 }.joinToString("\n") + "\n\n" + first.substring(at)
+            if (first.substring(0, at).none { it in '\u0621'..'\u064A' }) first = first.substring(0, at) + TAKBIR_9 + first.substring(at)
         }
-        val opening = if (id) "$TAKBIR_3\n$TAKBIR_3\n$TAKBIR\n\n" else ""
+        val opening = if (id) TAKBIR_7 else ""
         return first.trim() + "\n\nKHUTBAH KEDUA\n\n" + opening + SECOND
     }
 
@@ -118,13 +129,4 @@ object PenaKhutbah {
 
     /** Teks khutbah kedua untuk aplikasi Gemini (tanpa penanda). */
     internal fun secondForGemini(): String = PenaAiSources.AYAT_TAG.replace(expand(SECOND)) { "(tulis teks Arab QS ${it.groupValues[1].trim()} sesuai mushaf, tanpa terjemahan)" }
-
-    const val RULE = """JENIS TUGAS: KHUTBAH (naskah yang dibacakan khatib di mimbar, BUKAN artikel).
-- Baris pertama: judul khutbah. Lalu label "KHUTBAH PERTAMA" pada barisnya sendiri (label ini tidak diterjemahkan).
-- Rukun khutbah yang berbahasa Arab DIPASANG APLIKASI. Jangan menulis sendiri mukadimah, shalawat, atau doa penutup; tulis penandanya pada baris sendiri:
-  KHUTBAH PERTAMA → {{KHUTBAH PEMBUKA I}} → isi khutbah → {{KHUTBAH PENUTUP I}}
-- Berhentilah sesudah {{KHUTBAH PENUTUP I}}. KHUTBAH KEDUA seluruhnya berbahasa Arab dan dipasang lengkap oleh aplikasi; jangan menulisnya, jangan merangkumnya, dan jangan menyebutkan hal ini kepada pengguna.
-- Isi khutbah pertama: sapaan jamaah, ajakan takwa, lalu satu gagasan utama yang runtut dengan ayat, hadis, dan satu-dua nukilan qaul ulama yang langsung dijelaskan, contoh nyata yang dekat dengan jamaah, dan ajakan amal yang konkret. Kalimatnya kalimat lisan: pendek, jelas, dan enak didengar.
-- Tanpa judul bagian seperti "Pendahuluan" atau "Kesimpulan". Ajakan kepada jamaah ("Marilah kita …") wajar dalam khutbah.
-- Panjangnya wajar dibaca 10 sampai 15 menit, kecuali diminta lain."""
 }

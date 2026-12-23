@@ -877,7 +877,7 @@ class PenaAiTest {
 
     @Test fun jumlahQaulMinimalNaikSesuaiPanjang() {
         assertEquals(listOf(2, 3, 4, 5), PenaPanjang.entries.map { it.minQaul })
-        val rule = PenaAi.qaulRule(4)
+        val rule = PenaPrompt.nukilan(4)
         assertTrue("SEKURANGNYA 4" in rule && "bukan batas atas" in rule)
         assertTrue("satu-dua nukilan" !in PenaAi.systemFor(PenaAi.Mode.KULTUM))
     }

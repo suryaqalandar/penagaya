@@ -32,10 +32,10 @@ enum class PenaPanjang(val label: String, val note: String) {
         }
         val depth = when {
             this == SEDANG -> "Jelaskan alasan di balik jawaban dan beri satu contoh nyata."
-            this == PANJANG && mode.religious -> "Uraikan alasan dan cara pengambilan dalilnya, perbedaan pendapat yang penting, beberapa contoh nyata, dan penerapannya. Nukil 3 sampai 4 qaul ulama selama sumbernya tepat."
+            this == PANJANG && mode.religious -> "Uraikan alasan dan cara pengambilan dalilnya, perbedaan pendapat yang penting, beberapa contoh nyata, dan penerapannya."
             this == PANJANG -> "Uraikan sebab-akibat, pilihan yang tersedia beserta kelebihan dan kekurangannya, contoh nyata, dan langkah praktis."
-            mode == Mode.KHUTBAH || mode == Mode.KULTUM -> "Dalami satu pesan utama dari beberapa sisi: makna ayatnya menurut mufassir, qaul ulama, kisah yang bersumber, keadaan jamaah hari ini, dan amalan yang bisa dimulai. Nukil 4 sampai 6 qaul ulama selama sumbernya tepat."
-            mode.religious -> "Bahas sampai ke akarnya: duduk persoalan dan batasan istilah, dalil beserta sisi pendalilannya, pendapat mazhab atau ulama beserta alasannya, pendapat yang mu'tamad, pengecualian dan kasus turunannya, contoh penerapan, lalu ringkasan. Nukil 5 sampai 8 qaul ulama selama sumbernya tepat."
+            mode == Mode.KHUTBAH || mode == Mode.KULTUM -> "Dalami satu pesan utama dari beberapa sisi: makna ayatnya menurut mufassir, qaul ulama, kisah yang bersumber, keadaan jamaah hari ini, dan amalan yang bisa dimulai."
+            mode.religious -> "Bahas sampai ke akarnya: duduk persoalan dan batasan istilah, dalil beserta sisi pendalilannya, pendapat mazhab atau ulama beserta alasannya, pendapat yang mu'tamad, pengecualian dan kasus turunannya, contoh penerapan, lalu ringkasan."
             else -> "Bahas sampai ke akarnya: latar belakang, cara kerja atau sebab-akibat, sudut pandang yang berbeda, kesalahan yang sering terjadi, contoh nyata, langkah rinci, lalu ringkasan."
         }
         return "PANJANG JAWABAN (dipilih pengguna; menggantikan petunjuk panjang lain di atas): $size, di luar teks Arab. $depth " +
