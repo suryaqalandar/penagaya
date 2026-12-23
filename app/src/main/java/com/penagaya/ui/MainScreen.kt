@@ -967,8 +967,6 @@ fun MainScreen(
     var showNoteDialog by remember { mutableStateOf(false) }
     var selectedNote by remember { mutableStateOf<Note?>(null) }
     var pendingSharedNoteText by remember { mutableStateOf<String?>(null) }
-    var incomingSharedText by remember { mutableStateOf<String?>(null) }
-    var incomingSharedNonce by remember { mutableStateOf(0) }
     var noteTitle by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
     var selectedIconName by remember { mutableStateOf("Note") }
@@ -2510,15 +2508,9 @@ fun MainScreen(
     val sharedNoteText by viewModel.sharedNoteText.collectAsState()
     LaunchedEffect(sharedNoteText) {
         if (sharedNoteText != null) {
-            if (showNoteDialog) {
-                // Catatan sedang dikerjakan (mis. baru dari Buka Gemini): teks masuk ke catatan itu
-                incomingSharedText = sharedNoteText
-                incomingSharedNonce++
-            } else {
-                pendingSharedNoteText = sharedNoteText
-                selectedNote = null
-                showNoteDialog = true
-            }
+            pendingSharedNoteText = sharedNoteText
+            selectedNote = null
+            showNoteDialog = true
             viewModel.onSharedTextConsumed()
         }
     }
@@ -5166,9 +5158,7 @@ fun MainScreen(
             },
             textSize = noteTextSize,
             onTextSizeChange = { noteTextSize = it },
-            initialSharedText = pendingSharedNoteText,
-            incomingSharedText = incomingSharedText,
-            incomingSharedNonce = incomingSharedNonce
+            initialSharedText = pendingSharedNoteText
         )
     } }
     
@@ -7930,9 +7920,7 @@ fun NoteFullScreenInterface(
     onSave: (String, String, String, String, String, Float) -> Unit,
     textSize: Float,
     onTextSizeChange: (Float) -> Unit,
-    initialSharedText: String? = null,
-    incomingSharedText: String? = null,
-    incomingSharedNonce: Int = 0
+    initialSharedText: String? = null
 ) {
     // Set the default color based on the theme
     val defaultNoteColor = if (isDarkTheme) "#E0E3EB" else "#3F3A3C"
@@ -8045,10 +8033,6 @@ fun NoteFullScreenInterface(
             applyAiText(initialSharedText)
             aiUndo = null
         }
-    }
-    // Teks yang dibagikan saat catatan ini terbuka: ditempel ke catatan ini (bisa diurungkan)
-    LaunchedEffect(incomingSharedNonce) {
-        if (incomingSharedNonce > 0 && !incomingSharedText.isNullOrBlank()) applyAiText(incomingSharedText)
     }
     var selectedIconName by rememberSaveable { mutableStateOf(note?.iconName ?: "Note") }
     // Track if the user selected the default color (first palette color)

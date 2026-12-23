@@ -258,10 +258,4 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(p.contains("DILARANG KERAS mengarang"))
         assertTrue(p.contains("Wahabi"))
     }
-
-    @Test fun tautanGeminiDikenali() {
-        assertTrue(ShortcutHelper.isGeminiShareLink("https://share.gemini.google/r90PAKuSXXtW"))
-        assertTrue(ShortcutHelper.isGeminiShareLink(" https://gemini.google.com/share/f59adb855b301d84 "))
-        assertFalse(ShortcutHelper.isGeminiShareLink("Keutamaan Rajab\n\nhttps://share.gemini.google/abc"))
-    }
 }

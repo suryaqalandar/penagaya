@@ -12,7 +12,6 @@ object ShortcutHelper {
     const val ACTION_OPEN_PUSAKA = "com.penagaya.action.OPEN_PUSAKA"
     const val EXTRA_OPEN_FEATURE = "open_feature"
     const val FEATURE_PUSAKA = "pusaka"
-    const val SHARE_CATEGORY = "com.penagaya.category.SHARE_CATATAN"
 
     fun initShortcuts(context: Context) {
         try {
@@ -34,24 +33,5 @@ object ShortcutHelper {
         } catch (e: Exception) {
             Logger.error("Failed to register Pusaka shortcut", e)
         }
-        // Bagikan langsung: "Catatan Penagaya" ditawarkan di deretan atas menu bagikan (tidak tampil di peluncur)
-        try {
-            val share = ShortcutInfoCompat.Builder(context, "share_catatan")
-                .setShortLabel("Catatan Penagaya")
-                .setLongLabel("Catatan Penagaya")
-                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
-                .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain"))
-                .setCategories(setOf(SHARE_CATEGORY))
-                .setLongLived(true)
-                .setExcludedFromSurfaces(ShortcutInfoCompat.SURFACE_LAUNCHER)
-                .build()
-            ShortcutManagerCompat.pushDynamicShortcut(context, share)
-        } catch (e: Exception) {
-            Logger.error("Failed to register share shortcut", e)
-        }
     }
-
-    /** Gemini kadang membagikan tautan percakapan, bukan teks jawabannya. */
-    fun isGeminiShareLink(text: String): Boolean =
-        Regex("""^\s*https?://(share\.gemini\.google|gemini\.google\.com/share|g\.co/gemini/share)\S*\s*$""", RegexOption.IGNORE_CASE).matches(text)
 }
