@@ -172,6 +172,36 @@ class ScreenshotTest {
         }
     }
 
+    /** Buka pratinjau PDF lalu tutup: isian Bukti Dukung harus tetap ada. */
+    @Test
+    fun isianBuktiDukungTidakHilangSetelahPratinjau() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("update_checker_prefs", Context.MODE_PRIVATE).edit().putLong("last_check_ms", System.currentTimeMillis()).commit()
+        context.getSharedPreferences("penagaya_prefs", Context.MODE_PRIVATE).edit().putBoolean("notification_permission_asked", true).commit()
+        seedData(context)
+        RuntimeEnvironment.setQualifiers("in-rID-w360dp-h780dp-notnight-xxhdpi")
+        RuntimeEnvironment.setFontScale(1f)
+        val salah = mutableListOf<String>()
+        var selesai = false
+        capture(Device("BD", "", 1f), "kembali-dari-pratinjau", salah) {
+            bukaMenu()
+            klikMenu("Bukti Dukung")
+            composeRule.waitForIdle()
+            val materi = composeRule.onNodeWithContentDescription("Materi/tema")
+            materi.performScrollTo()
+            materi.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString("Keutamaan sedekah")) }
+            composeRule.onAllNodesWithText("Pratinjau PDF")[0].performClick()
+            composeRule.waitUntil(20_000) { composeRule.onAllNodesWithText("Preview PDF").fetchSemanticsNodes().isNotEmpty() }
+            composeRule.onNodeWithContentDescription("Tutup").performClick()
+            composeRule.waitForIdle()
+            check(composeRule.onAllNodesWithText("Preview PDF").fetchSemanticsNodes().isEmpty()) { "pratinjau belum tertutup" }
+            check(composeRule.onAllNodesWithText("Keutamaan sedekah").fetchSemanticsNodes().isNotEmpty()) { "isian hilang" }
+            check(composeRule.onAllNodesWithText("Pratinjau PDF").fetchSemanticsNodes().isNotEmpty()) { "formulir tertutup" }
+            selesai = true
+        }
+        if (salah.isNotEmpty() || !selesai) throw AssertionError(salah.joinToString("\n"))
+    }
+
     /** Beranda di banyak ukuran layar: tidak menindih, tidak menyentuh garis kubah, dan tidak terpotong. */
     @Test
     fun berandaPasDiSemuaUkuran() {

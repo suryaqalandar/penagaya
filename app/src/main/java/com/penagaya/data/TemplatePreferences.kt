@@ -21,7 +21,11 @@ data class BuktiDukungTemplate(
     val tanggal: String,
     val waktu: String,
     val materi: String,
-    val keterangan: String
+    val keterangan: String,
+    /** Jenis kegiatan dan judul manual; null pada template lama. */
+    val jenis: String? = null,
+    val judul: String? = null,
+    val subjudul: String? = null
 )
 
 object TemplatePreferences {

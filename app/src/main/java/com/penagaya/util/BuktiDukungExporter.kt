@@ -12,6 +12,12 @@ import com.itextpdf.layout.properties.TextAlignment
 import com.itextpdf.layout.properties.VerticalAlignment
 import com.itextpdf.io.image.ImageDataFactory
 import com.itextpdf.kernel.geom.PageSize
+import com.itextpdf.kernel.pdf.canvas.draw.SolidLine
+import com.itextpdf.layout.borders.Border
+import com.itextpdf.layout.borders.SolidBorder
+import com.itextpdf.layout.element.Div
+import com.itextpdf.layout.element.LineSeparator
+import com.itextpdf.layout.properties.HorizontalAlignment
 import java.io.OutputStream
 import java.io.IOException
 import com.itextpdf.io.font.constants.StandardFonts
@@ -20,10 +26,7 @@ import com.itextpdf.kernel.colors.DeviceGray
 import android.util.Log
 import android.net.Uri
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
-import kotlin.math.min
 
 object BuktiDukungExporter {
 
@@ -44,331 +47,136 @@ object BuktiDukungExporter {
             androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
         ) !in listOf(androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL, androidx.exifinterface.media.ExifInterface.ORIENTATION_UNDEFINED)
     }.getOrDefault(false)
-    
-    fun createBuktiDukungPdfToStream(
-        context: Context,
-        title: String,
-        subtitle: String,
-        nama: String,
-        nip: String,
-        jenjangJabatan: String,
-        pangkatGolongan: String,
-        kelompokBinaan: String,
-        alamat: String,
-        hariTanggal: String,
-        waktu: String,
-        materi: String,
-        keterangan: String,
-        kepalaKuaName: String,
-        kepalaKuaNip: String,
-        penyuluhName: String,
-        penyuluhNip: String,
-        lokasi: String,
-        tanggal: String,
-        imageUri: Uri?,
-        atasanSignatureFile: java.io.File? = null,
-        pegawaiSignatureFile: java.io.File? = null,
-        outputStream: OutputStream
+
+    /** Isian satu laporan Bukti Dukung. */
+    data class Data(
+        val judul: String, val subjudul: String,
+        val nama: String, val nip: String, val jabatan: String, val pangkat: String,
+        val sasaran: String, val alamat: String, val hariTanggal: String, val waktu: String,
+        val materi: String, val keterangan: String, val tanggal: String
+    )
+
+    /**
+     * Jabatan atasan di tanda tangan: mengikuti Profil. Bila kosong atau hanya "Kepala KUA" tanpa kecamatan,
+     * dilengkapi dengan lokasi penugasan.
+     */
+    internal fun jabatanAtasan(jabatan: String, lokasi: String): String {
+        val j = jabatan.trim().ifEmpty { "Kepala KUA" }
+        val umum = Regex("""(?i)^((?:pl[th]\.?\s*)?kepala\s+kua)(?:\s+kec(?:amatan|\.)?)?$""").find(j) ?: return j
+        return if (lokasi.isBlank()) umum.groupValues[1] else "${umum.groupValues[1]} Kec. ${lokasi.trim()}"
+    }
+
+    /** Buat PDF Bukti Dukung. Bila isinya sedikit melebihi satu halaman, huruf dan foto dirapatkan dulu agar pas. */
+    fun export(
+        context: Context, data: Data, profile: com.penagaya.data.database.entity.UserProfile?, imageUri: Uri?,
+        ttdAtasan: Boolean, ttdPegawai: Boolean, outputStream: OutputStream
     ) {
-        var writer: PdfWriter? = null
-        var pdf: PdfDocument? = null
-        var document: Document? = null
-        
         try {
-            Log.d("BuktiDukungExporter", "Starting Bukti Dukung PDF creation...")
-            
+            val foto = imageUri?.let { uri ->
+                runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                    .onFailure { Log.w("BuktiDukungExporter", "Foto gagal dibaca: ${it.message}") }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }?.let { compressImage(it) }
+            }
+            fun ttd(pakai: Boolean, nama: String) = if (pakai) java.io.File(context.filesDir, nama).takeIf { it.exists() }?.readBytes() else null
+            val atasan = ttd(ttdAtasan, "signature_atasan.png")
+            val pegawai = ttd(ttdPegawai, "signature_pegawai.png")
+            var hasil: ByteArray? = null
+            for (skala in listOf(1f, 0.94f, 0.88f)) {
+                val (bytes, halaman) = render(data, profile, foto, atasan, pegawai, skala)
+                if (hasil == null || halaman == 1) hasil = bytes
+                if (halaman == 1) break
+            }
+            outputStream.write(hasil!!)
             outputStream.flush()
-            
-            writer = PdfWriter(outputStream)
-            writer.setCloseStream(false)
-            writer.setCompressionLevel(9)
-            
-            pdf = PdfDocument(writer)
-            document = Document(pdf, PageSize.A4)
-            document.setMargins(30f, 30f, 30f, 30f)
-
-            val boldFont = PdfFontFactory.createFont(StandardFonts.HELVETICA_BOLD)
-            val normalFont = PdfFontFactory.createFont(StandardFonts.HELVETICA)
-            
-            // Header
-            val headerTitle = Paragraph(title)
-                .setFont(boldFont)
-                .setFontSize(11f)
-                .setTextAlignment(TextAlignment.CENTER)
-            document.add(headerTitle)
-
-            if (subtitle.isNotEmpty()) {
-                val headerSubtitle = Paragraph(subtitle)
-                    .setFont(normalFont) // or bold if preferred, usually subtitle is normal or bold
-                    .setFont(boldFont)
-                    .setFontSize(10f)
-                    .setTextAlignment(TextAlignment.CENTER)
-                document.add(headerSubtitle)
-            }
-            
-            document.add(Paragraph("").setMarginBottom(8f)) // Spacer
-            
-            // Main content table: 2 columns (50% each)
-            val mainTable = Table(UnitValue.createPercentArray(floatArrayOf(50f, 50f))).useAllAvailableWidth()
-            mainTable.setMarginBottom(10f)
-            
-            // Left column: Form fields
-            val leftCell = Cell()
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
-                .setPaddingRight(8f)
-                .setVerticalAlignment(VerticalAlignment.TOP)
-            
-            val titleLeft = Paragraph("PELAKSANAAN KEGIATAN")
-                .setFont(boldFont)
-                .setFontSize(10f)
-                .setMarginBottom(8f)
-            leftCell.add(titleLeft)
-            
-            // Form fields table
-            val formTable = Table(UnitValue.createPercentArray(floatArrayOf(35f, 65f))).useAllAvailableWidth()
-            
-            // Helper function to add form field
-            fun addFormField(label: String, value: String) {
-                val labelCell = Cell()
-                    .add(Paragraph(label).setFont(boldFont).setFontSize(9f))
-                    .setVerticalAlignment(VerticalAlignment.TOP)
-                    .setPaddingBottom(4f)
-                val valueCell = Cell()
-                    .add(Paragraph("$value").setFont(normalFont).setFontSize(9f))
-                    .setVerticalAlignment(VerticalAlignment.TOP)
-                    .setPaddingBottom(4f)
-                formTable.addCell(labelCell)
-                formTable.addCell(valueCell)
-            }
-            
-            addFormField("Nama", nama)
-            addFormField("NIP", nip)
-            addFormField("Jabatan", jenjangJabatan)
-            addFormField("Pangkat/Golongan", pangkatGolongan)
-            addFormField("Sasaran/Binaan", kelompokBinaan)
-            addFormField("Alamat", alamat)
-            addFormField("Hari/Tanggal", hariTanggal)
-            addFormField("Waktu", waktu)
-            addFormField("Materi/Tema", materi)
-            addFormField("Keterangan", keterangan)
-            
-            leftCell.add(formTable)
-            
-            mainTable.addCell(leftCell)
-            
-            // Right column: Photo placeholder
-            val rightCell = Cell()
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
-                .setPaddingLeft(8f)
-                .setVerticalAlignment(VerticalAlignment.TOP)
-            
-            val photoTitle = Paragraph("DOKUMENTASI KEGIATAN")
-                .setFont(boldFont)
-                .setFontSize(10f)
-                .setTextAlignment(TextAlignment.CENTER)
-                .setMarginBottom(8f)
-            rightCell.add(photoTitle)
-            
-            // Try to add image if provided
-            if (imageUri != null) {
-                try {
-                    val inputStream = context.contentResolver.openInputStream(imageUri)
-                    if (inputStream != null) {
-                        try {
-                            val imageBytes = inputStream.readBytes()
-                            inputStream.close()
-                            
-                            if (imageBytes.isNotEmpty()) {
-                                // Compress image to reduce PDF size
-                                val compressedBytes = compressImage(imageBytes)
-                                
-                                val pdfImageData = ImageDataFactory.create(compressedBytes)
-                                val pdfImage = Image(pdfImageData)
-                                val maxWidth = PageSize.A4.width / 2 - 60f
-                                val maxHeight = 280f // Kurangi max height agar foto memanjang tetap muat 1 halaman
-                                pdfImage.scaleToFit(maxWidth, maxHeight)
-                                pdfImage.setHorizontalAlignment(com.itextpdf.layout.properties.HorizontalAlignment.CENTER)
-                                rightCell.add(pdfImage)
-                            } else {
-                                throw Exception("Image bytes empty")
-                            }
-                        } catch (e: Exception) {
-                            inputStream.close()
-                            throw e
-                        }
-                    } else {
-                        throw Exception("Could not open input stream")
-                    }
-                } catch (e: Exception) {
-                    Log.w("BuktiDukungExporter", "Failed to load image: ${e.message}", e)
-                    // Placeholder box if image cannot be loaded
-                    val placeholder = Paragraph("[Foto Kegiatan]")
-                        .setFont(normalFont)
-                        .setFontSize(9f)
-                        .setTextAlignment(TextAlignment.CENTER)
-                        .setPadding(60f)
-                        .setBorder(com.itextpdf.layout.borders.SolidBorder(DeviceGray(0.5f), 1f))
-                    rightCell.add(placeholder)
-                }
-            } else {
-                // Placeholder box if no image
-                val placeholder = Paragraph("[Foto Kegiatan]")
-                    .setFont(normalFont)
-                    .setFontSize(9f)
-                    .setTextAlignment(TextAlignment.CENTER)
-                    .setPadding(60f)
-                    .setBorder(com.itextpdf.layout.borders.SolidBorder(DeviceGray(0.5f), 1f))
-                rightCell.add(placeholder)
-            }
-            
-            mainTable.addCell(rightCell)
-            
-            document.add(mainTable)
-            
-            // Add spacing before signature section
-            document.add(Paragraph("").setMarginTop(20f))
-            
-            // Signature section - aligned horizontally in a 2-column table
-            val signatureTable = Table(UnitValue.createPercentArray(floatArrayOf(50f, 50f))).useAllAvailableWidth()
-            signatureTable.setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
-            signatureTable.setKeepTogether(true)
-            
-            // Left signature cell (Kepala KUA)
-            val leftSignatureCell = Cell()
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
-                .setPaddingRight(8f)
-                .setVerticalAlignment(VerticalAlignment.TOP)
-            
-            val signatureLeft = Paragraph("Mengetahui Atasan Langsung,")
-                .setFont(normalFont)
-                .setFontSize(9f)
-                .setTextAlignment(TextAlignment.CENTER)
-            leftSignatureCell.add(signatureLeft)
-            
-            val kepalaKuaTitle = Paragraph("Kepala KUA Kec. ${lokasi}")
-                .setFont(normalFont)
-                .setFontSize(9f)
-                .setTextAlignment(TextAlignment.CENTER)
-            leftSignatureCell.add(kepalaKuaTitle)
-            
-            if (atasanSignatureFile != null && atasanSignatureFile.exists()) {
-                try {
-                    val bytes = atasanSignatureFile.readBytes()
-                    val imageData = com.itextpdf.io.image.ImageDataFactory.create(bytes)
-                    val img = com.itextpdf.layout.element.Image(imageData)
-                    img.scaleToFit(160f, 120f)
-                    img.setMarginTop(2f)
-                    img.setMarginBottom(2f)
-                    val imgPara = Paragraph().add(img).setTextAlignment(TextAlignment.CENTER)
-                    leftSignatureCell.add(imgPara)
-                } catch (e: Exception) {
-                    val kepalaKuaSpace = Paragraph("").setMarginTop(50f)
-                    leftSignatureCell.add(kepalaKuaSpace)
-                }
-            } else {
-                val kepalaKuaSpace = Paragraph("").setMarginTop(50f)
-                leftSignatureCell.add(kepalaKuaSpace)
-            }
-            
-            val kepalaKuaNamePara = Paragraph(kepalaKuaName)
-                .setFont(boldFont)
-                .setFontSize(9f)
-                .setTextAlignment(TextAlignment.CENTER)
-            leftSignatureCell.add(kepalaKuaNamePara)
-            
-            val kepalaKuaNipPara = Paragraph("NIP. $kepalaKuaNip")
-                .setFont(normalFont)
-                .setFontSize(9f)
-                .setTextAlignment(TextAlignment.CENTER)
-            leftSignatureCell.add(kepalaKuaNipPara)
-            
-            // Right signature cell (Penyuluh)
-            val rightSignatureCell = Cell()
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
-                .setPaddingLeft(8f)
-                .setVerticalAlignment(VerticalAlignment.TOP)
-            
-            val penyuluhSignature = Paragraph("$lokasi, $tanggal")
-                .setFont(normalFont)
-                .setFontSize(9f)
-                .setTextAlignment(TextAlignment.CENTER)
-            rightSignatureCell.add(penyuluhSignature)
-            
-            val penyuluhTitle = Paragraph("Penyuluh Agama Islam")
-                .setFont(normalFont)
-                .setFontSize(9f)
-                .setTextAlignment(TextAlignment.CENTER)
-            rightSignatureCell.add(penyuluhTitle)
-            
-            if (pegawaiSignatureFile != null && pegawaiSignatureFile.exists()) {
-                try {
-                    val bytes = pegawaiSignatureFile.readBytes()
-                    val imageData = com.itextpdf.io.image.ImageDataFactory.create(bytes)
-                    val img = com.itextpdf.layout.element.Image(imageData)
-                    img.scaleToFit(160f, 120f)
-                    img.setMarginTop(2f)
-                    img.setMarginBottom(2f)
-                    val imgPara = Paragraph().add(img).setTextAlignment(TextAlignment.CENTER)
-                    rightSignatureCell.add(imgPara)
-                } catch (e: Exception) {
-                    val penyuluhSpace = Paragraph("").setMarginTop(50f)
-                    rightSignatureCell.add(penyuluhSpace)
-                }
-            } else {
-                val penyuluhSpace = Paragraph("").setMarginTop(50f)
-                rightSignatureCell.add(penyuluhSpace)
-            }
-            
-            val penyuluhNamePara = Paragraph(penyuluhName)
-                .setFont(boldFont)
-                .setFontSize(9f)
-                .setTextAlignment(TextAlignment.CENTER)
-            rightSignatureCell.add(penyuluhNamePara)
-            
-            val penyuluhNipPara = Paragraph("NIP. $penyuluhNip")
-                .setFont(normalFont)
-                .setFontSize(9f)
-                .setTextAlignment(TextAlignment.CENTER)
-            rightSignatureCell.add(penyuluhNipPara)
-            
-            signatureTable.addCell(leftSignatureCell)
-            signatureTable.addCell(rightSignatureCell)
-            
-            document.add(signatureTable)
-            
-            Log.d("BuktiDukungExporter", "Bukti Dukung PDF content added successfully")
-            
-            // Close document first - this finalizes the PDF structure
-            // Document.close() automatically closes pdf, which closes writer
-            document.close()
-            
-            // Ensure all data is written to stream
-            outputStream.flush()
-            
-            Log.d("BuktiDukungExporter", "Bukti Dukung PDF export completed successfully")
-            
         } catch (e: Exception) {
             Log.e("BuktiDukungExporter", "Error creating Bukti Dukung PDF: ${e.message}", e)
-            e.printStackTrace()
-            
-            // Clean up resources in case of error
-            try {
-                document?.close()
-            } catch (docCloseException: Exception) {
-                Log.e("BuktiDukungExporter", "Error closing document: ${docCloseException.message}", docCloseException)
-            }
-            try {
-                pdf?.close()
-            } catch (pdfCloseException: Exception) {
-                Log.e("BuktiDukungExporter", "Error closing PDF: ${pdfCloseException.message}", pdfCloseException)
-            }
-            try {
-                writer?.close()
-            } catch (writerCloseException: Exception) {
-                Log.e("BuktiDukungExporter", "Error closing writer: ${writerCloseException.message}", writerCloseException)
-            }
-            
             throw IOException("Gagal ekspor Bukti Dukung PDF: ${e.message}", e)
         }
     }
+
+    private fun render(
+        data: Data, profile: com.penagaya.data.database.entity.UserProfile?, foto: ByteArray?,
+        ttdAtasan: ByteArray?, ttdPegawai: ByteArray?, skala: Float
+    ): Pair<ByteArray, Int> {
+        val out = ByteArrayOutputStream()
+        val pdf = PdfDocument(PdfWriter(out).apply { setCompressionLevel(9) })
+        val document = Document(pdf, PageSize.A4)
+        document.setMargins(32f, 32f, 32f, 32f)
+        val bold = PdfFontFactory.createFont(StandardFonts.HELVETICA_BOLD)
+        val normal = PdfFontFactory.createFont(StandardFonts.HELVETICA)
+        val garis = SolidBorder(DeviceGray(0.72f), 0.6f)
+        fun teks(isi: String, ukuran: Float = 9f, tebal: Boolean = false, rata: TextAlignment = TextAlignment.LEFT) =
+            Paragraph(isi).setFont(if (tebal) bold else normal).setFontSize(ukuran * skala).setTextAlignment(rata)
+                .setMargin(0f).setMultipliedLeading(1.25f)
+
+        document.add(teks(data.judul, 11f, tebal = true, rata = TextAlignment.CENTER))
+        if (data.subjudul.isNotEmpty()) document.add(teks(data.subjudul, 10f, tebal = true, rata = TextAlignment.CENTER).setMarginTop(3f))
+        document.add(LineSeparator(SolidLine(1f)).setMarginTop(10f).setMarginBottom(12f))
+
+        // Kiri: data kegiatan. Kanan: foto.
+        val utama = Table(UnitValue.createPercentArray(floatArrayOf(54f, 46f))).useAllAvailableWidth()
+        val kiri = Cell().setBorder(Border.NO_BORDER).setPadding(0f).setPaddingRight(8f)
+        kiri.add(teks("PELAKSANAAN KEGIATAN", 9.5f, tebal = true).setMarginBottom(6f))
+        val tabel = Table(UnitValue.createPercentArray(floatArrayOf(36f, 64f))).useAllAvailableWidth().setFixedLayout()
+        fun baris(label: String, isi: String) {
+            tabel.addCell(Cell().add(teks(label, tebal = true)).setBorder(garis).setPadding(5f * skala).setPaddingLeft(7f).setPaddingRight(3f).setBackgroundColor(DeviceGray(0.955f)))
+            tabel.addCell(Cell().add(teks(isi)).setBorder(garis).setPadding(5f * skala).setPaddingLeft(7f).setPaddingRight(6f))
+        }
+        baris("Nama", data.nama)
+        baris("NIP", data.nip)
+        baris("Jabatan", data.jabatan)
+        baris("Pangkat/Golongan", data.pangkat)
+        baris("Sasaran/Binaan", data.sasaran)
+        baris("Alamat", data.alamat)
+        baris("Hari/Tanggal", data.hariTanggal)
+        baris("Waktu", data.waktu)
+        baris("Materi/Tema", data.materi)
+        baris("Keterangan", data.keterangan)
+        kiri.add(tabel)
+        utama.addCell(kiri)
+
+        val kanan = Cell().setBorder(Border.NO_BORDER).setPadding(0f).setPaddingLeft(8f)
+        kanan.add(teks("DOKUMENTASI KEGIATAN", 9.5f, tebal = true, rata = TextAlignment.CENTER).setMarginBottom(6f))
+        val gambar = foto?.let { b -> runCatching { Image(ImageDataFactory.create(b)) }.getOrNull() }
+        if (gambar != null) {
+            val lebar = (PageSize.A4.width - 64f) * 0.46f - 10f
+            gambar.scaleToFit(lebar, 300f * skala)
+            gambar.setHorizontalAlignment(HorizontalAlignment.CENTER)
+            gambar.setBorder(garis)
+            kanan.add(gambar)
+        } else {
+            kanan.add(teks("[Foto Kegiatan]", rata = TextAlignment.CENTER).setPadding(60f).setBorder(garis))
+        }
+        utama.addCell(kanan)
+        document.add(utama)
+
+        // Tanda tangan: ruangnya sama tinggi kiri dan kanan, jadi kedua nama selalu sejajar
+        val lokasi = profile?.lokasi.orEmpty().trim()
+        fun kolom(baris1: String, baris2: String, ttd: ByteArray?, nama: String, nip: String) = Cell().setBorder(Border.NO_BORDER).apply {
+            add(teks(baris1, rata = TextAlignment.CENTER))
+            add(teks(baris2, rata = TextAlignment.CENTER))
+            val ruang = Div().setHeight(RUANG_TTD * skala).setVerticalAlignment(VerticalAlignment.MIDDLE)
+            ttd?.let { b -> runCatching { Image(ImageDataFactory.create(b)) }.getOrNull() }?.let { img ->
+                img.scaleToFit(140f, (RUANG_TTD - 6f) * skala)
+                img.setHorizontalAlignment(HorizontalAlignment.CENTER)
+                ruang.add(img)
+            }
+            add(ruang)
+            add(teks(nama, tebal = true, rata = TextAlignment.CENTER))
+            add(teks("NIP. $nip", rata = TextAlignment.CENTER))
+        }
+        val tandaTangan = Table(UnitValue.createPercentArray(floatArrayOf(50f, 50f))).useAllAvailableWidth()
+            .setMarginTop(26f * skala).setKeepTogether(true)
+        tandaTangan.addCell(kolom("Mengetahui Atasan Langsung,", jabatanAtasan(profile?.pejabatKuaJabatan.orEmpty(), lokasi), ttdAtasan,
+            profile?.pejabatKuaName.orEmpty(), profile?.pejabatKuaNip.orEmpty()))
+        tandaTangan.addCell(kolom(listOf(lokasi, data.tanggal).filter { it.isNotBlank() }.joinToString(", "), "Penyuluh Agama Islam", ttdPegawai,
+            profile?.penyuluhName.orEmpty().ifBlank { data.nama }, profile?.penyuluhNip.orEmpty().ifBlank { data.nip }))
+        document.add(tandaTangan)
+
+        val halaman = pdf.numberOfPages
+        document.close()
+        return out.toByteArray() to halaman
+    }
+
+    private const val RUANG_TTD = 62f
 }
