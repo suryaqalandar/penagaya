@@ -3048,7 +3048,7 @@ fun MainScreen(
                                                 value = pejabatKuaJabatan,
                                                 onValueChange = { pejabatKuaJabatan = it },
                                                 label = { Text("Jabatan Atasan", fontWeight = FontWeight.Medium) },
-                                                placeholder = { Text("misal: Kepala KUA Kec. Trenggalek", color = Color.Gray.copy(alpha = 0.6f)) },
+                                                placeholder = { Text("misal: Kepala KUA Trenggalek", color = Color.Gray.copy(alpha = 0.6f)) },
                                                 leadingIcon = { Icon(Icons.Default.BusinessCenter, contentDescription = null, modifier = Modifier.size(20.dp)) },
                                                 historyFlow = FormHistoryPreferences.getPejabatKuaJabatanHistory(context),
                                                 onSaveHistory = { FormHistoryPreferences.savePejabatKuaJabatan(context, it) },

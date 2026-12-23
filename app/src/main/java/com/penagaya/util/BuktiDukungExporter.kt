@@ -57,14 +57,18 @@ object BuktiDukungExporter {
     )
 
     /**
-     * Jabatan atasan di tanda tangan: mengikuti Profil. Bila kosong atau hanya "Kepala KUA" tanpa kecamatan,
-     * dilengkapi dengan lokasi penugasan.
+     * Jabatan atasan di tanda tangan: persis seperti di Profil. Bila kosong atau hanya "Kepala KUA" tanpa nama tempat,
+     * dilengkapi lokasi penugasan. Sebutan resminya "KUA [lokasi]", tanpa "Kec."/"Kecamatan".
      */
     internal fun jabatanAtasan(jabatan: String, lokasi: String): String {
         val j = jabatan.trim().ifEmpty { "Kepala KUA" }
-        val umum = Regex("""(?i)^((?:pl[th]\.?\s*)?kepala\s+kua)(?:\s+kec(?:amatan|\.)?)?$""").find(j) ?: return j
-        return if (lokasi.isBlank()) umum.groupValues[1] else "${umum.groupValues[1]} Kec. ${lokasi.trim()}"
+        if (!Regex("""(?i)^(?:pl[th]\.?\s*)?kepala\s+kua$""").matches(j)) return j
+        val tempat = lokasi.trim().replace(Regex("""(?i)^kec(?:amatan\b|\.)\s*"""), "")
+        return if (tempat.isEmpty()) j else "$j $tempat"
     }
+
+    /** Jabatan pegawai di tanda tangan mengikuti Profil (penyuluh, guru, dan lainnya); bila kosong, dari formulir. */
+    internal fun jabatanPegawai(profil: String, formulir: String): String = profil.trim().ifEmpty { formulir.trim() }
 
     /** Buat PDF Bukti Dukung. Bila isinya sedikit melebihi satu halaman, huruf dan foto dirapatkan dulu agar pas. */
     fun export(
@@ -169,7 +173,7 @@ object BuktiDukungExporter {
             .setMarginTop(26f * skala).setKeepTogether(true)
         tandaTangan.addCell(kolom("Mengetahui Atasan Langsung,", jabatanAtasan(profile?.pejabatKuaJabatan.orEmpty(), lokasi), ttdAtasan,
             profile?.pejabatKuaName.orEmpty(), profile?.pejabatKuaNip.orEmpty()))
-        tandaTangan.addCell(kolom(listOf(lokasi, data.tanggal).filter { it.isNotBlank() }.joinToString(", "), "Penyuluh Agama Islam", ttdPegawai,
+        tandaTangan.addCell(kolom(listOf(lokasi, data.tanggal).filter { it.isNotBlank() }.joinToString(", "), jabatanPegawai(profile?.jabatanPegawai.orEmpty(), data.jabatan), ttdPegawai,
             profile?.penyuluhName.orEmpty().ifBlank { data.nama }, profile?.penyuluhNip.orEmpty().ifBlank { data.nip }))
         document.add(tandaTangan)
 

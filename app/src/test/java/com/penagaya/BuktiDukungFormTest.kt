@@ -48,7 +48,7 @@ class BuktiDukungFormTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val profil = UserProfile(
         name = "Ahmad Fauzi, S.Ag.", nip = "198501012010011001", position = "Penyuluh Agama Islam Ahli Pertama", rank = "Penata Muda", group = "III/a",
-        pejabatKuaName = "Drs. H. Mahmud Yusuf, M.Ag.", pejabatKuaNip = "197001011995031001", lokasi = "Trenggalek"
+        pejabatKuaName = "Drs. H. Mahmud Yusuf, M.Ag.", pejabatKuaNip = "197001011995031001", lokasi = "Trenggalek", jabatanPegawai = "Penyuluh Agama Islam"
     )
 
     private fun foto(w: Int = 1600, h: Int = 1200): Uri {
@@ -82,7 +82,7 @@ class BuktiDukungFormTest {
         ttd("signature_atasan.png"); ttd("signature_pegawai.png")
         val (hal, teks) = pdf("pdf_1_biasa", isi(IsianBuktiDukung()).apply { foto = foto() })
         assertEquals(1, hal)
-        for (t in listOf("Kepala KUA Kec. Trenggalek", "Penyuluh Agama Islam", "Pangkat/Golongan", "Sasaran/Binaan", "Desember 2026"))
+        for (t in listOf("Kepala KUA Trenggalek", "Penyuluh Agama Islam", "Pangkat/Golongan", "Sasaran/Binaan", "Desember 2026"))
             assertTrue("$t tidak ada:\n${teks[0]}", teks[0].contains(t))
         // Nama Lengkap Pegawai di Profil kosong: nama dan NIP dari formulir dipakai, jadi tertulis di tabel dan di tanda tangan
         assertEquals(2, Regex("Ahmad Fauzi").findAll(teks[0]).count())
@@ -100,12 +100,20 @@ class BuktiDukungFormTest {
 
     @Test fun jabatanAtasanMengikutiProfil() {
         fun j(a: String, l: String = "Trenggalek") = BuktiDukungExporter.jabatanAtasan(a, l)
-        assertEquals("Kepala KUA Kec. Trenggalek", j(""))
-        assertEquals("Kepala KUA Kec. Trenggalek", j("Kepala KUA"))
-        assertEquals("Plt. Kepala KUA Kec. Trenggalek", j("Plt. Kepala KUA"))
-        assertEquals("Plt. Kepala KUA Kecamatan Trenggalek", j("Plt. Kepala KUA Kecamatan Trenggalek"))
+        assertEquals("Kepala KUA Trenggalek", j(""))
+        assertEquals("Kepala KUA Trenggalek", j("Kepala KUA"))
+        assertEquals("Plt. Kepala KUA Trenggalek", j("Plt. Kepala KUA"))
+        assertEquals("Plt. Kepala KUA Pogalan", j("Plt. Kepala KUA Pogalan"))
         assertEquals("Kepala Seksi Bimas Islam", j("Kepala Seksi Bimas Islam"))
         assertEquals("Kepala KUA", j("", ""))
+        assertEquals("Kepala KUA Trenggalek", j("", "Kecamatan Trenggalek"))
+    }
+
+    @Test fun jabatanPegawaiMengikutiProfil() {
+        val guru = profil.copy(position = "Guru Ahli Muda", jabatanPegawai = "Guru Pendidikan Agama Islam")
+        val (_, teks) = pdf("pdf_6_guru", IsianBuktiDukung().apply { isiDariProfil(guru) }, guru, ttd = false)
+        assertTrue(teks[0].contains("Guru Pendidikan Agama Islam")); assertTrue(!teks[0].contains("Penyuluh Agama Islam"))
+        assertEquals("Guru Ahli Muda", BuktiDukungExporter.jabatanPegawai("", "Guru Ahli Muda"))
     }
 
     @Test fun templateMenyimpanJenisDanYangLamaTetapTerbaca() {
