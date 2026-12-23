@@ -11,6 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
@@ -142,6 +146,32 @@ class BuktiDukungFormTest {
             rule.onNodeWithText("Rutin Lama").performClick(); rule.waitForIdle()
             assertEquals("Majelis Lama", isian.sasaran)
             assertTrue(rule.onAllNodesWithText("Majelis Lama").fetchSemanticsNodes().isNotEmpty())
+        }
+    }
+
+    @Test fun semuaJenisKegiatanBisaDipilih() {
+        for ((q, nama) in listOf("in-rID-w360dp-h800dp-port-notnight-xxhdpi" to "tegak", "in-rID-w780dp-h360dp-land-notnight-xxhdpi" to "lanskap")) {
+            RuntimeEnvironment.setQualifiers(q)
+            ActivityScenario.launch(ComponentActivity::class.java).use { sc ->
+                val isian = IsianBuktiDukung()
+                sc.onActivity { a -> a.setContent { PenagayaTheme(darkTheme = false) { BuktiDukungForm(isian, profil, false, true, false, true, false, {}, {}, {}, {}, {}, {}) } } }
+                for (j in JenisBukti.entries.drop(1) + JenisBukti.UMUM) {
+                    rule.onNodeWithText("Jenis kegiatan").performScrollTo().performClick(); rule.waitForIdle()
+                    val pilihan = rule.onNode(hasText(j.nama) and hasAnyAncestor(isPopup()))
+                    if (j == JenisBukti.KHUSUS) {
+                        for (k in JenisBukti.entries) rule.onNode(hasText(k.nama) and hasAnyAncestor(isPopup())).assertExists()
+                        rule.onNode(isPopup()).fetchSemanticsNode().root.let { r ->
+                            val v = (r as androidx.compose.ui.platform.ViewRootForTest).view.rootView
+                            val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+                            File(out, "menu_jenis_$nama.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        }
+                    }
+                    pilihan.performScrollTo().performClick(); rule.waitForIdle()
+                    assertEquals(j, isian.jenis)
+                    rule.onAllNodes(isPopup()).assertCountEquals(0)
+                    if (j == JenisBukti.MANUAL) assertTrue(rule.onAllNodesWithText("Judul laporan").fetchSemanticsNodes().isNotEmpty())
+                }
+            }
         }
     }
 

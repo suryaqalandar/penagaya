@@ -362,17 +362,18 @@ private fun KolomTekan(w: WarnaForm, ikon: ImageVector, label: String, nilai: St
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PilihJenis(w: WarnaForm, jenis: JenisBukti, onPilih: (JenisBukti) -> Unit) {
     var buka by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = buka, onExpandedChange = { buka = it }) {
-        @Suppress("DEPRECATION")
+    // Menu biasa, bukan ExposedDropdownMenuBox: kotak itu menangani ketukan sendiri, sehingga bersama ketukan kolom
+    // menunya terbuka lalu langsung tertutup
+    BoxWithConstraints {
+        val lebar = maxWidth
         KolomTekan(
-            w, jenis.ikon, "Jenis kegiatan", jenis.nama, Modifier.menuAnchor(), warnaIkon = jenis.warna,
+            w, jenis.ikon, "Jenis kegiatan", jenis.nama, warnaIkon = jenis.warna,
             akhir = { Icon(Icons.Default.KeyboardArrowDown, null, tint = w.redup, modifier = Modifier.size(22.dp).rotate(if (buka) 180f else 0f)) }
-        ) { buka = !buka }
-        ExposedDropdownMenu(expanded = buka, onDismissRequest = { buka = false }, shape = RoundedCornerShape(16.dp), containerColor = w.kartu, border = BorderStroke(1.dp, w.garis)) {
+        ) { buka = true }
+        DropdownMenu(expanded = buka, onDismissRequest = { buka = false }, modifier = Modifier.width(lebar), offset = androidx.compose.ui.unit.DpOffset(0.dp, 4.dp), shape = RoundedCornerShape(16.dp), containerColor = w.kartu, border = BorderStroke(1.dp, w.garis)) {
             JenisBukti.entries.forEach { j ->
                 DropdownMenuItem(
                     text = { Text(j.nama, fontSize = 14.sp, color = if (j == jenis) w.aksen else w.teks) },
