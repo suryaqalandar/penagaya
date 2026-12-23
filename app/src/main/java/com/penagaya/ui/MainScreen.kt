@@ -7979,39 +7979,28 @@ fun NoteFullScreenInterface(
     // Pilih aplikasi AI yang terpasang; pilihan disimpan dan dipakai terus sampai diganti
     if (showAiAppPicker) {
         val apps = remember { com.penagaya.util.AiApps.all(context) }
+        val choose: (com.penagaya.util.AiApps.Ai) -> Unit = { ai ->
+            com.penagaya.util.AiApps.save(context, ai.id)
+            aiAppPackage = ai.id
+            showAiAppPicker = false
+            pendingAiAsk?.let { (input, mode) ->
+                awaitingAiResult = true
+                com.penagaya.util.AiHelper.askAiNote(context, input, mode, ai)
+            }
+            pendingAiAsk = null
+        }
+        val muted = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
         AlertDialog(
             onDismissRequest = { showAiAppPicker = false; pendingAiAsk = null },
-            title = { Text("Pilih aplikasi AI", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Prompt akan dikirim ke aplikasi ini sampai Anda menggantinya. Yang belum terpasang dibuka di web.",
-                        fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-                        color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569))
-                    Spacer(Modifier.height(8.dp))
-                    apps.forEach { choice ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                                com.penagaya.util.AiApps.save(context, choice.ai.id)
-                                aiAppPackage = choice.ai.id
-                                showAiAppPicker = false
-                                pendingAiAsk?.let { (input, mode) ->
-                                    awaitingAiResult = true
-                                    com.penagaya.util.AiHelper.askAiNote(context, input, mode, choice.ai)
-                                }
-                                pendingAiAsk = null
-                            }.padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AiAppIcon(choice.ai, 32.dp, isDarkTheme)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(choice.ai.label, fontSize = 15.sp)
-                                if (!choice.installed) Text("Dibuka di web", fontSize = 11.sp, color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B))
-                            }
-                            if (choice.ai.id == aiAppPackage) Icon(Icons.Default.Check, contentDescription = "Dipakai", tint = Color(0xFF4285F4), modifier = Modifier.size(18.dp))
-                        }
-                    }
+            title = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Pilih aplikasi AI", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Prompt dikirim ke aplikasi ini sampai Anda menggantinya.", fontSize = 13.sp, color = muted, textAlign = TextAlign.Center)
                 }
+            },
+            text = {
+                AiAppGrid(apps, aiAppPackage, isDarkTheme, Modifier.verticalScroll(rememberScrollState())) { choose(it) }
             },
             confirmButton = { TextButton(onClick = { showAiAppPicker = false; pendingAiAsk = null }) { Text("Batal") } }
         )
@@ -11475,5 +11464,49 @@ fun AiAppIcon(ai: com.penagaya.util.AiApps.Ai?, size: androidx.compose.ui.unit.D
             Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
             contentAlignment = Alignment.Center
         ) { Text(ai.label.take(1), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (isDarkTheme) Color.White else Color(0xFF334155)) }
+    }
+}
+
+/** Kisi pilihan aplikasi AI, dikelompokkan: yang terpasang di HP, lalu yang dibuka lewat web. */
+@Composable
+fun AiAppGrid(
+    apps: List<com.penagaya.util.AiApps.Choice>, selectedId: String?, isDarkTheme: Boolean,
+    modifier: Modifier = Modifier, onChoose: (com.penagaya.util.AiApps.Ai) -> Unit
+) {
+    val muted = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val accent = Color(0xFF4285F4)
+    Column(modifier) {
+        listOf("TERPASANG DI HP" to apps.filter { it.installed }, "LEWAT WEB" to apps.filter { !it.installed }).forEach { (header, group) ->
+            if (group.isEmpty()) return@forEach
+            Text(header, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = muted,
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp))
+            group.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { choice ->
+                        val selected = choice.ai.id == selectedId
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) accent.copy(alpha = if (isDarkTheme) 0.25f else 0.10f)
+                                else (if (isDarkTheme) Color(0xFF1E293B) else Color.White),
+                            border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) accent else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onChoose(choice.ai) }
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    AiAppIcon(choice.ai, 36.dp, isDarkTheme)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(choice.ai.label, fontSize = 12.5.sp, maxLines = 1,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) accent else (if (isDarkTheme) Color.White else Color(0xFF1E293B)))
+                                }
+                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Dipakai", tint = accent,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp))
+                            }
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
     }
 }

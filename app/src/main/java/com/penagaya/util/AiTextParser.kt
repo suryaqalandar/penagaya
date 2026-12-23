@@ -45,6 +45,34 @@ object AiTextParser {
         return t.length in 8..300 && epilogue.any { it.matches(t) }
     }
 
+    private val citeHeader = Regex("""^\s*\**\s*(kutipan|sumber|sumber web|referensi web|rujukan web|sources|citations|references)\s*\**\s*:?\s*\**\s*$""", RegexOption.IGNORE_CASE)
+    private val citeItem = Regex("""^\s*(\[\d{1,3}]|\d{1,3}\.)\s*\S.*|^\s*(https?://|www\.)\S+\s*$""")
+    private val url = Regex("""https?://\S+""")
+    /** Tanda kutipan web di dalam kalimat, mis. "(QS. Al-Baqarah: 183)[1]" atau "kalimat.[1][2]". "Al-Hadid [57]" tetap. */
+    private val inlineCite = Regex("""(?<=[^\s\[])(\[\d{1,3}])+""")
+
+    /**
+     * Buang daftar kutipan web di akhir teks: blok yang diawali judul "Kutipan:"/"Sumber:" lalu berisi butir
+     * [1], [2], … atau tautan; atau, tanpa judul, beberapa butir [n] berisi tautan di baris-baris terakhir.
+     */
+    internal fun dropCitations(lines: MutableList<String>) {
+        fun citationLike(l: String) = l.isBlank() || citeItem.matches(l) || url.containsMatchIn(l)
+        val header = lines.indexOfLast { citeHeader.matches(it) }
+        if (header >= 0 && lines.drop(header + 1).all { citationLike(it) || !it.trim().endsWith(".") && it.length < 160 } &&
+            lines.drop(header + 1).any { url.containsMatchIn(it) || it.trim().startsWith("[") }) {
+            while (lines.size > header) lines.removeAt(lines.lastIndex)
+        } else {
+            // Tanpa judul: butir [n] dan tautan berurutan di akhir (minimal dua butir, ada tautannya)
+            var i = lines.size
+            while (i > 0 && (lines[i - 1].isBlank() || lines[i - 1].trim().startsWith("[") && Regex("""^\s*\[\d{1,3}]""").containsMatchIn(lines[i - 1]) || url.matches(lines[i - 1].trim()))) i--
+            val block = lines.subList(i, lines.size)
+            if (block.count { Regex("""^\s*\[\d{1,3}]""").containsMatchIn(it) } >= 2 && block.any { url.containsMatchIn(it) }) {
+                while (lines.size > i) lines.removeAt(lines.lastIndex)
+            }
+        }
+        for (k in lines.indices) if (inlineCite.containsMatchIn(lines[k])) lines[k] = lines[k].replace(inlineCite, "")
+    }
+
     /** True bila teks layak dianggap hasil AI (cukup panjang, lebih dari satu baris). */
     fun looksLikeAiResult(text: String?): Boolean {
         val t = text?.trim().orEmpty()
@@ -79,6 +107,8 @@ object AiTextParser {
         while (lines.isNotEmpty() && (lines.first().isBlank() || preamble.matches(lines.first().trim()))) {
             lines.removeAt(0)
         }
+        // Daftar kutipan web di akhir (mis. Perplexity: "Kutipan:" lalu [1] judul, tautan, …) dibuang
+        dropCitations(lines)
         // Buang basa-basi penutup AI di akhir ("Semoga naskah ini bermanfaat", "Apakah Anda ingin saya …?")
         while (lines.isNotEmpty() && (lines.last().isBlank() || rule.matches(lines.last()) || isEpilogue(lines.last()))) {
             lines.removeAt(lines.lastIndex)

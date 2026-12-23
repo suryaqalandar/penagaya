@@ -279,4 +279,15 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         val sameTitle = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nAturan nomor satu yang cukup panjang.\nTopik/Materi:\nPuasa\n\nPuasa\n\nPuasa adalah ibadah."
         assertEquals("Puasa", AiTextParser.split(AiApps.withoutPrompt(sameTitle, prompt)).title)
     }
+
+    @Test fun kutipanPerplexityDibuang() {
+        val raw = "Shalat Dhuha\n\nAllah berfirman dalam QS. Ad-Duha [93]: 5 (QS. Ad-Duha: 5)[3] tentang karunia.[1][2]\n\nJustru dengan shalat Dhuha, Allah melapangkan jalan.\n\nKutipan:\n[1] Keutamaan Sholat Dhuha, Kecukupan Rezeki hingga Dicintai Allah SWT\nhttps://www.liputan6.com/islami/read/6202427/keutamaan\n[2] Hadits Muslim No. 718 | Bab Disunnahkannya Shalat Dhuha - Hadits.id\nhttps://www.hadits.id/hadits/muslim/718\n[3] Surat Ad-Duha Ayat 5 - Qur'an Tafsir Perkata - QuranHadits.com"
+        val r = AiTextParser.split(raw)
+        assertEquals("Shalat Dhuha", r.title)
+        assertFalse(r.body.contains("Kutipan"))
+        assertFalse(r.body.contains("liputan6"))
+        assertFalse(r.body.contains("[1]"))
+        assertTrue(r.body.contains("Ad-Duha [93]: 5"))
+        assertTrue(r.body.trimEnd().endsWith("Allah melapangkan jalan."))
+    }
 }
