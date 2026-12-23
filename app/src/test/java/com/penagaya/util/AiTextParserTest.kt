@@ -258,4 +258,11 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(p.contains("DILARANG KERAS mengarang"))
         assertTrue(p.contains("Wahabi"))
     }
+
+    @Test fun promptGeminiKutipanPendek() {
+        val p = PenaAi.forGeminiApp(AiHelper.notePromptPanjang("Keutamaan Rajab"), null)
+        assertFalse(p.contains("1-4 kalimat"))
+        assertTrue(p.contains("1-2 kalimat"))
+        assertTrue(p.contains("Kutipan Arab dibuat pendek dan terpisah"))
+    }
 }
