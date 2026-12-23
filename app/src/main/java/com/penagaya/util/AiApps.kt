@@ -20,7 +20,8 @@ object AiApps {
 
     data class Choice(val ai: Ai, val installed: Boolean, val icon: Drawable?)
 
-    private fun q(base: String): (String) -> String = { base + Uri.encode(it) }
+    /** Spasi ditulis "+" agar alamat berisi prompt lebih pendek. */
+    private fun q(base: String): (String) -> String = { base + java.net.URLEncoder.encode(it, "UTF-8") }
 
     val KNOWN = listOf(
         Ai("com.google.android.apps.bard", "Gemini", "com.google.android.apps.bard", "https://gemini.google.com/app", q("https://gemini.google.com/app?text=")),
@@ -37,7 +38,7 @@ object AiApps {
     )
 
     /** Batas panjang alamat web berisi prompt; lebih dari ini, beranda dibuka dan prompt ditempel dari papan klip. */
-    const val MAX_PREFILL_URL = 6000
+    const val MAX_PREFILL_URL = 16000
 
     private const val PREFS = "pena_ai"
     private const val KEY = "ai_app_package"

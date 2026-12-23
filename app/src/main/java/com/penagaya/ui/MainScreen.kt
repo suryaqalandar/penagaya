@@ -7989,15 +7989,10 @@ fun NoteFullScreenInterface(
             }
             pendingAiAsk = null
         }
-        val muted = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
         AlertDialog(
             onDismissRequest = { showAiAppPicker = false; pendingAiAsk = null },
             title = {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Pilih aplikasi AI", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Prompt dikirim ke aplikasi ini sampai Anda menggantinya.", fontSize = 13.sp, color = muted, textAlign = TextAlign.Center)
-                }
+                Text("Pilih aplikasi AI", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             },
             text = {
                 AiAppGrid(apps, aiAppPackage, isDarkTheme, Modifier.verticalScroll(rememberScrollState())) { choose(it) }
