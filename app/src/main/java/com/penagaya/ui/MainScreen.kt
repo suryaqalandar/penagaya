@@ -7937,7 +7937,7 @@ fun NoteFullScreenInterface(
     var aiClipCandidate by remember { mutableStateOf<String?>(null) }
     var aiUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Aplikasi AI pilihan pengguna (tersimpan) dan permintaan yang menunggu pilihan pertama
-    var aiAppPackage by remember { mutableStateOf(com.penagaya.util.AiApps.current(context)?.packageName) }
+    var aiAppPackage by remember { mutableStateOf(com.penagaya.util.AiApps.current(context)?.id) }
     var showAiAppPicker by remember { mutableStateOf(false) }
     var pendingAiAsk by remember { mutableStateOf<Pair<String, NoteAiMode>?>(null) }
     // Sumber yang dikirim ke Gemini, untuk mencocokkan kutipan Arab saat hasilnya ditempel kembali
@@ -7978,36 +7978,42 @@ fun NoteFullScreenInterface(
     }
     // Pilih aplikasi AI yang terpasang; pilihan disimpan dan dipakai terus sampai diganti
     if (showAiAppPicker) {
-        val apps = remember { com.penagaya.util.AiApps.installed(context) }
+        val apps = remember { com.penagaya.util.AiApps.all(context) }
         AlertDialog(
             onDismissRequest = { showAiAppPicker = false; pendingAiAsk = null },
-            title = { Text("Pilih aplikasi AI") },
+            title = { Text("Pilih aplikasi AI", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
             text = {
-                if (apps.isEmpty()) Text("Belum ada aplikasi AI yang terpasang, misalnya Gemini, ChatGPT, atau Claude. Pasang salah satunya dari Play Store, lalu coba lagi.")
-                else Column {
-                    Text("Prompt akan dikirim ke aplikasi ini sampai Anda menggantinya.", fontSize = 13.sp,
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Prompt akan dikirim ke aplikasi ini sampai Anda menggantinya. Yang belum terpasang dibuka di web.",
+                        fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                         color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569))
                     Spacer(Modifier.height(8.dp))
-                    apps.forEach { app ->
-                        val icon = remember(app.packageName) { runCatching { app.icon?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
+                    apps.forEach { choice ->
+                        val icon = remember(choice.ai.id) { runCatching { choice.icon?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                                com.penagaya.util.AiApps.save(context, app.packageName)
-                                aiAppPackage = app.packageName
+                                com.penagaya.util.AiApps.save(context, choice.ai.id)
+                                aiAppPackage = choice.ai.id
                                 showAiAppPicker = false
                                 pendingAiAsk?.let { (input, mode) ->
                                     awaitingAiResult = true
-                                    com.penagaya.util.AiHelper.askAiNote(context, input, mode, app.packageName)
+                                    com.penagaya.util.AiHelper.askAiNote(context, input, mode, choice.ai)
                                 }
                                 pendingAiAsk = null
-                            }.padding(horizontal = 8.dp, vertical = 10.dp),
+                            }.padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (icon != null) Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(32.dp))
-                            else Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(32.dp))
+                            else Box(
+                                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
+                                contentAlignment = Alignment.Center
+                            ) { Text(choice.ai.label.take(1), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (isDarkTheme) Color.White else Color(0xFF334155)) }
                             Spacer(Modifier.width(12.dp))
-                            Text(app.label, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            if (app.packageName == aiAppPackage) Icon(Icons.Default.Check, contentDescription = "Dipakai", tint = Color(0xFF4285F4), modifier = Modifier.size(18.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(choice.ai.label, fontSize = 15.sp)
+                                if (!choice.installed) Text("Dibuka di web", fontSize = 11.sp, color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B))
+                            }
+                            if (choice.ai.id == aiAppPackage) Icon(Icons.Default.Check, contentDescription = "Dipakai", tint = Color(0xFF4285F4), modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -8039,8 +8045,12 @@ fun NoteFullScreenInterface(
             onClose = { penaError = null }
         )
     }
-    val applyAiText: (String) -> Unit = { raw ->
-        val parsed = com.penagaya.util.AiTextParser.split(raw, aiClipHtml)
+    val applyAiText: (String) -> Unit = { original ->
+        // Prompt yang ikut tersalin bersama jawaban (mis. dari Perplexity) dibuang
+        val lastPrompt = com.penagaya.util.AiHelper.lastPrompt
+            ?: context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).getString("last_ai_prompt", null)
+        val raw = com.penagaya.util.AiApps.withoutPrompt(original, lastPrompt)
+        val parsed = com.penagaya.util.AiTextParser.split(raw, if (raw == original) aiClipHtml else null)
         aiClipHtml = null
         aiUndo = title to content.text
         if (parsed.title.isNotBlank()) title = parsed.title
@@ -8048,7 +8058,7 @@ fun NoteFullScreenInterface(
         content = TextFieldValue(body, selection = TextRange(0))
         aiClipCandidate = null
         awaitingAiResult = false
-        clipboardAtAsk = raw.hashCode()
+        clipboardAtAsk = original.hashCode()
     }
     // Hasil Gemini ditempel apa adanya: artikel dari Gemini sudah jadi, tidak diperiksa atau diberi tanda
     // Kembali dari Gemini: tawarkan tempel bila papan klip berisi teks hasil AI yang baru
@@ -8370,7 +8380,7 @@ fun NoteFullScreenInterface(
                                                 showAiAppPicker = true
                                             } else {
                                                 awaitingAiResult = true
-                                                com.penagaya.util.AiHelper.askAiNote(context, inputPrompt, mode, app.packageName)
+                                                com.penagaya.util.AiHelper.askAiNote(context, inputPrompt, mode, app)
                                             }
                                         }
                                     }
@@ -8405,11 +8415,11 @@ fun NoteFullScreenInterface(
                                                     }
                                                 }
                                         ) {
-                                            Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                                 if (id == "pena") PenaLogo(Modifier.size(30.dp), bright = isDarkTheme)
                                                 else {
                                                     val appIcon = remember(aiAppPackage) {
-                                                        aiAppPackage?.let { pkg ->
+                                                        com.penagaya.util.AiApps.byId(aiAppPackage)?.packageName?.let { pkg ->
                                                             runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
                                                         }
                                                     }
@@ -8437,7 +8447,7 @@ fun NoteFullScreenInterface(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            aiAppPackage?.let { "Aplikasi: " + com.penagaya.util.AiApps.label(it) } ?: "Aplikasi AI belum dipilih",
+                                            com.penagaya.util.AiApps.byId(aiAppPackage)?.let { ai -> "Aplikasi: " + ai.label + (if (com.penagaya.util.AiApps.isInstalled(context, ai)) "" else " (web)") } ?: "Aplikasi AI belum dipilih",
                                             fontSize = 12.sp, color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569), modifier = Modifier.weight(1f)
                                         )
                                         Text("Ganti aplikasi AI", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF4285F4))

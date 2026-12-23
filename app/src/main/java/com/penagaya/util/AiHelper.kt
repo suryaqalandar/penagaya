@@ -52,18 +52,37 @@ object AiHelper {
 
     private const val GEMINI_PACKAGE = "com.google.android.apps.bard"
     /** Aplikasi AI tujuan "Aplikasi AI" di Catatan (null = Gemini). Diatur oleh [askAiNote]. */
-    @Volatile private var targetPackage: String? = null
+    @Volatile private var target: AiApps.Ai? = null
 
-    /** Kirim prompt Catatan ke aplikasi AI pilihan pengguna (lihat [AiApps]). */
-    fun askAiNote(context: Context, input: String, mode: NoteAiMode, packageName: String) {
-        targetPackage = packageName
-        try { askGeminiNote(context, input, mode) } finally { targetPackage = null }
+    /** Prompt terakhir yang dikirim ke aplikasi AI, untuk membuang prompt yang ikut tersalin bersama jawaban. */
+    @Volatile var lastPrompt: String? = null
+
+    /** Kirim prompt Catatan ke AI pilihan pengguna: aplikasinya bila terpasang, selain itu web-nya (lihat [AiApps]). */
+    fun askAiNote(context: Context, input: String, mode: NoteAiMode, ai: AiApps.Ai) {
+        target = ai
+        try { askGeminiNote(context, input, mode) } finally { target = null }
     }
 
-    /** Prompt dikirim sebagai teks ke aplikasi AI pilihan; Gemini web bila aplikasinya tidak ada. */
+    /** Buka versi web AI: prompt diisikan lewat alamat bila didukung, dan selalu disalin ke papan klip sebagai cadangan. */
+    private fun openWeb(context: Context, ai: AiApps.Ai, prompt: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Prompt ${ai.label}", prompt))
+        copiedPromptHash = prompt.hashCode()
+        val url = AiApps.webUrl(ai, prompt)
+        Toast.makeText(context,
+            if (url == ai.web) "Prompt sudah disalin. Tempel di kotak ${ai.label}, lalu kirim." else "Bila kotak ${ai.label} kosong, tempel prompt yang sudah disalin.",
+            Toast.LENGTH_LONG).show()
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Prompt dikirim sebagai teks ke aplikasi AI pilihan; bila aplikasinya tidak ada, ke versi web-nya. */
     private fun launchGemini(context: Context, prompt: String, featureName: String) {
         try {
-            val pkg = targetPackage ?: GEMINI_PACKAGE
+            lastPrompt = prompt
+            context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).edit().putString("last_ai_prompt", prompt).apply()
+            val chosen = target
+            if (chosen != null && !AiApps.isInstalled(context, chosen)) { openWeb(context, chosen, prompt); return }
+            val pkg = chosen?.packageName ?: GEMINI_PACKAGE
             val textIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, prompt)
@@ -71,7 +90,8 @@ object AiHelper {
             }
             context.startActivity(textIntent)
         } catch (e: Exception) {
-            Logger.warning("Aplikasi Gemini tidak ditemukan, mencoba browser web...", "AiHelper-$featureName")
+            Logger.warning("Aplikasi AI tidak dapat dibuka, mencoba web...", "AiHelper-$featureName")
+            target?.let { ai -> if (runCatching { openWeb(context, ai, prompt) }.isSuccess) return }
             try {
                 val webIntent = Intent(
                     Intent.ACTION_VIEW,

@@ -254,4 +254,20 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(AiHelper.qaulRule(3).contains("SEKURANGNYA 3 qaul"))
         assertEquals("ChatGPT", AiApps.label("com.openai.chatgpt"))
     }
+
+    @Test fun promptYangIkutTersalinDibuang() {
+        val prompt = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\n\nTopik/Materi:\nKeutamaan puasa Senin Kamis"
+        val copied = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nTopik/Materi:\nKeutamaan puasa Senin Kamis\n\nPuasa Senin Kamis: Amal yang Diangkat\n\nRasulullah biasa berpuasa pada hari Senin dan Kamis."
+        val out = AiApps.withoutPrompt(copied, prompt)
+        assertFalse(out.contains("Bertindaklah"))
+        assertTrue(out.startsWith("Puasa Senin Kamis"))
+        assertTrue(out.contains("Rasulullah biasa berpuasa"))
+        assertEquals("Naskah tanpa prompt.", AiApps.withoutPrompt("Naskah tanpa prompt.", prompt))
+    }
+
+    @Test fun judulSamaDenganTopikTidakDibuang() {
+        val prompt = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\n\nTopik/Materi:\nKeutamaan puasa Senin Kamis"
+        val copied = "Keutamaan puasa Senin Kamis\n\nRasulullah biasa berpuasa pada hari Senin dan Kamis."
+        assertEquals(copied, AiApps.withoutPrompt(copied, prompt))
+    }
 }

@@ -3,52 +3,89 @@ package com.penagaya.util
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.net.Uri
 
 /**
- * Aplikasi AI terpasang yang bisa menerima prompt Catatan ("Aplikasi AI").
- * Pilihan pengguna disimpan dan dipakai terus sampai diganti.
+ * Aplikasi AI untuk "Aplikasi AI" di Catatan. Semua AI besar ditampilkan; yang aplikasinya terpasang
+ * dibuka lewat aplikasinya, yang belum terpasang dibuka di web. Pilihan pengguna disimpan sampai diganti.
  */
 object AiApps {
-    data class App(val packageName: String, val label: String, val icon: Drawable?)
+    /**
+     * @param id kunci simpanan (nama paket aplikasinya bila ada)
+     * @param packageName paket aplikasi Android, atau null bila hanya ada versi web
+     * @param web alamat beranda web
+     * @param webPrefill alamat web yang mengisi kotak pesan dengan prompt (null bila tidak didukung)
+     */
+    data class Ai(val id: String, val label: String, val packageName: String?, val web: String, val webPrefill: ((String) -> String)? = null)
 
-    /** Aplikasi AI yang dikenal, berurutan seperti ditampilkan. */
+    data class Choice(val ai: Ai, val installed: Boolean, val icon: Drawable?)
+
+    private fun q(base: String): (String) -> String = { base + Uri.encode(it) }
+
     val KNOWN = listOf(
-        "com.google.android.apps.bard" to "Gemini",
-        "com.openai.chatgpt" to "ChatGPT",
-        "com.anthropic.claude" to "Claude",
-        "com.microsoft.copilot" to "Copilot",
-        "com.deepseek.chat" to "DeepSeek",
-        "ai.perplexity.app.android" to "Perplexity",
-        "ai.x.grok" to "Grok",
-        "ai.mistral.chat" to "Le Chat",
-        "com.moonshot.kimichat" to "Kimi",
+        Ai("com.google.android.apps.bard", "Gemini", "com.google.android.apps.bard", "https://gemini.google.com/app", q("https://gemini.google.com/app?text=")),
+        Ai("com.openai.chatgpt", "ChatGPT", "com.openai.chatgpt", "https://chatgpt.com/", q("https://chatgpt.com/?q=")),
+        Ai("com.anthropic.claude", "Claude", "com.anthropic.claude", "https://claude.ai/new", q("https://claude.ai/new?q=")),
+        Ai("com.microsoft.copilot", "Copilot", "com.microsoft.copilot", "https://copilot.microsoft.com/", q("https://copilot.microsoft.com/?q=")),
+        Ai("ai.perplexity.app.android", "Perplexity", "ai.perplexity.app.android", "https://www.perplexity.ai/", q("https://www.perplexity.ai/search?q=")),
+        Ai("com.deepseek.chat", "DeepSeek", "com.deepseek.chat", "https://chat.deepseek.com/"),
+        Ai("ai.x.grok", "Grok", "ai.x.grok", "https://grok.com/", q("https://grok.com/?q=")),
+        Ai("ai.mistral.chat", "Le Chat", "ai.mistral.chat", "https://chat.mistral.ai/chat", q("https://chat.mistral.ai/chat?q=")),
+        Ai("com.moonshot.kimichat", "Kimi", "com.moonshot.kimichat", "https://www.kimi.com/"),
+        Ai("web.meta.ai", "Meta AI", null, "https://www.meta.ai/"),
+        Ai("web.qwen", "Qwen", null, "https://chat.qwen.ai/"),
     )
+
+    /** Batas panjang alamat web berisi prompt; lebih dari ini, beranda dibuka dan prompt ditempel dari papan klip. */
+    const val MAX_PREFILL_URL = 6000
 
     private const val PREFS = "pena_ai"
     private const val KEY = "ai_app_package"
 
-    /** Aplikasi AI yang terpasang dan menerima teks yang dibagikan. */
-    fun installed(context: Context): List<App> {
-        val pm = context.packageManager
-        return KNOWN.mapNotNull { (pkg, label) ->
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg)
-            if (send.resolveActivity(pm) == null) return@mapNotNull null
-            App(pkg, label, runCatching { pm.getApplicationIcon(pkg) }.getOrNull())
-        }
+    fun isInstalled(context: Context, ai: Ai): Boolean {
+        val pkg = ai.packageName ?: return false
+        return Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg).resolveActivity(context.packageManager) != null
     }
+
+    /** Semua AI, yang terpasang lebih dulu. */
+    fun all(context: Context): List<Choice> = KNOWN.map { ai ->
+        val installed = isInstalled(context, ai)
+        Choice(ai, installed, if (installed) runCatching { context.packageManager.getApplicationIcon(ai.packageName!!) }.getOrNull() else null)
+    }.sortedBy { !it.installed }
 
     fun saved(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
 
-    fun save(context: Context, packageName: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, packageName).apply()
+    fun save(context: Context, id: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, id).apply()
     }
 
-    /** Aplikasi tersimpan, bila masih terpasang. */
-    fun current(context: Context): App? {
-        val pkg = saved(context) ?: return null
-        return installed(context).firstOrNull { it.packageName == pkg }
-    }
+    fun byId(id: String?): Ai? = KNOWN.firstOrNull { it.id == id }
 
-    fun label(packageName: String): String = KNOWN.firstOrNull { it.first == packageName }?.second ?: packageName
+    /** AI tersimpan (terpasang atau web). */
+    fun current(context: Context): Ai? = byId(saved(context))
+
+    fun label(id: String): String = byId(id)?.label ?: id
+
+    /** Alamat web untuk prompt: berisi prompt bila didukung dan tidak terlalu panjang, selain itu beranda. */
+    fun webUrl(ai: Ai, prompt: String): String =
+        ai.webPrefill?.invoke(prompt)?.takeIf { it.length <= MAX_PREFILL_URL } ?: ai.web
+
+    /**
+     * Prompt yang ikut tersalin bersama jawaban (mis. Perplexity) dibuang. Yang dibuang hanya satu blok berurutan
+     * yang sebagian besar barisnya sama dengan baris prompt (minimal 3 baris), agar judul naskah yang kebetulan
+     * sama dengan topik di bawahnya tetap utuh.
+     */
+    fun withoutPrompt(text: String, prompt: String?): String {
+        if (prompt.isNullOrBlank()) return text
+        fun norm(s: String) = s.replace("**", "").replace(Regex("""\s+"""), " ").trim().lowercase()
+        val promptLines = prompt.lines().map(::norm).filter { it.length >= 12 }.toSet()
+        val lines = text.lines()
+        val hits = lines.indices.filter { norm(lines[it]) in promptLines }
+        if (hits.size < 3) return text
+        val first = hits.first(); val last = hits.last()
+        val filled = (first..last).count { norm(lines[it]) in promptLines || lines[it].isBlank() }
+        if (filled < (last - first + 1) * 0.6) return text
+        return (lines.take(first) + lines.drop(last + 1)).joinToString("\n").trim()
+    }
 }
