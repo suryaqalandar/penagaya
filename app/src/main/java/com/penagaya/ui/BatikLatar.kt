@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -220,18 +221,20 @@ fun BatikLatarDrawn(isDarkTheme: Boolean, modifier: Modifier = Modifier, showFoo
                 drawPath(arch, BatikLatar.Gold, style = gold)
             }
         })
+        // Tulisan kecil di kaki layar tidak ikut membesar, supaya tidak menyentuh bar menu di atasnya
+        val kaki = (15f / LocalDensity.current.fontScale.coerceAtLeast(1f)).sp
         if (showFooter) Row(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("pena", color = Color(0xFF1AA592), fontFamily = AppFonts.ui, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("pena", color = Color(0xFF1AA592), fontFamily = AppFonts.ui, fontWeight = FontWeight.SemiBold, fontSize = kaki, lineHeight = kaki * 1.2f)
             Box(
                 Modifier.padding(horizontal = 4.dp).size(5.dp)
                     .background(if (isDarkTheme) Color(0xFF4CAF7A) else Color(0xFF2F8055), GenericShape { s, _ ->
                         moveTo(s.width / 2, 0f); lineTo(s.width, s.height / 2); lineTo(s.width / 2, s.height); lineTo(0f, s.height / 2); close()
                     })
             )
-            Text("gaya", color = if (isDarkTheme) Color(0xFF4CAF7A) else Color(0xFF2F8055), fontFamily = AppFonts.ui, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("gaya", color = if (isDarkTheme) Color(0xFF4CAF7A) else Color(0xFF2F8055), fontFamily = AppFonts.ui, fontWeight = FontWeight.SemiBold, fontSize = kaki, lineHeight = kaki * 1.2f)
         }
     }
 }

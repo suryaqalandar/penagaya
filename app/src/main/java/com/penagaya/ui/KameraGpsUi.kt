@@ -705,8 +705,9 @@ internal fun NoteSheetBody(initial: String, onSave: (String) -> Unit, autoFocus:
 /** Layar izin: singkat, alasan jelas, dan arahan ke Pengaturan bila izin ditolak permanen. */
 @Composable
 internal fun CameraPermissionScreen(permanentlyDenied: Boolean, onRequest: () -> Unit, onOpenSettings: () -> Unit, onBack: () -> Unit) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Cam.Bg).systemBarsPadding(), contentAlignment = Alignment.Center) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Cam.Bg).systemBarsPadding().padding(horizontal = 24.dp),
+        modifier = Modifier.amanSamping().widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = Cam.Accent, modifier = Modifier.size(32.dp))
@@ -729,5 +730,6 @@ internal fun CameraPermissionScreen(permanentlyDenied: Boolean, onRequest: () ->
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) { Text(if (permanentlyDenied) "Buka Pengaturan" else "Izinkan", fontWeight = FontWeight.SemiBold) }
         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Nanti saja", color = Cam.OnDarkSub) }
+    }
     }
 }

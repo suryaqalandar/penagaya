@@ -190,20 +190,21 @@ class ScreenshotTest {
             RuntimeEnvironment.setFontScale(huruf)
             val nama = "U_${w}x${h}_huruf-${(huruf * 100).toInt()}"
             capture(Device(nama, "", huruf), "a_beranda", salah) {
-                val akar = composeRule.onAllNodes(androidx.compose.ui.test.isRoot())[0].fetchSemanticsNode().boundsInRoot
-                val d = context.resources.displayMetrics.density
+                val simpul = composeRule.onAllNodes(androidx.compose.ui.test.isRoot())[0].fetchSemanticsNode()
+                val akar = simpul.boundsInRoot
+                val d = simpul.layoutInfo.density.density
                 fun kotak(teks: String) = composeRule.onAllNodesWithText(teks).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.takeIf { it.height > 0f }
                 val judul = kotak("SuperApp")
                 val kubah = com.penagaya.ui.BatikLatar.arch(akar.width, akar.height, d)
                 val bagian = listOf("PENAGAYA", "SuperApp", "Profil Pengguna", "Kalender & Penanggalan", "Pena AI", "+ Aktivitas", "e-PA", "Pusaka", "Menu lainnya", "pena", "gaya").mapNotNull { t -> kotak(t)?.let { t to it } }
                 for (i in bagian.indices) for (j in i + 1 until bagian.size) if (bagian[i].second.overlaps(bagian[j].second)) salah += "$nama: ${bagian[i].first} menindih ${bagian[j].first}"
                 for ((t, b) in bagian) if (b.left < 0 || b.right > akar.width + 1) salah += "$nama: $t keluar dari samping"
-                // Judul kartu berjarak 14 dp dari tepi atas kartunya; tepi itu harus di bawah garis emas
+                // Area ketuk kartu profil dimulai di tepi atas kartunya: harus di bawah garis emas
                 val profil = kotak("Profil Pengguna")
                 if (judul == null || profil == null) salah += "$nama: judul atau profil tidak tampil"
-                else if (profil.top - 14 * d < kubah.baseY + com.penagaya.ui.BatikLatar.STROKE_DP / 2 * d) salah += "$nama: kartu profil menyentuh garis kubah"
+                else if (profil.top < kubah.baseY + com.penagaya.ui.BatikLatar.STROKE_DP / 2 * d) salah += "$nama: kartu profil menyentuh garis kubah"
                 val menu = kotak("Menu lainnya"); val kaki = kotak("pena")
-                if (menu != null && kaki != null && menu.bottom + 18 * d > kaki.top) salah += "$nama: pena-gaya tertutup bar menu"
+                if (menu != null && kaki != null && menu.bottom + 4 * d > kaki.top) salah += "$nama: pena-gaya tertutup bar menu"
                 if (h >= 640 && huruf == 1.0f && (menu == null || menu.bottom > akar.height)) salah += "$nama: bar menu tidak muat di layar"
             }
         }

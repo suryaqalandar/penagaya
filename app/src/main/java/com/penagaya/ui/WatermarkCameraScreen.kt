@@ -597,6 +597,8 @@ fun WatermarkCameraScreen(
                 // 1. Bar atas: GPS di kiri, flash dan impor di kanan. Tanpa tombol kembali; kembali memakai navigasi Android.
                 Row(
                     modifier = Modifier
+                        // Tablet: tombol tetap berkumpul di sekitar bingkai foto, tidak terlempar ke tepi layar
+                        .widthIn(max = 640.dp)
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .displayCutoutPadding()
@@ -761,6 +763,7 @@ fun WatermarkCameraScreen(
                 // 3. Kontrol bawah: gaya bingkai dan catatan, zoom, lalu galeri · rana · ganti kamera
                 Column(
                     modifier = Modifier
+                        .widthIn(max = 640.dp)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (isShortCameraScreen) 8.dp else 16.dp),

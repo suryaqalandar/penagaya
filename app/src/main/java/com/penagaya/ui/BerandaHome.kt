@@ -72,7 +72,7 @@ internal fun BerandaFeatureGrid(
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val gap = 8.dp
         val w: Dp; val h: Dp; val satuBaris: Boolean
-        if (maxWidth >= 600.dp) {
+        if (maxWidth >= 540.dp) {
             // Tablet dan layar lipat: kotak selebar kartu di atasnya. Dua baris atau satu baris, dipilih yang kotaknya
             // lebih besar untuk sisa tinggi layar, sehingga layar terisi tanpa perlu digulir.
             val w2 = (maxWidth - gap) / 2
@@ -81,7 +81,7 @@ internal fun BerandaFeatureGrid(
             val h1 = if (tileSize != null) tileSize * 2 + gap else w4
             satuBaris = minOf(w4, h1) > minOf(w2, h2)
             w = if (satuBaris) w4 else w2
-            h = (if (satuBaris) h1 else h2).coerceIn(96.dp, maxOf(96.dp, w))
+            h = (if (satuBaris) h1 else h2).coerceIn(96.dp, maxOf(96.dp, w * 1.25f))
         } else {
             // Lebar grid ±78% lebar konten (desain pemilik); bila tinggi layar tidak cukup, kotak mengecil
             // agar beranda muat satu layar tanpa digulir.
@@ -196,6 +196,7 @@ internal fun BerandaMenuBar(
     onMenu: () -> Unit,
     onThemeToggle: () -> Unit,
 ) {
+    val sempit = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 320
     val shape = RoundedCornerShape(20.dp)
     val accent = if (isDarkTheme) Color(0xFF5EEAD4) else Color(0xFF0F5C5A)
     Surface(
@@ -214,11 +215,11 @@ internal fun BerandaMenuBar(
                     .heightIn(min = 64.dp)
                     .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                     .clickable(role = Role.Button, onClick = onMenu)
-                    .padding(horizontal = 18.dp),
+                    .padding(start = if (sempit) 12.dp else 18.dp, end = if (sempit) 6.dp else 18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.GridView, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(if (sempit) 8.dp else 14.dp))
                 val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 var shrink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
                 Text(
@@ -238,7 +239,7 @@ internal fun BerandaMenuBar(
                     .height(30.dp)
                     .background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(if (sempit) 6.dp else 12.dp))
             ThemeSwitch(isDarkTheme, onThemeToggle)
         }
     }
@@ -275,7 +276,7 @@ private fun ThemeSegment(
 ) {
     Box(
         modifier = Modifier
-            .size(width = 52.dp, height = 36.dp)
+            .size(width = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 320) 40.dp else 52.dp, height = 36.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) selectedBg else Color.Transparent)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
