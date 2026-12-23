@@ -67,6 +67,24 @@ object AiApps {
 
     fun label(id: String): String = byId(id)?.label ?: id
 
+    /** Ikon resmi situs AI (favicon) untuk AI yang belum terpasang; disimpan di cache agar cukup diunduh sekali. */
+    fun loadWebIcon(context: Context, ai: Ai): android.graphics.Bitmap? = runCatching {
+        val dir = java.io.File(context.cacheDir, "ai_icons").apply { mkdirs() }
+        val file = java.io.File(dir, ai.id.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".png")
+        if (!file.exists() || file.length() == 0L) {
+            val host = Uri.parse(ai.web).host ?: return@runCatching null
+            val conn = java.net.URL("https://www.google.com/s2/favicons?domain=$host&sz=128").openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 5000; conn.readTimeout = 5000
+            try {
+                if (conn.responseCode != 200) return@runCatching null
+                val bytes = conn.inputStream.use { it.readBytes() }
+                if (bytes.isEmpty()) return@runCatching null
+                file.writeBytes(bytes)
+            } finally { conn.disconnect() }
+        }
+        android.graphics.BitmapFactory.decodeFile(file.path)
+    }.getOrNull()
+
     /** Alamat web untuk prompt: berisi prompt bila didukung dan tidak terlalu panjang, selain itu beranda. */
     fun webUrl(ai: Ai, prompt: String): String =
         ai.webPrefill?.invoke(prompt)?.takeIf { it.length <= MAX_PREFILL_URL } ?: ai.web
@@ -83,9 +101,21 @@ object AiApps {
         val lines = text.lines()
         val hits = lines.indices.filter { norm(lines[it]) in promptLines }
         if (hits.size < 3) return text
-        val first = hits.first(); val last = hits.last()
+        var first = hits.first(); var last = hits.last()
         val filled = (first..last).count { norm(lines[it]) in promptLines || lines[it].isBlank() }
         if (filled < (last - first + 1) * 0.6) return text
+        // Baris prompt yang pendek (mis. topik "Puasa" di akhir prompt) ikut dibuang, masing-masing sekali saja,
+        // supaya judul naskah yang sama dengan topik tetap utuh
+        val allLines = prompt.lines().map(::norm).filter { it.isNotEmpty() }.toSet()
+        val removed = (first..last).map { norm(lines[it]) }.toMutableSet()
+        while (last + 1 < lines.size) {
+            val n = norm(lines[last + 1])
+            if (n.isEmpty() || (n in allLines && removed.add(n))) last++ else break
+        }
+        while (first - 1 >= 0) {
+            val n = norm(lines[first - 1])
+            if (n.isEmpty() || (n in allLines && removed.add(n))) first-- else break
+        }
         return (lines.take(first) + lines.drop(last + 1)).joinToString("\n").trim()
     }
 }

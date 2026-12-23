@@ -270,4 +270,13 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         val copied = "Keutamaan puasa Senin Kamis\n\nRasulullah biasa berpuasa pada hari Senin dan Kamis."
         assertEquals(copied, AiApps.withoutPrompt(copied, prompt))
     }
+
+    @Test fun topikPendekDiAkhirPromptIkutDibuang() {
+        val prompt = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nAturan nomor satu yang cukup panjang.\n\nTopik/Materi:\nPuasa"
+        val copied = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nAturan nomor satu yang cukup panjang.\nTopik/Materi:\nPuasa\n\nPuasa: Menahan Tubuh, Mendidik Jiwa\n\nPuasa adalah ibadah."
+        val r = AiTextParser.split(AiApps.withoutPrompt(copied, prompt))
+        assertEquals("Puasa: Menahan Tubuh, Mendidik Jiwa", r.title)
+        val sameTitle = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nAturan nomor satu yang cukup panjang.\nTopik/Materi:\nPuasa\n\nPuasa\n\nPuasa adalah ibadah."
+        assertEquals("Puasa", AiTextParser.split(AiApps.withoutPrompt(sameTitle, prompt)).title)
+    }
 }

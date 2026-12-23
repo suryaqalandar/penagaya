@@ -7989,7 +7989,6 @@ fun NoteFullScreenInterface(
                         color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569))
                     Spacer(Modifier.height(8.dp))
                     apps.forEach { choice ->
-                        val icon = remember(choice.ai.id) { runCatching { choice.icon?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
                                 com.penagaya.util.AiApps.save(context, choice.ai.id)
@@ -8003,11 +8002,7 @@ fun NoteFullScreenInterface(
                             }.padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (icon != null) Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(32.dp))
-                            else Box(
-                                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                contentAlignment = Alignment.Center
-                            ) { Text(choice.ai.label.take(1), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (isDarkTheme) Color.White else Color(0xFF334155)) }
+                            AiAppIcon(choice.ai, 32.dp, isDarkTheme)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(choice.ai.label, fontSize = 15.sp)
@@ -8415,26 +8410,28 @@ fun NoteFullScreenInterface(
                                                     }
                                                 }
                                         ) {
-                                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            // Ikon + label tepat di tengah kartu: jarak atas dan bawah sama
+                                            Box(Modifier.fillMaxWidth().height(78.dp), contentAlignment = Alignment.Center) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                 if (id == "pena") PenaLogo(Modifier.size(30.dp), bright = isDarkTheme)
-                                                else {
-                                                    val appIcon = remember(aiAppPackage) {
-                                                        com.penagaya.util.AiApps.byId(aiAppPackage)?.packageName?.let { pkg ->
-                                                            runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
-                                                        }
-                                                    }
-                                                    if (appIcon != null) Image(bitmap = appIcon, contentDescription = "Aplikasi AI", modifier = Modifier.size(30.dp))
-                                                    else Icon(Icons.Default.AutoAwesome, contentDescription = "Aplikasi AI", tint = accent, modifier = Modifier.size(30.dp))
-                                                }
-                                                Spacer(Modifier.height(4.dp))
+                                                else AiAppIcon(com.penagaya.util.AiApps.byId(aiAppPackage), 30.dp, isDarkTheme)
+                                                Spacer(Modifier.height(6.dp))
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     if (penaLocked) {
                                                         Icon(Icons.Default.Lock, contentDescription = "Terkunci", tint = penaRed(isDarkTheme), modifier = Modifier.size(12.dp))
                                                         Spacer(Modifier.width(3.dp))
                                                     }
                                                     Text(penaAiText(label, isDarkTheme), fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                        color = if (selected) accent else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)))
+                                                        color = if (selected) accent else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)),
+                                                        style = androidx.compose.material3.LocalTextStyle.current.copy(
+                                                            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                                            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                                                                androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                                                                androidx.compose.ui.text.style.LineHeightStyle.Trim.Both
+                                                            )
+                                                        ))
                                                 }
+                                            }
                                             }
                                         }
                                     }
@@ -11451,4 +11448,32 @@ internal fun noteLength(mode: com.penagaya.util.NoteAiMode): com.penagaya.util.P
     com.penagaya.util.NoteAiMode.SEDANG -> com.penagaya.util.PenaPanjang.SEDANG
     com.penagaya.util.NoteAiMode.PANJANG -> com.penagaya.util.PenaPanjang.PANJANG
     else -> com.penagaya.util.PenaPanjang.PENDEK
+}
+
+/**
+ * Ikon aplikasi AI: ikon aplikasinya bila terpasang, ikon resmi situsnya (diunduh sekali lalu disimpan) bila belum,
+ * dan huruf awal namanya bila ikon belum tersedia.
+ */
+@Composable
+fun AiAppIcon(ai: com.penagaya.util.AiApps.Ai?, size: androidx.compose.ui.unit.Dp, isDarkTheme: Boolean) {
+    val context = LocalContext.current
+    var icon by remember(ai?.id) {
+        mutableStateOf(ai?.takeIf { com.penagaya.util.AiApps.isInstalled(context, it) }?.packageName?.let { pkg ->
+            runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+        })
+    }
+    LaunchedEffect(ai?.id) {
+        if (icon == null && ai != null) {
+            icon = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.penagaya.util.AiApps.loadWebIcon(context, ai) }?.asImageBitmap()
+        }
+    }
+    val bmp = icon
+    when {
+        bmp != null -> Image(bitmap = bmp, contentDescription = ai?.label, modifier = Modifier.size(size).clip(RoundedCornerShape(size / 4)))
+        ai == null -> Icon(Icons.Default.AutoAwesome, contentDescription = "Aplikasi AI", tint = Color(0xFF4285F4), modifier = Modifier.size(size))
+        else -> Box(
+            Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
+            contentAlignment = Alignment.Center
+        ) { Text(ai.label.take(1), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (isDarkTheme) Color.White else Color(0xFF334155)) }
+    }
 }
