@@ -447,6 +447,7 @@ fun PenaAiScreen(
             .background(bg)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .amanSamping()
             .imePadding()
     ) {
         // Bilah atas: menu · nama · obrolan baru
@@ -503,7 +504,7 @@ fun PenaAiScreen(
         if (keys?.any != true) {
             // Belum ada kunci: panduan singkat
             KeySetupCard(
-                modifier = Modifier.weight(1f).padding(16.dp),
+                modifier = Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = LEBAR_ISI_HALAMAN).padding(16.dp),
                 isDarkTheme = isDarkTheme, card = card, textColor = textColor, subColor = subColor, border = border,
                 onSaved = { }
             )
@@ -524,7 +525,8 @@ fun PenaAiScreen(
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            // Tablet: baris jawaban tidak terlalu panjang supaya enak dibaca
+            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = LEBAR_ISI_HALAMAN).fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -613,6 +615,8 @@ fun PenaAiScreen(
         // Kotak tanya: kolom ketik, lalu pilihan panjang jawaban dan tombol kirim di bawahnya
         Column(
             modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = LEBAR_ISI_HALAMAN)
                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))

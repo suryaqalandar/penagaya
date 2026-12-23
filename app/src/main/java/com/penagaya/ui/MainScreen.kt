@@ -2693,9 +2693,22 @@ fun MainScreen(
             activities = activities
         )
     } else {
+        // Ukuran beranda yang sebenarnya (layar penuh, layar terbagi, lipat, diputar)
+        val latarDensity = LocalDensity.current
+        var berandaPx by remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+            mutableStateOf(with(latarDensity) { androidx.compose.ui.unit.IntSize(configuration.screenWidthDp.dp.roundToPx(), configuration.screenHeightDp.dp.roundToPx()) })
+        }
+        val kubah = BatikLatar.arch(berandaPx.width.toFloat(), berandaPx.height.toFloat(), latarDensity.density)
+        // Lanskap yang pendek: layar tidak cukup tinggi untuk susunan tegak
+        val isShortLandscape = configuration.screenWidthDp > configuration.screenHeightDp && configuration.screenHeightDp < 680
+        // "pena • gaya" hanya tampil bila seluruh isi muat, jadi tidak pernah tertindih kartu
+        val tampilkanKaki by remember(isShortLandscape) {
+            androidx.compose.runtime.derivedStateOf { !isShortLandscape && !activityListState.canScrollForward && !activityListState.canScrollBackward }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onSizeChanged { berandaPx = it }
                 .pointerInput(isDeleteIconVisible, selectedActivityForOptions, selectedActivities) {
                     detectTapGestures {
                         focusManager.clearFocus()
@@ -2711,10 +2724,13 @@ fun MainScreen(
                     }
                 }
         ) {
-        BatikBackground(isDarkTheme = isDarkTheme, customWallpaperUri = customWallpaperUri, context = context)
+        BatikBackground(isDarkTheme = isDarkTheme, customWallpaperUri = customWallpaperUri, context = context, showFooter = tampilkanKaki)
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().padding(horizontal = jarakSampingSeimbang())
         ) {
+            // Tinggi judul paling sedikit sampai bawah garis kubah, jadi kartu pertama tidak menindih garis emas
+            val bawahKubah = with(latarDensity) { kubah.baseY.toDp() } + (BatikLatar.STROKE_DP / 2f).dp
+            Column(Modifier.fillMaxWidth().heightIn(min = if (customWallpaperUri == null) bawahKubah + 12.dp else 0.dp)) {
             // Responsive top spacing based on screen height
             val topSpacing = when (screenHeight) {
                 ScreenHeight.SHORT -> 24.dp
@@ -2748,6 +2764,11 @@ fun MainScreen(
                             ScreenHeight.TALL -> MaterialTheme.typography.headlineMedium
                         },
                         fontWeight = FontWeight.Bold,
+                        // Lanskap pendek: kubahnya kecil, jadi judul mengikuti lebar kubah agar tidak menyentuh garis emas
+                        fontSize = if (isShortLandscape && customWallpaperUri == null) with(latarDensity) {
+                            minOf(MaterialTheme.typography.headlineSmall.fontSize.toPx(), kubah.width * 0.068f).toSp()
+                        } else androidx.compose.ui.unit.TextUnit.Unspecified,
+                        maxLines = 1,
                         color = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF3F3A3C),
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
@@ -2768,6 +2789,7 @@ fun MainScreen(
                 ScreenHeight.SHORT -> 8.dp
                 ScreenHeight.TALL -> 12.dp
             }))
+            }
             
             // KONTEN SCROLLABLE: batasi lebar pada layar besar agar kartu tetap mudah dibaca.
             val listGap = when (screenHeight) {
@@ -2775,7 +2797,7 @@ fun MainScreen(
                 ScreenHeight.TALL -> 8.dp
             }
             val listWidthMod = Modifier
-                .widthIn(max = 1000.dp)
+                .widthIn(max = LEBAR_ISI_BERANDA)
                 .fillMaxWidth()
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = responsivePadding.horizontal)
@@ -3270,13 +3292,13 @@ fun MainScreen(
                         val homeTileSize = if (part == 4 && homeRightH > 0) with(density) {
                             // Lanskap: kolom kanan hanya berisi kotak fitur dan bar menu
                             val menuH = if (homeMenuH > 0) homeMenuH.toDp() else 122.dp
-                            (homeRightH.toDp() - menuH - listGap - 14.dp) / 2
+                            (homeRightH.toDp() - menuH - listGap - 16.dp) / 2
                         } else if (homeListH > 0 && homeProfileH > 0 && homeCalendarH > 0) with(density) {
                             // Sisa tinggi untuk dua baris kotak: tinggi daftar dikurangi profil, kalender, bar menu,
                             // jarak antar-item (3), jarak atas grid (6 dp) dan jarak antar-baris (8 dp).
                             // Bar menu belum terukur bila masih di luar layar: pakai perkiraannya.
                             val menuH = if (homeMenuH > 0) homeMenuH.toDp() else 122.dp
-                            (homeListH.toDp() - homeProfileH.toDp() - homeCalendarH.toDp() - menuH - listGap * 3 - 14.dp) / 2
+                            (homeListH.toDp() - homeProfileH.toDp() - homeCalendarH.toDp() - menuH - listGap * 3 - 16.dp) / 2
                         } else null
                         Column {
                             Spacer(Modifier.height(6.dp))
@@ -3387,7 +3409,7 @@ fun MainScreen(
 
                         // Tombol Tambah Aktivitas kembali ke bentuk pil seperti sebelumnya.
                         val configuration = LocalConfiguration.current
-                        val exportButtonWidth = ((configuration.screenWidthDp.dp - (responsivePadding.horizontal * 2)) / 2) - 24.dp
+                        val exportButtonWidth = (((configuration.screenWidthDp.dp - (responsivePadding.horizontal * 2)) / 2) - 24.dp).coerceIn(120.dp, 420.dp)
 
                         val addActivityInteractionSource = remember { MutableInteractionSource() }
                         val isAddActivityPressed by addActivityInteractionSource.collectIsPressedAsState()
@@ -4236,12 +4258,10 @@ fun MainScreen(
                 }
                 }
             }
-            // HP diputar (lanskap): layar terlalu pendek untuk susunan tegak
-            val isShortLandscape = configuration.screenWidthDp > configuration.screenHeightDp && configuration.screenHeightDp < 600
             if (!showAktivitas && isShortLandscape) {
                 // Beranda dua kolom: profil dan kalender di kiri, kotak fitur dan menu di kanan
                 Row(
-                    Modifier.widthIn(max = 1000.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+                    Modifier.widthIn(max = LEBAR_ISI_BERANDA).fillMaxWidth().align(Alignment.CenterHorizontally)
                         .padding(horizontal = responsivePadding.horizontal).weight(1f).navigationBarsPadding(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -4268,9 +4288,10 @@ fun MainScreen(
                 LazyColumn(
                     state = activityListState,
                     modifier = listWidthMod
-                        .onSizeChanged { homeListH = it.height }
                         .weight(1f)
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding()
+                        // Diukur sesudah bilah navigasi: hanya tinggi yang benar-benar bisa dipakai isi
+                        .onSizeChanged { homeListH = it.height },
                     verticalArrangement = Arrangement.spacedBy(listGap)
                 ) { listContent(0) }
             } else {
@@ -4285,7 +4306,7 @@ fun MainScreen(
                     modifier = listWidthMod
                         .weight(1f)
                         .navigationBarsPadding(),
-                    contentPadding = PaddingValues(top = listGap, bottom = 16.dp),
+                    contentPadding = PaddingValues(top = listGap, bottom = 46.dp), // ruang "pena • gaya"
                     verticalArrangement = Arrangement.spacedBy(listGap)
                 ) { listContent(2) }
             }
@@ -5362,7 +5383,7 @@ fun MainScreen(
             }
         )
     } }
-    Isolated { if (showSimpenaisScreen) {
+    Isolated { if (showSimpenaisScreen) { LayarPortal(isDarkTheme) {
         SimpenaisWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5370,7 +5391,7 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    } }
+    } } }
     Isolated { if (showPenaAiScreen) {
         PenaAiScreen(
             isDarkTheme = isDarkTheme,
@@ -5387,7 +5408,7 @@ fun MainScreen(
             }
         )
     } }
-    Isolated { if (showPi7Screen) {
+    Isolated { if (showPi7Screen) { LayarPortal(isDarkTheme) {
         Pi7WebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5395,8 +5416,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    } }
-    Isolated { if (showPusakaScreen) {
+    } } }
+    Isolated { if (showPusakaScreen) { LayarPortal(isDarkTheme) {
         PusakaWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5404,8 +5425,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    } }
-    Isolated { if (showAsnDigitalScreen) {
+    } } }
+    Isolated { if (showAsnDigitalScreen) { LayarPortal(isDarkTheme) {
         AsnDigitalWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5413,8 +5434,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    } }
-    Isolated { if (showSsoKemenagScreen) {
+    } } }
+    Isolated { if (showSsoKemenagScreen) { LayarPortal(isDarkTheme) {
         SsoKemenagWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5422,7 +5443,7 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    } }
+    } } }
     Isolated { if (showCameraScreen) {
         WatermarkCameraScreen(
             onImageCaptured = { uri ->
@@ -5558,10 +5579,12 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, horizontalPadding: androidx.co
                 .padding(14.dp)
         ) {
             // Header bar
+            var lebarKartu by remember { mutableIntStateOf(0) }
+            val kartuSempit = with(LocalDensity.current) { if (lebarKartu > 0) lebarKartu.toDp().value / fontScale.coerceAtLeast(1f) < 285f else effectiveWidthDp() < 330f }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onSizeChanged { lebarKartu = it.width },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -5595,7 +5618,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, horizontalPadding: androidx.co
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     AutoSizeText(
-                        text = if (effectiveWidthDp() < 330f) "Buka" else "Buka Kalender",
+                        text = if (kartuSempit) "Buka" else "Buka Kalender",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor
@@ -5879,6 +5902,7 @@ private fun CalendarDialog(
             }
     ) {
     Scaffold(
+        modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
         containerColor = Color.Transparent,
         topBar = {
             Row(
@@ -7454,6 +7478,7 @@ fun AddEditActivityDialog(
                 .graphicsLayer { alpha = screenAlpha }
         ) {
             Scaffold(
+                modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
                 containerColor = Color.Transparent,
             topBar = {
                 Box(
@@ -9554,6 +9579,7 @@ fun BuktiDukungDialog(
             .background(backgroundBrush)
     ) {
         Scaffold(
+            modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
             containerColor = Color.Transparent,
             topBar = {
                 Box(
@@ -11378,7 +11404,7 @@ fun PdfMergeDialog(
     )
 }
 @Composable
-fun BatikBackground(isDarkTheme: Boolean, customWallpaperUri: String?, context: Context) {
+fun BatikBackground(isDarkTheme: Boolean, customWallpaperUri: String?, context: Context, showFooter: Boolean = true) {
     if (customWallpaperUri != null) {
         // Decode di background thread, diperkecil ke ukuran layar, dan memakai salinan
         // yang sama dengan MainActivity (WallpaperLoader) agar tidak di-decode dua kali.
@@ -11404,7 +11430,7 @@ fun BatikBackground(isDarkTheme: Boolean, customWallpaperUri: String?, context: 
         }
     }
     // Latar bawaan digambar kode (kubah utuh dan tajam di semua rasio, resolusi, dan kerapatan layar)
-    BatikLatarDrawn(isDarkTheme = isDarkTheme)
+    BatikLatarDrawn(isDarkTheme = isDarkTheme, showFooter = showFooter)
 }
 
 fun isBitmapDark(bitmap: android.graphics.Bitmap): Boolean {

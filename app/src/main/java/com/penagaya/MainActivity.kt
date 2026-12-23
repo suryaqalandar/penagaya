@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         // BatikBackground dipindahkan ke dalam MainScreen agar ikut kena blur
                         // Batasi pembesaran huruf (maks. 130%) agar tata letak tidak rusak,
-                        // dan batasi lebar konten di tablet agar proporsinya tetap seperti HP.
+                        // Lebarnya tidak dibatasi di sini: tiap layar memenuhi perangkat dan mengatur lebar isinya sendiri.
                         val baseDensity = androidx.compose.ui.platform.LocalDensity.current
                         val cappedDensity = androidx.compose.ui.unit.Density(
                             density = baseDensity.density,
@@ -144,9 +144,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Surface(
                                     modifier = Modifier
-                                        .fillMaxHeight()
-                                        .widthIn(max = 640.dp)
-                                        .fillMaxWidth(),
+                                        .fillMaxSize(),
                                     color = Color.Transparent
                                 ) {
                                     MainScreen(

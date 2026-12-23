@@ -172,6 +172,44 @@ class ScreenshotTest {
         }
     }
 
+    /** Beranda di banyak ukuran layar: tidak menindih, tidak menyentuh garis kubah, dan tidak terpotong. */
+    @Test
+    fun berandaPasDiSemuaUkuran() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("update_checker_prefs", Context.MODE_PRIVATE).edit().putLong("last_check_ms", System.currentTimeMillis()).commit()
+        context.getSharedPreferences("penagaya_prefs", Context.MODE_PRIVATE).edit().putBoolean("notification_permission_asked", true).commit()
+        seedData(context)
+        val ukuran = listOf(
+            Triple(280, 653, "xxhdpi"), Triple(320, 568, "xhdpi"), Triple(360, 640, "xhdpi"), Triple(360, 800, "xxhdpi"), Triple(436, 970, "xxhdpi"), Triple(384, 960, "xxhdpi"),
+            Triple(600, 960, "hdpi"), Triple(673, 841, "xhdpi"), Triple(777, 1163, "xhdpi"), Triple(800, 1280, "mdpi"), Triple(1024, 1366, "mdpi"),
+            Triple(640, 360, "xhdpi"), Triple(915, 412, "xxhdpi"), Triple(841, 673, "xhdpi"), Triple(960, 600, "hdpi"), Triple(1163, 777, "xhdpi"), Triple(1280, 720, "xhdpi"), Triple(1366, 1024, "mdpi"), Triple(1920, 1080, "mdpi"),
+        )
+        val salah = mutableListOf<String>()
+        for ((w, h, dpi) in ukuran) for (huruf in listOf(1.0f, 1.3f)) {
+            RuntimeEnvironment.setQualifiers("in-rID-w${w}dp-h${h}dp-${if (w > h) "land" else "port"}-notnight-$dpi")
+            RuntimeEnvironment.setFontScale(huruf)
+            val nama = "U_${w}x${h}_huruf-${(huruf * 100).toInt()}"
+            capture(Device(nama, "", huruf), "a_beranda", salah) {
+                val akar = composeRule.onAllNodes(androidx.compose.ui.test.isRoot())[0].fetchSemanticsNode().boundsInRoot
+                val d = context.resources.displayMetrics.density
+                fun kotak(teks: String) = composeRule.onAllNodesWithText(teks).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.takeIf { it.height > 0f }
+                val judul = kotak("SuperApp")
+                val kubah = com.penagaya.ui.BatikLatar.arch(akar.width, akar.height, d)
+                val bagian = listOf("PENAGAYA", "SuperApp", "Profil Pengguna", "Kalender & Penanggalan", "Pena AI", "+ Aktivitas", "e-PA", "Pusaka", "Menu lainnya", "pena", "gaya").mapNotNull { t -> kotak(t)?.let { t to it } }
+                for (i in bagian.indices) for (j in i + 1 until bagian.size) if (bagian[i].second.overlaps(bagian[j].second)) salah += "$nama: ${bagian[i].first} menindih ${bagian[j].first}"
+                for ((t, b) in bagian) if (b.left < 0 || b.right > akar.width + 1) salah += "$nama: $t keluar dari samping"
+                // Judul kartu berjarak 14 dp dari tepi atas kartunya; tepi itu harus di bawah garis emas
+                val profil = kotak("Profil Pengguna")
+                if (judul == null || profil == null) salah += "$nama: judul atau profil tidak tampil"
+                else if (profil.top - 14 * d < kubah.baseY + com.penagaya.ui.BatikLatar.STROKE_DP / 2 * d) salah += "$nama: kartu profil menyentuh garis kubah"
+                val menu = kotak("Menu lainnya"); val kaki = kotak("pena")
+                if (menu != null && kaki != null && menu.bottom + 18 * d > kaki.top) salah += "$nama: pena-gaya tertutup bar menu"
+                if (h >= 640 && huruf == 1.0f && (menu == null || menu.bottom > akar.height)) salah += "$nama: bar menu tidak muat di layar"
+            }
+        }
+        if (salah.isNotEmpty()) throw AssertionError(salah.joinToString("\n"))
+    }
+
     private fun capture(device: Device, screen: String, failures: MutableList<String>, navigate: () -> Unit) {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {

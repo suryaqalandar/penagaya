@@ -202,7 +202,7 @@ object BatikLatar {
 }
 
 @Composable
-fun BatikLatarDrawn(isDarkTheme: Boolean, modifier: Modifier = Modifier) {
+fun BatikLatarDrawn(isDarkTheme: Boolean, modifier: Modifier = Modifier, showFooter: Boolean = true) {
     Box(modifier.fillMaxSize().background(if (isDarkTheme) BatikLatar.BodyDark else BatikLatar.BodyLight)) {
         Spacer(Modifier.fillMaxSize().clipToBounds().drawWithCache {
             val a = BatikLatar.arch(size.width, size.height, density)
@@ -220,7 +220,7 @@ fun BatikLatarDrawn(isDarkTheme: Boolean, modifier: Modifier = Modifier) {
                 drawPath(arch, BatikLatar.Gold, style = gold)
             }
         })
-        Row(
+        if (showFooter) Row(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

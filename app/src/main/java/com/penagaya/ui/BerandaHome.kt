@@ -57,7 +57,8 @@ private val PUSAKA_TILE = TileColors(Color(0xFFE0F0FA), Color(0xFFC6E1F2), Color
 
 /**
  * Empat fitur utama di beranda (2×2): Pena AI, Aktivitas Harian, e-PA, Pusaka.
- * Kotak berbentuk persegi; lebar grid ±78% lebar konten, sesuai desain pemilik.
+ * Di HP kotaknya persegi dengan lebar grid ±78% lebar konten, sesuai desain pemilik; di layar lebar kotak
+ * mengisi lebar kartu dan sisa tinggi layar.
  */
 @Composable
 internal fun BerandaFeatureGrid(
@@ -70,33 +71,59 @@ internal fun BerandaFeatureGrid(
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val gap = 8.dp
-        // Lebar grid ±78% lebar konten (desain pemilik); bila tinggi layar tidak cukup, kotak mengecil
-        // agar beranda muat satu layar tanpa digulir.
-        val byWidth = ((maxWidth * 0.78f).coerceAtMost(360.dp) - gap) / 2
-        val tile = (if (tileSize != null) minOf(byWidth, tileSize) else byWidth).coerceAtLeast(64.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                FeatureTile(tile, "Pena AI", isDarkTheme, PENA_TILE, onPenaAi) {
-                    Image(painterResource(R.drawable.ic_pena_ai_beranda), contentDescription = null, modifier = Modifier.height(tile * 0.40f).aspectRatio(253f / 300f))
-                }
-                FeatureTile(tile, "+ Aktivitas", isDarkTheme, AKTIVITAS_TILE, onAktivitas) {
-                    Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.height(tile * 0.40f).aspectRatio(168f / 208f))
-                }
+        val w: Dp; val h: Dp; val satuBaris: Boolean
+        if (maxWidth >= 600.dp) {
+            // Tablet dan layar lipat: kotak selebar kartu di atasnya. Dua baris atau satu baris, dipilih yang kotaknya
+            // lebih besar untuk sisa tinggi layar, sehingga layar terisi tanpa perlu digulir.
+            val w2 = (maxWidth - gap) / 2
+            val w4 = (maxWidth - gap * 3) / 4
+            val h2 = tileSize ?: w4
+            val h1 = if (tileSize != null) tileSize * 2 + gap else w4
+            satuBaris = minOf(w4, h1) > minOf(w2, h2)
+            w = if (satuBaris) w4 else w2
+            h = (if (satuBaris) h1 else h2).coerceIn(96.dp, maxOf(96.dp, w))
+        } else {
+            // Lebar grid ±78% lebar konten (desain pemilik); bila tinggi layar tidak cukup, kotak mengecil
+            // agar beranda muat satu layar tanpa digulir.
+            val byWidth = ((maxWidth * 0.78f).coerceAtMost(360.dp) - gap) / 2
+            satuBaris = false
+            w = (if (tileSize != null) minOf(byWidth, tileSize) else byWidth).coerceAtLeast(64.dp)
+            h = w
+        }
+        // Ukuran ikon dan huruf mengikuti sisi terpendek kotak
+        val sisi = minOf(w, h, 240.dp)
+        val penaAi = @Composable {
+            FeatureTile(w, h, sisi, "Pena AI", isDarkTheme, PENA_TILE, onPenaAi) {
+                Image(painterResource(R.drawable.ic_pena_ai_beranda), contentDescription = null, modifier = Modifier.height(sisi * 0.40f).aspectRatio(253f / 300f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                FeatureTile(tile, "e-PA", isDarkTheme, EPA_TILE, onEpa) {
-                    Image(painterResource(R.drawable.logo_epa_beranda), contentDescription = null, modifier = Modifier.width(tile * 0.68f).aspectRatio(252f / 106f))
-                }
-                FeatureTile(tile, "Pusaka", isDarkTheme, PUSAKA_TILE, onPusaka) {
-                    Image(painterResource(R.drawable.logo_pusaka_beranda), contentDescription = null, modifier = Modifier.height(tile * 0.40f).aspectRatio(173f / 218f))
-                }
+        }
+        val aktivitas = @Composable {
+            FeatureTile(w, h, sisi, "+ Aktivitas", isDarkTheme, AKTIVITAS_TILE, onAktivitas) {
+                Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.height(sisi * 0.40f).aspectRatio(168f / 208f))
             }
+        }
+        val epa = @Composable {
+            FeatureTile(w, h, sisi, "e-PA", isDarkTheme, EPA_TILE, onEpa) {
+                Image(painterResource(R.drawable.logo_epa_beranda), contentDescription = null, modifier = Modifier.width(sisi * 0.68f).aspectRatio(252f / 106f))
+            }
+        }
+        val pusaka = @Composable {
+            FeatureTile(w, h, sisi, "Pusaka", isDarkTheme, PUSAKA_TILE, onPusaka) {
+                Image(painterResource(R.drawable.logo_pusaka_beranda), contentDescription = null, modifier = Modifier.height(sisi * 0.40f).aspectRatio(173f / 218f))
+            }
+        }
+        if (satuBaris) Row(horizontalArrangement = Arrangement.spacedBy(gap)) { penaAi(); aktivitas(); epa(); pusaka() }
+        else Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) { penaAi(); aktivitas() }
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) { epa(); pusaka() }
         }
     }
 }
 
 @Composable
 private fun FeatureTile(
+    width: Dp,
+    height: Dp,
     size: Dp,
     label: String,
     isDarkTheme: Boolean,
@@ -107,7 +134,7 @@ private fun FeatureTile(
     val shape = RoundedCornerShape(22.dp)
     Box(
         modifier = Modifier
-            .size(size)
+            .size(width, height)
             .bounceClick(scaleDown = 0.96f, shape = shape, onClick = onClick)
             .background(if (isDarkTheme) colors.bgDark else colors.bgLight, shape)
             .border(1.dp, if (isDarkTheme) colors.borderDark else colors.borderLight, shape),
@@ -132,7 +159,7 @@ private fun FeatureTile(
             Spacer(Modifier.height(size * 0.08f))
             // Ukuran huruf mengikuti ukuran kotak (bukan setelan huruf HP), jadi label tidak terpotong.
             val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            val labelSp = (size.value * 0.1f).coerceIn(11f, 16f) / fontScale
+            val labelSp = (size.value * 0.1f).coerceIn(11f, 20f) / fontScale
             // Bila tetap tidak muat (kotak sangat kecil), huruf dikecilkan sampai label utuh terlihat.
             var shrink by androidx.compose.runtime.remember(label, size) { androidx.compose.runtime.mutableFloatStateOf(1f) }
             Text(
