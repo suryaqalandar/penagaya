@@ -11350,17 +11350,8 @@ fun BatikBackground(isDarkTheme: Boolean, customWallpaperUri: String?, context: 
             return
         }
     }
-    val backgroundImage = if (isDarkTheme) {
-        R.drawable.background_main_dark
-    } else {
-        R.drawable.background_main_light
-    }
-    androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(id = backgroundImage),
-        contentDescription = null,
-        modifier = Modifier.fillMaxSize(),
-        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-    )
+    // Latar bawaan digambar kode (kubah utuh dan tajam di semua rasio, resolusi, dan kerapatan layar)
+    BatikLatarDrawn(isDarkTheme = isDarkTheme)
 }
 
 fun isBitmapDark(bitmap: android.graphics.Bitmap): Boolean {
