@@ -234,14 +234,6 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
             .forEach { assertFalse(it, AiTextParser.isEpilogue(it)) }
     }
 
-    @Test fun promptGeminiTanpaAturanInternalPenaAi() {
-        val p = PenaAi.forGeminiApp(AiHelper.notePromptPendek("Keutamaan sedekah"), null)
-        assertFalse(p.contains("Pena AI"))
-        assertFalse(p.contains("[K]"))
-        assertFalse(p.contains("NUKIL"))
-        assertTrue(p.contains("ATURAN DALIL"))
-        assertTrue(p.contains(PenaAi.GEMINI_APP_MARK))
-    }
 
     @Test fun judulPolosGeminiMasukKeJudul() {
         val raw = "Keutamaan Bulan Rajab: Bulan Mulia Penuh Berkah\n\nRajab termasuk empat bulan haram yang dimuliakan Allah.\n\nPenutupnya, mari kita isi Rajab dengan amal saleh.\n\nSemoga naskah ini bermanfaat!"
@@ -250,26 +242,15 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(r.body.startsWith("Rajab termasuk"))
     }
 
-    @Test fun promptGeminiTanpaNomorHadisDanTanpaKarangan() {
-        val p = PenaAi.forGeminiApp(AiHelper.notePromptPendek("Keutamaan sedekah"), null)
-        assertFalse(p.contains("no. 2588"))
-        assertFalse(p.contains("juz 16"))
-        assertTrue(p.contains("TANPA nomor hadis"))
-        assertTrue(p.contains("DILARANG KERAS mengarang"))
+    @Test fun promptGeminiSederhana() {
+        val p = AiHelper.notePromptPendek("Keutamaan sedekah")
+        assertTrue(p.startsWith("Tulis naskah tentang: Keutamaan sedekah"))
+        assertTrue(p.contains("300–500 kata"))
+        assertTrue(p.contains("Jangan mengarang teks Arab"))
         assertTrue(p.contains("Wahabi"))
-    }
-
-    @Test fun promptGeminiKutipanPendek() {
-        val p = PenaAi.forGeminiApp(AiHelper.notePromptPanjang("Keutamaan Rajab"), null)
-        assertFalse(p.contains("1-4 kalimat"))
-        assertTrue(p.contains("1-2 kalimat"))
-        assertTrue(p.contains("Kutipan Arab dibuat pendek dan terpisah"))
-    }
-
-    @Test fun promptGeminiWajibQaul() {
-        assertTrue(PenaAi.forGeminiApp(AiHelper.notePromptPendek("Sedekah"), null).contains("SEKURANGNYA 2 qaul"))
-        assertTrue(PenaAi.forGeminiApp(AiHelper.notePromptSedang("Sedekah"), null).contains("SEKURANGNYA 3 qaul"))
-        assertTrue(PenaAi.forGeminiApp(AiHelper.notePromptPanjang("Sedekah"), null).contains("SEKURANGNYA 4 qaul"))
-        assertTrue(PenaAi.forGeminiApp(AiHelper.notePromptPanjang("Sedekah"), null).contains("almanhaj"))
+        assertFalse(p.contains("no. 2588"))
+        assertFalse(p.contains("Pena AI"))
+        assertTrue(p.length < 1200)
+        assertTrue(AiHelper.notePromptSedang("X").contains("700–1.100 kata"))
     }
 }
