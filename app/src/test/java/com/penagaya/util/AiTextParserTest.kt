@@ -252,7 +252,6 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(r.contains("almanhaj"))
         assertTrue(r.contains("1-4 kalimat"))
         assertTrue(AiHelper.qaulRule(3).contains("SEKURANGNYA 3 qaul"))
-        assertEquals("abajadun.txt", AiHelper.PROMPT_FILE)
         assertEquals("ChatGPT", AiApps.label("com.openai.chatgpt"))
     }
 }

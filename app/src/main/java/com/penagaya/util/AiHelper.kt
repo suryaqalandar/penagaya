@@ -51,23 +51,6 @@ object AiHelper {
     }
 
     private const val GEMINI_PACKAGE = "com.google.android.apps.bard"
-    internal const val PROMPT_FILE = "abajadun.txt"
-    internal const val PROMPT_FILE_MESSAGE = "Baca berkas $PROMPT_FILE yang terlampir, lalu kerjakan seluruh permintaan dan aturannya. Balas langsung dengan naskahnya saja."
-
-    /** Intent berbagi ke aplikasi AI: prompt dalam berkas .txt di cache, ditemani satu kalimat perintah. */
-    private fun promptFileIntent(context: Context, prompt: String): Intent {
-        val dir = java.io.File(context.cacheDir, "gemini").apply { mkdirs() }
-        val file = java.io.File(dir, PROMPT_FILE).apply { writeText(prompt, Charsets.UTF_8) }
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
-        return Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, PROMPT_FILE_MESSAGE)
-            clipData = android.content.ClipData.newUri(context.contentResolver, PROMPT_FILE, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    }
-
     /** Aplikasi AI tujuan "Aplikasi AI" di Catatan (null = Gemini). Diatur oleh [askAiNote]. */
     @Volatile private var targetPackage: String? = null
 
@@ -77,7 +60,7 @@ object AiHelper {
         try { askGeminiNote(context, input, mode) } finally { targetPackage = null }
     }
 
-    /** Prompt dikirim sebagai berkas abajadun.txt; bila terpaksa, sebagai teks biasa. Gemini web bila aplikasinya tidak ada. */
+    /** Prompt dikirim sebagai teks ke aplikasi AI pilihan; Gemini web bila aplikasinya tidak ada. */
     private fun launchGemini(context: Context, prompt: String, featureName: String) {
         try {
             val pkg = targetPackage ?: GEMINI_PACKAGE
@@ -86,11 +69,7 @@ object AiHelper {
                 putExtra(Intent.EXTRA_TEXT, prompt)
                 setPackage(pkg)
             }
-            // Utamakan berkas abajadun.txt; bila berkas gagal dibuat atau aplikasinya menolak lampiran, kirim sebagai teks biasa
-            val fileIntent = runCatching { promptFileIntent(context, prompt).setPackage(pkg) }.getOrNull()
-            val sentAsFile = fileIntent != null && fileIntent.resolveActivity(context.packageManager) != null &&
-                runCatching { context.startActivity(fileIntent) }.isSuccess
-            if (!sentAsFile) context.startActivity(textIntent)
+            context.startActivity(textIntent)
         } catch (e: Exception) {
             Logger.warning("Aplikasi Gemini tidak ditemukan, mencoba browser web...", "AiHelper-$featureName")
             try {
