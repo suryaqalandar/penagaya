@@ -247,7 +247,7 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertFalse(r.contains("no. 2588"))
         assertFalse(r.contains("juz 16"))
         assertTrue(r.contains("tanpa nomor hadis"))
-        assertFalse(r.contains("juz/halaman"))
+        assertTrue(r.contains("tanpa juz dan halaman"))
         assertTrue(r.contains("Wahabi"))
     }
 }
