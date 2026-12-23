@@ -40,7 +40,7 @@ object AiApps {
         Ai("ai.mistral.chat", "Le Chat", "ai.mistral.chat", "https://chat.mistral.ai/chat", q("https://chat.mistral.ai/chat?q=")),
         Ai("com.moonshot.kimichat", "Kimi", "com.moonshot.kimichat", "https://www.kimi.com/"),
         Ai("web.meta.ai", "Meta AI", null, "https://www.meta.ai/", otherPackages = listOf("com.facebook.stella")),
-        Ai("web.qwen", "Qwen", null, "https://chat.qwen.ai/", otherPackages = listOf("ai.qwenlm.chat.android", "com.tongyi.intl")),
+        Ai("web.qwen", "Qwen", null, "https://chat.qwen.ai/", otherPackages = listOf("com.tongyi.intl", "ai.qwenlm.chat.android", "com.aliyun.tongyi")),
     )
 
     /** Batas panjang alamat web berisi prompt; lebih dari ini, beranda dibuka dan prompt ditempel dari papan klip. */
@@ -49,10 +49,17 @@ object AiApps {
     private const val PREFS = "pena_ai"
     private const val KEY = "ai_app_package"
 
-    /** Paket aplikasi AI yang terpasang dan menerima teks yang dibagikan, atau null. */
-    fun installedPackage(context: Context, ai: Ai): String? = ai.packages.firstOrNull { pkg ->
+    /** Aplikasi menerima teks yang dibagikan (kotak pesannya bisa langsung terisi prompt). */
+    fun acceptsText(context: Context, pkg: String): Boolean =
         Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg).resolveActivity(context.packageManager) != null
-    }
+
+    /**
+     * Paket aplikasi AI yang terpasang, atau null. Yang menerima teks didahulukan, tetapi aplikasi yang tidak
+     * menerima teks (mis. Qwen) tetap dihitung terpasang: aplikasinya dibuka dan prompt disalin ke papan klip.
+     */
+    fun installedPackage(context: Context, ai: Ai): String? =
+        ai.packages.firstOrNull { acceptsText(context, it) }
+            ?: ai.packages.firstOrNull { context.packageManager.getLaunchIntentForPackage(it) != null }
 
     fun isInstalled(context: Context, ai: Ai): Boolean = installedPackage(context, ai) != null
 

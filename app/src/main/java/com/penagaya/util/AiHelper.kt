@@ -63,11 +63,23 @@ object AiHelper {
         try { askGeminiNote(context, input, mode) } finally { target = null }
     }
 
-    /** Buka versi web AI: prompt diisikan lewat alamat bila didukung, dan selalu disalin ke papan klip sebagai cadangan. */
-    private fun openWeb(context: Context, ai: AiApps.Ai, prompt: String) {
+    private fun copyPrompt(context: Context, ai: AiApps.Ai, prompt: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Prompt ${ai.label}", prompt))
         copiedPromptHash = prompt.hashCode()
+    }
+
+    /** Aplikasi AI terpasang yang tidak menerima teks yang dibagikan: prompt disalin, lalu aplikasinya dibuka biasa. */
+    private fun openAppWithCopiedPrompt(context: Context, ai: AiApps.Ai, pkg: String, prompt: String) {
+        val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return openWeb(context, ai, prompt)
+        copyPrompt(context, ai, prompt)
+        Toast.makeText(context, "Prompt sudah disalin. Tempel di kotak ${ai.label}, lalu kirim.", Toast.LENGTH_LONG).show()
+        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Buka versi web AI: prompt diisikan lewat alamat bila didukung, dan selalu disalin ke papan klip sebagai cadangan. */
+    private fun openWeb(context: Context, ai: AiApps.Ai, prompt: String) {
+        copyPrompt(context, ai, prompt)
         val url = AiApps.webUrl(ai, prompt)
         Toast.makeText(context,
             if (url == ai.web) "Prompt sudah disalin. Tempel di kotak ${ai.label}, lalu kirim." else "Bila kotak ${ai.label} kosong, tempel prompt yang sudah disalin.",
@@ -83,6 +95,7 @@ object AiHelper {
             val chosen = target
             if (chosen != null && !AiApps.isInstalled(context, chosen)) { openWeb(context, chosen, prompt); return }
             val pkg = chosen?.let { AiApps.installedPackage(context, it) } ?: GEMINI_PACKAGE
+            if (chosen != null && !AiApps.acceptsText(context, pkg)) { openAppWithCopiedPrompt(context, chosen, pkg, prompt); return }
             val textIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, prompt)

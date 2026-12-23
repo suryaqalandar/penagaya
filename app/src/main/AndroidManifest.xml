@@ -32,6 +32,7 @@
         <package android:name="com.facebook.stella" />
         <package android:name="ai.qwenlm.chat.android" />
         <package android:name="com.tongyi.intl" />
+        <package android:name="com.aliyun.tongyi" />
     </queries>
 
     <application
