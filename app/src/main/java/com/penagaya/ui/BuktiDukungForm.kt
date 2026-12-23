@@ -108,7 +108,11 @@ internal class IsianBuktiDukung {
 
     val tanggal: String get() = SimpleDateFormat("dd MMMM yyyy", ID).format(Date(tanggalMillis))
     val hariTanggal: String get() = SimpleDateFormat("EEEE, dd MMMM yyyy", ID).format(Date(tanggalMillis))
-    fun namaBerkas(): String = "Bukti_Dukung_${SimpleDateFormat("ddMMyyyy", ID).format(Date(tanggalMillis))}.pdf"
+    /** Nama berkas PDF: tanggal kegiatan saja, misalnya "24 Des 2026.pdf". Singkatan bulan ditulis sendiri karena tiap HP bisa berbeda. */
+    fun namaBerkas(): String {
+        val c = java.util.Calendar.getInstance().apply { timeInMillis = tanggalMillis }
+        return "${c.get(java.util.Calendar.DAY_OF_MONTH)} ${BULAN[c.get(java.util.Calendar.MONTH)]} ${c.get(java.util.Calendar.YEAR)}.pdf"
+    }
 
     fun data() = BuktiDukungExporter.Data(
         judul = if (jenis == JenisBukti.MANUAL) judulManual else jenis.judul,
@@ -131,6 +135,7 @@ internal class IsianBuktiDukung {
     companion object {
         const val KETERANGAN_AWAL = "Dengan dokumentasi kegiatan, sebagaimana terlampir"
         private val ID = Locale.forLanguageTag("id-ID")
+        private val BULAN = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
     }
 }
 

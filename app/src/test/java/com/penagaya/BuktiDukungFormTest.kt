@@ -103,6 +103,11 @@ class BuktiDukungFormTest {
         assertTrue(hs >= 2); assertTrue(ts.joinToString().contains("AKHIR"))
     }
 
+    @Test fun namaBerkasHanyaTanggal() {
+        fun n(y: Int, m: Int, d: Int) = IsianBuktiDukung().apply { tanggalMillis = java.util.Calendar.getInstance().apply { set(y, m - 1, d, 8, 0) }.timeInMillis }.namaBerkas()
+        assertEquals("24 Des 2026.pdf", n(2026, 12, 24)); assertEquals("5 Agu 2026.pdf", n(2026, 8, 5)); assertEquals("1 Mei 2027.pdf", n(2027, 5, 1))
+    }
+
     @Test fun jabatanAtasanMengikutiProfil() {
         fun j(a: String, l: String = "Trenggalek") = BuktiDukungExporter.jabatanAtasan(a, l)
         assertEquals("Kepala KUA Trenggalek", j(""))
