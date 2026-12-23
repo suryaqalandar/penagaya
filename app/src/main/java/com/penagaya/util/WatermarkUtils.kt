@@ -190,6 +190,9 @@ object WatermarkUtils {
     /** Warna aksen garis pemisah, garis tepi info, dan tanda verified. */
     private val ACCENT = Color.rgb(8, 158, 164)
 
+    /** Tinggi peta mini terkecil (satuan u) agar tetap terbaca bila teksnya sangat sedikit. */
+    private const val MAP_MIN_HEIGHT = 96f
+
     /**
      * Gambar watermark pada kanvas berukuran [width] x [height] (pratinjau maupun foto) dan kembalikan
      * batas areanya. Semua ukuran memakai satuan u = lebar/485, diukur dari desain acuan, sehingga tampilan
@@ -234,7 +237,7 @@ object WatermarkUtils {
         val verifiedPaint = paint(15f * u, 500)
         fun cap(p: Paint) = p.textSize * 0.727f // tinggi huruf kapital dan angka Inter
 
-        // Peta: posisinya sama di ketiga gaya
+        // Peta: posisinya sama di ketiga gaya. Ini ukuran terbesarnya; disesuaikan dengan tinggi teks di akhir.
         val map = content.mapBitmap
         val mapRect = RectF(W - 26f * u - 124f * u, H - 33.5f * u - 145f * u, W - 26f * u, H - 33.5f * u)
         val panelInset = 14f * u
@@ -252,7 +255,7 @@ object WatermarkUtils {
 
         // Susun dari bawah ke atas; gambar setelah tinggi panel diketahui
         val draws = mutableListOf<(Canvas) -> Unit>()
-        var top = if (map != null) mapRect.top else Float.MAX_VALUE
+        var top = Float.MAX_VALUE
         // Garis dasar baris terbawah berikutnya (selisih kecil per gaya mengikuti desain acuan)
         var cursor = mapRect.bottom + when (style) {
             GpsWatermarkStyle.EDITORIAL_CLEAN -> 3f * u
@@ -360,6 +363,15 @@ object WatermarkUtils {
             }
         }
 
+        if (map != null) {
+            // Teks lebih pendek daripada peta (mis. tanpa catatan): peta mengecil sampai sejajar bagian atas teks,
+            // supaya tidak ada ruang kosong di atas jam. Bentuknya dijaga mendekati persegi agar tulisan "Google" utuh.
+            if (top != Float.MAX_VALUE && top > mapRect.top) {
+                mapRect.top = minOf(top, mapRect.bottom - MAP_MIN_HEIGHT * u)
+                mapRect.left = maxOf(mapRect.left, mapRect.right - mapRect.height() * 1.04f)
+            }
+            top = minOf(top, mapRect.top)
+        }
         if (top == Float.MAX_VALUE) return RectF()
 
         // Panel latar

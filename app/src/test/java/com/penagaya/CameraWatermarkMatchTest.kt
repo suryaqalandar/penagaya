@@ -176,6 +176,27 @@ class CameraWatermarkMatchTest {
         assertTrue(WatermarkFonts.get(context) != android.graphics.Typeface.SANS_SERIF)
     }
 
+    /** Tanpa catatan, peta mini mengikuti tinggi teks: tidak ada ruang kosong di atas jam. */
+    @Test
+    fun mapFollowsTextHeightWithoutNote() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val u = 970f / 485f
+        val address = "RT 19/RW 05, Ngares, Kec. Trenggalek, Kab. Trenggalek, Jawa Timur, 66319"
+        fun bounds(style: GpsWatermarkStyle, address: String, note: String, map: Boolean): android.graphics.RectF {
+            val photo = Bitmap.createBitmap(970, 1293, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(60, 52, 44)) }
+            val content = WatermarkUtils.buildTimemarkContent(location.copy(fullAddress = address), timeMillis, true, true, true, map, note)
+            val b = WatermarkUtils.drawTimemark(Canvas(photo), 970, 1293, content, style, WatermarkFonts.get(context))
+            if (map && note.isEmpty()) File(outDir, "tanpa-catatan_${style.id}_${address.length}.png").outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return b
+        }
+        for (st in GpsWatermarkStyle.values()) for (a in listOf(address, "Ngares, Trenggalek")) bounds(st, a, "", true)
+        val glass = GpsWatermarkStyle.MINIMAL_GLASS
+        val short = "Ngares, Trenggalek"
+        assertTrue("panel lebih tinggi daripada teksnya", abs(bounds(glass, short, "", true).top - bounds(glass, short, "", false).top) < 1f)
+        assertTrue("peta tidak mengecil", bounds(glass, address, "", true).height() < (145f + 33f - 15f) * u)
+        assertTrue("dengan catatan, peta tidak boleh lebih kecil dari semula", bounds(glass, address, "Penyuluhan Agama", true).height() >= (145f - 8f + 33f) * u)
+    }
+
     private fun saveRoot(name: String) {
         composeRule.waitForIdle()
         val root = composeRule.activity.window.decorView
