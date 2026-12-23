@@ -12,11 +12,17 @@ import android.net.Uri
 object AiApps {
     /**
      * @param id kunci simpanan (nama paket aplikasinya bila ada)
-     * @param packageName paket aplikasi Android, atau null bila hanya ada versi web
+     * @param packageName paket aplikasi Android utama, atau null bila hanya ada versi web
+     * @param otherPackages paket lain untuk AI yang sama (mis. Qwen punya dua aplikasi resmi)
      * @param web alamat beranda web
      * @param webPrefill alamat web yang mengisi kotak pesan dengan prompt (null bila tidak didukung)
      */
-    data class Ai(val id: String, val label: String, val packageName: String?, val web: String, val webPrefill: ((String) -> String)? = null)
+    data class Ai(
+        val id: String, val label: String, val packageName: String?, val web: String,
+        val webPrefill: ((String) -> String)? = null, val otherPackages: List<String> = emptyList()
+    ) {
+        val packages: List<String> get() = listOfNotNull(packageName) + otherPackages
+    }
 
     data class Choice(val ai: Ai, val installed: Boolean, val icon: Drawable?)
 
@@ -33,8 +39,8 @@ object AiApps {
         Ai("ai.x.grok", "Grok", "ai.x.grok", "https://grok.com/", q("https://grok.com/?q=")),
         Ai("ai.mistral.chat", "Le Chat", "ai.mistral.chat", "https://chat.mistral.ai/chat", q("https://chat.mistral.ai/chat?q=")),
         Ai("com.moonshot.kimichat", "Kimi", "com.moonshot.kimichat", "https://www.kimi.com/"),
-        Ai("web.meta.ai", "Meta AI", null, "https://www.meta.ai/"),
-        Ai("web.qwen", "Qwen", null, "https://chat.qwen.ai/"),
+        Ai("web.meta.ai", "Meta AI", null, "https://www.meta.ai/", otherPackages = listOf("com.facebook.stella")),
+        Ai("web.qwen", "Qwen", null, "https://chat.qwen.ai/", otherPackages = listOf("ai.qwenlm.chat.android", "com.tongyi.intl")),
     )
 
     /** Batas panjang alamat web berisi prompt; lebih dari ini, beranda dibuka dan prompt ditempel dari papan klip. */
@@ -43,15 +49,17 @@ object AiApps {
     private const val PREFS = "pena_ai"
     private const val KEY = "ai_app_package"
 
-    fun isInstalled(context: Context, ai: Ai): Boolean {
-        val pkg = ai.packageName ?: return false
-        return Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg).resolveActivity(context.packageManager) != null
+    /** Paket aplikasi AI yang terpasang dan menerima teks yang dibagikan, atau null. */
+    fun installedPackage(context: Context, ai: Ai): String? = ai.packages.firstOrNull { pkg ->
+        Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg).resolveActivity(context.packageManager) != null
     }
+
+    fun isInstalled(context: Context, ai: Ai): Boolean = installedPackage(context, ai) != null
 
     /** Semua AI, yang terpasang lebih dulu. */
     fun all(context: Context): List<Choice> = KNOWN.map { ai ->
-        val installed = isInstalled(context, ai)
-        Choice(ai, installed, if (installed) runCatching { context.packageManager.getApplicationIcon(ai.packageName!!) }.getOrNull() else null)
+        val pkg = installedPackage(context, ai)
+        Choice(ai, pkg != null, pkg?.let { runCatching { context.packageManager.getApplicationIcon(it) }.getOrNull() })
     }.sortedBy { !it.installed }
 
     fun saved(context: Context): String? =

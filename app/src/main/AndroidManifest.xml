@@ -29,6 +29,9 @@
         <package android:name="ai.x.grok" />
         <package android:name="ai.mistral.chat" />
         <package android:name="com.moonshot.kimichat" />
+        <package android:name="com.facebook.stella" />
+        <package android:name="ai.qwenlm.chat.android" />
+        <package android:name="com.tongyi.intl" />
     </queries>
 
     <application

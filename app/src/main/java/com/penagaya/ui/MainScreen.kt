@@ -11442,7 +11442,7 @@ internal fun noteLength(mode: com.penagaya.util.NoteAiMode): com.penagaya.util.P
 fun AiAppIcon(ai: com.penagaya.util.AiApps.Ai?, size: androidx.compose.ui.unit.Dp, isDarkTheme: Boolean) {
     val context = LocalContext.current
     var icon by remember(ai?.id) {
-        mutableStateOf(ai?.takeIf { com.penagaya.util.AiApps.isInstalled(context, it) }?.packageName?.let { pkg ->
+        mutableStateOf(ai?.let { com.penagaya.util.AiApps.installedPackage(context, it) }?.let { pkg ->
             runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
         })
     }

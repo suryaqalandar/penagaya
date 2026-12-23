@@ -82,7 +82,7 @@ object AiHelper {
             context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).edit().putString("last_ai_prompt", prompt).apply()
             val chosen = target
             if (chosen != null && !AiApps.isInstalled(context, chosen)) { openWeb(context, chosen, prompt); return }
-            val pkg = chosen?.packageName ?: GEMINI_PACKAGE
+            val pkg = chosen?.let { AiApps.installedPackage(context, it) } ?: GEMINI_PACKAGE
             val textIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, prompt)
