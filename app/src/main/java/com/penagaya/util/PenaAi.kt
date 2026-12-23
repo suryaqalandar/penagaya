@@ -1332,6 +1332,10 @@ object PenaAi {
     private val akidahQuestion = Regex("""(?i)\b(?:sifat\s+(?:dua\s+puluh|20|wajib|mustahil|ja'?iz)|akidah|aqidah|tauhid|asy'?ariy\w*|maturidi\w*|istiwa'?|qadha\s+dan\s+qadar|takdir|rukun\s+iman|sifat\s+allah)\b""")
     internal fun akidahTopic(question: String): Boolean = akidahQuestion.containsMatchIn(question)
 
+    /** Soal adab/akhlak tanpa menanyakan hukum: tidak ada kesimpulan hukum yang perlu diberi catatan. */
+    internal fun adabTopic(question: String): Boolean =
+        Regex("""(?i)\b(?:adab|akhlak|etika|tata\s*krama)\b""").containsMatchIn(question) && !asksForRuling(question)
+
     internal fun mayUseEarlySources(question: String, mode: Mode, length: PenaPanjang, plan: JSONObject): Boolean =
         mode == Mode.JAWAB && length <= PenaPanjang.SEDANG &&
             plan.optBoolean("hukum") && plan.optBoolean("sederhana") &&
@@ -1929,7 +1933,7 @@ object PenaAi {
         val bahasa = prepared?.bahasa ?: PenaBahasa.ID
         val whole = if (prepared?.mode == Mode.KHUTBAH) PenaKhutbah.complete(answer, PenaKhutbah.isIdKhutbah(prepared.sourceTexts.firstOrNull().orEmpty())) else answer
         val arabicAnswer = PenaBahasa.arabicScript(bahasa)
-        val ruling = prepared?.fiqh == true && prepared.mode == Mode.JAWAB
+        val ruling = prepared?.fiqh == true && prepared.mode == Mode.JAWAB && !adabTopic(prepared.sourceTexts.firstOrNull().orEmpty())
         // Pemeriksaan yang menyentuh baris berbeda berjalan bersamaan: kata campuran (prosa), ayat tiap butir (penanda ayat),
         // klaim, dan ketepatan nukilan (blok Arab). Hasil kata campuran dan ayat dipasang di akhir pada teks terakhir.
         val base = if (arabicAnswer) whole else dropBrokenQuotes(whole)
@@ -1968,6 +1972,8 @@ object PenaAi {
         if (prepared?.mode?.religious == true) clean = PenaNukilan.dropDanglingIntros(clean)
         else {
             val question = prepared?.sourceTexts?.firstOrNull().orEmpty()
+            if (prepared?.mode == Mode.TERJEMAH && bahasa != PenaBahasa.ID)
+                clean = clean.let { c -> timed(until, skipped, "baca ulang terjemah", c) { PenaBahasa.proofread(context, keys, question, c, bahasa) } }
             val lost = missingUserData(question, clean)
             if (lost.isNotEmpty()) clean = clean.let { c -> timed(until, skipped, "data pengguna", c) { fillUserData(context, keys, question, c, lost) } }
         }
@@ -2248,14 +2254,21 @@ object PenaAi {
      * - kata berhuruf Jerman/asing (ä ö ü ß) yang nyelonong ke jawaban bahasa Indonesia/Jawa dibuang;
      * - paragraf penutup yang terpotong di tengah kalimat dipangkas sampai akhir kalimat terakhir yang utuh.
      */
+    private val LEADING_DOTS = Regex("""^[\s\u0640]*[.…]{3,}[\s.…\u0640]*""")
+    /** "Subhānahu wa Ta‘ālākanthi": spasi sesudah pujian hilang. */
+    private val GLUED_TAALA = Regex("""([Tt]a[‘’'ʿ]ālā)(?=\p{Ll}{3,})(?!nipun|nya)""")
+
     internal fun cleanProse(text: String, bahasa: String = PenaBahasa.ID): String {
         val latinScript = !PenaBahasa.arabicScript(bahasa)
         val out = text.lines().mapNotNull { raw ->
             if (SEPARATOR.matches(raw)) return@mapNotNull ""
             val line = raw.trimEnd()
             val t = line.trim()
-            if (t.isEmpty() || isArabicLine(t) || isCitation(t) || t.startsWith("{{")) return@mapNotNull line
+            // Deretan titik dan garis pemisah matan-syarah dari halaman kitab di awal nukilan
+            if (isArabicLine(t) && !isCitation(t)) return@mapNotNull line.replace(LEADING_DOTS, "")
+            if (t.isEmpty() || isCitation(t) || t.startsWith("{{")) return@mapNotNull line
             var l = line
+            l = l.replace(GLUED_TAALA, "$1 ")
             // Terjemah ganda dalam satu baris: pakai bagian terakhir (yang lengkap)
             if (t.startsWith("Artinya:")) {
                 val again = l.indexOf("Artinya:", l.indexOf("Artinya:") + 8)
@@ -2340,6 +2353,11 @@ object PenaAi {
     internal fun tidyFormat(text: String): String {
         val plain = text.replace(Regex("""(?<![\p{L}\p{N}*])\*{1,2}(?=\S)([^*\n]{1,160}?)(?<=\S)\*{1,2}(?![\p{L}\p{N}*])"""), "$1")
             .replace(Regex("""(?m)^\p{L}{1,4}(?=\{\{\s*AYAT)"""), "")
+            // Kurung berisi potongan kata Arab yang terputus di depan penanda ("penyerahan diri (تَف{{AYAT 2:156}}"): kalimatnya ditutup
+            .replace(Regex("""(\S?)[ \t]*\([ \t]*[\u0600-\u06FF]{0,15}[ \t]*(?=\{\{\s*AYAT)""")) { m ->
+                val before = m.groupValues[1]
+                if (before.isEmpty()) "" else before + (if (before[0].isLetterOrDigit()) "." else "") + "\n\n"
+            }
             // Butir "- …" menjadi "• …"; bintang catatan di tengah teks Arab kitab dibuang
             .replace(Regex("""(?m)^([ \t]*)[-*] (?=[^\s\u0600-\u06FF])"""), "$1• ")
             .replace(Regex("""(?m)^[ \t]*[-*] (?=[\u0600-\u06FF])"""), "")

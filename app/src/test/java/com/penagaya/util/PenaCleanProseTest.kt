@@ -177,4 +177,46 @@ class PenaCleanProseTest {
         assertFalse(out.contains("Catatan:"))
         assertEquals(t, PenaAi.localizedNotes(t, PenaBahasa.ID))
     }
+
+    @Test fun potonganArabDiDepanPenandaAyat() {
+        val out = PenaAi.tidyFormat("Menempuh tahapan sabar dan penyerahan diri (تَف{{AYAT 2:156}}")
+        assertEquals("Menempuh tahapan sabar dan penyerahan diri.\n\n{{AYAT 2:156}}", out)
+        assertEquals("Allah berfirman:\n\n{{AYAT 2:156}}", PenaAi.tidyFormat("Allah berfirman:\n\n{{AYAT 2:156}}"))
+    }
+
+    @Test fun titikDiAwalNukilanDibuang() {
+        val out = PenaAi.cleanProse(".................................. ــ غيرِ إذْنٍ، كالغُلامِ، ولأنَّ المرأةَ مِن أهْلِ التَّصَرُّفِ")
+        assertEquals("غيرِ إذْنٍ، كالغُلامِ، ولأنَّ المرأةَ مِن أهْلِ التَّصَرُّفِ", out)
+        val biasa = "الشكر قيد النعمة... ومفتاح الزيادة"
+        assertEquals(biasa, PenaAi.cleanProse(biasa))
+    }
+
+    @Test fun spasiSesudahTaala() {
+        assertEquals("Allah Subhānahu wa Ta‘ālā kanthi nindakaken.", PenaAi.cleanProse("Allah Subhānahu wa Ta‘ālākanthi nindakaken.", PenaBahasa.JAWA))
+        assertEquals("Allah Ta‘ālā sampun ngendika.", PenaAi.cleanProse("Allah Ta‘ālā sampun ngendika.", PenaBahasa.JAWA))
+    }
+
+    @Test fun soalAdabTanpaCatatanHukum() {
+        assertTrue(PenaAi.adabTopic("Apa saja adab murid kepada guru?"))
+        assertFalse(PenaAi.adabTopic("Apa hukum melanggar adab kepada guru?"))
+        assertFalse(PenaAi.adabTopic("Bagaimana hukum jamak karena hujan?"))
+    }
+
+    @Test fun terjemahDalilYangMasihIndonesia() {
+        val ayat = "Dan jika kamu menghitung nikmat Allah, niscaya kamu tidak akan mampu menghitungnya."
+        val text = "Khutbah\n\n{{AYAT 16:18}}\n\nArtinya: $ayat"
+        assertEquals(listOf(ayat), PenaBahasa.leftoverLines(text))
+        val jawa = "Lan menawi panjenengan ngetang nikmatipun Allah, saestu boten badhe kuwawi ngetang."
+        val out = PenaBahasa.applyTranslations(text, listOf(ayat), listOf(jawa))
+        assertTrue(out.contains("Artinya: $jawa"))
+        assertEquals(text, PenaBahasa.applyTranslations(text, listOf(ayat), listOf(ayat)))
+    }
+
+    @Test fun bacaUlangTerjemahHanyaBilaBentuknyaSama() {
+        val lama = "طَلَبُ العِلْمِ يَحْتََج الصَّبْرَ، وَالصِّدْقَ، وَشَيْخًا يُرْشِدُ."
+        val baru = "طَلَبُ العِلْمِ يَحْتَاجُ إِلَى الصَّبْرِ وَالصِّدْقِ وَشَيْخٍ يُرْشِدُ."
+        assertEquals(baru, PenaBahasa.acceptProofread(lama, baru))
+        assertEquals(lama, PenaBahasa.acceptProofread(lama, "Terjemahan sudah benar, tidak ada yang perlu diubah."))
+        assertEquals(lama, PenaBahasa.acceptProofread(lama, ""))
+    }
 }

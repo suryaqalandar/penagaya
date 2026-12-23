@@ -119,24 +119,62 @@ object PenaBahasa {
     /** Terjemah ayat dan nukilan yang disalin begitu saja dalam bahasa Indonesia dialihkan ke bahasa jawaban. */
     internal suspend fun translateLeftovers(context: android.content.Context, keys: PenaAi.Keys, text: String, bahasa: String): String {
         if (bahasa == ID || bahasa == "Melayu" || arabicScript(bahasa)) return text
-        val labels = listOf("Artinya:", "Tegesipun:", "Tegese:", "Meaning:", "Translation:")
-        val lines = PenaAi.withoutSources(text).lines().map { it.trim() }
-            .mapNotNull { l -> labels.firstOrNull { l.startsWith(it) }?.let { l.removePrefix(it).trim() } }
-            .filter { looksIndonesian(it) }.distinct().take(12)
-        if (lines.isEmpty()) return text
         val level = if (bahasa == JAWA) " krama alus (krama inggil untuk Gusti Allah, Nabi, dan ulama)" else ""
-        val out = try {
-            val raw = PenaAi.generate(context, keys, "Terjemahkan setiap butir ke bahasa $bahasa$level. Maknanya tetap utuh, tanpa tambahan dan tanpa teks Arab. " +
-                "Balas HANYA JSON {\"baris\": [\"…\"]} dengan jumlah dan urutan yang sama.\n" + org.json.JSONObject().put("baris", org.json.JSONArray(lines)), json = true)
-            org.json.JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).getJSONArray("baris")
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return text }
-        if (out.length() != lines.size) return text
         var result = text
-        lines.forEachIndexed { i, old ->
-            val new = out.optString(i).replace('\n', ' ').trim()
-            if (new.length >= old.length / 3 && !looksIndonesian(new)) result = result.replace(old, new)
+        // Model ringan kadang membalas dengan jumlah butir yang salah atau tetap berbahasa Indonesia: yang tersisa dicoba lagi
+        for (attempt in 0..2) {
+            val lines = leftoverLines(result)
+            if (lines.isEmpty()) break
+            val out = try {
+                val raw = PenaAi.generate(context, keys, "Terjemahkan setiap butir ke bahasa $bahasa$level. Maknanya tetap utuh, tanpa tambahan dan tanpa teks Arab. " +
+                    "Balas HANYA JSON {\"baris\": [\"…\"]} dengan jumlah dan urutan yang sama.\n" + org.json.JSONObject().put("baris", org.json.JSONArray(lines)), json = true)
+                org.json.JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).getJSONArray("baris")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { continue }
+            if (out.length() == lines.size) result = applyTranslations(result, lines, List(lines.size) { out.optString(it) })
         }
         return result
+    }
+
+    /** Baris terjemah dalil yang masih berbahasa Indonesia di naskah berbahasa lain. */
+    internal fun leftoverLines(text: String): List<String> {
+        val labels = listOf("Artinya:", "Tegesipun:", "Tegese:", "Meaning:", "Translation:")
+        return PenaAi.withoutSources(text).lines().map { it.trim() }
+            .mapNotNull { l -> labels.firstOrNull { l.startsWith(it) }?.let { l.removePrefix(it).trim() } }
+            .filter { looksIndonesian(it) }.distinct().take(12)
+    }
+
+    /** Pasang terjemahan baru; yang kosong, terlalu pendek, atau masih berbahasa Indonesia dilewati. */
+    internal fun applyTranslations(text: String, old: List<String>, new: List<String>): String {
+        var result = text
+        old.zip(new).forEach { (o, raw) ->
+            val n = raw.replace('\n', ' ').trim()
+            if (n.length >= o.length / 3 && !looksIndonesian(n)) result = result.replace(o, n)
+        }
+        return result
+    }
+
+    /** Baca ulang terjemahan pendek ke bahasa selain Indonesia: ejaan, tata bahasa, dan kata yang belum diterjemahkan. */
+    internal suspend fun proofread(context: android.content.Context, keys: PenaAi.Keys, request: String, answer: String, bahasa: String): String {
+        if (answer.length > 2500) return answer
+        val hint = when (bahasa) {
+            ARAB -> "Periksa imla', harakat, nahwu, dan huruf jar yang menyertai kata kerja (mis. اِحْتَاجَ إِلَى)."
+            JAWA -> "Periksa unggah-ungguh krama dan pastikan tidak ada kata Indonesia yang tertinggal (mis. \"sedang\" menjadi \"saweg\")."
+            else -> "Periksa ejaan, tata bahasa, dan kata yang belum diterjemahkan."
+        }
+        val raw = try {
+            PenaAi.generate(context, keys, "Permintaan: \"${request.take(1500)}\"\n\nHasil terjemahan ke bahasa $bahasa:\n$answer\n\n$hint Maknanya harus sama dengan teks asal. " +
+                "Bila sudah benar, salin apa adanya. Balas HANYA teks terjemahannya, tanpa komentar.")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return answer }
+        return acceptProofread(answer, raw)
+    }
+
+    /** Hasil baca ulang dipakai hanya bila bentuknya masih sama: panjang, jumlah baris, dan aksaranya. */
+    internal fun acceptProofread(answer: String, raw: String): String {
+        val out = raw.trim()
+        fun arabic(t: String) = t.count { it in '\u0621'..'\u064A' } * 2 > t.count { it.isLetter() }
+        val sameShape = out.length in (answer.length * 7 / 10)..(answer.length * 14 / 10 + 10) &&
+            out.lines().count { it.isNotBlank() } == answer.lines().count { it.isNotBlank() } && arabic(out) == arabic(answer)
+        return if (sameShape) out else answer
     }
 
     private const val EXPERT = "Kamu menguasai bahasa Indonesia, Jawa, Inggris, Arab, bahasa-bahasa daerah Nusantara, dan bahasa dunia lainnya setara penutur asli yang terpelajar: " +
