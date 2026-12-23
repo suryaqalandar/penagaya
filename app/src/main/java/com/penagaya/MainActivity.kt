@@ -194,6 +194,11 @@ class MainActivity : ComponentActivity() {
         if (action == android.content.Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             val text = intent.getStringExtra(android.content.Intent.EXTRA_TEXT)
             val subject = intent.getStringExtra(android.content.Intent.EXTRA_SUBJECT)
+            if (!text.isNullOrBlank() && com.penagaya.util.ShortcutHelper.isGeminiShareLink(text)) {
+                // Tautan Gemini tidak memuat isi jawaban: jangan dijadikan catatan
+                android.widget.Toast.makeText(this, "Gemini membagikan tautan, bukan teks jawaban. Di Gemini, ketuk Salin pada jawaban, lalu kembali ke Penagaya.", android.widget.Toast.LENGTH_LONG).show()
+                return
+            }
             if (!text.isNullOrBlank()) {
                 // Subjek (bila ada dan belum ada di teks) dijadikan baris judul
                 val full = if (!subject.isNullOrBlank() && !text.trimStart().startsWith(subject.trim())) "$subject\n\n$text" else text
