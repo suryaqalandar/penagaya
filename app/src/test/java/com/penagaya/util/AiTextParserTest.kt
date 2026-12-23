@@ -242,15 +242,12 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(r.body.startsWith("Rajab termasuk"))
     }
 
-    @Test fun promptGeminiSederhana() {
-        val p = AiHelper.notePromptPendek("Keutamaan sedekah")
-        assertTrue(p.startsWith("Tulis naskah tentang: Keutamaan sedekah"))
-        assertTrue(p.contains("300–500 kata"))
-        assertTrue(p.contains("Jangan mengarang teks Arab"))
-        assertTrue(p.contains("Wahabi"))
-        assertFalse(p.contains("no. 2588"))
-        assertFalse(p.contains("Pena AI"))
-        assertTrue(p.length < 1200)
-        assertTrue(AiHelper.notePromptSedang("X").contains("700–1.100 kata"))
+    @Test fun aturanDalilTanpaNomorHadisJuzHalaman() {
+        val r = AiHelper.dalilRules
+        assertFalse(r.contains("no. 2588"))
+        assertFalse(r.contains("juz 16"))
+        assertTrue(r.contains("tanpa nomor hadis"))
+        assertTrue(r.contains("tanpa juz dan halaman"))
+        assertTrue(r.contains("Wahabi"))
     }
 }
