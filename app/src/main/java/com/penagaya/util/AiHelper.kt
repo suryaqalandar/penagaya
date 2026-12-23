@@ -17,11 +17,10 @@ object AiHelper {
     /** Aturan dalil & rujukan untuk naskah keagamaan (Pendek/Sedang/Panjang). */
     private val DALIL_RULES = """
         ATURAN DALIL & RUJUKAN (WAJIB, TIDAK BOLEH DILANGGAR):
-        1. Setiap teks Arab yang dikutip WAJIB ditulis lengkap berharakat pada barisnya sendiri, lalu terjemahannya di baris berikutnya, lalu sumbernya. Ini berlaku untuk:
-           - Ayat Al-Qur'an: sebutkan nama surah dan nomor ayat, contoh (QS. Al-Hadid [57]: 7). Teks Arab harus sesuai mushaf Rasm Utsmani.
+        1. Setiap ayat Al-Qur'an dan hadis yang dikutip WAJIB disertai teks Arab lengkap berharakat, ditulis pada barisnya sendiri, lalu terjemahannya di baris berikutnya, lalu sumbernya.
+           - Ayat: sebutkan nama surah dan nomor ayat, contoh (QS. Al-Hadid [57]: 7). Teks Arab harus sesuai mushaf Rasm Utsmani.
            - Hadis: sebutkan perawi dan kitabnya saja, tanpa nomor hadis, contoh (HR. Muslim).
-           - Ibarat/kutipan kitab-kitab mu'tabarah Ahlussunnah wal Jamaah (tafsir, syarah hadis, fikih mazhab empat, akidah Asy'ariyah-Maturidiyah, tasawuf, dll.): WAJIB menyertakan teks Arab aslinya (ibarat), bukan hanya terjemahan atau ringkasan. Sebutkan nama kitab dan pengarangnya saja, tanpa juz dan halaman, contoh (Imam An-Nawawi, Syarh Shahih Muslim).
-           - Setiap kali menyebut pendapat atau penjelasan seorang ulama dari kitabnya, utamakan mengutip ibarat Arabnya, bukan sekadar menceritakan isinya.
+           - Kutipan kitab ulama berbahasa Arab: sertakan teks Arabnya, nama kitab, dan pengarangnya.
         2. Rujukan WAJIB dari sumber kredibel Ahlussunnah wal Jamaah: Al-Qur'an, Kutubus Sittah dan kitab hadis mu'tabar, kitab tafsir mu'tabar (mis. Ath-Thabari, Al-Qurthubi, Ibnu Katsir, Al-Jalalain, Ar-Razi), serta ulama mazhab empat dan ulama Asy'ariyah-Maturidiyah (mis. Imam An-Nawawi, Ibnu Hajar Al-Asqalani, As-Suyuthi, Al-Ghazali, Wahbah Az-Zuhaili).
         3. DILARANG mengutip, merujuk, atau memakai penilaian (termasuk penilaian derajat hadis) dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Muhammad Nashiruddin Al-Albani, Abdul Aziz bin Baz, Muhammad bin Abdul Wahhab, Muhammad bin Shalih Al-Utsaimin, Shalih Al-Fauzan, dan semua tokoh, lembaga, situs, atau penerbit yang terindikasi berafiliasi dengan kelompok Wahabi. Untuk derajat hadis, gunakan penilaian ulama hadis mu'tabar seperti Imam At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar Al-Asqalani, atau As-Suyuthi.
         4. JANGAN mengarang atau menebak teks Arab maupun nomor ayat. Jika tidak yakin redaksi Arab atau sumbernya benar, JANGAN cantumkan dalil itu; pilih dalil lain yang pasti.
@@ -31,7 +30,7 @@ object AiHelper {
     private val DALIL_RULES_RAPIKAN = """
         ATURAN TEKS ARAB & RUJUKAN (WAJIB):
         - Pertahankan seluruh teks Arab (ayat, hadis, kutipan kitab) apa adanya beserta harakatnya; jangan dihapus atau diubah.
-        - Jika teks mengutip ayat, hadis, atau ibarat kitab mu'tabarah Ahlussunnah wal Jamaah hanya terjemahannya, lengkapi dengan teks Arab berharakat dan sumbernya (QS. Surah [no]: ayat / HR. Perawi / Nama kitab dan pengarang), HANYA bila Anda yakin redaksinya benar.
+        - Jika teks mengutip ayat atau hadis hanya terjemahannya, lengkapi dengan teks Arab berharakat dan sumbernya (QS. Surah [no]: ayat / HR. Perawi), HANYA bila Anda yakin redaksinya benar.
         - Jangan menambahkan rujukan baru dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, Al-Utsaimin, Al-Fauzan, atau tokoh/kelompok Wahabi mana pun.
     """.trimIndent()
 
@@ -42,17 +41,35 @@ object AiHelper {
         return prompt.substring(0, headerAt) + "\n\n" + rules + prompt.substring(headerAt)
     }
 
+    private const val GEMINI_PACKAGE = "com.google.android.apps.bard"
+    internal const val PROMPT_FILE = "Prompt-Penagaya.txt"
+    internal const val PROMPT_FILE_MESSAGE = "Baca berkas $PROMPT_FILE yang terlampir, lalu kerjakan seluruh permintaan dan aturannya. Balas langsung dengan naskahnya saja."
+
+    /** Intent berbagi ke Gemini: prompt dalam berkas .txt di cache, ditemani satu kalimat perintah. */
+    private fun promptFileIntent(context: Context, prompt: String): Intent {
+        val dir = java.io.File(context.cacheDir, "gemini").apply { mkdirs() }
+        val file = java.io.File(dir, PROMPT_FILE).apply { writeText(prompt, Charsets.UTF_8) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, PROMPT_FILE_MESSAGE)
+            clipData = android.content.ClipData.newUri(context.contentResolver, PROMPT_FILE, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    /** Prompt dikirim sebagai berkas .txt; bila berkas gagal dibuat, dikirim sebagai teks seperti 2.0.2. */
     private fun launchGemini(context: Context, prompt: String, featureName: String) {
         try {
-            val intent = Intent(Intent.ACTION_SEND).apply {
+            val intent = runCatching { promptFileIntent(context, prompt) }.getOrNull() ?: Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, prompt)
-                setPackage("com.google.android.apps.bard") // Gemini's package name
             }
+            intent.setPackage(GEMINI_PACKAGE)
             context.startActivity(intent)
         } catch (e: Exception) {
             Logger.warning("Aplikasi Gemini tidak ditemukan, mencoba browser web...", "AiHelper-$featureName")
-            // Fallback to web browser
             try {
                 val webIntent = Intent(
                     Intent.ACTION_VIEW,
