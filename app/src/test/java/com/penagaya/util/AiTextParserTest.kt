@@ -265,4 +265,11 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(p.contains("1-2 kalimat"))
         assertTrue(p.contains("Kutipan Arab dibuat pendek dan terpisah"))
     }
+
+    @Test fun promptGeminiWajibQaul() {
+        assertTrue(PenaAi.forGeminiApp(AiHelper.notePromptPendek("Sedekah"), null).contains("SEKURANGNYA 2 qaul"))
+        assertTrue(PenaAi.forGeminiApp(AiHelper.notePromptSedang("Sedekah"), null).contains("SEKURANGNYA 3 qaul"))
+        assertTrue(PenaAi.forGeminiApp(AiHelper.notePromptPanjang("Sedekah"), null).contains("SEKURANGNYA 4 qaul"))
+        assertTrue(PenaAi.forGeminiApp(AiHelper.notePromptPanjang("Sedekah"), null).contains("almanhaj"))
+    }
 }

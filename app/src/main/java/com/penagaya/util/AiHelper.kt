@@ -37,6 +37,14 @@ object AiHelper {
         6. Kutipan Arab dibuat pendek dan terpisah: jangan mengutip satu paragraf atau halaman kitab secara utuh, dan jangan menulis beberapa kutipan Arab berturut-turut. Setiap kutipan langsung diikuti terjemahan, rujukan, dan penjelasan Anda sebelum masuk ke kutipan berikutnya. Ayat Al-Qur'an pun dikutip seperlunya (biasanya 1-2 ayat), tidak satu rangkaian panjang.
     """.trimIndent()
 
+    /**
+     * Jumlah qaul ulama minimal (batas bawah, sama dengan Pena AI: Pendek 2, Sedang 3, Panjang 4).
+     * Tanpa aturan ini Gemini cenderung hanya memakai Al-Qur'an dan hadis.
+     */
+    internal fun qaulRule(min: Int) = """
+        7. JUMLAH QAUL ULAMA (WAJIB): selain ayat dan hadis, nukil SEKURANGNYA $min qaul ulama atau penjelasan tafsir dari kitab mu'tabar Ahlussunnah wal Jamaah yang BERBEDA, masing-masing dengan ibarat Arab aslinya (inti 1-2 kalimat), terjemahan, dan rujukan (nama kitab dan pengarang). Ini batas bawah, bukan batas atas. Naskah yang hanya berisi ayat dan hadis tanpa qaul ulama TIDAK memenuhi permintaan. Pilih ulama dan kitab yang redaksinya benar-benar Anda yakini (mis. Tafsir Al-Jalalain, Syarh Shahih Muslim An-Nawawi, Fathul Bari, Ihya' 'Ulumiddin, Riyadhush Shalihin, Ta'limul Muta'allim, Al-Adzkar); bila ragu pada satu ibarat, ganti dengan ibarat lain yang pasti, jangan dikarang dan jangan dihilangkan.
+    """.trimIndent()
+
     /** Versi untuk mode Rapikan Teks: tidak menambah dalil baru, hanya menjaga & melengkapi. */
     private val DALIL_RULES_RAPIKAN = """
         ATURAN TEKS ARAB & RUJUKAN (WAJIB):
@@ -262,7 +270,7 @@ object AiHelper {
             Topik/Materi:
             $input
         """.trimIndent()
-        return withRules(fullPrompt, input, DALIL_RULES)
+        return withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(2))
     }
 
     fun askGeminiNoteSedang(context: Context, input: String) =
@@ -305,7 +313,7 @@ object AiHelper {
             Topik/Materi:
             $input
         """.trimIndent()
-        return withRules(fullPrompt, input, DALIL_RULES)
+        return withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(3))
     }
 
     fun askGeminiNotePanjang(context: Context, input: String) =
@@ -363,7 +371,7 @@ object AiHelper {
             Topik:
             $input
         """.trimIndent()
-        return withRules(fullPrompt, input, DALIL_RULES)
+        return withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(4))
     }
 
     fun askGeminiRapikanTeks(context: Context, input: String) =
