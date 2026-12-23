@@ -19,20 +19,28 @@ object AiHelper {
         ATURAN DALIL & RUJUKAN (WAJIB, TIDAK BOLEH DILANGGAR):
         1. Setiap teks Arab yang dikutip WAJIB ditulis lengkap berharakat pada barisnya sendiri, lalu terjemahannya di baris berikutnya, lalu sumbernya. Ini berlaku untuk:
            - Ayat Al-Qur'an: sebutkan nama surah dan nomor ayat, contoh (QS. Al-Hadid [57]: 7). Teks Arab harus sesuai mushaf Rasm Utsmani.
-           - Hadis: sebutkan perawi dan kitabnya saja, tanpa nomor hadis, contoh (HR. Muslim).
-           - Ibarat/kutipan kitab-kitab mu'tabarah Ahlussunnah wal Jamaah (tafsir, syarah hadis, fikih mazhab empat, akidah Asy'ariyah-Maturidiyah, tasawuf, dll.): WAJIB menyertakan teks Arab aslinya (ibarat), bukan hanya terjemahan atau ringkasan. Sebutkan nama kitab dan pengarangnya saja, tanpa juz dan halaman, contoh (Imam An-Nawawi, Syarh Shahih Muslim).
-           - Setiap kali menyebut pendapat atau penjelasan seorang ulama dari kitabnya, utamakan mengutip ibarat Arabnya, bukan sekadar menceritakan isinya.
+           - Hadis: sebutkan perawi dan kitabnya saja, TANPA nomor hadis, contoh (HR. Muslim). Nomor hadis tidak dicantumkan karena tidak dapat dipastikan.
+           - Ibarat/kutipan kitab-kitab mu'tabarah Ahlussunnah wal Jamaah (tafsir, syarah hadis, fikih mazhab empat, akidah Asy'ariyah-Maturidiyah, tasawuf, dll.): WAJIB menyertakan teks Arab aslinya (ibarat), bukan hanya terjemahan atau ringkasan. Sebutkan nama kitab dan pengarangnya saja, TANPA juz dan halaman, contoh (Imam An-Nawawi, Syarh Shahih Muslim).
+           - Tafsir: setiap kali menyebut penafsiran seorang mufassir, WAJIB mengutip potongan teks Arab tafsirnya (bagian inti 1-4 kalimat), lalu terjemahan, lalu rujukan (mis. Tafsir Al-Jalalain, QS. Al-Baqarah [2]: 275).
+           - Pendapat (qaul) ulama: setiap kali menyebut pendapat, penjelasan, atau fatwa seorang ulama, WAJIB mengutip ibarat Arab aslinya (bagian inti 1-4 kalimat), lalu terjemahan, lalu rujukan. DILARANG hanya menuliskan kesimpulan berbahasa Indonesia ("menurut Imam X, hukumnya ...") bila Anda yakin redaksi aslinya.
+           - Bila redaksi Arab suatu pendapat tidak tersedia dan Anda tidak yakin redaksinya, jangan dinisbatkan seolah-olah kutipan; sampaikan sebagai uraian umum tanpa menyebutnya sebagai perkataan ulama tertentu.
         2. Rujukan WAJIB dari sumber kredibel Ahlussunnah wal Jamaah: Al-Qur'an, Kutubus Sittah dan kitab hadis mu'tabar, kitab tafsir mu'tabar (mis. Ath-Thabari, Al-Qurthubi, Ibnu Katsir, Al-Jalalain, Ar-Razi), serta ulama mazhab empat dan ulama Asy'ariyah-Maturidiyah (mis. Imam An-Nawawi, Ibnu Hajar Al-Asqalani, As-Suyuthi, Al-Ghazali, Wahbah Az-Zuhaili).
-        3. DILARANG mengutip, merujuk, atau memakai penilaian (termasuk penilaian derajat hadis) dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Muhammad Nashiruddin Al-Albani, Abdul Aziz bin Baz, Muhammad bin Abdul Wahhab, Muhammad bin Shalih Al-Utsaimin, Shalih Al-Fauzan, dan semua tokoh, lembaga, situs, atau penerbit yang terindikasi berafiliasi dengan kelompok Wahabi. Untuk derajat hadis, gunakan penilaian ulama hadis mu'tabar seperti Imam At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar Al-Asqalani, atau As-Suyuthi.
-        4. JANGAN mengarang atau menebak teks Arab maupun nomor ayat. Jika tidak yakin redaksi Arab atau sumbernya benar, JANGAN cantumkan dalil itu; pilih dalil lain yang pasti.
+        3. DILARANG mengutip, merujuk, atau memakai penilaian (termasuk penilaian derajat hadis dan terjemahan) dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Muhammad Nashiruddin Al-Albani, Abdul Aziz bin Baz, Muhammad bin Abdul Wahhab, Muhammad bin Shalih Al-Utsaimin, Shalih Al-Fauzan, dan semua tokoh, lembaga, situs, atau penerbit yang terindikasi berafiliasi dengan kelompok Wahabi. Asy-Syaukani, Ibnu al-Wazir, dan Jamaluddin al-Qasimi juga tidak dipakai sebagai rujukan; Ibnu Rajab al-Hanbali tidak dipakai untuk akidah, dan Ibnu Hazm tidak dipakai untuk fikih. Jangan mengambil teks atau penjelasan dari situs yang terafiliasi Wahabi (mis. almanhaj.or.id, rumaysho.com, muslim.or.id, konsultasisyariah.com, islamqa.info, dorar.net, binbaz.org.sa). Untuk derajat hadis, gunakan penilaian ulama hadis mu'tabar seperti Imam At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar Al-Asqalani, atau As-Suyuthi.
+        4. DILARANG KERAS mengarang, menebak, menyusun ulang, atau menggabungkan teks Arab rujukan: ayat Al-Qur'an, matan hadis, teks tafsir, ibarat kitab mu'tabar, maupun qaul ulama. Teks Arab hanya boleh ditulis bila Anda yakin itu redaksi asli dari kitabnya, huruf demi huruf. Jika ragu sedikit pun pada redaksi Arab, perawi, kitab, pengarang, atau nomor ayatnya, JANGAN cantumkan kutipan itu sama sekali (jangan pula menulis terjemahannya seolah-olah kutipan); pilih dalil lain yang pasti, atau sampaikan maknanya sebagai uraian sendiri tanpa menisbatkannya kepada kitab atau ulama tertentu.
+        5. Jangan menisbatkan ayat Al-Qur'an sebagai perkataan ulama, dan jangan menisbatkan hadis kepada perawi atau kitab yang tidak meriwayatkannya.
+    """.trimIndent()
+
+    /** Jumlah qaul ulama minimal (batas bawah, sama dengan Pena AI: Pendek 2, Sedang 3, Panjang 4). */
+    internal fun qaulRule(min: Int) = """
+        6. JUMLAH QAUL ULAMA (WAJIB): selain ayat dan hadis, nukil SEKURANGNYA $min qaul ulama atau penjelasan tafsir dari kitab mu'tabar Ahlussunnah wal Jamaah yang BERBEDA, masing-masing dengan ibarat Arab aslinya (inti 1-4 kalimat), terjemahan, dan rujukan (nama kitab dan pengarang). Ini batas bawah, bukan batas atas. Naskah yang hanya berisi ayat dan hadis tanpa qaul ulama TIDAK memenuhi permintaan. Pilih ulama dan kitab yang redaksinya benar-benar Anda yakini (mis. Tafsir Al-Jalalain, Syarh Shahih Muslim An-Nawawi, Fathul Bari, Ihya' 'Ulumiddin, Riyadhush Shalihin, Ta'limul Muta'allim, Al-Adzkar); bila ragu pada satu ibarat, ganti dengan ibarat lain yang pasti, jangan dikarang dan jangan dihilangkan.
     """.trimIndent()
 
     /** Versi untuk mode Rapikan Teks: tidak menambah dalil baru, hanya menjaga & melengkapi. */
     private val DALIL_RULES_RAPIKAN = """
         ATURAN TEKS ARAB & RUJUKAN (WAJIB):
         - Pertahankan seluruh teks Arab (ayat, hadis, kutipan kitab) apa adanya beserta harakatnya; jangan dihapus atau diubah.
-        - Jika teks mengutip ayat, hadis, atau ibarat kitab mu'tabarah Ahlussunnah wal Jamaah hanya terjemahannya, lengkapi dengan teks Arab berharakat dan sumbernya (QS. Surah [no]: ayat / HR. Perawi / Nama kitab dan pengarang), HANYA bila Anda yakin redaksinya benar.
-        - Jangan menambahkan rujukan baru dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, Al-Utsaimin, Al-Fauzan, atau tokoh/kelompok Wahabi mana pun.
+        - Jika teks mengutip ayat, hadis, atau ibarat kitab mu'tabarah Ahlussunnah wal Jamaah hanya terjemahannya, lengkapi dengan teks Arab berharakat dan sumbernya (QS. Surah [no]: ayat / HR. Perawi, tanpa nomor hadis / Nama kitab dan pengarang, tanpa juz dan halaman), HANYA bila Anda yakin itu redaksi asli kitabnya. Jangan mengarang atau menyusun ulang teks Arab; bila ragu, biarkan terjemahannya apa adanya.
+        - Jangan menambahkan rujukan baru dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Al-Albani, Bin Baz, Muhammad bin Abdul Wahhab, Al-Utsaimin, Al-Fauzan, atau tokoh, situs, maupun kelompok Wahabi mana pun.
     """.trimIndent()
 
     /** Sisipkan aturan tepat sebelum bagian topik/teks masukan (agar dibaca sebelum masukan). */
@@ -43,10 +51,10 @@ object AiHelper {
     }
 
     private const val GEMINI_PACKAGE = "com.google.android.apps.bard"
-    internal const val PROMPT_FILE = "Prompt-Penagaya.txt"
+    internal const val PROMPT_FILE = "abajadun.txt"
     internal const val PROMPT_FILE_MESSAGE = "Baca berkas $PROMPT_FILE yang terlampir, lalu kerjakan seluruh permintaan dan aturannya. Balas langsung dengan naskahnya saja."
 
-    /** Intent berbagi ke Gemini: prompt dalam berkas .txt di cache, ditemani satu kalimat perintah. */
+    /** Intent berbagi ke aplikasi AI: prompt dalam berkas .txt di cache, ditemani satu kalimat perintah. */
     private fun promptFileIntent(context: Context, prompt: String): Intent {
         val dir = java.io.File(context.cacheDir, "gemini").apply { mkdirs() }
         val file = java.io.File(dir, PROMPT_FILE).apply { writeText(prompt, Charsets.UTF_8) }
@@ -60,15 +68,29 @@ object AiHelper {
         }
     }
 
-    /** Prompt dikirim sebagai berkas .txt; bila berkas gagal dibuat, dikirim sebagai teks seperti 2.0.3. */
+    /** Aplikasi AI tujuan "Aplikasi AI" di Catatan (null = Gemini). Diatur oleh [askAiNote]. */
+    @Volatile private var targetPackage: String? = null
+
+    /** Kirim prompt Catatan ke aplikasi AI pilihan pengguna (lihat [AiApps]). */
+    fun askAiNote(context: Context, input: String, mode: NoteAiMode, packageName: String) {
+        targetPackage = packageName
+        try { askGeminiNote(context, input, mode) } finally { targetPackage = null }
+    }
+
+    /** Prompt dikirim sebagai berkas abajadun.txt; bila terpaksa, sebagai teks biasa. Gemini web bila aplikasinya tidak ada. */
     private fun launchGemini(context: Context, prompt: String, featureName: String) {
         try {
-            val intent = runCatching { promptFileIntent(context, prompt) }.getOrNull() ?: Intent(Intent.ACTION_SEND).apply {
+            val pkg = targetPackage ?: GEMINI_PACKAGE
+            val textIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, prompt)
+                setPackage(pkg)
             }
-            intent.setPackage(GEMINI_PACKAGE)
-            context.startActivity(intent)
+            // Utamakan berkas abajadun.txt; bila berkas gagal dibuat atau aplikasinya menolak lampiran, kirim sebagai teks biasa
+            val fileIntent = runCatching { promptFileIntent(context, prompt).setPackage(pkg) }.getOrNull()
+            val sentAsFile = fileIntent != null && fileIntent.resolveActivity(context.packageManager) != null &&
+                runCatching { context.startActivity(fileIntent) }.isSuccess
+            if (!sentAsFile) context.startActivity(textIntent)
         } catch (e: Exception) {
             Logger.warning("Aplikasi Gemini tidak ditemukan, mencoba browser web...", "AiHelper-$featureName")
             try {
@@ -234,7 +256,7 @@ object AiHelper {
             Topik/Materi:
             $input
         """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNotePendek")
+        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(2)), "askGeminiNotePendek")
     }
 
     fun askGeminiNoteSedang(context: Context, input: String) {
@@ -274,7 +296,7 @@ object AiHelper {
             Topik/Materi:
             $input
         """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNoteSedang")
+        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(3)), "askGeminiNoteSedang")
     }
 
     fun askGeminiNotePanjang(context: Context, input: String) {
@@ -329,7 +351,7 @@ object AiHelper {
             Topik:
             $input
         """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES), "askGeminiNotePanjang")
+        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(4)), "askGeminiNotePanjang")
     }
 
     fun askGeminiRapikanTeks(context: Context, input: String) {

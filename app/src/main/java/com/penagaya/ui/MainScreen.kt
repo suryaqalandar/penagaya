@@ -7936,6 +7936,10 @@ fun NoteFullScreenInterface(
     var clipboardAtAsk by rememberSaveable { mutableStateOf(0) }
     var aiClipCandidate by remember { mutableStateOf<String?>(null) }
     var aiUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // Aplikasi AI pilihan pengguna (tersimpan) dan permintaan yang menunggu pilihan pertama
+    var aiAppPackage by remember { mutableStateOf(com.penagaya.util.AiApps.current(context)?.packageName) }
+    var showAiAppPicker by remember { mutableStateOf(false) }
+    var pendingAiAsk by remember { mutableStateOf<Pair<String, NoteAiMode>?>(null) }
     // Sumber yang dikirim ke Gemini, untuk mencocokkan kutipan Arab saat hasilnya ditempel kembali
     var geminiSources by remember { mutableStateOf<com.penagaya.util.PenaAi.Prepared?>(null) }
     val readClipboard: () -> String? = {
@@ -7971,6 +7975,45 @@ fun NoteFullScreenInterface(
     }
     LaunchedEffect(penaKeys) {
         if (aiEngine == "auto" && penaKeys != null) aiEngine = if (penaKeys?.any == true) "pena" else "gemini"
+    }
+    // Pilih aplikasi AI yang terpasang; pilihan disimpan dan dipakai terus sampai diganti
+    if (showAiAppPicker) {
+        val apps = remember { com.penagaya.util.AiApps.installed(context) }
+        AlertDialog(
+            onDismissRequest = { showAiAppPicker = false; pendingAiAsk = null },
+            title = { Text("Pilih aplikasi AI") },
+            text = {
+                if (apps.isEmpty()) Text("Belum ada aplikasi AI yang terpasang, misalnya Gemini, ChatGPT, atau Claude. Pasang salah satunya dari Play Store, lalu coba lagi.")
+                else Column {
+                    Text("Prompt akan dikirim ke aplikasi ini sampai Anda menggantinya.", fontSize = 13.sp,
+                        color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569))
+                    Spacer(Modifier.height(8.dp))
+                    apps.forEach { app ->
+                        val icon = remember(app.packageName) { runCatching { app.icon?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                com.penagaya.util.AiApps.save(context, app.packageName)
+                                aiAppPackage = app.packageName
+                                showAiAppPicker = false
+                                pendingAiAsk?.let { (input, mode) ->
+                                    awaitingAiResult = true
+                                    com.penagaya.util.AiHelper.askAiNote(context, input, mode, app.packageName)
+                                }
+                                pendingAiAsk = null
+                            }.padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (icon != null) Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(32.dp))
+                            else Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(32.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(app.label, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            if (app.packageName == aiAppPackage) Icon(Icons.Default.Check, contentDescription = "Dipakai", tint = Color(0xFF4285F4), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAiAppPicker = false; pendingAiAsk = null }) { Text("Batal") } }
+        )
     }
     if (showPenaLock) {
         PenaLockDialog(
@@ -8319,10 +8362,16 @@ fun NoteFullScreenInterface(
                                         } else {
                                             clipboardAtAsk = readClipboard()?.hashCode() ?: 0
                                             aiClipCandidate = null
-                                            // Buka Gemini: langsung ke Gemini, tanpa tahap Pena AI (Gemini ya Gemini, Pena AI ya Pena AI)
-                                            awaitingAiResult = true
+                                            // Aplikasi AI: kirim ke aplikasi AI pilihan pengguna (tersimpan); pertama kali, pilih dulu
                                             geminiSources = null
-                                            com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
+                                            val app = com.penagaya.util.AiApps.current(context)
+                                            if (app == null) {
+                                                pendingAiAsk = inputPrompt to mode
+                                                showAiAppPicker = true
+                                            } else {
+                                                awaitingAiResult = true
+                                                com.penagaya.util.AiHelper.askAiNote(context, inputPrompt, mode, app.packageName)
+                                            }
                                         }
                                     }
                                 }
@@ -8332,7 +8381,7 @@ fun NoteFullScreenInterface(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).widthIn(min = 240.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    listOf("gemini" to "Buka Gemini", "pena" to "Pena AI").forEach { (id, label) ->
+                                    listOf("gemini" to "Aplikasi AI", "pena" to "Pena AI").forEach { (id, label) ->
                                         val penaLocked = id == "pena" && !penaGateOpen
                                         // Selama Pena AI terkunci, pilihan yang berlaku adalah Gemini
                                         val selected = if (id == "pena") aiEngine == "pena" && penaGateOpen
@@ -8359,14 +8408,13 @@ fun NoteFullScreenInterface(
                                             Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                                 if (id == "pena") PenaLogo(Modifier.size(30.dp), bright = isDarkTheme)
                                                 else {
-                                                    val geminiIcon = remember {
-                                                        runCatching {
-                                                            context.packageManager.getApplicationIcon("com.google.android.apps.bard")
-                                                                .toBitmap(96, 96).asImageBitmap()
-                                                        }.getOrNull()
+                                                    val appIcon = remember(aiAppPackage) {
+                                                        aiAppPackage?.let { pkg ->
+                                                            runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+                                                        }
                                                     }
-                                                    if (geminiIcon != null) Image(bitmap = geminiIcon, contentDescription = "Gemini", modifier = Modifier.size(30.dp))
-                                                    else Icon(Icons.Default.AutoAwesome, contentDescription = "Gemini", tint = accent, modifier = Modifier.size(30.dp))
+                                                    if (appIcon != null) Image(bitmap = appIcon, contentDescription = "Aplikasi AI", modifier = Modifier.size(30.dp))
+                                                    else Icon(Icons.Default.AutoAwesome, contentDescription = "Aplikasi AI", tint = accent, modifier = Modifier.size(30.dp))
                                                 }
                                                 Spacer(Modifier.height(4.dp))
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -8379,6 +8427,20 @@ fun NoteFullScreenInterface(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                // Aplikasi AI tersimpan dan tombol menggantinya
+                                if (!(aiEngine == "pena" && penaGateOpen)) {
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { showAiMenu = false; pendingAiAsk = null; showAiAppPicker = true }.padding(horizontal = 16.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            aiAppPackage?.let { "Aplikasi: " + com.penagaya.util.AiApps.label(it) } ?: "Aplikasi AI belum dipilih",
+                                            fontSize = 12.sp, color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569), modifier = Modifier.weight(1f)
+                                        )
+                                        Text("Ganti aplikasi AI", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF4285F4))
                                     }
                                 }
 

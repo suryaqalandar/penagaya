@@ -242,12 +242,17 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(r.body.startsWith("Rajab termasuk"))
     }
 
-    @Test fun aturanDalilTanpaNomorHadisJuzHalaman() {
-        val r = AiHelper.dalilRules
+    @Test fun aturanDalilMaksimal() {
+        val r = AiHelper.dalilRules.lowercase()
         assertFalse(r.contains("no. 2588"))
         assertFalse(r.contains("juz 16"))
         assertTrue(r.contains("tanpa nomor hadis"))
         assertTrue(r.contains("tanpa juz dan halaman"))
-        assertTrue(r.contains("Wahabi"))
+        assertTrue(r.contains("dilarang keras mengarang"))
+        assertTrue(r.contains("almanhaj"))
+        assertTrue(r.contains("1-4 kalimat"))
+        assertTrue(AiHelper.qaulRule(3).contains("SEKURANGNYA 3 qaul"))
+        assertEquals("abajadun.txt", AiHelper.PROMPT_FILE)
+        assertEquals("ChatGPT", AiApps.label("com.openai.chatgpt"))
     }
 }
