@@ -83,9 +83,15 @@ internal object PenaEvidence {
     /** Baris JSON dari jawaban AI. Bila satu baris cacat (tanda kutip di teks Arab), baris lain tetap terbaca. */
     internal fun looseRows(raw: String, key: String): List<JSONObject> {
         val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
+        // Model ringan kadang membalas daftar langsung tanpa bungkus {"pilihan": …}, atau daftar kosong
+        val open = raw.indexOf('[')
+        if (open >= 0 && (from < 0 || open < from)) {
+            runCatching { org.json.JSONArray(raw.substring(open, raw.lastIndexOf(']') + 1)) }.getOrNull()
+                ?.let { a -> return (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
+        }
         require(from >= 0 && to > from) { "tanpa JSON" }
         runCatching { JSONObject(raw.substring(from, to + 1)).getJSONArray(key) }.getOrNull()?.let { a -> return (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
-        val rows = Regex("""\{[^{}]*\}""").findAll(raw.substring(from + 1)).mapNotNull { runCatching { JSONObject(it.value) }.getOrNull() }.toList()
+        val rows = Regex("""\{[^{}]*\}""").findAll(raw.substring(from)).mapNotNull { runCatching { JSONObject(it.value) }.getOrNull() }.toList()
         require(rows.isNotEmpty()) { "JSON tidak terbaca" }
         return rows
     }

@@ -219,4 +219,22 @@ class PenaCleanProseTest {
         assertEquals(lama, PenaBahasa.acceptProofread(lama, "Terjemahan sudah benar, tidak ada yang perlu diubah."))
         assertEquals(lama, PenaBahasa.acceptProofread(lama, ""))
     }
+
+    @Test fun judulBabDiAtasNukilanDibuang() {
+        val isi = "وهو والصَوم مصدران، معناهما لغةً الإمساك، وشرعًا إمساك عن مفطر بنية مخصوصة، جميعَ نهار قابل للصوم"
+        val rujukan = "(فتح القريب المجيب — محمد بن قاسم الغزي، ج ١، ص ١٣٦)"
+        val sesudah = "Meaning: Both fasting and saum are verbal nouns."
+        val teks = "كتاب بيان أحكام الصيام\n$isi\n\n$rujukan\n\nMeaning: The book of explaining the rulings of fasting. Both fasting and saum are verbal nouns."
+        assertEquals("$isi\n\n$rujukan\n\n$sesudah", PenaAi.dropQuoteHeadings(teks))
+        // Tanpa judul bab: tidak ada yang berubah
+        val biasa = "$isi\n\n$rujukan\n\nArtinya: Kitab ini menerangkan puasa. Puasa adalah menahan diri."
+        assertEquals(biasa, PenaAi.dropQuoteHeadings(biasa))
+    }
+
+    @Test fun kalimatLainDitawarkanPadaKesempatanBerikutnya() {
+        val k = (1..12).map { "k$it" }
+        assertEquals(k.take(9), PenaAi.optionWindow(k, 0))
+        assertEquals(k.drop(9), PenaAi.optionWindow(k, 1))
+        assertEquals(k.take(9), PenaAi.optionWindow(k, 2))
+    }
 }

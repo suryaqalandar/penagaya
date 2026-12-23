@@ -2053,6 +2053,8 @@ object PenaAi {
         val notes = mutableListOf<String>()
         fun note() { lastQaulNote = "qaul tambahan: ${qaulCount(out, p).first - startCount} dipasang" + (if (notes.isEmpty()) "" else " (${notes.joinToString("; ")})") }
         lastQaulNote = ""
+        // Kesempatan yang berakhir tanpa pilihan: berikutnya kalimat lain dari halaman yang sama yang ditawarkan
+        var round = 0
         // Tiga kesempatan: pilihan model ringan kadang tanpa JSON atau salah nomor
         for (attempt in 0..2) {
             val (have, pool) = qaulCount(out, p)
@@ -2066,14 +2068,16 @@ object PenaAi {
             if (need <= 0) { if (attempt > 0) note(); return out }
             val unused = (if (authorMissing) unusedAll.filter { author!! in it.citation } else unusedAll).take(8)
             // Nomor → (sumber, kalimat). Model hanya memilih nomor, jadi teks Arabnya pasti persis seperti di kitab.
-            val options = unused.flatMap { s -> PenaAiSources.sentences(s.text).filter { PenaAiSources.matchAyah(context, it).let { match -> match.checked && match.ref == null } }.take(9).map { s to it } }
+            val options = unused.flatMap { s -> optionWindow(PenaAiSources.sentences(s.text).filter { PenaAiSources.matchAyah(context, it).let { match -> match.checked && match.ref == null } }, round).map { s to it } }
             if (options.isEmpty()) { notes += "tidak ada kalimat kitab yang bisa dipilih"; note(); return out }
             onStage("Melengkapi nukilan qaul ulama…")
             val rows = try {
                 val raw = generate(context, keys, buildString {
                     appendLine("Jawaban di bawah masih kurang $need nukilan ulama. Dari daftar kalimat bernomor, pilih ${need + 1} kalimat yang paling menjelaskan pertanyaannya, masing-masing dari kitab yang berbeda.")
                     appendLine("Balas HANYA JSON: {\"pilihan\": [{\"no\": 12, \"awal\": \"empat kata Arab pertama kalimat nomor itu, disalin persis\", \"pengantar\": \"satu kalimat berbahasa ${p.bahasa} yang menyebut ulama atau kitabnya (huruf Latin) dan diakhiri titik dua\", \"artinya\": \"terjemahan lengkap kalimat Arab itu dalam bahasa ${p.bahasa}\"}]}")
-                    appendLine("Jangan memilih kalimat yang hanya judul, sanad, potongan ayat, atau tidak membahas pertanyaannya. Urutkan dari yang paling tepat. Bila pertanyaannya menyebut seorang ulama, dahulukan kitab ulama itu. Bila benar-benar tidak ada yang cocok, kosongkan daftarnya.")
+                    appendLine("Jangan memilih kalimat yang hanya judul, sanad, potongan ayat, atau tidak membahas pertanyaannya. Urutkan dari yang paling tepat. Bila pertanyaannya menyebut seorang ulama, dahulukan kitab ulama itu. " +
+                        (if (round == 0) "Bila benar-benar tidak ada yang cocok, kosongkan daftarnya."
+                        else "Kalimat yang menerangkan salah satu bagian atau istilah dari pertanyaan sudah cukup; tidak perlu menjawab seluruhnya. Kosongkan daftarnya hanya bila semua kalimat membahas tema lain."))
                     appendLine("\nPERTANYAAN: ${p.sourceTexts.firstOrNull().orEmpty().take(800)}")
                     appendLine("\nJAWABAN SAAT INI:\n${out.take(2500)}\n\nKALIMAT:")
                     var last: PenaAiSources.Labeled? = null
@@ -2087,11 +2091,42 @@ object PenaAi {
             // Pilihan yang ternyata tidak cocok dilewati; kesempatan kedua memakai kalimat lain
             val before = out
             out = insertChosen(out, options, rows, need)
+            if (out == before && rows.length() == 0) round++
             if (out == before) notes += "${rows.length()} pilihan AI tidak lolos (" + lastInsertReasons.groupingBy { it }.eachCount().entries.joinToString(", ") { "${it.key} ${it.value}" }.ifEmpty { "daftar kosong" } + ")"
         }
         note()
         return out
     }
+
+    /** Sembilan kalimat per halaman; kesempatan berikutnya sembilan kalimat sesudahnya, dan kembali ke awal bila halamannya habis. */
+    internal fun optionWindow(sentences: List<String>, round: Int, size: Int = 9): List<String> =
+        sentences.drop(round * size).take(size).ifEmpty { sentences.take(size) }
+
+    /**
+     * Judul bab yang ikut tersalin di atas nukilan ("كتاب بيان أحكام الصيام" lalu penjelasannya): judulnya dibuang, nukilannya tetap,
+     * dan kalimat judul di awal terjemahnya ikut dibuang.
+     */
+    internal fun dropQuoteHeadings(text: String): String {
+        val lines = text.lines().toMutableList()
+        var i = 0
+        while (i < lines.size) {
+            val t = lines[i].trim()
+            val next = (i + 1 until lines.size).firstOrNull { lines[it].isNotBlank() }
+            if (next != null && isArabicLine(t) && !isCitation(t) && t.split(Regex("\\s+")).size <= 8 && PenaAiSources.isHeading(t)) {
+                val body = lines[next].trim()
+                if (isArabicLine(body) && !isCitation(body) && !PenaAiSources.isHeading(body) && body.split(Regex("\\s+")).size >= 8) {
+                    val meaning = (next + 1 until minOf(next + 8, lines.size)).firstOrNull { MEANING_LABEL.containsMatchIn(lines[it]) }
+                    if (meaning != null) lines[meaning] = lines[meaning].replace(HEADING_MEANING, "$1")
+                    repeat(next - i) { lines.removeAt(i) }
+                    continue
+                }
+            }
+            i++
+        }
+        return lines.joinToString("\n")
+    }
+    private val MEANING_LABEL = Regex("""^\s*(?:Artinya|Tegesipun|Tegese|Meaning|Translation):""")
+    private val HEADING_MEANING = Regex("""^(\s*\p{L}+:\s*)(?:The (?:book|chapter|section)|Kitab|Bab|Pasal|Fasal)\b[^.:;]{0,90}[.:]\s+(?=\S)""", RegexOption.IGNORE_CASE)
 
     private val AUTHORS = listOf(
         Regex("""(?i)\bal-?\s?gh?az[aā]l[iī]""") to "الغزالي",
@@ -2546,7 +2581,7 @@ object PenaAi {
         val religious = prepared?.mode?.religious == true && prepared.mode != Mode.KHUTBAH
         val general = prepared?.mode in setOf(Mode.UMUM, Mode.NASKAH, Mode.LAPKIN)
         val tidiedNotes = localizedNotes(tidied, bahasa)
-        val plain = if (general) withoutDalil(tidiedNotes) else tidiedNotes
+        val plain = if (general) withoutDalil(tidiedNotes) else if (religious && !PenaBahasa.arabicScript(bahasa)) dropQuoteHeadings(tidiedNotes) else tidiedNotes
         val marked = cleanProse(PenaBahasa.localize(if (religious) addCitations(dropOrphans(plain), prepared!!.labeled) else plain, bahasa), bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")
         val p = prepared ?: return marked

@@ -74,6 +74,16 @@ class PenaNukilanTest {
         assertEquals(listOf("a", "d"), rows.map { it.optString("kalimat") })
     }
 
+    @Test fun daftarJsonTanpaBungkusTerbaca() {
+        fun no(raw: String) = PenaEvidence.looseRows(raw, "pilihan").map { it.optInt("no") }
+        assertEquals(listOf(3), no("""[{"no": 3, "awal": "a"}]"""))
+        assertEquals(listOf(3, 7), no("```json\n[{\"no\": 3}, {\"no\": 7}]\n```"))
+        assertEquals(emptyList<Int>(), no("[]"))
+        assertEquals(emptyList<Int>(), no("""{"pilihan": []}"""))
+        assertEquals(listOf(5), no("""{"pilihan": [{"no": 5}]}"""))
+        assertEquals(listOf(4), no("""{"no": 4, "awal": "a"}"""))
+    }
+
     @Test fun penisbatanTanpaTeksArabDibuang() {
         val t = "Ayatnya:\n\n{{AYAT 18:66}}\n\nMengenai hal itu, Imam al-Sya'rawi dalam tafsirnya menjelaskan:\n\nKesantunan murid membuka pintu ilmu."
         assertEquals("Ayatnya:\n\n{{AYAT 18:66}}\n\nKesantunan murid membuka pintu ilmu.", N.dropEmptyAttribution(t))
