@@ -56,6 +56,9 @@ data class GpsLocationDetails(
 )
 
 class GpsLocationHelper(private val context: Context) {
+    /** Arah layar saat ini (Surface.ROTATION_*), diisi layar kamera. */
+    @Volatile var displayRotation: Int = android.view.Surface.ROTATION_0
+
     private val fusedLocationClient: FusedLocationProviderClient =
         LocationServices.getFusedLocationProviderClient(context)
 
@@ -172,6 +175,7 @@ class GpsLocationHelper(private val context: Context) {
 
         sensorListener = object : SensorEventListener {
             private val rotationMatrix = FloatArray(9)
+            private val remapped = FloatArray(9)
             private val orientationValues = FloatArray(3)
             private var lastUpdate = 0L
 
@@ -183,7 +187,15 @@ class GpsLocationHelper(private val context: Context) {
                 var deg = 0f
                 if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
                     SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                    SensorManager.getOrientation(rotationMatrix, orientationValues)
+                    // Lanskap: "atas" layar berpindah ke sisi lain HP, jadi sumbunya disesuaikan agar arah tetap benar
+                    val (sumbuX, sumbuY) = when (displayRotation) {
+                        android.view.Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+                        android.view.Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+                        android.view.Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+                        else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
+                    }
+                    SensorManager.remapCoordinateSystem(rotationMatrix, sumbuX, sumbuY, remapped)
+                    SensorManager.getOrientation(remapped, orientationValues)
                     deg = ((Math.toDegrees(orientationValues[0].toDouble()) + 360) % 360).toFloat()
                 } else if (event.sensor.type == Sensor.TYPE_ORIENTATION) {
                     deg = (event.values[0] + 360) % 360

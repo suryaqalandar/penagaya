@@ -207,7 +207,9 @@ object WatermarkUtils {
         style: GpsWatermarkStyle = GpsWatermarkStyle.DEFAULT,
         typeface: Typeface = Typeface.SANS_SERIF
     ): RectF {
-        val W = width.toFloat()
+        // Foto lanskap: bingkai di kiri bawah selebar tinggi foto, jadi ukuran hurufnya sama seperti foto tegak
+        // dan bingkai tidak menutupi separuh gambar.
+        val W = minOf(width, height).toFloat()
         val H = height.toFloat()
         val u = W / 485f
         val glass = style == GpsWatermarkStyle.MINIMAL_GLASS

@@ -938,7 +938,7 @@ if (hasError || !isOnline) {
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isLoginPageUrl(currentUrl),
                 isDark = isDarkTheme, accent = PortalAccents.Sso,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
         }

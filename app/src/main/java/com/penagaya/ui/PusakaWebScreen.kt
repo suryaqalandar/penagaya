@@ -1422,7 +1422,7 @@ fun PusakaWebScreen(
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isConnected && isPortalLoginUrl(currentUrl),
                 isDark = isDarkTheme, accent = PortalAccents.Pusaka,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
 

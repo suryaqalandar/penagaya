@@ -118,7 +118,7 @@ fun PortalHeader(
     else WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
     Column(Modifier.fillMaxWidth().background(Pc.bg(isDark))) {
         Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(insets).heightIn(min = 56.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().windowInsetsPadding(insets).heightIn(min = if (lanskapPendek()) 48.dp else 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -287,8 +287,10 @@ fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifie
     if (!visible) return
     Row(
         modifier
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             .navigationBarsPadding()
-            .padding(bottom = 20.dp)
+            // Lanskap: di sudut kiri bawah, supaya tidak menutupi kolom isian di tengah
+            .padding(start = if (lanskap()) 20.dp else 0.dp, bottom = if (lanskapPendek()) 12.dp else 20.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(accent.button(isDark))
             .clickable(role = Role.Button, onClick = onClick)

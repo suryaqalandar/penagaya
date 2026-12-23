@@ -210,6 +210,26 @@ private const val DESKTOP_VIEWPORT_SCRIPT =
     "  window.dispatchEvent(new Event('orientationchange'));" +
     "})();"
 
+/**
+ * Halaman masuk e-PA mengunci kartunya setinggi 90% layar dan memotong sisanya, sehingga di layar pendek (HP diputar,
+ * layar terbagi) formulirnya terpotong dan tidak bisa digulir. Di layar pendek kartunya dibuat mengikuti isi.
+ */
+internal const val EPA_LAYAR_PENDEK_SCRIPT = """
+(function(){
+  var css = '@media (max-height: 760px) {' +
+    'body.min-h-screen.items-center.justify-center{min-height:100vh!important;min-height:100dvh!important;height:auto!important;box-sizing:border-box;' +
+    'padding:12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left))!important}' +
+    '[class~="h-[90vh]"].overflow-hidden{height:auto!important;min-height:calc(100vh - 24px);min-height:calc(100dvh - 24px)}' +
+    '}';
+  function pasang(){
+    if (!document.documentElement || document.getElementById('penagaya-epa-tinggi')) return;
+    var s = document.createElement('style'); s.id = 'penagaya-epa-tinggi'; s.textContent = css;
+    (document.head || document.documentElement).appendChild(s);
+  }
+  pasang(); document.addEventListener('DOMContentLoaded', pasang);
+})();
+"""
+
 // Script JS murni untuk memaksa tema TERANG secara permanen, tangguh, dan terus-menerus di web e-PA
 private const val FORCE_LIGHT_THEME_SCRIPT =
     "(function() {" +
@@ -1971,6 +1991,12 @@ val clearBrowserCache = {
 
                         applyDesktopSettings(this, isDesktopMode)
 
+                        // Dipasang sebelum halaman tampil supaya kartunya tidak sempat terlihat terpotong
+                        runCatching {
+                            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
+                                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, EPA_LAYAR_PENDEK_SCRIPT, setOf("https://simpenais.kemenag.go.id"))
+                        }
+
                         setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
                             startUserDestinationDownload(url, userAgent, contentDisposition, mimetype)
                         }
@@ -2064,6 +2090,7 @@ val clearBrowserCache = {
                                 }
                                 CookieManager.getInstance().flush()
                                 view.evaluateJavascript(FORCE_LIGHT_THEME_SCRIPT, null)
+                                view.evaluateJavascript(EPA_LAYAR_PENDEK_SCRIPT, null)
                                 view.evaluateJavascript(ACTION_DETAIL_FIX_SCRIPT, null)
                             }
 
@@ -2071,6 +2098,7 @@ val clearBrowserCache = {
                                 super.onPageCommitVisible(view, url)
                                 CookieManager.getInstance().flush()
                                 view.evaluateJavascript(FORCE_LIGHT_THEME_SCRIPT, null)
+                                view.evaluateJavascript(EPA_LAYAR_PENDEK_SCRIPT, null)
                                 view.evaluateJavascript(ACTION_DETAIL_FIX_SCRIPT, null)
                             }
 
@@ -2095,6 +2123,7 @@ val clearBrowserCache = {
 
                                 CookieManager.getInstance().flush()
                                 view.evaluateJavascript(FORCE_LIGHT_THEME_SCRIPT, null)
+                                view.evaluateJavascript(EPA_LAYAR_PENDEK_SCRIPT, null)
                                 view.evaluateJavascript(ACTION_DETAIL_FIX_SCRIPT, null)
                                 view.evaluateJavascript(WebDownloadHelper.PRINT_INTERCEPTOR_SCRIPT, null)
 
@@ -2384,7 +2413,7 @@ val clearBrowserCache = {
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(remember(isLoading) { webView?.url }),
                 isDark = isDarkTheme, accent = PortalAccents.Epa,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
         }

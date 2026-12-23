@@ -72,6 +72,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -130,17 +131,23 @@ fun WatermarkCameraScreen(
 
     BackHandler(onBack = onNavigateBack)
 
-    // Tampilan kamera dikunci tegak (seperti aplikasi kamera bawaan): di lanskap jendela bidik 3:4
-    // dan tombol-tombolnya tidak muat. Foto tetap mengikuti arah HP lewat OrientationEventListener di bawah.
-    DisposableEffect(Unit) {
-        var c: android.content.Context? = context
-        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
-        val activity = c as? android.app.Activity
-        val previous = activity?.requestedOrientation
-        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        onDispose {
-            activity?.requestedOrientation = previous ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    // Kamera mengikuti arah HP: tegak atau lanskap. Di HP yang diputar, bilah status disembunyikan agar bingkai foto lebih besar.
+    val lanskap = lanskap()
+    SembunyikanBilahStatus(lanskapPendek())
+    var displayRotation by remember { mutableIntStateOf(Surface.ROTATION_0) }
+    val cameraView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(cameraView, lanskap) {
+        val dm = context.getSystemService(android.content.Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+        fun baca() { cameraView.display?.let { displayRotation = it.rotation } }
+        // Putaran 180° (lanskap kiri ke lanskap kanan) tidak mengubah ukuran layar, jadi didengar langsung dari layarnya
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) = baca()
         }
+        baca()
+        dm?.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        onDispose { dm?.unregisterDisplayListener(listener) }
     }
 
     // Permission States
@@ -201,6 +208,7 @@ fun WatermarkCameraScreen(
 
     // GPS Engine Instance
     val gpsHelper = remember { GpsLocationHelper(context) }
+    androidx.compose.runtime.SideEffect { gpsHelper.displayRotation = displayRotation }
     val gps by gpsHelper.locationDetails.collectAsState()
     // RT/RW yang pernah dikoreksi di sekitar titik ini (radius 100 m) dipakai otomatis
     var rtRwStoreVersion by remember { mutableStateOf(0) }
@@ -375,7 +383,7 @@ fun WatermarkCameraScreen(
 
                 val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
                 val viewPort = previewView.viewPort ?: ViewPort.Builder(
-                    Rational(3, 4),
+                    if (lanskap) Rational(4, 3) else Rational(3, 4),
                     rotation
                 ).setScaleType(ViewPort.FIT).build()
 
@@ -385,6 +393,8 @@ fun WatermarkCameraScreen(
                     .addUseCase(imageCapture)
                     .build()
 
+                // HP diputar: kamera dipasang ulang untuk arah baru, zoom yang sedang dipakai dipertahankan
+                val zoomLama = camera?.takeIf { it.cameraInfo.lensFacing == lensFacing }?.cameraInfo?.zoomState?.value?.zoomRatio
                 try {
                     provider.unbindAll()
                     camera = provider.bindToLifecycle(
@@ -392,6 +402,7 @@ fun WatermarkCameraScreen(
                         cameraSelector,
                         useCaseGroup
                     )
+                    zoomLama?.let { camera?.cameraControl?.setZoomRatio(it) }
                 } catch (e: Exception) {
                     try {
                         provider.unbindAll()
@@ -429,7 +440,11 @@ fun WatermarkCameraScreen(
                 onDispose { orientationEventListener.disable() }
             }
 
-            LaunchedEffect(lensFacing) {
+            // Dipasang setelah bingkai foto terukur, dan lagi setiap arah layar berubah
+            var bidikMelebar by remember { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(lensFacing, displayRotation, bidikMelebar) {
+                if (bidikMelebar == null) return@LaunchedEffect
+                if (camera != null) delay(150) // ukuran dan arah berubah bergantian; cukup sekali pasang
                 val cameraProvider = withContext(Dispatchers.IO) { cameraProviderFuture.get() }
                 bindCamera(cameraProvider)
             }
@@ -585,80 +600,38 @@ fun WatermarkCameraScreen(
             }
 
             val configuration = LocalConfiguration.current
-            val isShortCameraScreen = configuration.screenHeightDp < 720
-            val isCompactCameraWidth = configuration.screenWidthDp < 360
-            val shutterSize = if (isShortCameraScreen) 68.dp else 76.dp
+            val isShortCameraScreen = configuration.screenHeightDp < (if (lanskap) 480 else 720)
+            val isCompactCameraWidth = !lanskap && configuration.screenWidthDp < 360
+            val shutterSize = if (lanskap && configuration.screenHeightDp < 340) 56.dp else if (isShortCameraScreen) 68.dp else 76.dp
 
-            // Main Camera Screen Layout (Top Bar -> Viewfinder -> Bottom Controls)
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // 1. Bar atas: GPS di kiri, flash dan impor di kanan. Tanpa tombol kembali; kembali memakai navigasi Android.
-                Row(
-                    modifier = Modifier
-                        // Tablet: tombol tetap berkumpul di sekitar bingkai foto, tidak terlempar ke tepi layar
-                        .widthIn(max = 640.dp)
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .displayCutoutPadding()
-                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    GpsStatusChip(gpsQuality, locationDetails) { showGpsDetailsDialog = true }
-                    Spacer(Modifier.weight(1f))
-                    val isFlashOn = flashMode == ImageCapture.FLASH_MODE_ON
-                    CamIconButton(
-                        icon = if (isFlashOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                        description = if (isFlashOn) "Flash menyala. Ketuk untuk mematikan" else "Flash mati. Ketuk untuk menyalakan",
-                        tint = if (isFlashOn) Cam.Flash else Cam.OnDark,
-                        onClick = {
+            KameraTata(
+                lanskap = lanskap,
+                atas = {
+                    KameraBarAtas(
+                        lanskap = lanskap,
+                        quality = gpsQuality,
+                        details = locationDetails,
+                        flashMenyala = flashMode == ImageCapture.FLASH_MODE_ON,
+                        onGps = { showGpsDetailsDialog = true },
+                        onFlash = {
                             flashMode = if (flashMode == ImageCapture.FLASH_MODE_OFF) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
                             imageCapture.flashMode = flashMode
-                        }
+                        },
+                        onImpor = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     )
-                    CamIconButton(
-                        icon = Icons.Outlined.AddPhotoAlternate,
-                        description = "Beri watermark pada foto dari galeri",
-                        onClick = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                    )
-                }
-
-                // 2. Center 3:4 Viewfinder Box (Camera Stream + Pinned Live Watermark)
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val availableW = maxWidth
-                    val availableH = maxHeight
-                    val maxWFromH = availableH * (3f / 4f)
-                    val vfWidth = if (availableW < maxWFromH) availableW else maxWFromH
-                    val vfHeight = vfWidth * (4f / 3f)
-
+                },
+                // Bingkai foto (3:4 tegak, 4:3 lanskap): gambar kamera + pratinjau watermark
+                bidik = {
                     var focusPoint by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
                     var focusKey by remember { mutableIntStateOf(0) }
                     Box(
                         modifier = Modifier
-                            .size(vfWidth, vfHeight)
+                            .fillMaxSize()
                             .clipToBounds()
+                            .onSizeChanged { if (it.width > 0 && it.height > 0) bidikMelebar = it.width > it.height }
                     ) {
                         AndroidView(
-                            factory = {
-                                previewView.apply {
-                                    post {
-                                        scope.launch {
-                                            try {
-                                                val provider = withContext(Dispatchers.IO) { cameraProviderFuture.get() }
-                                                bindCamera(provider)
-                                            } catch (e: Exception) {
-                                                // Ignored
-                                            }
-                                        }
-                                    }
-                                }
-                            },
+                            factory = { previewView },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .pointerInput(Unit) {
@@ -687,7 +660,7 @@ fun WatermarkCameraScreen(
                         )
 
                         // PRATINJAU WATERMARK: digambar dengan fungsi yang SAMA PERSIS dengan hasil jepretan
-                        // (WatermarkUtils.drawTimemark) di atas viewfinder 3:4, hanya beda skala.
+                        // (WatermarkUtils.drawTimemark) di atas bingkai foto, hanya beda skala.
                         val minuteKey = currentTimeMillis / 60_000L
                         val previewContent = remember(locationDetails, minuteKey, customNote, showMap, showDate, showTime, showLocation) {
                             WatermarkUtils.buildTimemarkContent(
@@ -758,73 +731,46 @@ fun WatermarkCameraScreen(
                             )
                         }
                     }
-                }
-
-                // 3. Kontrol bawah: gaya bingkai dan catatan, zoom, lalu galeri · rana · ganti kamera
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 640.dp)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (isShortCameraScreen) 8.dp else 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isShortCameraScreen) 4.dp else 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CamPill(
-                            icon = Icons.Outlined.Style,
-                            text = if (isCompactCameraWidth) "Gaya" else selectedStyle.title,
-                            description = "Gaya bingkai: ${selectedStyle.title}. Ketuk untuk mengganti",
-                            onClick = { showStyleSheet = true }
-                        )
-                        val noteHasContent = customNote.isNotBlank()
-                        CamPill(
-                            icon = Icons.Outlined.EditNote,
-                            text = if (noteHasContent) customNote else "Tambah catatan",
-                            description = if (noteHasContent) "Catatan foto: $customNote. Ketuk untuk mengubah" else "Tambah catatan foto",
-                            onClick = { showNoteDialog = true },
-                            active = noteHasContent,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
-
+                },
+                kontrol = {
                     // Zoom sesuai kemampuan lensa perangkat; ikut berubah saat dicubit
                     val zoomState by (camera?.cameraInfo?.zoomState ?: androidx.lifecycle.MutableLiveData(null)).observeAsState()
                     val minZoom = zoomState?.minZoomRatio ?: 1f
                     val maxZoom = zoomState?.maxZoomRatio ?: 1f
                     val currentZoom = zoomState?.zoomRatio ?: 1f
                     val presets = listOf(minZoom, 1f, 2f, 5f).filter { it in minZoom..maxZoom }.distinct().sorted()
-                    ZoomSegments(presets, currentZoom) { camera?.cameraControl?.setZoomRatio(it) }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        GalleryThumb(lastThumbnail, isSaving) {
-                            // Buka foto terakhir bila ada; bila belum ada, buka galeri
-                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                val uri = lastPhotoUri
-                                if (uri != null) setDataAndType(uri, "image/jpeg") else type = "image/*"
-                                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    KameraKontrol(
+                        lanskap = lanskap,
+                        pendek = isShortCameraScreen,
+                        gaya = if (isCompactCameraWidth) "Gaya" else selectedStyle.title,
+                        catatan = customNote,
+                        onGaya = { showStyleSheet = true },
+                        onCatatan = { showNoteDialog = true },
+                        zoom = { ZoomSegments(presets, currentZoom) { camera?.cameraControl?.setZoomRatio(it) } },
+                        galeri = {
+                            GalleryThumb(lastThumbnail, isSaving) {
+                                // Buka foto terakhir bila ada; bila belum ada, buka galeri
+                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                    val uri = lastPhotoUri
+                                    if (uri != null) setDataAndType(uri, "image/jpeg") else type = "image/*"
+                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                }
+                                try {
+                                    context.startActivity(intent)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Tidak dapat membuka galeri", Toast.LENGTH_SHORT).show()
+                                }
                             }
-                            try {
-                                context.startActivity(intent)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Tidak dapat membuka galeri", Toast.LENGTH_SHORT).show()
+                        },
+                        rana = { ShutterButton(busy = isCapturing, size = shutterSize) { capture() } },
+                        gantiKamera = {
+                            SwitchCameraButton {
+                                lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
                             }
                         }
-                        ShutterButton(busy = isCapturing, size = shutterSize) { capture() }
-                        SwitchCameraButton {
-                            lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
-                        }
-                    }
+                    )
                 }
-            }
+            )
 
             if (showStyleSheet) {
                 val sheetContent = remember(locationDetails, currentTimeMillis / 60_000L, customNote, showMap, showDate, showTime, showLocation) {
@@ -979,7 +925,7 @@ private fun WatermarkStyleSheet(
                 typeface = typeface,
                 onSelect = onSelect,
                 modifier = Modifier
-                    .fillMaxHeight(0.5f)
+                    .fillMaxHeight(if (lanskapPendek()) 0.9f else 0.5f)
                     .navigationBarsPadding()
                     .nestedScroll(keepInside)
                     .verticalScroll(rememberScrollState())
