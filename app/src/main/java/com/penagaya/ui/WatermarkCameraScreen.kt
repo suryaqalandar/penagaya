@@ -601,7 +601,8 @@ fun WatermarkCameraScreen(
 
             val configuration = LocalConfiguration.current
             val isShortCameraScreen = configuration.screenHeightDp < (if (lanskap) 480 else 720)
-            val isCompactCameraWidth = !lanskap && configuration.screenWidthDp < 360
+            val isCompactCameraWidth = if (lanskap) configuration.fontScale > 1.1f && configuration.screenWidthDp - configuration.screenHeightDp * 4 / 3 < 320
+                else configuration.screenWidthDp < 360
             val shutterSize = if (lanskap && configuration.screenHeightDp < 340) 56.dp else if (isShortCameraScreen) 68.dp else 76.dp
 
             KameraTata(
