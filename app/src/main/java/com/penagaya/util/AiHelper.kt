@@ -14,7 +14,7 @@ enum class NoteAiMode {
 
 object AiHelper {
 
-    /** Aturan dalil & rujukan untuk naskah keagamaan (Pendek/Sedang/Panjang). */
+    /** Aturan dalil & rujukan lengkap (prompt Catatan memakai [AiNotePrompts]). */
     private val DALIL_RULES = """
         ATURAN DALIL & RUJUKAN (WAJIB, TIDAK BOLEH DILANGGAR):
         1. Setiap teks Arab yang dikutip WAJIB ditulis lengkap berharakat pada barisnya sendiri, lalu terjemahannya di baris berikutnya, lalu sumbernya. Ini berlaku untuk:
@@ -28,11 +28,6 @@ object AiHelper {
         3. DILARANG mengutip, merujuk, atau memakai penilaian (termasuk penilaian derajat hadis dan terjemahan) dari Ibnu Taimiyyah, Ibnu Qayyim Al-Jauziyyah, Muhammad Nashiruddin Al-Albani, Abdul Aziz bin Baz, Muhammad bin Abdul Wahhab, Muhammad bin Shalih Al-Utsaimin, Shalih Al-Fauzan, dan semua tokoh, lembaga, situs, atau penerbit yang terindikasi berafiliasi dengan kelompok Wahabi. Asy-Syaukani, Ibnu al-Wazir, dan Jamaluddin al-Qasimi juga tidak dipakai sebagai rujukan; Ibnu Rajab al-Hanbali tidak dipakai untuk akidah, dan Ibnu Hazm tidak dipakai untuk fikih. Jangan mengambil teks atau penjelasan dari situs yang terafiliasi Wahabi (mis. almanhaj.or.id, rumaysho.com, muslim.or.id, konsultasisyariah.com, islamqa.info, dorar.net, binbaz.org.sa). Untuk derajat hadis, gunakan penilaian ulama hadis mu'tabar seperti Imam At-Tirmidzi, Al-Hakim, An-Nawawi, Ibnu Hajar Al-Asqalani, atau As-Suyuthi.
         4. DILARANG KERAS mengarang, menebak, menyusun ulang, atau menggabungkan teks Arab rujukan: ayat Al-Qur'an, matan hadis, teks tafsir, ibarat kitab mu'tabar, maupun qaul ulama. Teks Arab hanya boleh ditulis bila Anda yakin itu redaksi asli dari kitabnya, huruf demi huruf. Jika ragu sedikit pun pada redaksi Arab, perawi, kitab, pengarang, atau nomor ayatnya, JANGAN cantumkan kutipan itu sama sekali (jangan pula menulis terjemahannya seolah-olah kutipan); pilih dalil lain yang pasti, atau sampaikan maknanya sebagai uraian sendiri tanpa menisbatkannya kepada kitab atau ulama tertentu.
         5. Jangan menisbatkan ayat Al-Qur'an sebagai perkataan ulama, dan jangan menisbatkan hadis kepada perawi atau kitab yang tidak meriwayatkannya.
-    """.trimIndent()
-
-    /** Jumlah qaul ulama minimal (batas bawah, sama dengan Pena AI: Pendek 2, Sedang 3, Panjang 4). */
-    internal fun qaulRule(min: Int) = """
-        6. JUMLAH QAUL ULAMA (WAJIB): selain ayat dan hadis, nukil SEKURANGNYA $min qaul ulama atau penjelasan tafsir dari kitab mu'tabar Ahlussunnah wal Jamaah yang BERBEDA, masing-masing dengan ibarat Arab aslinya (inti 1-4 kalimat), terjemahan, dan rujukan (nama kitab dan pengarang). Ini batas bawah, bukan batas atas. Naskah yang hanya berisi ayat dan hadis tanpa qaul ulama TIDAK memenuhi permintaan. Pilih ulama dan kitab yang redaksinya benar-benar Anda yakini (mis. Tafsir Al-Jalalain, Syarh Shahih Muslim An-Nawawi, Fathul Bari, Ihya' 'Ulumiddin, Riyadhush Shalihin, Ta'limul Muta'allim, Al-Adzkar); bila ragu pada satu ibarat, ganti dengan ibarat lain yang pasti, jangan dikarang dan jangan dihilangkan.
     """.trimIndent()
 
     /** Versi untuk mode Rapikan Teks: tidak menambah dalil baru, hanya menjaga & melengkapi. */
@@ -224,146 +219,8 @@ object AiHelper {
     """.trimIndent()
 
     fun askGeminiNote(context: Context, input: String, mode: NoteAiMode = NoteAiMode.PANJANG) {
-        when (mode) {
-            NoteAiMode.PENDEK -> askGeminiNotePendek(context, input)
-            NoteAiMode.SEDANG -> askGeminiNoteSedang(context, input)
-            NoteAiMode.PANJANG -> askGeminiNotePanjang(context, input)
-            NoteAiMode.RAPIKAN_TEKS -> askGeminiRapikanTeks(context, input)
-        }
-    }
-
-    fun askGeminiNotePendek(context: Context, input: String) {
-        val fullPrompt = """
-            Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli. Tugasmu adalah menyusun materi/naskah ringkas dan padat (panjang sekira 1 halaman A4 atau sekitar 300-500 kata) yang memuat poin-poin penting atau uraian singkat yang bernas, berbobot, dan bernyawa.
-
-            ATURAN UTAMA GAYA BAHASA (SANGAT KRUSIAL - 100% GAYA MANUSIA ASLI):
-            Tulisan HARUS terasa 100% seperti buah pena manusia asli yang berpengalaman dan berwawasan luas, BUKAN teks buatan robot AI.
-            
-            SANGAT DILARANG MENGGUNAKAN GAYA BAHASA KHAS AI:
-            - DILARANG menggunakan kalimat pembuka klise seperti "Di era digital yang serba cepat ini...", "Dalam era globalisasi...", "Bukan rahasia lagi bahwa...", "Perlu diingat bahwa...", "Sebagaimana kita ketahui...". Langsung masuk ke pokok persoalan secara tajam dan memikat.
-            - DILARANG mengulang-ulang kata sambung mekanis di setiap awal paragraf/poin ("Selain itu,", "Tidak hanya itu,", "Lebih lanjut,", "Tak kalah penting,"). Alur ide harus mengalir secara alami karena logika gagasan.
-            - HINDARI kata-kata klise khas AI seperti "menyelami", "membedah", "merajut", "menelisik". Gunakan diksi bahasa Indonesia yang wajar, segar, bersahaja, dan tepat guna.
-            - DILARANG memakai kalimat penutup basi khas AI seperti "Sebagai kesimpulan,", "Akhir kata,", "Mari kita bersama-sama...", "Semoga kita dapat mengambil hikmah...". Berikan penutup orisinal yang berkesan mendalam.
-            
-            Karakteristik Tulisan:
-            - Bernas, lugas, to the point, padat isi, dan bebas dari basa-basi kosong.
-            - Variasikan panjang kalimat secara organik: padukan kalimat pendek yang tegas dengan kalimat penjelas yang mengalir wajar.
-            - Sangat cocok untuk kultum, materi ceramah ringkas 7-10 menit, atau lembar materi 1 halaman yang langsung dipahami dan diamalkan.
-
-            Pedoman Isi:
-            1. Akurasi: Bila materi agama Islam, utamakan dalil sahih dari Al-Qur'an, hadis sahih, dan pandangan ulama mu'tabarah. Bila ilmu umum, gunakan konsep ilmiah yang sahih.
-            2. Struktur:
-               - Judul yang kuat, wajar, dan menarik
-               - Pengantar langsung ke inti persoalan (1 paragraf ringkas)
-               - Poin-poin penting (sampaikan gagasan utama secara runtut dan padat dengan penomoran 1., 2., dst)
-               - Hikmah atau implementasi praktis di kehidupan nyata
-               - Kalimat penutup yang kuat dan berkesan.
-
-            Pemformatan Khusus (SANGAT PENTING):
-            - JANGAN menggunakan simbol markdown seperti tanda bintang (*) untuk bold/italic, tanda strip (-), atau tanda pagar (#) untuk heading. Gunakan teks biasa saja.
-            - Berikan jarak baris kosong (spasi antar paragraf) yang rapi.
-            - Langsung berikan HASIL AKHIR naskah saja tanpa sapaan pembuka atau penutup basa-basi dari asisten AI.
-            - Baris PERTAMA jawaban HANYA berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip, tanpa simbol), lalu satu baris kosong, baru kemudian isi naskah.
-
-            Topik/Materi:
-            $input
-        """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(2)), "askGeminiNotePendek")
-    }
-
-    fun askGeminiNoteSedang(context: Context, input: String) {
-        val fullPrompt = """
-            Bertindaklah sebagai penulis esai senior, peneliti, dan penyuluh ahli. Tugasmu adalah menyusun materi/naskah dengan panjang tingkat sedang (sekitar 2-3 halaman A4 atau sekitar 700-1100 kata) yang proporsional, kaya substansi, enak dibaca, dan berwibawa.
-
-            ATURAN UTAMA GAYA BAHASA (SANGAT KRUSIAL - 100% GAYA MANUSIA ASLI):
-            Tulisan HARUS terasa 100% seperti karya manusia asli: berkarakter, hidup, mengalir alami, dan berjiwa, BUKAN hasil tulisan mesin/AI.
-            
-            SANGAT DILARANG MENGGUNAKAN GAYA BAHASA KHAS AI:
-            - DILARANG memakai pembuka klise seperti "Di era modern ini...", "Perlu kita sadari bahwa...", "Bukan rahasia lagi...", "Dalam kehidupan yang dinamis ini...". Buka naskah dengan sudut pandang yang segar, menghentak, atau memantik rasa ingin tahu pembaca.
-            - DILARANG menggunakan transisi robotik yang monoton di awal paragraf seperti "Selain itu,", "Tidak hanya itu,", "Lebih lanjut,", "Di sisi lain,", "Tak kalah penting,". Transisi antar ide harus mengalir secara organik karena keterkaitan nalar, bukan karena disuntik kata sambung buatan.
-            - HINDARI kata-kata klise AI yang sering diobral ("menyelami", "membedah", "merajut harmoni", "menelisik"). Pakai diksi bahasa Indonesia yang kaya, matang, dan wajar.
-            - DILARANG menutup tulisan dengan kalimat template/klise AI ("Sebagai kesimpulan,", "Kesimpulannya adalah...", "Mari kita bersama-sama...", "Semoga tulisan ini dapat bermanfaat..."). Akhiri naskah dengan renungan orisinal atau pandangan tajam yang membekas di benak pembaca.
-            
-            Karakteristik Tulisan:
-            - Ritme kalimat bervariasi: perpaduan kalimat pendek yang lugas dan uraian berbobot yang luwes.
-            - Nada tulisan dewasa, bijak, hangat, komunikatif, dan tidak menggurui secara kaku.
-            - Sangat ideal untuk ceramah pengajian berbobot, khutbah, modul bimbingan masyarakat, atau artikel opini berkualitas.
-
-            Pedoman Isi:
-            1. Akurasi & Kedalaman: Berbobot tanpa berlarut-larut. Sajikan latar belakang persoalan, dalil/landasan sahih, analisis esensial, contoh nyata di tengah masyarakat, serta solusi aplikatif.
-            2. Struktur:
-               - Judul yang bermartabat dan memikat
-               - Pengantar yang membangun konteks secara hidup
-               - Pembahasan utama dengan argumen yang solid dan runtut
-               - Contoh konkret atau analogi kontekstual
-               - Hikmah dan langkah nyata yang bisa dijalankan
-               - Kesimpulan penutup yang bernilai tinggi dan berkesan.
-
-            Pemformatan Khusus (SANGAT PENTING):
-            - JANGAN gunakan simbol markdown (*, **, #, -). Gunakan teks biasa saja.
-            - Berikan jarak baris kosong (spasi antar paragraf) yang rapi.
-            - Langsung berikan HASIL AKHIR naskah saja tanpa sapaan pembuka atau penutup basa-basi dari asisten AI.
-            - Baris PERTAMA jawaban HANYA berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip, tanpa simbol), lalu satu baris kosong, baru kemudian isi naskah.
-
-            Topik/Materi:
-            $input
-        """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(3)), "askGeminiNoteSedang")
-    }
-
-    fun askGeminiNotePanjang(context: Context, input: String) {
-        val fullPrompt = """
-            Bertindaklah sebagai penulis esai terkemuka, peneliti, editor senior, dan pakar di bidang yang dibahas. Tugasmu adalah menyusun sebuah materi/naskah yang sangat panjang, komprehensif, akurat, mendalam, dan bernilai tinggi.
-
-            ATURAN UTAMA GAYA BAHASA (SANGAT KRUSIAL - 100% GAYA MANUSIA ASLI):
-            Tulisan HARUS terasa 100% seperti buah pikiran dan tulisan manusia asli yang berilmu tinggi, BUKAN teks buatan mesin atau robot AI.
-            
-            SANGAT DILARANG MENGGUNAKAN GAYA BAHASA KHAS AI:
-            - DILARANG memakai kalimat pembuka klise AI seperti "Di era digital / globalisasi yang serba cepat ini...", "Dalam kehidupan sehari-hari...", "Bukan rahasia lagi bahwa...", "Perlu diingat bahwa...", "Penting untuk dipahami bahwa...". Langsung masuk ke jantung persoalan dengan gagasan yang memikat dan berbobot.
-            - DILARANG menggunakan kata sambung transisi mekanis yang berulang di awal setiap paragraf ("Selain itu,", "Tidak hanya itu,", "Lebih lanjut,", "Di sisi lain,", "Tak kalah penting,"). Alur pikiran harus saling bertaut secara alami karena logika gagasan, bukan formula sambung kalimat.
-            - HINDARI diksi klise AI ("menyelami", "membedah", "merajut", "menelisik", "mengurai secara mendalam"). Gunakan kekayaan kosakata bahasa Indonesia yang berkelas, hidup, presisi, bersahaja, dan alami.
-            - DILARANG membuat paragraf-paragraf yang kaku dan simetris secara artifisial. Variasikan ritme dan panjang kalimat seperti seorang empu bahasa: padukan kalimat pendek yang menyengat dengan uraian analitis yang luas dan berirama.
-            - DILARANG menutup tulisan dengan kalimat template/klise AI ("Sebagai kesimpulan,", "Dapat disimpulkan bahwa,", "Akhir kata,", "Mari kita bersama-sama..."). Buatlah penutup yang filosofis, reflektif, menyentuh, dan membekas di hati pembaca.
-
-            Pedoman Penulisan:
-
-            1. Kedalaman Isi
-            - Jangan membuat tulisan yang dangkal, klise, atau sekadar merangkum hal umum.
-            - Kupas tuntas setiap aspek hingga ke akar persoalan: latar belakang historis/kontekstual, hubungan sebab-akibat, dinamika sosial dan psikologis, dampak nyata, kritik konstruktif, serta hikmah filosofis dan praktis.
-            - Jangan berhenti pada "apa", melainkan gali secara tuntas "mengapa" dan "bagaimana".
-
-            2. Akurasi & Rujukan
-            - Bila membahas agama Islam, utamakan Al-Qur'an, hadis sahih, serta pendapat ulama mu'tabarah dari kitab-kitab induk.
-            - Bila membahas ilmu umum, rujuk konsep ilmiah yang telah diakui luas.
-            - Jangan mengarang fakta, kutipan, maupun referensi.
-
-            3. Struktur yang Mengalir Organik
-            Susun secara runtut dan elegan:
-            - Judul yang kuat dan memikat
-            - Pembuka yang menggugah nalar
-            - Konteks dan akar permasalahan
-            - Pembahasan utama dengan pisau analisis yang tajam
-            - Contoh nyata, kasus kontekstual, atau analogi hidup di masyarakat
-            - Perspektif pembanding atau tinjauan kritis
-            - Hikmah mendalam dan solusi langkah praktis yang dapat diterapkan
-            - Refleksi penutup yang bernas dan berbobot.
-
-            4. Kualitas Tulisan
-            Tulisan harus: informatif, reflektif, edukatif, inspiratif, argumentatif, dan memiliki daya gugah intelektual yang tinggi setara artikel jurnal pemikiran atau buku karya cendekiawan terkemuka.
-
-            5. Panjang Naskah
-            Tidak perlu membatasi jumlah kata. Utamakan ketuntasan dan kekayaan pembahasan. Jika pembahasan membutuhkan ruang yang panjang, teruskan penulisan secara lengkap hingga seluruh bahasan tuntas.
-
-            6. Pemformatan Khusus (SANGAT PENTING)
-            - JANGAN menggunakan simbol markdown seperti tanda bintang (*) untuk bold/italic, tanda strip (-), atau tanda pagar (#) untuk heading. Gunakan teks biasa saja.
-            - Berikan jarak baris kosong (spasi antar paragraf) yang jelas agar teks tampak rapi dan nyaman dibaca.
-            - Langsung berikan HASIL AKHIR naskah saja. Jangan berikan pengantar atau penutup basa-basi asisten AI.
-            - Baris PERTAMA jawaban HANYA berisi judul naskah (tanpa label "Judul:", tanpa tanda kutip, tanpa simbol), lalu satu baris kosong, baru kemudian isi naskah.
-
-            Topik:
-            $input
-        """.trimIndent()
-        launchGemini(context, withRules(fullPrompt, input, DALIL_RULES + "\n" + qaulRule(4)), "askGeminiNotePanjang")
+        val prompt = AiNotePrompts.of(mode, input)
+        if (prompt == null) askGeminiRapikanTeks(context, input) else launchGemini(context, prompt, "askGeminiNote${mode.name}")
     }
 
     fun askGeminiRapikanTeks(context: Context, input: String) {

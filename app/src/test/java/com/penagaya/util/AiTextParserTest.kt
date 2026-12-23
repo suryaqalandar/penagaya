@@ -251,7 +251,6 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertTrue(r.contains("dilarang keras mengarang"))
         assertTrue(r.contains("almanhaj"))
         assertTrue(r.contains("1-4 kalimat"))
-        assertTrue(AiHelper.qaulRule(3).contains("SEKURANGNYA 3 qaul"))
         assertEquals("ChatGPT", AiApps.label("com.openai.chatgpt"))
     }
 
@@ -289,5 +288,18 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertFalse(r.body.contains("[1]"))
         assertTrue(r.body.contains("Ad-Duha [93]: 5"))
         assertTrue(r.body.trimEnd().endsWith("Allah melapangkan jalan."))
+    }
+
+    /** Prompt Catatan persis seperti berkas dari pemilik aplikasi; hanya topiknya yang diisi. */
+    @Test fun promptCatatanPersisSepertiBerkasnya() {
+        for ((mode, nama) in listOf(NoteAiMode.PENDEK to "Pendek", NoteAiMode.SEDANG to "Sedang", NoteAiMode.PANJANG to "Panjang")) {
+            val berkas = javaClass.getResourceAsStream("/prompt/$nama.txt")!!.readBytes().toString(Charsets.UTF_8).trimStart('\uFEFF').replace("\r\n", "\n").trim()
+            assertEquals(berkas, AiNotePrompts.of(mode, AiNotePrompts.TOPIK))
+            val terisi = AiNotePrompts.of(mode, "Keutamaan sedekah\ndi bulan Rajab")!!
+            assertEquals(berkas.replace(AiNotePrompts.TOPIK, "Keutamaan sedekah\ndi bulan Rajab"), terisi)
+            // Prompt yang ikut tersalin bersama jawaban tetap terbuang seluruhnya
+            assertEquals("Judul Naskah\n\nIsi naskah.", AiApps.withoutPrompt(terisi + "\n\nJudul Naskah\n\nIsi naskah.", terisi))
+        }
+        assertEquals(null, AiNotePrompts.of(NoteAiMode.RAPIKAN_TEKS, "x"))
     }
 }
