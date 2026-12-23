@@ -190,7 +190,7 @@ internal fun BuktiDukungForm(
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", modifier = Modifier.size(20.dp)) }
                 Text(
-                    "Bukti Dukung", fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    "Bukti Dukung", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() }
                 )
                 Row(
@@ -217,8 +217,8 @@ internal fun BuktiDukungForm(
                             Icon(Icons.Default.Person, null, tint = w.aksen, modifier = Modifier.size(22.dp))
                         }
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(isian.nama.ifBlank { "Identitas pegawai belum diisi" }, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (isian.nip.isBlank()) "NIP belum diisi" else "NIP ${isian.nip}", fontSize = 12.5.sp, color = w.redup, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(isian.nama.ifBlank { "Identitas pegawai belum diisi" }, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(if (isian.nip.isBlank()) "NIP belum diisi" else "NIP ${isian.nip}", fontSize = 12.5.sp, color = w.redup, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Text(if (ubahIdentitas) "Tutup" else "Ubah", color = w.aksen, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 10.dp))
                     }
@@ -243,9 +243,14 @@ internal fun BuktiDukungForm(
                         }
                         Kolom(w, Icons.Default.SupervisorAccount, "Sasaran/binaan", isian.sasaran, { isian.sasaran = it })
                         Kolom(w, Icons.Default.LocationOn, "Alamat", isian.alamat, { isian.alamat = it })
-                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            KolomTekan(w, Icons.Default.DateRange, "Tanggal", isian.tanggal, Modifier.weight(1f).fillMaxHeight()) { pilihTanggal = true }
-                            Kolom(w, Icons.Default.Schedule, "Waktu", isian.waktu, { isian.waktu = it }, Modifier.weight(1f).fillMaxHeight(), contoh = "08.00 - 10.00")
+                        // Layar sempit atau huruf besar: tanggal dan waktu ditumpuk agar tidak terpotong-potong
+                        val konfig = androidx.compose.ui.platform.LocalConfiguration.current
+                        val tanggal: @Composable (Modifier) -> Unit = { m -> KolomTekan(w, Icons.Default.DateRange, "Tanggal", isian.tanggal, m) { pilihTanggal = true } }
+                        val waktu: @Composable (Modifier) -> Unit = { m -> Kolom(w, Icons.Default.Schedule, "Waktu", isian.waktu, { isian.waktu = it }, m, contoh = "08.00 - 10.00") }
+                        if (konfig.screenWidthDp / konfig.fontScale < 320f) {
+                            tanggal(Modifier); waktu(Modifier)
+                        } else Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            tanggal(Modifier.weight(1f).fillMaxHeight()); waktu(Modifier.weight(1f).fillMaxHeight())
                         }
                         Kolom(w, Icons.Default.MenuBook, "Materi/tema", isian.materi, { isian.materi = it })
                         Kolom(w, Icons.Default.Info, "Keterangan", isian.keterangan, { isian.keterangan = it })
@@ -413,10 +418,10 @@ private fun KartuFoto(w: WarnaForm, foto: Uri?, onPilih: () -> Unit, onHapus: ()
     val hasil by produceState<Result<Bitmap>?>(null, foto) {
         value = withContext(Dispatchers.IO) { muatFoto(context, foto)?.let { Result.success(it) } ?: Result.failure(IllegalStateException()) }
     }
-    Box(Modifier.fillMaxWidth().height(180.dp).clip(bentuk).background(w.lembut), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(200.dp).clip(bentuk).background(w.lembut), contentAlignment = Alignment.Center) {
         val bmp = hasil?.getOrNull()
         when {
-            bmp != null -> Image(remember(bmp) { bmp.asImageBitmap() }, contentDescription = "Foto kegiatan", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            bmp != null -> Image(remember(bmp) { bmp.asImageBitmap() }, contentDescription = "Foto kegiatan", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             hasil == null -> CircularProgressIndicator(color = w.aksen, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
             else -> Text("Foto tidak bisa dibuka. Pilih foto lain.", color = w.hapus, fontSize = 13.sp)
         }
