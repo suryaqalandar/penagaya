@@ -1803,13 +1803,11 @@ fun MainScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
+                        AutoSizeText(
                             "Platform Digital & Dokumentasi Kinerja",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.5.sp,
                             color = primaryTeal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -2002,14 +2000,14 @@ fun MainScreen(
                             showSheet = true
                         },
                         gelap = isDarkTheme, modifier = Modifier.weight(1f).height(44.dp), isi = isi
-                    ) { AutoSizeText("Tutup", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                    ) { AutoSizeText("Tutup", fontSize = cappedSp(14f, 1.15f), fontWeight = FontWeight.Medium) }
                     TombolTimbul(
                         onClick = checkUpdateManually,
                         gelap = isDarkTheme, aktif = !isCheckingUpdate, modifier = Modifier.weight(1.5f).height(44.dp), isi = isi
                     ) {
                         AutoSizeText(
                             if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan",
-                            style = teksTimbul(!isCheckingUpdate), fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                            style = teksTimbul(!isCheckingUpdate), fontSize = cappedSp(14f, 1.15f), fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
