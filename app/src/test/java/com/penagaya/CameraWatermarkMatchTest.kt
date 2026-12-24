@@ -197,6 +197,32 @@ class CameraWatermarkMatchTest {
         assertTrue("dengan catatan, peta tidak boleh lebih kecil dari semula", bounds(glass, address, "Penyuluhan Agama", true).height() >= (145f - 8f + 33f) * u)
     }
 
+    /** Kaca mengikuti warna foto, tetapi selalu cukup gelap untuk teks putih, bahkan di foto serba putih. */
+    @Test
+    fun glassFollowsPhotoAndStaysReadable() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        fun lum(c: Int): Double { fun f(v: Int): Double { val s = v / 255.0; return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4) }
+            return 0.2126 * f(Color.red(c)) + 0.7152 * f(Color.green(c)) + 0.0722 * f(Color.blue(c)) }
+        val centers = mutableMapOf<String, Int>()
+        val photos = listOf("putih" to Color.WHITE, "merah" to Color.rgb(140, 74, 98), "hijau" to Color.rgb(60, 120, 60), "hitam" to Color.BLACK)
+        for ((name, base) in photos) for ((w, h) in listOf(970 to 1293, 1293 to 970)) {
+            val photo = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(base) }
+            val out = WatermarkUtils.applyGpsWatermark(context, photo, GpsWatermarkStyle.MINIMAL_GLASS, locationDetails = location, customNote = "Penyuluhan", timeMillis = timeMillis)
+            File(outDir, "kaca_${name}_$w.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val u = 2f
+            // Celah kosong antara teks dan tepi bawah panel
+            val c = out.getPixel((60 * u).toInt(), h - (25 * u).toInt())
+            centers[name] = c
+            assertTrue("$name $w: kontras teks kurang", 1.05 / (lum(c) + 0.05) >= 4.5)
+        }
+        assertTrue(Color.red(centers["merah"]!!) > Color.green(centers["merah"]!!) + 15)
+        assertTrue(Color.green(centers["hijau"]!!) > Color.red(centers["hijau"]!!) + 15)
+        // Foto berisi bidang warna: hasilnya disimpan untuk dilihat
+        val scene = sampleScene(1080, 1440)
+        val bmp = WatermarkUtils.applyGpsWatermark(context, scene, GpsWatermarkStyle.MINIMAL_GLASS, locationDetails = location, customNote = "", timeMillis = timeMillis)
+        File(outDir, "kaca_pemandangan.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     private fun saveRoot(name: String) {
         composeRule.waitForIdle()
         val root = composeRule.activity.window.decorView
@@ -220,7 +246,7 @@ class CameraWatermarkMatchTest {
                 }
                 Box(Modifier.size(360.dp, 480.dp)) {
                     Image(bitmap = previewScene.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
-                    TimemarkWatermarkOverlay(content = content, typeface = WatermarkFonts.get(context), modifier = Modifier.fillMaxSize())
+                    TimemarkWatermarkOverlay(content = content, typeface = WatermarkFonts.get(context), modifier = Modifier.fillMaxSize(), scene = { previewGlass })
                 }
                 androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
@@ -292,6 +318,8 @@ class CameraWatermarkMatchTest {
 
     private val previewState = androidx.compose.runtime.mutableStateOf<Triple<WatermarkUtils.TimemarkContent, Float, GpsWatermarkStyle>?>(null)
     private val previewScene by lazy { sampleScene(1080, 1440) }
+    // Seperti di layar kamera: latar kaca diambil dari pratinjau yang sudah dikecilkan
+    private val previewGlass by lazy { com.penagaya.util.WatermarkGlass.scene(Bitmap.createScaledBitmap(previewScene, 240, 320, true)) }
 
     private fun setupPreview() {
         composeRule.setContent {
@@ -310,7 +338,7 @@ class CameraWatermarkMatchTest {
                         contentScale = ContentScale.FillBounds,
                         modifier = Modifier.fillMaxSize()
                     )
-                    TimemarkWatermarkOverlay(content = state.first, style = state.third, modifier = Modifier.fillMaxSize())
+                    TimemarkWatermarkOverlay(content = state.first, style = state.third, modifier = Modifier.fillMaxSize(), scene = { previewGlass })
                 }
             }
         }

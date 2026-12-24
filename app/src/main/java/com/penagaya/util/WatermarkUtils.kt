@@ -4,12 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.location.Geocoder
 import android.location.Location
@@ -28,7 +26,7 @@ enum class GpsWatermarkStyle(
     val title: String,
     val subtitle: String
 ) {
-    MINIMAL_GLASS("minimal_glass", "Minimal Glass", "Panel kaca hijau tua, terbaca di segala latar"),
+    MINIMAL_GLASS("minimal_glass", "Minimal Glass", "Panel kaca gelap mengikuti warna foto"),
     EDITORIAL_CLEAN("editorial_clean", "Editorial Clean", "Tanpa panel, teks langsung di atas foto"),
     COMPACT_PRO("compact_pro", "Compact Pro", "Panel ringkas dengan tanda penagaya verified");
 
@@ -183,7 +181,8 @@ object WatermarkUtils {
             showMap = showMap,
             customNote = customNote
         )
-        drawTimemark(canvas, resultBitmap.width, resultBitmap.height, content, style, WatermarkFonts.get(context))
+        val scene = if (style == GpsWatermarkStyle.MINIMAL_GLASS) WatermarkGlass.scene(resultBitmap) else null
+        drawTimemark(canvas, resultBitmap.width, resultBitmap.height, content, style, WatermarkFonts.get(context), scene)
         return resultBitmap
     }
 
@@ -197,7 +196,7 @@ object WatermarkUtils {
      * Gambar watermark pada kanvas berukuran [width] x [height] (pratinjau maupun foto) dan kembalikan
      * batas areanya. Semua ukuran memakai satuan u = lebar/485, diukur dari desain acuan, sehingga tampilan
      * sama di semua resolusi. Elemen yang tidak ada (jam, tanggal, lokasi, catatan, peta) tidak digambar
-     * dan susunannya merapat.
+     * dan susunannya merapat. [scene] adalah latar kaca Minimal Glass: isi foto, atau pratinjau kamera saat ini.
      */
     fun drawTimemark(
         canvas: Canvas,
@@ -205,7 +204,8 @@ object WatermarkUtils {
         height: Int,
         content: TimemarkContent,
         style: GpsWatermarkStyle = GpsWatermarkStyle.DEFAULT,
-        typeface: Typeface = Typeface.SANS_SERIF
+        typeface: Typeface = Typeface.SANS_SERIF,
+        scene: GlassScene? = null
     ): RectF {
         // Foto lanskap: bingkai di kiri bawah selebar tinggi foto, jadi ukuran hurufnya sama seperti foto tegak
         // dan bingkai tidak menutupi separuh gambar.
@@ -224,6 +224,7 @@ object WatermarkUtils {
             linearTextSafe()
             try { fontVariationSettings = "'wght' $weight" } catch (e: Exception) { }
             if (!hasPanel) setShadowLayer(3.2f * u, 0f, 0.8f * u, Color.argb(150, 0, 0, 0))
+            else if (glass) setShadowLayer(2.6f * u, 0f, 0.4f * u, Color.argb(56, 0, 0, 0))
         }
         fun line(color: Int, stroke: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
@@ -232,6 +233,8 @@ object WatermarkUtils {
             if (!hasPanel) setShadowLayer(2.4f * u, 0f, 0.6f * u, Color.argb(130, 0, 0, 0))
         }
 
+        // Di atas kaca yang mengikuti warna foto, garis aksen putih selalu serasi
+        val accent = if (glass) Color.argb(230, 255, 255, 255) else ACCENT
         val timePaint = paint(if (compact) 25.5f * u else 43f * u, 600)
         val datePaint = paint(15f * u, 500)
         val addressPaint = paint(15f * u, 500)
@@ -297,7 +300,7 @@ object WatermarkUtils {
             val lastBase = cursor
             val barTop = firstBase - cap(infoPaint) - 1f * u
             draws += { c ->
-                c.drawRect(left - 0.5f * u, barTop, left + 1.5f * u, lastBase, line(ACCENT, 2f * u))
+                c.drawRect(left - 0.5f * u, barTop, left + 1.5f * u, lastBase, line(accent, 2f * u))
                 infoLines.forEachIndexed { i, text ->
                     c.drawText(ellipsize(text, infoPaint, textRight - textX), textX, firstBase + infoPitch * i, infoPaint)
                 }
@@ -332,7 +335,7 @@ object WatermarkUtils {
                 draws += { c -> c.drawText(time, left, timeBase, timePaint) }
                 if (date != null) {
                     val dTop = timeTop - (if (compact) 0f else 2f) * u
-                    draws += { c -> c.drawRect(dividerX - 1f * u, dTop, dividerX + 1f * u, timeBase + 1f * u, line(ACCENT, 2f * u)) }
+                    draws += { c -> c.drawRect(dividerX - 1f * u, dTop, dividerX + 1f * u, timeBase + 1f * u, line(accent, 2f * u)) }
                     dateX = dividerX + 11f * u
                     top = minOf(top, dTop)
                 }
@@ -382,36 +385,28 @@ object WatermarkUtils {
         } else {
             RectF(left - 4f * u, top - 4f * u, if (map != null) mapRect.right else textRight, H - 29f * u)
         }
-        if (hasPanel) {
+        if (glass) {
+            WatermarkGlass.draw(canvas, bounds, width, height, u, scene)
+        } else if (hasPanel) {
             val radius = 14f * u
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                if (glass) {
-                    shader = LinearGradient(
-                        0f, bounds.top, 0f, bounds.bottom,
-                        Color.argb(196, 7, 46, 43), Color.argb(190, 3, 36, 33), Shader.TileMode.CLAMP
-                    )
-                } else {
-                    color = Color.argb(163, 36, 36, 36)
-                }
-            }
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(163, 36, 36, 36) }
             canvas.drawRoundRect(bounds, radius, radius, fill)
             val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.style = Paint.Style.STROKE
                 strokeWidth = 1f * u
-                color = if (glass) Color.argb(84, 64, 190, 180) else Color.argb(18, 255, 255, 255)
+                color = Color.argb(18, 255, 255, 255)
             }
             val half = border.strokeWidth / 2f
             canvas.drawRoundRect(RectF(bounds.left + half, bounds.top + half, bounds.right - half, bounds.bottom - half), radius, radius, border)
         }
 
-        if (map != null) drawMap(canvas, map, mapRect, u, hasPanel)
+        if (map != null) drawMap(canvas, map, mapRect, u, hasPanel, (if (glass) WatermarkGlass.MAP_RADIUS else 8f) * u)
         draws.forEach { it(canvas) }
         return bounds
     }
 
     /** Peta mini: dipotong di tengah (tidak gepeng), sudut membulat, bingkai putih tipis. */
-    private fun drawMap(canvas: Canvas, map: Bitmap, dst: RectF, u: Float, hasPanel: Boolean) {
-        val r = 8f * u
+    private fun drawMap(canvas: Canvas, map: Bitmap, dst: RectF, u: Float, hasPanel: Boolean, r: Float) {
         if (!hasPanel) {
             val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb(1, 0, 0, 0)

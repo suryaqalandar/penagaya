@@ -109,6 +109,7 @@ import com.penagaya.util.RtRw
 import com.penagaya.util.Logger
 import com.penagaya.util.PhotoCompressor
 import com.penagaya.util.WatermarkUtils
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -360,6 +361,20 @@ fun WatermarkCameraScreen(
             }
 
             var camera by remember { mutableStateOf<Camera?>(null) }
+
+            // Latar kaca Minimal Glass: isi pratinjau kamera, dikecilkan lalu diburamkan beberapa kali per detik
+            val glassScene = remember { mutableStateOf<com.penagaya.util.GlassScene?>(null) }
+            LaunchedEffect(selectedStyle, lifecycleOwner) {
+                if (selectedStyle != GpsWatermarkStyle.MINIMAL_GLASS) { glassScene.value = null; return@LaunchedEffect }
+                lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                    val grabber = PreviewGrabber()
+                    while (true) {
+                        val frame = grabber.grab(previewView)
+                        if (frame != null) glassScene.value = withContext(Dispatchers.Default) { com.penagaya.util.WatermarkGlass.scene(frame) }
+                        delay(if (frame != null) 90L else 200L)
+                    }
+                }
+            }
 
             // Function to bind camera use cases with synchronized ViewPort for 100% WYSIWYG
             fun bindCamera(provider: ProcessCameraProvider) {
@@ -680,6 +695,7 @@ fun WatermarkCameraScreen(
                             style = selectedStyle,
                             typeface = watermarkTypeface,
                             modifier = Modifier.fillMaxSize(),
+                            scene = { glassScene.value },
                             onBounds = { if (it != watermarkBounds) watermarkBounds = it }
                         )
                         // Ketuk watermark untuk mengisi catatan; ketuk di luar watermark untuk memfokuskan kamera
@@ -855,6 +871,39 @@ fun WatermarkCameraScreen(
 
 
 /**
+ * Salinan kecil isi pratinjau kamera, untuk latar kaca watermark. Dibaca langsung dalam ukuran kecil dari TextureView milik
+ * PreviewView (PreviewView.getBitmap menyalin ukuran penuh dan terlalu berat bila berulang), lalu diletakkan seperti
+ * tampilannya di layar. Dipanggil dari thread utama.
+ */
+private class PreviewGrabber {
+    private var raw: Bitmap? = null
+
+    fun grab(view: PreviewView): Bitmap? = try {
+        val tv = (0 until view.childCount).firstNotNullOfOrNull { view.getChildAt(it) as? android.view.TextureView }
+        if (tv == null || !tv.isAvailable || tv.width <= 0 || tv.height <= 0 || view.width <= 0 || view.height <= 0) null else {
+            val k = 240f / minOf(tv.width, tv.height)
+            val rw = (tv.width * k).toInt().coerceAtLeast(1); val rh = (tv.height * k).toInt().coerceAtLeast(1)
+            val small = raw?.takeIf { it.width == rw && it.height == rh } ?: Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888).also { raw = it }
+            tv.getBitmap(small)
+            val s = 240f / minOf(view.width, view.height)
+            val out = Bitmap.createBitmap((view.width * s).toInt(), (view.height * s).toInt(), Bitmap.Config.ARGB_8888)
+            // Urutan yang sama dengan tampilan: koreksi arah layar, lalu skala dan letak TextureView di dalam PreviewView
+            val m = android.graphics.Matrix().apply {
+                setScale(tv.width.toFloat() / rw, tv.height.toFloat() / rh)
+                postConcat(tv.getTransform(null))
+                postConcat(tv.matrix)
+                postTranslate(tv.left.toFloat(), tv.top.toFloat())
+                postScale(s, s)
+            }
+            android.graphics.Canvas(out).drawBitmap(small, m, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            out
+        }
+    } catch (e: Exception) {
+        null // Kaca memakai latar terakhir, atau panel gelap polos
+    }
+}
+
+/**
  * Pratinjau watermark Timemark: menggambar dengan WatermarkUtils.drawTimemark, fungsi yang sama
  * dengan yang dipakai pada hasil jepretan, sehingga pratinjau = foto (hanya beda resolusi).
  * [modifier] harus berukuran sama dengan bingkai foto (viewfinder 3:4).
@@ -865,6 +914,7 @@ internal fun TimemarkWatermarkOverlay(
     modifier: Modifier = Modifier,
     style: GpsWatermarkStyle = GpsWatermarkStyle.DEFAULT,
     typeface: android.graphics.Typeface? = null,
+    scene: () -> com.penagaya.util.GlassScene? = { null },
     onBounds: (android.graphics.RectF) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -876,7 +926,8 @@ internal fun TimemarkWatermarkOverlay(
             height = size.height.toInt(),
             content = content,
             style = style,
-            typeface = tf
+            typeface = tf,
+            scene = scene()
         )
         onBounds(bounds)
     }
@@ -944,6 +995,8 @@ internal fun WatermarkStylePicker(
     onSelect: (GpsWatermarkStyle) -> Unit,
     modifier: Modifier = Modifier
 ) {
+        val sample = remember { com.penagaya.util.WatermarkGlass.sample() }
+        val sampleScene = remember { com.penagaya.util.WatermarkGlass.scene(sample) }
         Column(
             modifier = modifier
                 .fillMaxWidth()
@@ -969,7 +1022,7 @@ internal fun WatermarkStylePicker(
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Contoh: bagian bawah bingkai 3:4 di atas latar gelap
+                    // Contoh: bagian bawah bingkai 3:4 di atas latar contoh yang sama untuk ketiga gaya
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -977,16 +1030,11 @@ internal fun WatermarkStylePicker(
                             .clip(RoundedCornerShape(10.dp))
                     ) {
                         val fullH = size.width * 4f / 3f
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(Color(0xFF3A4A44), Color(0xFF1C2420), Color(0xFF120E0B)),
-                                startY = 0f, endY = size.height
-                            )
-                        )
                         val native = drawContext.canvas.nativeCanvas
                         native.save()
                         native.translate(0f, size.height - fullH)
-                        WatermarkUtils.drawTimemark(native, size.width.toInt(), fullH.toInt(), content, style, typeface)
+                        native.drawBitmap(sample, null, android.graphics.RectF(0f, 0f, size.width, fullH), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                        WatermarkUtils.drawTimemark(native, size.width.toInt(), fullH.toInt(), content, style, typeface, sampleScene)
                         native.restore()
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {

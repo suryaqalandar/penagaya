@@ -44,5 +44,6 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## Kamera GPS
 - Tiga gaya bingkai (`GpsWatermarkStyle`): Minimal Glass (bawaan), Editorial Clean, Compact Pro. Pilihan pengguna disimpan di preferensi `kamera_gps` / `gaya_bingkai`.
+- Panel Minimal Glass adalah kaca gelap (`WatermarkGlass`): isi foto diburamkan di balik panel. Pratinjau mengambil latarnya dari pratinjau kamera (`PreviewGrabber`), foto dari fotonya sendiri; keduanya lewat `WatermarkGlass.scene`.
 - Pratinjau dan hasil jepretan WAJIB digambar oleh `WatermarkUtils.drawTimemark` dengan isi dan gaya yang sama. Ukuran memakai satuan lebar/485 dari desain acuan; jangan pakai ukuran piksel tetap.
 - `CameraWatermarkMatchTest` membandingkan pratinjau dengan foto untuk ketiga gaya; perubahan yang membuatnya gagal harus diperbaiki, bukan dilonggarkan.
