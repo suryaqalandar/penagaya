@@ -58,3 +58,8 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Hasil selalu tinta hitam transparan, dipangkas pas, sisi terpanjang 1000 piksel. Di tema gelap hanya tampilannya yang diterangkan, berkasnya tetap hitam untuk PDF dan Word.
 - Perbandingan sisi tidak boleh diubah; ukuran di PDF memakai `MAKS_LEBAR_PT` dan `MAKS_TINGGI_PT`.
 - Foto kosong harus ditolak dengan pesan, dan tanda tangan lama tidak boleh ikut hilang.
+
+## Tampilan desktop di portal
+
+- ASN Digital, SSO, dan e-PA memakai `util/WebTampilanLebar.kt`. Skala dihitung dari lebar layar; jangan kembali ke `initial-scale` tetap, karena halaman jadi hanya separuh layar saat HP diputar.
+- "Tabel penuh" (ASN Digital) melebarkan halaman sampai tabel yang terpotong tampil utuh.

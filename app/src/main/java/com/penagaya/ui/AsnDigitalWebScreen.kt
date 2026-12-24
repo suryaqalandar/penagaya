@@ -135,6 +135,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.DeleteOutline
 
 // URL Default Portal ASN Digital (BKN)
@@ -151,25 +152,6 @@ private const val ASN_DESKTOP_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
     "AppleWebKit/537.36 (KHTML, like Gecko) " +
     "Chrome/120.0.0.0 Safari/537.36"
-
-// Script JS Viewport Desktop
-private const val ASN_DESKTOP_VIEWPORT_SCRIPT = """
-(function() {
-    var meta = document.querySelector('meta[name="viewport"]');
-    if (!meta) {
-        meta = document.createElement('meta');
-        meta.name = 'viewport';
-        document.getElementsByTagName('head')[0].appendChild(meta);
-    }
-    meta.setAttribute('content', 'width=1280, initial-scale=0.35, maximum-scale=5.0, user-scalable=yes');
-    document.documentElement.style.width = '1280px';
-    document.body.style.width = '1280px';
-    document.body.style.minWidth = '1280px';
-    document.body.style.overflowX = 'auto';
-    window.dispatchEvent(new Event('resize'));
-    window.dispatchEvent(new Event('orientationchange'));
-})();
-"""
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -192,6 +174,12 @@ fun AsnDigitalWebScreen(
     // Mode Default: Incognito = TRUE
     var isIncognitoMode by rememberSaveable { mutableStateOf(true) }
     var showMenu by remember { mutableStateOf(false) }
+    // Tampilan desktop: halaman dilebarkan sampai tabel (mis. SKP) tampil utuh. Pilihannya diingat.
+    val tampilanPrefs = remember { context.getSharedPreferences("asn_digital_tampilan", Context.MODE_PRIVATE) }
+    var tabelPenuh by remember { mutableStateOf(tampilanPrefs.getBoolean("tabel_penuh", false)) }
+    // Alamat e-Kinerja sesudah masuk juga memuat kata "auth", jadi tombol "Isi akun tersimpan" memastikan kolom sandinya ada
+    var adaKolomSandi by remember { mutableStateOf(false) }
+    val periksaKolomSandi = { v: WebView -> v.evaluateJavascript(com.penagaya.util.WebTampilanLebar.ADA_KOLOM_SANDI) { adaKolomSandi = it == "true" } }
 
     // Cleanup saat keluar dari Incognito
     DisposableEffect(isIncognitoMode) {
@@ -451,11 +439,16 @@ fun AsnDigitalWebScreen(
                                         webView?.settings?.userAgentString = if (isDesktopMode) ASN_DESKTOP_USER_AGENT else ASN_MOBILE_USER_AGENT
                                         webView?.settings?.useWideViewPort = isDesktopMode
                                         webView?.settings?.loadWithOverviewMode = isDesktopMode
-                                        if (isDesktopMode) {
-                                            webView?.evaluateJavascript(ASN_DESKTOP_VIEWPORT_SCRIPT, null)
-                                        }
+                                        webView?.let { com.penagaya.util.WebTampilanLebar.atur(it, isDesktopMode, tabelPenuh) }
                                         webView?.reload()
                                         PortalSnack.show(if (isDesktopMode) "Beralih ke Tampilan Desktop" else "Beralih ke Tampilan Ponsel")
+                                    })
+                if (isDesktopMode) PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.TableChart, "Tabel penuh", isDarkTheme, status = if (tabelPenuh) "Aktif" else "Mati", statusOn = tabelPenuh, onClick = {
+                                        showMenu = false
+                                        tabelPenuh = !tabelPenuh
+                                        tampilanPrefs.edit().putBoolean("tabel_penuh", tabelPenuh).apply()
+                                        webView?.let { com.penagaya.util.WebTampilanLebar.atur(it, true, tabelPenuh) }
+                                        PortalSnack.show(if (tabelPenuh) "Halaman dilebarkan agar tabel utuh" else "Lebar halaman kembali biasa")
                                     })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Shield, "Mode privat", isDarkTheme, status = if (isIncognitoMode) "Aktif" else "Mati", statusOn = isIncognitoMode, onClick = {
                                         showMenu = false
@@ -629,6 +622,18 @@ fun AsnDigitalWebScreen(
                                 url?.let { currentUrl = it }
                                 canGoBack = canGoBack()
                                 hasError = false
+                                adaKolomSandi = false
+                            }
+
+                            // Pindah halaman tanpa muat ulang penuh: tabelnya baru, jadi ukur lagi
+                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                super.doUpdateVisitedHistory(view, url, isReload)
+                                view?.postDelayed({
+                                    if (webView === view && !isLoading) {
+                                        periksaKolomSandi(view)
+                                        if (isDesktopMode && tabelPenuh) com.penagaya.util.WebTampilanLebar.atur(view, true, true)
+                                    }
+                                }, 900)
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -639,9 +644,8 @@ fun AsnDigitalWebScreen(
 
                                 view?.evaluateJavascript(WebDownloadHelper.PRINT_INTERCEPTOR_SCRIPT, null)
 
-                                if (isDesktopMode) {
-                                    view?.evaluateJavascript(ASN_DESKTOP_VIEWPORT_SCRIPT, null)
-                                }
+                                view?.let { com.penagaya.util.WebTampilanLebar.atur(it, isDesktopMode, tabelPenuh) }
+                                view?.let { v -> periksaKolomSandi(v); v.postDelayed({ periksaKolomSandi(v) }, 1200) }
 
                                 // Jalankan autofill otomatis jika kredensial sudah tersimpan
                                 if (savedUsername.isNotBlank() || savedPassword.isNotBlank()) {
@@ -715,7 +719,7 @@ if (hasError || !isOnline) {
             }
         
             PortalFillAccountButton(
-                visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(currentUrl),
+                visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(currentUrl) && adaKolomSandi,
                 isDark = isDarkTheme, accent = PortalAccents.Asn,
                 modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }

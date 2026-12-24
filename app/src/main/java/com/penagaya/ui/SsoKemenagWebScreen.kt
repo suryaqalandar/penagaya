@@ -156,25 +156,6 @@ private const val SSO_DESKTOP_USER_AGENT =
     "AppleWebKit/537.36 (KHTML, like Gecko) " +
     "Chrome/120.0.0.0 Safari/537.36"
 
-// Script JS Viewport Desktop
-private const val SSO_DESKTOP_VIEWPORT_SCRIPT = """
-(function() {
-    var meta = document.querySelector('meta[name="viewport"]');
-    if (!meta) {
-        meta = document.createElement('meta');
-        meta.name = 'viewport';
-        document.getElementsByTagName('head')[0].appendChild(meta);
-    }
-    meta.setAttribute('content', 'width=1280, initial-scale=0.35, maximum-scale=5.0, user-scalable=yes');
-    document.documentElement.style.width = '1280px';
-    document.body.style.width = '1280px';
-    document.body.style.minWidth = '1280px';
-    document.body.style.overflowX = 'auto';
-    window.dispatchEvent(new Event('resize'));
-    window.dispatchEvent(new Event('orientationchange'));
-})();
-"""
-
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun SsoKemenagWebScreen(
@@ -647,9 +628,7 @@ fun SsoKemenagWebScreen(
                                         webView?.settings?.userAgentString = if (isDesktopMode) SSO_DESKTOP_USER_AGENT else SSO_MOBILE_USER_AGENT
                                         webView?.settings?.useWideViewPort = isDesktopMode
                                         webView?.settings?.loadWithOverviewMode = isDesktopMode
-                                        if (isDesktopMode) {
-                                            webView?.evaluateJavascript(SSO_DESKTOP_VIEWPORT_SCRIPT, null)
-                                        }
+                                        webView?.let { com.penagaya.util.WebTampilanLebar.atur(it, isDesktopMode) }
                                         webView?.reload()
                                         PortalSnack.show(if (isDesktopMode) "Beralih ke Tampilan Desktop" else "Beralih ke Tampilan Ponsel")
                                     })
@@ -833,9 +812,7 @@ fun SsoKemenagWebScreen(
 
                                 view?.evaluateJavascript(WebDownloadHelper.PRINT_INTERCEPTOR_SCRIPT, null)
 
-                                if (isDesktopMode) {
-                                    view?.evaluateJavascript(SSO_DESKTOP_VIEWPORT_SCRIPT, null)
-                                }
+                                view?.let { com.penagaya.util.WebTampilanLebar.atur(it, isDesktopMode) }
 
                                 val isAuthPage = isLoginPageUrl(url) || isLoginPageUrl(view?.url)
 

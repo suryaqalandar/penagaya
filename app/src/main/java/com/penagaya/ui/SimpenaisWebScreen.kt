@@ -192,24 +192,6 @@ private const val DESKTOP_USER_AGENT =
     "AppleWebKit/537.36 (KHTML, like Gecko) " +
     "Chrome/120.0.0.0 Safari/537.36"
 
-// Script JS murni untuk injeksi viewport desktop & re-layout instan
-private const val DESKTOP_VIEWPORT_SCRIPT =
-    "(function() {" +
-    "  var meta = document.querySelector('meta[name=\"viewport\"]');" +
-    "  if (!meta) {" +
-    "    meta = document.createElement('meta');" +
-    "    meta.name = 'viewport';" +
-    "    document.getElementsByTagName('head')[0].appendChild(meta);" +
-    "  }" +
-    "  meta.setAttribute('content', 'width=1280, initial-scale=0.35, maximum-scale=5.0, user-scalable=yes');" +
-    "  document.documentElement.style.width = '1280px';" +
-    "  document.body.style.width = '1280px';" +
-    "  document.body.style.minWidth = '1280px';" +
-    "  document.body.style.overflowX = 'auto';" +
-    "  window.dispatchEvent(new Event('resize'));" +
-    "  window.dispatchEvent(new Event('orientationchange'));" +
-    "})();"
-
 /**
  * Halaman masuk e-PA mengunci kartunya setinggi 90% layar dan memotong sisanya, sehingga di layar pendek (HP diputar,
  * layar terbagi) formulirnya terpotong dan tidak bisa digulir. Di layar pendek kartunya dibuat mengikuti isi.
@@ -1738,8 +1720,8 @@ DisposableEffect(context) {
         hasError = false
         webView?.let { view ->
             applyDesktopSettings(view, newMode)
+            com.penagaya.util.WebTampilanLebar.atur(view, newMode)
             if (newMode) {
-                view.evaluateJavascript(DESKTOP_VIEWPORT_SCRIPT, null)
                 view.evaluateJavascript(FORCE_LIGHT_THEME_SCRIPT, null)
             } else {
                 // Reset ServiceWorker cache mode to default after manual clear
@@ -2126,9 +2108,7 @@ val clearBrowserCache = {
                                 view.evaluateJavascript(ACTION_DETAIL_FIX_SCRIPT, null)
                                 view.evaluateJavascript(WebDownloadHelper.PRINT_INTERCEPTOR_SCRIPT, null)
 
-                                if (isDesktopMode) {
-                                    view.evaluateJavascript(DESKTOP_VIEWPORT_SCRIPT, null)
-                                }
+                                com.penagaya.util.WebTampilanLebar.atur(view, isDesktopMode)
 
                                 val currentUrl = url?.lowercase(Locale.getDefault()) ?: ""
                                 val isNonLoginPage = currentUrl.contains("/laporan") ||
