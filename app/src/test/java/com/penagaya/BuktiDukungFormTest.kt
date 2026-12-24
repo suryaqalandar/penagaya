@@ -15,6 +15,12 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextReplacement
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
@@ -152,6 +158,29 @@ class BuktiDukungFormTest {
             assertEquals("Majelis Lama", isian.sasaran)
             assertTrue(rule.onAllNodesWithText("Majelis Lama").fetchSemanticsNodes().isNotEmpty())
         }
+    }
+
+    @Test fun namaTemplateTerisiOtomatisDariSasaran() {
+        assertEquals("Binaan Umum", IsianBuktiDukung().namaTemplateBawaan)
+        assertEquals("Al-Falah Ngantru", IsianBuktiDukung().apply { sasaran = "  Al-Falah\n Ngantru " }.namaTemplateBawaan)
+        fun tersimpan() = kotlinx.coroutines.runBlocking { TemplatePreferences.getTemplates(context).first() }.map { it.name }
+        kotlinx.coroutines.runBlocking { TemplatePreferences.restoreTemplatesJson(context, "[]") }
+        ActivityScenario.launch(ComponentActivity::class.java).use { sc ->
+            val isian = isi(IsianBuktiDukung())
+            sc.onActivity { a -> a.setContent { PenagayaTheme(darkTheme = false) { BuktiDukungForm(isian, profil, false, true, false, true, false, {}, {}, {}, {}, {}, {}) } } }
+            fun simpan(ubah: () -> Unit) {
+                val n = tersimpan().size
+                rule.onNodeWithContentDescription("Simpan isian sebagai template").performClick(); rule.waitForIdle()
+                ubah(); rule.waitForIdle()
+                rule.onNodeWithText("Simpan").performClick()
+                rule.waitUntil(5000) { tersimpan().size == n + 1 }; rule.waitForIdle()
+            }
+            fun kolom() = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            simpan { kolom().assert(hasText("Majelis Taklim Al-Hidayah")) }
+            simpan { rule.onNodeWithContentDescription("Hapus teks").performClick() }
+            simpan { kolom().performTextReplacement("Rutinan Kamis") }
+        }
+        assertEquals(listOf("Majelis Taklim Al-Hidayah", "Majelis Taklim Al-Hidayah", "Rutinan Kamis"), tersimpan().sorted())
     }
 
     @Test fun semuaJenisKegiatanBisaDipilih() {

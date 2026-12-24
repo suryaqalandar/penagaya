@@ -121,6 +121,9 @@ internal class IsianBuktiDukung {
         hariTanggal = hariTanggal, waktu = waktu, materi = materi, keterangan = keterangan, tanggal = tanggal
     )
 
+    /** Nama template bawaan: sasaran/binaan; bila belum diisi, jenis kegiatannya. Tidak pernah kosong. */
+    val namaTemplateBawaan: String get() = sasaran.trim().replace(Regex("\\s+"), " ").ifEmpty { jenis.nama }
+
     fun jadiTemplate(namaTemplate: String) = BuktiDukungTemplate(
         name = namaTemplate, sasaranBinaan = sasaran, alamat = alamat, tanggal = "", waktu = waktu, materi = materi,
         keterangan = keterangan, jenis = jenis.nama, judul = judulManual, subjudul = subjudulManual
@@ -483,7 +486,9 @@ private fun BarisTtd(w: WarnaForm, nama: String, ada: Boolean, pakai: Boolean, o
 private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var newTemplateName by remember { mutableStateOf("") }
+    // Langsung terisi nama sasaran/binaan; pengguna boleh mengubahnya. Bila dikosongkan, nama bawaan tetap dipakai.
+    val bawaan = isian.namaTemplateBawaan
+    var newTemplateName by remember { mutableStateOf(bawaan) }
     val textColor = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF3F3A3C)
     Dialog(
         onDismissRequest = { onDismiss() },
@@ -562,7 +567,7 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
                     onValueChange = { newTemplateName = it },
                     placeholder = {
                         Text(
-                            "Misal: Binaan Al-Falah",
+                            bawaan,
                             color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
                             fontSize = 13.5.sp
                         )
@@ -659,17 +664,13 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
 
                     Button(
                         onClick = {
-                            if (newTemplateName.isNotBlank()) {
-                                val template = isian.jadiTemplate(newTemplateName.trim())
-                                coroutineScope.launch {
-                                    TemplatePreferences.saveTemplate(context, template)
-                                    onDismiss()
-                                    newTemplateName = ""
-                                    Toast.makeText(context, "Template berhasil disimpan", Toast.LENGTH_SHORT).show()
-                                }
+                            val template = isian.jadiTemplate(newTemplateName.trim().ifEmpty { bawaan })
+                            coroutineScope.launch {
+                                TemplatePreferences.saveTemplate(context, template)
+                                onDismiss()
+                                Toast.makeText(context, "Template berhasil disimpan", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        enabled = newTemplateName.isNotBlank(),
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
