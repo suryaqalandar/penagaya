@@ -112,7 +112,7 @@ internal fun BerandaFeatureGrid(
         }
         val pusaka = @Composable {
             FeatureTile(w, h, sisi, "Pusaka", isDarkTheme, PUSAKA_TILE, onPusaka) {
-                Image(painterResource(R.drawable.logo_pusaka_beranda), contentDescription = null, modifier = Modifier.height(sisi * 0.40f).aspectRatio(173f / 218f))
+                Image(painterResource(R.drawable.logo_pusaka_simbol), contentDescription = null, modifier = Modifier.height(sisi * 0.40f).aspectRatio(194f / 320f))
             }
         }
         if (satuBaris) Row(horizontalArrangement = Arrangement.spacedBy(gap)) { penaAi(); aktivitas(); epa(); pusaka() }

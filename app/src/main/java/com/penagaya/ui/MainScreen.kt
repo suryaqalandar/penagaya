@@ -4379,7 +4379,7 @@ fun MainScreen(
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
                             title = "Pusaka",
-                            iconRes = R.drawable.logo_pusaka,
+                            iconRes = R.drawable.logo_pusaka_simbol,
                             contentDescription = "Pusaka KEMENAG",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
