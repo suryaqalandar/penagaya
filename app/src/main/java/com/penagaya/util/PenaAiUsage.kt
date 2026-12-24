@@ -60,7 +60,20 @@ object PenaAiUsage {
 
     // Model yang servernya penuh atau macet diistirahatkan sebentar (hanya di memori)
     private val cooling = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    fun cool(model: String, now: Long = System.currentTimeMillis(), minutes: Int = 4) { cooling[model] = now + minutes * 60_000L }
+    fun cool(model: String, now: Long = System.currentTimeMillis(), minutes: Int = 4) { cooling.merge(model, now + minutes * 60_000L) { a, b -> maxOf(a, b) } }
+
+    /**
+     * Server model penuh (5xx): istirahat 4, lalu 10, lalu 15 menit bila sesudah istirahat masih penuh. Penolakan yang datang
+     * bersamaan dihitung satu kali. Model yang sudah menjawab lagi kembali ke 4 menit ([recovered]).
+     */
+    private val busySteps = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    @Synchronized
+    fun coolBusy(model: String, now: Long = System.currentTimeMillis()) {
+        if (isCooling(model, now)) return
+        val step = busySteps.merge(model, 1, Int::plus) ?: 1
+        cool(model, now, when (step) { 1 -> 4; 2 -> 10; else -> 15 })
+    }
+    fun recovered(model: String) { busySteps.remove(model) }
     fun isCooling(model: String, now: Long = System.currentTimeMillis()): Boolean = (cooling[model] ?: 0L) > now
     private val sandBaseLimits = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
     fun rateLimitSandBase(key: String, model: String, now: Long = System.currentTimeMillis()) {
@@ -71,6 +84,7 @@ object PenaAiUsage {
 
     internal fun warmUp() {
         cooling.clear()
+        busySteps.clear()
         sandBaseLimits.clear()
     }
 

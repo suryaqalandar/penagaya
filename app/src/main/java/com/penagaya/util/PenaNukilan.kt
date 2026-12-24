@@ -328,6 +328,22 @@ internal object PenaNukilan {
         return lines.dropLast(1).joinToString(" ").split(Regex("\\s+")).size < 20
     }
 
+    private val REF_LINE = Regex("""^(?:dalil(?:\s+naqli)?(?:nya)?\s*:?\s*)?\(?QS\.?\s*[^\d\n()]*\[?(\d{1,3})]?\s*:\s*(\d{1,3}(?:\s*-\s*\d{1,3})?)\)?\.?$""", RegexOption.IGNORE_CASE)
+
+    /** "Dalil naqli: (QS. Al-Ikhlas [112]: 1)" tepat di bawah penanda ayat yang sama dibuang: rujukannya sudah tampil bersama ayat. */
+    internal fun dropRepeatedRefs(text: String): String {
+        val lines = text.lines()
+        val out = mutableListOf<String>()
+        var cut = false
+        for (line in lines) {
+            val ref = REF_LINE.find(line.trim())?.let { PenaAiSources.parseRef("${it.groupValues[1]}:${it.groupValues[2]}") }
+            val above = out.lastOrNull { it.isNotBlank() }?.trim()?.takeIf { PenaAiSources.AYAT_TAG.matches(it) && "TEKS" !in it }
+            if (ref != null && above != null && PenaAiSources.refsIn(above).any { it.key == ref.key }) { cut = true; continue }
+            out += line
+        }
+        return if (cut) out.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim() else text
+    }
+
     internal fun carryVerses(base: String, fixed: String, target: String): String {
         if (fixed == base) return target
         fun tags(t: String) = t.lines().withIndex().filter { PenaAiSources.AYAT_TAG.matches(it.value.trim()) && "TEKS" !in it.value }

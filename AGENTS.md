@@ -37,6 +37,9 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Pencarian PISS-KTB dan situs pesantren dimulai bersamaan dengan perencanaan (`earlyOrSearch`); hasilnya dipakai hanya bila judulnya memuat seluruh kata inti pertanyaan.
 - Soal X1 (uji mutu, kategori Campuran) memilih empat tema acak dalam satu obrolan lalu kembali ke tema pertama; tiap giliran dinilai sendiri.
 - Jumlah qaul ulama adalah batas BAWAH, tidak pernah batas atas: Pendek 2, Sedang 3, Panjang 4, Detail 5 (`PenaPanjang.minQaul`, `PenaPrompt.nukilan`). Jangan menambah aturan yang membatasi jumlah nukilan atau mengurangi sumber demi kecepatan.
+- Awalan terjemah ("Meaning:", "Tegesipun:", …) diseragamkan menjadi "Artinya:" selama pemeriksaan (`PenaBahasa.unifyLabels`) dan dikembalikan oleh `localize` di akhir; pemeriksa cukup mengenali "Artinya:".
+- Qaul tambahan yang ditahan pemeriksa dicarikan gantinya sekali lagi. Pencocokan `insertChosen` jangan dilonggarkan lagi: pernah memasang terjemah milik kalimat lain.
+- Tanda "Flash lambat" hanya berlaku dalam satu panggilan; jangan dibuat lintas panggilan (semua jawaban akan turun ke Flash-Lite).
 - Jangan memasang rem jumlah permintaan ke situs kitab untuk pemakaian biasa (mengurangi sumber). Jeda hanya di uji mutu (`PenaUji.JEDA_SOAL`).
 
 ## Kamera GPS

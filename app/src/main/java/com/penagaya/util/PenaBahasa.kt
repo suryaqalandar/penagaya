@@ -56,6 +56,15 @@ object PenaBahasa {
         "Mandarin" to "译文：", "Jepang" to "訳：", "Korea" to "번역:", "Rusia" to "Перевод:"
     )
 
+    private val ANY_LABEL = Regex("""(?m)^([\s\u2060\u2063]*)(?:""" +
+        (LABEL.values + listOf("Tegese:", "Translation:")).joinToString("|") { Regex.escape(it) } + ")")
+
+    /**
+     * Model kadang langsung menulis "Meaning:" atau "Tegesipun:". Selama pemeriksaan semua awalan terjemah diseragamkan menjadi
+     * "Artinya:" agar terjemah ikut diperiksa dan dibuang bersama nukilannya; [localize] mengembalikannya di akhir.
+     */
+    fun unifyLabels(text: String): String = ANY_LABEL.replace(text) { it.groupValues[1] + "Artinya:" }
+
     /** "Artinya:" → awalan terjemah dalam bahasa jawaban. */
     fun localize(text: String, bahasa: String): String {
         val label = LABEL[bahasa] ?: return text

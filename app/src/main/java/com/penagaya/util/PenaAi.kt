@@ -46,7 +46,7 @@ object PenaAi {
         private val no = java.util.concurrent.ConcurrentHashMap<String, Int>()
         private val perKey = java.util.concurrent.ConcurrentHashMap<String, Int>()
         fun reset() { ok.clear(); no.clear(); perKey.clear() }
-        internal fun answered(model: String, key: String) { ok.merge(model, 1, Int::plus); perKey.merge(PenaAiUsage.fingerprint(key), 1, Int::plus) }
+        internal fun answered(model: String, key: String) { PenaAiUsage.recovered(model); ok.merge(model, 1, Int::plus); perKey.merge(PenaAiUsage.fingerprint(key), 1, Int::plus) }
         internal fun refused(model: String, code: Int, body: String) {
             val quota = Regex("\"quotaId\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
             val limit = Regex("(?:\"quotaValue\"\\s*:\\s*\"|limit: )(\\d+)").find(body)?.groupValues?.get(1)
@@ -558,7 +558,7 @@ object PenaAi {
                     }
                     Logger.info("Pena AI: model $m gagal ($code), percobaan ${attempt + 1}", "PenaAi")
                     // 404 (model dihentikan) / 429 (kuota model) → langsung model berikutnya; 5xx → coba sekali lagi
-                    if (code >= 500) PenaAiUsage.cool(m)
+                    if (code >= 500) PenaAiUsage.coolBusy(m)
                     if (code >= 500 && attempt == 0 && only == null) { attempt++; kotlinx.coroutines.delay(1500); continue }
                     break
                 }
@@ -1055,7 +1055,8 @@ object PenaAi {
                 c.disconnect()
                 ModelLog.refused(m, code, "")
                 if (code == 429 && sandBase) PenaAiUsage.rateLimitSandBase(apiKey, m)
-                else if (code == 429 || code >= 500) PenaAiUsage.cool(m)
+                else if (code >= 500) PenaAiUsage.coolBusy(m)
+                else if (code == 429) PenaAiUsage.cool(m)
                 val e = httpError(p, code, err)
                 if (code == 401 || code == 402 || (sandBase && code == 403) || e.message?.contains("habis") == true) throw e
                 last = e
@@ -1828,12 +1829,15 @@ object PenaAi {
         onStage: (String) -> Unit = {}, onText: (String) -> Unit = {}, system: String? = prepared?.let { systemFor(it) } ?: systemFor(Mode.ARTIKEL)
     ): Pair<String, Prepared?> = kotlinx.coroutines.coroutineScope {
         val until = android.os.SystemClock.elapsedRealtime() + CHECK_BUDGET
+        // "Meaning:", "Tegesipun:", dan sejenisnya diperiksa sebagai "Artinya:"
+        fun unify(t: String) = if (prepared?.mode?.religious == true) PenaBahasa.unifyLabels(t) else t
+        val draft = unify(rawAnswer)
         val skipped = java.util.concurrent.CopyOnWriteArrayList<String>()
         lastSkipped = skipped
         // Pemeriksaan sumber tidak selesai: jawaban tetap ditampilkan, hanya kutipan Arab yang belum dicocokkan yang ditahan
-        val fallback = if (prepared?.mode?.religious != false) (withoutUncheckedQuotes(rawAnswer) + "\n\n" + UNCHECKED_NOTE).trim() else rawAnswer
+        val fallback = if (prepared?.mode?.religious != false) (withoutUncheckedQuotes(draft) + "\n\n" + UNCHECKED_NOTE).trim() else draft
         val (answer, sources) = timed(until, skipped, "pencocokan sumber", fallback to null) {
-            verifyQuotesAndRevise(context, keys, history, rawAnswer, prepared, onStage, onText, system)
+            verifyQuotesAndRevise(context, keys, history, draft, prepared, onStage, onText, system)
         }
         if ("pencocokan sumber" in skipped) return@coroutineScope fallback to null
         // Pencocokan gagal di tengah jalan: verifyQuotesAndRevise sudah menahan kutipan dan memberi catatan
@@ -1844,7 +1848,7 @@ object PenaAi {
         val ruling = prepared?.fiqh == true && prepared.mode == Mode.JAWAB && !adabTopic(prepared.sourceTexts.firstOrNull().orEmpty())
         // Pemeriksaan yang menyentuh baris berbeda berjalan bersamaan: kata campuran (prosa), ayat tiap butir (penanda ayat),
         // klaim, dan ketepatan nukilan (blok Arab). Hasil kata campuran dan ayat dipasang di akhir pada teks terakhir.
-        val base = if (arabicAnswer) whole else dropBrokenQuotes(whole)
+        val base = if (arabicAnswer) whole else PenaNukilan.dropRepeatedRefs(dropBrokenQuotes(whole))
         val mixedJob = if (arabicAnswer) null else async {
             timed(until, skipped, "kata campuran", emptyList<Pair<String, String>>()) { mixedFixes(context, keys, base) }
         }
@@ -1856,15 +1860,28 @@ object PenaAi {
         }
         // Kesimpulan hukum yang belum terbukti oleh petikan sumber tidak disembunyikan, tetapi diberi catatan yang jelas
         val rulingNote = if (ruling && !checked.rulingSupported) "\n\n$RULING_NOTE" else ""
-        var clean = if (arabicAnswer || "ketepatan nukilan" in skipped) checked.text else {
-            timed(until, skipped, "nukilan tambahan", checked.text) {
-                addMissingQaul(context, keys, checked.text, sources, onStage, checked.rejected)
+        var clean = checked.text
+        lastQaulNote = ""
+        if (!arabicAnswer && "ketepatan nukilan" !in skipped) {
+            var rejected = checked.rejected
+            val notes = mutableListOf<String>()
+            // Qaul tambahan juga diperiksa. Bila ada yang ditahan, dicarikan gantinya sekali lagi dari kitab lain
+            for (attempt in 0..1) {
+                val before = clean
+                val avoid = rejected
+                val added = timed(until, skipped, "nukilan tambahan", before) { addMissingQaul(context, keys, before, sources, onStage, avoid) }
+                if (lastQaulNote.isNotEmpty()) notes += lastQaulNote
+                if (added == before) break
+                val again = timed(until, skipped, "nukilan tambahan", PenaNukilan.Check(before)) {
+                    PenaNukilan.check(context, keys, added, sources, skip = before)
+                }
+                clean = again.text
+                val lost = qaulCount(added, sources).first - qaulCount(clean, sources).first
+                if (lost <= 0 || again.rejected.isEmpty()) break
+                notes += "$lost di antaranya ditahan pemeriksa"
+                rejected = rejected + again.rejected
             }
-        }
-        if (clean != checked.text && clean != base) clean = clean.let { draft ->
-            timed(until, skipped, "nukilan tambahan", checked.text) {
-                PenaNukilan.check(context, keys, draft, sources, skip = checked.text).text
-            }
+            lastQaulNote = notes.joinToString("; ")
         }
         // Semua nukilan terbuang dan tidak ada gantinya: jawaban tidak boleh kehilangan seluruh qaul ulama
         if (sources != null && qaulCount(clean, sources).first == 0 && qaulCount(base, sources).first > 0) clean = base
@@ -1993,7 +2010,7 @@ object PenaAi {
             // Pilihan yang ternyata tidak cocok dilewati; kesempatan kedua memakai kalimat lain
             val before = out
             out = insertChosen(out, options, rows, need)
-            if (out == before && rows.length() == 0) round++
+            if (out == before) round++
             if (out == before) notes += "${rows.length()} pilihan AI tidak lolos (" + lastInsertReasons.groupingBy { it }.eachCount().entries.joinToString(", ") { "${it.key} ${it.value}" }.ifEmpty { "daftar kosong" } + ")"
         }
         note()
@@ -2062,6 +2079,7 @@ object PenaAi {
             val words = letters(o.optString("awal")).split(' ').filter { it.isNotEmpty() }.take(4)
             if (words.size < 2) { reasons += "kata awal kosong"; return@mapNotNull null }
             fun fits(t: String, n: Int) = letters(t).startsWith(words.take(n).joinToString(" "))
+            fun near(t: String) = letters(t).split(' ').take(8).windowed(3).any { it == words.take(3) }
             // Kata keempat sering salah salin; untuk nomor yang ditunjuk model cukup tiga (atau dua) kata awal yang cocok
             val byNo = options.getOrNull(o.optInt("no") - 1)
             val pick = byNo?.takeIf { fits(it.second, words.size) }
@@ -2069,6 +2087,8 @@ object PenaAi {
                 // Kata keempat salah salin: cukup tiga kata awal, asal tidak ada kalimat lain yang juga cocok dengan tiga kata itu.
                 // (Dua kata seperti «نعم إن» terlalu umum: pernah memasang terjemah dan nama kitab milik kalimat lain.)
                 ?: byNo?.takeIf { words.size >= 3 && fits(it.second, 3) && options.count { o2 -> fits(o2.second, 3) } == 1 }
+                // Kata sambung di awal kalimat terlewat disalin: tiga kata berurutan di dekat awal kalimat nomor itu, dan tidak ada di kalimat lain
+                ?: byNo?.takeIf { words.size >= 3 && near(it.second) && options.count { o2 -> near(o2.second) } == 1 }
             if (pick == null) { reasons += "nomor/kata awal tidak cocok"; return@mapNotNull null }
             val (src, arabic) = pick
             val intro = latinOnly(o.optString("pengantar").replace('\n', ' ')).ifBlank { "Disebutkan dalam kitab berikut:" }
@@ -2367,7 +2387,7 @@ object PenaAi {
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         if (!streamed || draft.length < rawAnswer.length / 3) return settle(first, prepared)
         onStage("Memeriksa ulang jawaban…")
-        val second = try { review(context, draft.toString(), sources) }
+        val second = try { review(context, if (prepared?.mode?.religious == true) PenaBahasa.unifyLabels(draft.toString()) else draft.toString(), sources) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
             ?: return settle(first, prepared)
         // Pakai draf yang masalahnya paling sedikit
@@ -2463,7 +2483,7 @@ object PenaAi {
         val general = prepared?.mode in setOf(Mode.UMUM, Mode.NASKAH, Mode.LAPKIN)
         val tidiedNotes = localizedNotes(tidied, bahasa)
         val plain = if (general) withoutDalil(tidiedNotes) else if (religious && !PenaBahasa.arabicScript(bahasa)) dropQuoteHeadings(tidiedNotes) else tidiedNotes
-        val marked = cleanProse(PenaBahasa.localize(if (religious) addCitations(dropOrphans(plain), prepared!!.labeled) else plain, bahasa), bahasa) +
+        val marked = cleanProse(PenaBahasa.localize(if (religious) addCitations(dropOrphans(PenaBahasa.unifyLabels(plain)), prepared!!.labeled) else plain, bahasa), bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")
         val p = prepared ?: return marked
         if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.piss.isEmpty() && p.nuTopic.isBlank()) return marked

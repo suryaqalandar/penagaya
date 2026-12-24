@@ -237,4 +237,50 @@ class PenaCleanProseTest {
         assertEquals(k.drop(9), PenaAi.optionWindow(k, 1))
         assertEquals(k.take(9), PenaAi.optionWindow(k, 2))
     }
+
+    @Test fun terjemahBerbahasaAsingIkutTerbuangBersamaNukilannya() {
+        val arab = "وشرعا إمساك مسلم مميز عن المفطرات سالم من الحيض"
+        val teks = "Eating breaks the fast.\n\n$arab\n(نهاية المحتاج — الرملي، ج ٣، ص ١٤٨)\nMeaning: Abstention from the invalidators.\n\nVomiting also breaks it."
+        val sama = PenaBahasa.unifyLabels(teks)
+        val b = PenaNukilan.blocks(sama).single()
+        assertEquals("Abstention from the invalidators.", b.meaning)
+        assertEquals("Eating breaks the fast.\n\nVomiting also breaks it.", PenaNukilan.apply(sama, listOf(b), listOf(PenaNukilan.Verdict(1, "melenceng", ""))))
+        // Label yatim yang terlanjur tertinggal juga dibersihkan, dan label kembali ke bahasa jawaban di akhir
+        assertEquals("Isi.\n\nLanjut.", PenaAi.dropOrphans(PenaBahasa.unifyLabels("Isi.\n\nMeaning: Expiation is obligatory.\n\nLanjut.")))
+        assertEquals(teks, PenaBahasa.localize(sama, PenaBahasa.INGGRIS))
+        assertEquals("Artinya: a\nArtinya: b", PenaBahasa.unifyLabels("Hartosna: a\nTegesipun: b"))
+        assertEquals("The Meaning: of it", PenaBahasa.unifyLabels("The Meaning: of it"))
+    }
+
+    @Test fun rujukanAyatKembarDibuang() {
+        val teks = "1. Wujud\n{{AYAT 3:26}}\nDalil naqli: (QS. Ali 'Imran [3]: 26)\n\n2. Qidam\n{{AYAT 57:3}}\n\nDalil naqli: (QS. Al-Hadid [57]: 3)"
+        assertEquals("1. Wujud\n{{AYAT 3:26}}\n\n2. Qidam\n{{AYAT 57:3}}", PenaNukilan.dropRepeatedRefs(teks))
+        // Ayat lain, atau rujukan tanpa penanda di atasnya, tetap
+        val lain = "{{AYAT 3:26}}\nDalil naqli: (QS. Al-Hadid [57]: 3)\n\nIsi.\n(QS. Al-Ikhlas [112]: 1)"
+        assertEquals(lain, PenaNukilan.dropRepeatedRefs(lain))
+    }
+
+    @Test fun kataSambungTerlewatTetapCocokDenganNomornya() {
+        val a = PenaAiSources.Labeled("(الأول — أ، ج ١، ص ١)", "x", null); val b = PenaAiSources.Labeled("(الثاني — ب، ج ٢، ص ٢)", "y", null)
+        fun row(no: Int) = org.json.JSONArray("""[{"no":$no,"awal":"ينبغي للمتعلم أن يتواضع","pengantar":"Dalam kitab itu disebutkan:","artinya":"Seorang murid hendaknya merendahkan diri kepada gurunya."}]""")
+        val satu = listOf(a to "(٢) ثم إنه ينبغي للمتعلم أن يتواضع لمعلمه", b to "وحق المعلم عظيم على من علمه")
+        assertTrue("الأول" in PenaAi.insertChosen("Isi.", satu, row(1), 1))
+        // Nomor salah, atau kata yang sama ada di dua kalimat: tidak ditebak
+        assertEquals("Isi.", PenaAi.insertChosen("Isi.", satu, row(2), 1))
+        val dua = listOf(a to "ثم إنه ينبغي للمتعلم أن يتواضع", b to "وقالوا ينبغي للمتعلم أن يصبر")
+        assertEquals("Isi.", PenaAi.insertChosen("Isi.", dua, row(1), 1))
+    }
+
+    @Test fun modelPenuhBeristirahatMakinLama() {
+        PenaAiUsage.warmUp()
+        val m = "gemini-uji"; val menit = 60_000L; val t = 1_000_000L
+        PenaAiUsage.coolBusy(m, t); PenaAiUsage.coolBusy(m, t + 1_000)
+        assertTrue(PenaAiUsage.isCooling(m, t + 3 * menit)); assertTrue(!PenaAiUsage.isCooling(m, t + 5 * menit))
+        PenaAiUsage.coolBusy(m, t + 5 * menit)
+        assertTrue(PenaAiUsage.isCooling(m, t + 14 * menit)); assertTrue(!PenaAiUsage.isCooling(m, t + 16 * menit))
+        PenaAiUsage.coolBusy(m, t + 20 * menit)
+        assertTrue(PenaAiUsage.isCooling(m, t + 34 * menit)); assertTrue(!PenaAiUsage.isCooling(m, t + 36 * menit))
+        PenaAiUsage.recovered(m); PenaAiUsage.coolBusy(m, t + 40 * menit)
+        assertTrue(!PenaAiUsage.isCooling(m, t + 45 * menit)); PenaAiUsage.warmUp()
+    }
 }
