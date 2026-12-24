@@ -7333,24 +7333,24 @@ fun NoteFullScreenInterface(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     if (teksAi != null) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = teksAi,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = WarnaTombol.teks(isDarkTheme),
-                                        fontSize = 12.5.sp,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Icon(
-                                        Icons.Default.ArrowDropDown,
-                                        contentDescription = null,
-                                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(17.dp)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = teksAi,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = WarnaTombol.teks(isDarkTheme),
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Icon(
+                                            Icons.Default.ArrowDropDown,
+                                            contentDescription = null,
+                                            tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                            modifier = Modifier.size(17.dp)
+                                        )
                                     }
-                                    )
                                 }
                             }
 
