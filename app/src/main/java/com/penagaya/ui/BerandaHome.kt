@@ -106,7 +106,7 @@ internal fun BerandaFeatureGrid(
             FeatureTile(w, h, sisi, "e-PA", isDarkTheme, EPA_TILE, onEpa) {
                 // Tinggi ruang ikon sama dengan kotak lain, supaya nama di bawahnya sejajar
                 Box(Modifier.height(sisi * 0.40f), contentAlignment = Alignment.Center) {
-                    Image(painterResource(if (isDarkTheme) R.drawable.ic_epa_gelap else R.drawable.ic_epa_terang), contentDescription = null, modifier = Modifier.width(sisi * 0.68f).aspectRatio(242f / 104f))
+                    Image(painterResource(if (isDarkTheme) R.drawable.ic_epa_gelap else R.drawable.ic_epa_terang), contentDescription = null, modifier = Modifier.width(sisi * 0.56f).aspectRatio(242f / 104f))
                 }
             }
         }

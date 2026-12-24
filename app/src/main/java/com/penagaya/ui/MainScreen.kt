@@ -5299,8 +5299,8 @@ private fun ModernFeatureGridItem(
                     painter = painterResource(id = iconRes),
                     contentDescription = contentDescription,
                     modifier = Modifier
-                        .height(if (isCompactScreen) 18.dp else 19.dp)
-                        .width(if (isCompactScreen) 41.dp else 44.dp),
+                        .height(if (isCompactScreen) 16.dp else 17.dp)
+                        .width(if (isCompactScreen) 36.dp else 38.dp),
                     contentScale = ContentScale.Fit
                 )
             } else {
