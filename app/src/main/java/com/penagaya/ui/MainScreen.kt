@@ -7301,6 +7301,15 @@ fun NoteFullScreenInterface(
 
                         var showAiMenu by remember { mutableStateOf(false) }
 
+                        // Layar sempit atau huruf besar: labelnya memendek agar tombol titik tiga tidak terjepit
+                        val lebarLayar = LocalConfiguration.current.screenWidthDp
+                        val skalaHuruf = LocalDensity.current.fontScale
+                        val teksAi: String? = when {
+                            lebarLayar >= 303 + 55 * skalaHuruf -> "Tanya AI"
+                            lebarLayar >= 295 + 14 * skalaHuruf -> "AI"
+                            else -> null
+                        }
+
                         // Tanya AI Button with DropdownMenu
                         Box {
                             Surface(
@@ -7314,7 +7323,7 @@ fun NoteFullScreenInterface(
                                 modifier = Modifier.height(42.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = if (teksAi == "Tanya AI") 14.dp else 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -7323,13 +7332,16 @@ fun NoteFullScreenInterface(
                                         tint = WarnaTombol.teks(isDarkTheme),
                                         modifier = Modifier.size(16.dp)
                                     )
+                                    if (teksAi != null) {
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Tanya AI",
+                                        text = teksAi,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = WarnaTombol.teks(isDarkTheme),
-                                        fontSize = 12.5.sp
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Icon(
@@ -7337,6 +7349,7 @@ fun NoteFullScreenInterface(
                                         contentDescription = null,
                                         tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
                                         modifier = Modifier.size(17.dp)
+                                    }
                                     )
                                 }
                             }
