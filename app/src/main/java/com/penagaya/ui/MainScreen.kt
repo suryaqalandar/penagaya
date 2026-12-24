@@ -6758,25 +6758,8 @@ fun AddEditActivityDialog(
                     }
                 }
 
-                // ── PEMBATAS ANTARA ATAS DAN TEMPLATE (GARIS BIRU) ──
-                Spacer(modifier = Modifier.height(14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFCBD5E1),
-                                    if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.5f) else Color(0xFF0284C7).copy(alpha = 0.45f),
-                                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFCBD5E1),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                // Jarak lega memisahkan formulir dari template; lebih lebar daripada jarak antarkolom, tanpa garis
+                Spacer(modifier = Modifier.height(39.dp))
 
                 // Section Template Harian (Area Template & Jadwal)
                 Box(
