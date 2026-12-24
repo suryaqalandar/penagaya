@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -107,7 +110,10 @@ class ScreenshotTest {
             if (device.name.startsWith("L1_") || device.name.startsWith("L2_")) capture(device, "d2_template-digulir", failures) {
                 bukaAktivitas()
                 composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick(); composeRule.waitForIdle()
-                composeRule.onAllNodesWithText("Gunakan", substring = true)[0].performScrollTo()
+                // Usapan jari sungguhan dari tombol Simpan ke atas, bukan performScrollTo (itu hanya menggulir bagian dalam)
+                composeRule.onAllNodesWithText("Simpan")[0].performTouchInput { swipe(center, center.copy(y = center.y - 260.dp.toPx()), 400) }
+                composeRule.waitForIdle()
+                composeRule.onAllNodesWithText("Gunakan", substring = true)[0].assertIsDisplayed()
             }
             capture(device, "e_catatan", failures) {
                 bukaMenu()
