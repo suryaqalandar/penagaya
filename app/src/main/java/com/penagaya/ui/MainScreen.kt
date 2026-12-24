@@ -4364,7 +4364,7 @@ fun MainScreen(
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
                             title = "e-PA",
-                            iconRes = R.drawable.logo_epa,
+                            iconRes = if (isDarkTheme) R.drawable.ic_epa_gelap else R.drawable.ic_epa_terang,
                             contentDescription = "e-PA",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,

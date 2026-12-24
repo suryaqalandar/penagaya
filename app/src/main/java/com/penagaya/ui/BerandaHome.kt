@@ -104,7 +104,7 @@ internal fun BerandaFeatureGrid(
         }
         val epa = @Composable {
             FeatureTile(w, h, sisi, "e-PA", isDarkTheme, EPA_TILE, onEpa) {
-                Image(painterResource(R.drawable.logo_epa_beranda), contentDescription = null, modifier = Modifier.width(sisi * 0.68f).aspectRatio(252f / 106f))
+                Image(painterResource(if (isDarkTheme) R.drawable.ic_epa_gelap else R.drawable.ic_epa_terang), contentDescription = null, modifier = Modifier.width(sisi * 0.68f).aspectRatio(242f / 104f))
             }
         }
         val pusaka = @Composable {
