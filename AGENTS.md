@@ -51,3 +51,10 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Panel Minimal Glass adalah kaca gelap (`WatermarkGlass`): isi foto diburamkan di balik panel. Pratinjau mengambil latarnya dari pratinjau kamera (`PreviewGrabber`), foto dari fotonya sendiri; keduanya lewat `WatermarkGlass.scene`.
 - Pratinjau dan hasil jepretan WAJIB digambar oleh `WatermarkUtils.drawTimemark` dengan isi dan gaya yang sama. Ukuran memakai satuan lebar/485 dari desain acuan; jangan pakai ukuran piksel tetap.
 - `CameraWatermarkMatchTest` membandingkan pratinjau dengan foto untuk ketiga gaya; perubahan yang membuatnya gagal harus diperbaiki, bukan dilonggarkan.
+
+## Tanda tangan
+
+- Foto diolah `util/OlahTandaTangan.kt` (hitungan murni, tanpa kelas Android) lewat `util/ImporTandaTangan.kt`. Latar dihitung setempat; jangan kembali ke satu ambang terang tetap.
+- Hasil selalu tinta hitam transparan, dipangkas pas, sisi terpanjang 1000 piksel. Di tema gelap hanya tampilannya yang diterangkan, berkasnya tetap hitam untuk PDF dan Word.
+- Perbandingan sisi tidak boleh diubah; ukuran di PDF memakai `MAKS_LEBAR_PT` dan `MAKS_TINGGI_PT`.
+- Foto kosong harus ditolak dengan pesan, dan tanda tangan lama tidak boleh ikut hilang.

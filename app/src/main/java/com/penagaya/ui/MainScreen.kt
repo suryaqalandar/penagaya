@@ -465,7 +465,6 @@ fun MainScreen(
                     includePegawaiSignature = true
                     sharedPreferences.edit().putBoolean("include_pegawai_signature", true).apply()
                 }
-                signatureTarget = null
                 Toast.makeText(context, "Tanda tangan disimpan", Toast.LENGTH_SHORT).show()
             },
             onDeleted = {

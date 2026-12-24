@@ -163,6 +163,17 @@ class ScreenshotTest {
                     composeRule.waitForIdle(); composeRule.onAllNodesWithText("Atasan")[0].performClick()
                     composeRule.onAllNodesWithText("T.T. Atasan")[0].performClick()
                 }
+                // Tanda tangan tersimpan harus terbaca di tema terang maupun gelap
+                val ttd = File(context.filesDir, "signature_atasan.png")
+                com.penagaya.util.ImporTandaTangan.simpan(com.penagaya.util.ImporTandaTangan.dariGoresan(android.graphics.Path().apply {
+                    moveTo(45f, 95f); cubicTo(20f, 50f, 30f, 5f, 75f, 2f); cubicTo(110f, 10f, 60f, 90f, 10f, 98f); cubicTo(-5f, 90f, 60f, 50f, 85f, 40f)
+                })!!, ttd)
+                capture(device, "p2_tanda-tangan-tersimpan", failures) {
+                    bukaAktivitas(); gulirKe("Ekspor"); composeRule.onAllNodesWithText("Ekspor")[0].performClick()
+                    composeRule.waitForIdle(); composeRule.onAllNodesWithText("Atasan")[0].performClick()
+                    composeRule.onAllNodesWithText("T.T. Atasan")[0].performClick()
+                }
+                ttd.delete()
                 if (!device.name.startsWith("L")) capture(device, "q_tandai", failures) {
                     bukaAktivitas(); composeRule.onAllNodesWithContentDescription("Opsi")[0].performClick()
                     composeRule.waitForIdle(); composeRule.onAllNodesWithText("Tandai")[0].performClick()

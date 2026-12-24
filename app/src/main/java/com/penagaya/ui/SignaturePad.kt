@@ -1,10 +1,8 @@
 package com.penagaya.ui
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Paint
-import android.graphics.Canvas as AndroidCanvas
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -19,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -27,11 +26,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.penagaya.util.ImporTandaTangan
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +48,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import java.io.File
-import java.io.FileOutputStream
 
 @Composable
 fun SignatureDialog(
@@ -61,22 +60,37 @@ fun SignatureDialog(
 ) {
     var path by remember { mutableStateOf(Path()) }
     var isEmpty by remember { mutableStateOf(true) }
-    var boxSize by remember { mutableStateOf(IntSize.Zero) }
     val scope = rememberCoroutineScope()
     
     val file = File(context.filesDir, filename)
     var isDrawingMode by remember { mutableStateOf(!file.exists()) }
+    var memproses by remember { mutableStateOf(false) }
+    var galat by remember { mutableStateOf<String?>(null) }
+    var baruDiimpor by remember { mutableStateOf(false) }
+    var versi by remember { mutableIntStateOf(0) } // berkasnya sama; angka ini memaksa gambar dibaca ulang
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val newFile = processAndSaveImageSignature(context, uri, filename)
-                if (newFile != null) {
-                    onSaved(newFile)
-                    isDrawingMode = false
+                memproses = true; galat = null
+                val berhasil = withContext(Dispatchers.Default) {
+                    try {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        val gambar = bytes?.let { ImporTandaTangan.dariFoto(it) }
+                        gambar != null && ImporTandaTangan.simpan(gambar, file)
+                    } catch (e: Exception) {
+                        Log.w("SignaturePad", "Impor tanda tangan gagal: ${e.message}"); false
+                    } catch (e: OutOfMemoryError) {
+                        Log.w("SignaturePad", "Foto terlalu besar untuk memori"); false
+                    }
                 }
+                memproses = false
+                if (berhasil) {
+                    path = Path(); isEmpty = true; versi++; baruDiimpor = true; isDrawingMode = false
+                    onSaved(file) // dialog tetap terbuka supaya hasilnya bisa diperiksa
+                } else galat = "Tanda tangan tidak terbaca. Coba foto lebih dekat, dengan cahaya cukup dan latar polos."
             }
         }
     }
@@ -87,7 +101,7 @@ fun SignatureDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
-            color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.94f) else Color(0xFFF1F5F9).copy(alpha = 0.95f),
+            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
             border = BorderStroke(
                 1.5.dp,
                 if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color.White.copy(alpha = 0.85f)
@@ -110,7 +124,11 @@ fun SignatureDialog(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (isDrawingMode) "Gambar tanda tangan di kanvas atau impor dari galeri" else "Tanda tangan saat ini",
+                    text = when {
+                        isDrawingMode -> "Gambar tanda tangan di kanvas atau impor dari galeri"
+                        baruDiimpor -> "Hasil impor sudah disimpan. Kurang pas? Ketuk Ubah."
+                        else -> "Tanda tangan saat ini"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
                     textAlign = TextAlign.Center
@@ -140,7 +158,7 @@ fun SignatureDialog(
                                     0.0f to Color.Black.copy(alpha = 0.12f),
                                     0.12f to Color.Black.copy(alpha = 0.03f),
                                     0.88f to Color.Transparent,
-                                    1.0f to Color.White.copy(alpha = 0.6f)
+                                    1.0f to Color.White.copy(alpha = if (isDarkTheme) 0.05f else 0.6f)
                                 )
                             )
                     )
@@ -158,11 +176,16 @@ fun SignatureDialog(
                             )
                     )
 
-                    if (isDrawingMode) {
+                    if (memproses) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = WarnaTombol.aksen(isDarkTheme), strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Merapikan tanda tangan…", style = MaterialTheme.typography.bodySmall, color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B))
+                        }
+                    } else if (isDrawingMode) {
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .onSizeChanged { boxSize = it }
                                 .pointerInput(Unit) {
                                     detectDragGestures(
                                         onDragStart = { offset ->
@@ -172,6 +195,7 @@ fun SignatureDialog(
                                             }
                                             path = newPath
                                             isEmpty = false
+                                            galat = null
                                         }
                                     ) { change, _ ->
                                         change.consume()
@@ -196,21 +220,24 @@ fun SignatureDialog(
 
                         if (isEmpty) {
                             Text(
-                                text = "Goreskan tanda tangan di sini...",
+                                text = galat ?: "Goreskan tanda tangan di sini...",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF94A3B8),
-                                textAlign = TextAlign.Center
+                                color = if (galat == null) Color(0xFF94A3B8) else WarnaTombol.hapus(isDarkTheme),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
                             )
                         }
                     } else {
-                        val bitmap = remember(file) { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }
+                        val bitmap = remember(file, versi) { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }
                         if (bitmap != null) {
                             Image(
                                 bitmap = bitmap,
                                 contentDescription = "Tanda Tangan",
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(18.dp),
+                                    .padding(22.dp),
+                                // Berkasnya tinta hitam transparan; di tema gelap ditampilkan terang agar terlihat
+                                colorFilter = if (isDarkTheme) ColorFilter.tint(Color(0xFFF1F5F9)) else null,
                                 contentScale = ContentScale.Fit
                             )
                         } else {
@@ -230,12 +257,12 @@ fun SignatureDialog(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val tombol = Modifier.weight(1f).height(42.dp)
                         val isi = PaddingValues(horizontal = 8.dp)
-                        TombolDatar(onClick = { path = Path(); isEmpty = true }, gelap = isDarkTheme, modifier = tombol, isi = isi) {
+                        TombolDatar(onClick = { path = Path(); isEmpty = true; galat = null }, gelap = isDarkTheme, modifier = tombol, isi = isi) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Bersihkan", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
-                        TombolDatar(onClick = { imagePickerLauncher.launch("image/*") }, gelap = isDarkTheme, modifier = tombol, isi = isi) {
+                        TombolDatar(onClick = { if (!memproses) imagePickerLauncher.launch("image/*") }, gelap = isDarkTheme, modifier = tombol, isi = isi) {
                             Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Impor Foto", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -244,7 +271,7 @@ fun SignatureDialog(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    val canSave = !isEmpty && boxSize.width > 0
+                    val canSave = !isEmpty && !memproses
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TombolDatar(
                             onClick = { if (file.exists()) isDrawingMode = false else onDismiss() },
@@ -253,11 +280,11 @@ fun SignatureDialog(
                         TombolTimbul(
                             onClick = {
                                 scope.launch {
-                                    val newFile = saveSignatureToBitmap(context, path, boxSize.width, boxSize.height, filename)
-                                    if (newFile != null) {
-                                        onSaved(newFile)
+                                    val berhasil = withContext(Dispatchers.Default) {
+                                        ImporTandaTangan.dariGoresan(path.asAndroidPath())?.let { ImporTandaTangan.simpan(it, file) } == true
                                     }
-                                    onDismiss()
+                                    if (berhasil) { onSaved(file); onDismiss() }
+                                    else { path = Path(); isEmpty = true; galat = "Goresannya terlalu kecil. Coba tulis lebih besar." }
                                 }
                             },
                             gelap = isDarkTheme, aktif = canSave, modifier = Modifier.weight(1.3f).height(46.dp)
@@ -280,107 +307,12 @@ fun SignatureDialog(
                         TombolDatar(onClick = { onDismiss() }, gelap = isDarkTheme, modifier = Modifier.weight(1f).height(46.dp), isi = isi) {
                             Text("Tutup", fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
                         }
-                        TombolTimbul(onClick = { isDrawingMode = true }, gelap = isDarkTheme, modifier = Modifier.weight(1.2f).height(46.dp), isi = isi) {
+                        TombolTimbul(onClick = { isDrawingMode = true; baruDiimpor = false }, gelap = isDarkTheme, modifier = Modifier.weight(1.2f).height(46.dp), isi = isi) {
                             Text("Ubah", style = teksTimbul(), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
                         }
                     }
                 }
             }
         }
-    }
-}
-
-private fun saveSignatureToBitmap(context: Context, composePath: Path, width: Int, height: Int, filename: String): File? {
-    return try {
-        // Buat bitmap transparan agar bisa ditaruh di PDF tanpa memblokir teks background
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = AndroidCanvas(bitmap)
-        // Set transparent background
-        canvas.drawColor(android.graphics.Color.TRANSPARENT)
-
-        val paint = Paint().apply {
-            color = android.graphics.Color.BLACK
-            style = Paint.Style.STROKE
-            strokeWidth = 6f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            isAntiAlias = true
-        }
-
-        canvas.drawPath(composePath.asAndroidPath(), paint)
-
-        val file = File(context.filesDir, filename)
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            out.flush()
-        }
-        file
-    } catch (e: Exception) {
-        e.printStackTrace()
-        null
-    }
-}
-
-// Tambahan fungsi untuk memproses gambar hasil impor (menghapus latar belakang)
-private fun processAndSaveImageSignature(context: Context, uri: android.net.Uri, filename: String): File? {
-    return try {
-        val inputStream = context.contentResolver.openInputStream(uri)
-        val originalBitmap = BitmapFactory.decodeStream(inputStream)
-        inputStream?.close()
-        
-        if (originalBitmap == null) return null
-        
-        // Scale down if too large to avoid memory issues (max 1024px)
-        val maxDimension = 1024
-        var width = originalBitmap.width
-        var height = originalBitmap.height
-        if (width > maxDimension || height > maxDimension) {
-            val ratio = Math.min(maxDimension.toFloat() / width, maxDimension.toFloat() / height)
-            width = (width * ratio).toInt()
-            height = (height * ratio).toInt()
-        }
-        val scaledBitmap = Bitmap.createScaledBitmap(originalBitmap, width, height, true)
-        
-        // Process pixels to remove background
-        val resultBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(width * height)
-        scaledBitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        
-        for (i in pixels.indices) {
-            val color = pixels[i]
-            val r = android.graphics.Color.red(color)
-            val g = android.graphics.Color.green(color)
-            val b = android.graphics.Color.blue(color)
-            
-            // Calculate luminance
-            val luminance = (0.299 * r + 0.587 * g + 0.114 * b).toInt()
-            
-            // Threshold to determine background vs signature (> 200 is usually white/light background)
-            if (luminance > 200) {
-                // Make background fully transparent
-                pixels[i] = android.graphics.Color.TRANSPARENT
-            } else {
-                // Keep signature, convert to black with alpha based on darkness for smooth edges
-                // If the original color is needed, we could keep RGB and only adjust alpha.
-                // But for signatures, making it dark/black often yields better results on documents.
-                // You can adjust the logic below if original color is desired.
-                val alpha = (255 - luminance).coerceIn(0, 255)
-                // Threshold alpha to make signature more solid
-                val finalAlpha = if (alpha > 50) 255 else alpha
-                pixels[i] = android.graphics.Color.argb(finalAlpha, 0, 0, 0)
-            }
-        }
-        
-        resultBitmap.setPixels(pixels, 0, width, 0, 0, width, height)
-        
-        val file = File(context.filesDir, filename)
-        FileOutputStream(file).use { out ->
-            resultBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            out.flush()
-        }
-        file
-    } catch (e: Exception) {
-        e.printStackTrace()
-        null
     }
 }

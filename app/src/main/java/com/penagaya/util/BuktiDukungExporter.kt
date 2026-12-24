@@ -81,7 +81,7 @@ object BuktiDukungExporter {
                     .onFailure { Log.w("BuktiDukungExporter", "Foto gagal dibaca: ${it.message}") }.getOrNull()
                     ?.takeIf { it.isNotEmpty() }?.let { compressImage(it) }
             }
-            fun ttd(pakai: Boolean, nama: String) = if (pakai) java.io.File(context.filesDir, nama).takeIf { it.exists() }?.readBytes() else null
+            fun ttd(pakai: Boolean, nama: String) = if (pakai) java.io.File(context.filesDir, nama).takeIf { it.exists() }?.readBytes()?.let(WordExporter::trimSignature) else null
             val atasan = ttd(ttdAtasan, "signature_atasan.png")
             val pegawai = ttd(ttdPegawai, "signature_pegawai.png")
             var hasil: ByteArray? = null
@@ -161,7 +161,7 @@ object BuktiDukungExporter {
             add(teks(baris2, rata = TextAlignment.CENTER))
             val ruang = Div().setHeight(RUANG_TTD * skala).setVerticalAlignment(VerticalAlignment.MIDDLE)
             ttd?.let { b -> runCatching { Image(ImageDataFactory.create(b)) }.getOrNull() }?.let { img ->
-                img.scaleToFit(140f, (RUANG_TTD - 6f) * skala)
+                img.scaleToFit(ImporTandaTangan.MAKS_LEBAR_PT, (RUANG_TTD - 6f) * skala)
                 img.setHorizontalAlignment(HorizontalAlignment.CENTER)
                 ruang.add(img)
             }

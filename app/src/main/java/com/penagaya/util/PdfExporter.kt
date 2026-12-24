@@ -23,6 +23,21 @@ import android.util.Log
 
 object PdfExporter {
 
+    /** Ruang tanda tangan bertinggi tetap, jadi nama kiri dan kanan selalu sejajar walau hanya satu yang bertanda tangan. */
+    private fun ruangTandaTangan(berkas: java.io.File?): com.itextpdf.layout.element.Div {
+        val ruang = com.itextpdf.layout.element.Div().setHeight(ImporTandaTangan.MAKS_TINGGI_PT + 8f)
+            .setVerticalAlignment(com.itextpdf.layout.properties.VerticalAlignment.MIDDLE)
+        berkas?.takeIf { it.exists() }?.let { f ->
+            runCatching {
+                val data = com.itextpdf.io.image.ImageDataFactory.create(WordExporter.trimSignature(f.readBytes()))
+                com.itextpdf.layout.element.Image(data).scaleToFit(ImporTandaTangan.MAKS_LEBAR_PT, ImporTandaTangan.MAKS_TINGGI_PT)
+                    .setHorizontalAlignment(com.itextpdf.layout.properties.HorizontalAlignment.CENTER)
+            }.getOrNull()?.let { ruang.add(it) }
+        }
+        return ruang
+    }
+
+
     fun createPdfToStream(
         userProfile: UserProfile,
         activities: List<Activity>,
@@ -127,23 +142,7 @@ object PdfExporter {
             val leftCell = Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
             leftCell.add(Paragraph("Mengetahui,").setTextAlignment(TextAlignment.CENTER))
             leftCell.add(Paragraph(pejabatKuaJabatan).setTextAlignment(TextAlignment.CENTER))
-            // Insert Atasan signature if available
-            if (atasanSignatureFile != null && atasanSignatureFile.exists()) {
-                try {
-                    val bytes = atasanSignatureFile.readBytes()
-                    val imageData = com.itextpdf.io.image.ImageDataFactory.create(bytes)
-                    val img = com.itextpdf.layout.element.Image(imageData)
-                    img.scaleToFit(160f, 120f)
-                    img.setMarginTop(2f)
-                    img.setMarginBottom(2f)
-                    val imgPara = Paragraph().add(img).setTextAlignment(TextAlignment.CENTER)
-                    leftCell.add(imgPara)
-                } catch (e: Exception) {
-                    leftCell.add(Paragraph("").setMarginBottom(50f))
-                }
-            } else {
-                leftCell.add(Paragraph("").setMarginBottom(50f))
-            }
+            leftCell.add(ruangTandaTangan(atasanSignatureFile))
 
             leftCell.add(Paragraph(pejabatKuaName).setTextAlignment(TextAlignment.CENTER))
             leftCell.add(Paragraph("NIP. $pejabatKuaNip").setTextAlignment(TextAlignment.CENTER))
@@ -152,23 +151,7 @@ object PdfExporter {
             rightCell.add(Paragraph("$lokasi, $tanggal").setTextAlignment(TextAlignment.CENTER))
             rightCell.add(Paragraph(jabatanPegawai).setTextAlignment(TextAlignment.CENTER))
             
-            // Insert Pegawai signature if available
-            if (pegawaiSignatureFile != null && pegawaiSignatureFile.exists()) {
-                try {
-                    val bytes = pegawaiSignatureFile.readBytes()
-                    val imageData = com.itextpdf.io.image.ImageDataFactory.create(bytes)
-                    val img = com.itextpdf.layout.element.Image(imageData)
-                    img.scaleToFit(160f, 120f)
-                    img.setMarginTop(2f)
-                    img.setMarginBottom(2f)
-                    val imgPara = Paragraph().add(img).setTextAlignment(TextAlignment.CENTER)
-                    rightCell.add(imgPara)
-                } catch (e: Exception) {
-                    rightCell.add(Paragraph("").setMarginBottom(50f))
-                }
-            } else {
-                rightCell.add(Paragraph("").setMarginBottom(50f))
-            }
+            rightCell.add(ruangTandaTangan(pegawaiSignatureFile))
             
             rightCell.add(Paragraph(penyuluhName).setTextAlignment(TextAlignment.CENTER))
             rightCell.add(Paragraph("NIP. $penyuluhNip").setTextAlignment(TextAlignment.CENTER))
