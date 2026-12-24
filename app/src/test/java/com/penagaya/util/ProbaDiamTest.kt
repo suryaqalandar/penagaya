@@ -1,5 +1,5 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-package com.penagaya
+package com.penagaya.util
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.penagaya.PenagayaApplication
 import com.penagaya.ui.TombolDatar
 import com.penagaya.ui.TombolTimbul
 import org.junit.Rule
