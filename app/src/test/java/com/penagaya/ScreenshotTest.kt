@@ -135,10 +135,18 @@ class ScreenshotTest {
                 capture(device, "s_kalender-bulan", failures) {
                     bukaMenu(); composeRule.waitForIdle()
                     composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()
-                    // Kolom Tahun membuat uji tidak pernah diam: jalankan jam secara manual
-                    composeRule.mainClock.autoAdvance = false
-                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick()
-                    composeRule.mainClock.advanceTimeBy(1500)
+                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    // Pilihan tahun dan bulan benar-benar berpindah
+                    composeRule.onNodeWithContentDescription("Pilih tahun", useUnmergedTree = true).performClick(); composeRule.waitForIdle()
+                    composeRule.onAllNodesWithText("2027")[0].performClick(); composeRule.waitForIdle()
+                    composeRule.onNodeWithText("Mar").performClick()
+                }
+                capture(device, "s2_kalender-terapkan", failures) {
+                    bukaMenu(); composeRule.waitForIdle()
+                    composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    composeRule.onNodeWithText("Mar").performClick(); composeRule.waitForIdle()
+                    composeRule.onNodeWithText("Terapkan").performClick()
                 }
                 // Dialog Aktivitas lainnya: kalender, tanda tangan, tandai lalu hapus massal, tambah template
                 capture(device, "o_kalender-saring", failures) {
@@ -304,7 +312,6 @@ class ScreenshotTest {
         } catch (e: Throwable) {
             failures += "${device.name}/$screen: gagal merender (${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()})"
         } finally {
-            composeRule.mainClock.autoAdvance = true
             scenario.close()
         }
     }

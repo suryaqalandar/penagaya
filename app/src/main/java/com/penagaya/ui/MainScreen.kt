@@ -5284,33 +5284,32 @@ private fun CalendarDialog(
 
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { showMonthYearPicker = false },
+                    containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
                     text = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             // Dropdown tahun
-                            ExposedDropdownMenuBox(
-                                expanded = expandedYear,
-                                onExpandedChange = { expandedYear = !expandedYear },
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                            ) {
-                                TextField(
-                                    value = tempYear.toString(),
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Tahun") },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedYear) },
-                                    modifier = Modifier.menuAnchor().fillMaxWidth(),
-                                    colors = ExposedDropdownMenuDefaults.textFieldColors(
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent
-                                    )
-                                )
-                                ExposedDropdownMenu(
+                            // (bukan ExposedDropdownMenuBox: di layar ini ia menghitung ulang tata letak tanpa henti)
+                            Box(modifier = Modifier.padding(bottom = 12.dp)) {
+                                TombolDatar(
+                                    onClick = { expandedYear = true },
+                                    gelap = isDarkTheme,
+                                    modifier = Modifier.width(222.dp).height(44.dp)
+                                ) {
+                                    Text("Tahun $tempYear", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Pilih tahun", modifier = Modifier.size(20.dp))
+                                }
+                                DropdownMenu(
                                     expanded = expandedYear,
-                                    onDismissRequest = { expandedYear = false }
+                                    onDismissRequest = { expandedYear = false },
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
+                                    modifier = Modifier.width(222.dp).heightIn(max = 320.dp)
                                 ) {
                                     yearOptions.forEach { yearVal ->
                                         DropdownMenuItem(
                                             text = { Text(yearVal.toString()) },
+                                            trailingIcon = if (yearVal == tempYear) ({ Icon(Icons.Default.Check, contentDescription = null, tint = WarnaTombol.aksen(isDarkTheme), modifier = Modifier.size(18.dp)) }) else null,
                                             onClick = {
                                                 tempYear = yearVal
                                                 expandedYear = false
