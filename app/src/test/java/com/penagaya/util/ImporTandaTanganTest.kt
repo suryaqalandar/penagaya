@@ -95,7 +95,7 @@ class ImporTandaTanganTest {
 
     @Test fun laporanPdf() {
         val dir = File("build/screenshots/pdf").apply { mkdirs() }
-        val atasan = File.createTempFile("a", ".png"); val pegawai = File.createTempFile("p", ".png")
+        val atasan = File.createTempFile("atasan", ".png"); val pegawai = File.createTempFile("pegawai", ".png")
         ImporTandaTangan.simpan(ImporTandaTangan.dariFoto(foto(4000, 3000, Color.rgb(244, 214, 90), Color.rgb(25, 25, 30), RectF(2600f, 2000f, 2960f, 2200f), tebal = 5f, bayangan = true))!!, atasan)
         ImporTandaTangan.simpan(ImporTandaTangan.dariGoresan(coretan(100f, 50f, 500f, 600f))!!, pegawai)
         val profil = UserProfile(name = "Ahmad Fauzi, S.Ag.", nip = "198501012010011001", position = "Penyuluh Agama Islam Ahli Pertama", rank = "Penata Muda", group = "III/a")
