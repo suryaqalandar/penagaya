@@ -5887,7 +5887,7 @@ private fun CalendarDialog(
         val dialogBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = Color(0xFF0D9488)
+        val primaryTeal = WarnaTombol.aksen(isDarkTheme)
 
         Dialog(
             onDismissRequest = { showEditReminder = false },
@@ -6038,7 +6038,7 @@ private fun CalendarDialog(
         val dialogBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = Color(0xFF0D9488)
+        val primaryTeal = WarnaTombol.aksen(isDarkTheme)
 
         Dialog(
             onDismissRequest = { showSettings = false },
@@ -6271,7 +6271,7 @@ private fun CalendarDialog(
         val dialogBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = Color(0xFF0D9488)
+        val primaryTeal = WarnaTombol.aksen(isDarkTheme)
 
         Dialog(
             onDismissRequest = { showAddNote = false },
@@ -7280,9 +7280,8 @@ fun NoteFullScreenInterface(
                         Surface(
                             onClick = { handleBackNavigation() },
                             shape = CircleShape,
-                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)),
+                            color = WarnaTombol.datar(isDarkTheme),
+                            border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(
@@ -7292,7 +7291,7 @@ fun NoteFullScreenInterface(
                                 Icon(
                                     Icons.Default.ArrowBack,
                                     contentDescription = "Kembali",
-                                    tint = if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -7307,11 +7306,10 @@ fun NoteFullScreenInterface(
                             Surface(
                                 onClick = { showAiMenu = true },
                                 shape = RoundedCornerShape(50),
-                                color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.92f),
-                                shadowElevation = 2.dp,
+                                color = WarnaTombol.datar(isDarkTheme),
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.35f) else Color(0xFF6366F1).copy(alpha = 0.25f)
+                                    WarnaTombol.TEBAL,
+                                    WarnaTombol.garis(isDarkTheme)
                                 ),
                                 modifier = Modifier.height(42.dp)
                             ) {
@@ -7322,7 +7320,7 @@ fun NoteFullScreenInterface(
                                     Icon(
                                         Icons.Default.AutoAwesome,
                                         contentDescription = "Tanya AI",
-                                        tint = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF4F46E5),
+                                        tint = WarnaTombol.teks(isDarkTheme),
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -7330,7 +7328,7 @@ fun NoteFullScreenInterface(
                                         text = "Tanya AI",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                        color = WarnaTombol.teks(isDarkTheme),
                                         fontSize = 12.5.sp
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
@@ -7784,9 +7782,8 @@ fun NoteFullScreenInterface(
                                 }
                             },
                             shape = CircleShape,
-                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)),
+                            color = WarnaTombol.datar(isDarkTheme),
+                            border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(
@@ -7796,7 +7793,7 @@ fun NoteFullScreenInterface(
                                 Icon(
                                     Icons.Default.Share,
                                     contentDescription = "Bagikan",
-                                    tint = if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -7812,9 +7809,8 @@ fun NoteFullScreenInterface(
                                 exportNoteLauncher.launch(fileName)
                             },
                             shape = CircleShape,
-                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)),
+                            color = WarnaTombol.datar(isDarkTheme),
+                            border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(
@@ -7824,7 +7820,7 @@ fun NoteFullScreenInterface(
                                 Icon(
                                     Icons.Default.SaveAlt,
                                     contentDescription = "Ekspor",
-                                    tint = if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -7836,11 +7832,10 @@ fun NoteFullScreenInterface(
                         Surface(
                             onClick = { showFormattingOptions = !showFormattingOptions },
                             shape = CircleShape,
-                            color = if (showFormattingOptions) MaterialTheme.colorScheme.primary else if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f),
-                            shadowElevation = if (showFormattingOptions) 4.dp else 2.dp,
+                            color = if (showFormattingOptions) Color(0xFF286480) else WarnaTombol.datar(isDarkTheme),
                             border = BorderStroke(
-                                1.dp,
-                                if (showFormattingOptions) MaterialTheme.colorScheme.primary else if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)
+                                WarnaTombol.TEBAL,
+                                if (showFormattingOptions) Color(0xFF286480) else WarnaTombol.garis(isDarkTheme)
                             ),
                             modifier = Modifier.size(42.dp)
                         ) {
@@ -7851,7 +7846,7 @@ fun NoteFullScreenInterface(
                                 Icon(
                                     Icons.Default.MoreVert,
                                     contentDescription = "Pengaturan Teks",
-                                    tint = if (showFormattingOptions) Color.White else if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    tint = if (showFormattingOptions) Color.White else WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }

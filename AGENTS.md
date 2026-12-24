@@ -44,7 +44,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## Gaya tombol
 - Tombol memakai `ui/TombolKaca.kt`, tiga tingkat: `tombolTimbul` (biru laut) hanya untuk tombol utama dan pilihan aktif, `tombolDatar` untuk tombol pendukung, dan ikon kecil di daftar tetap polos. Hapus massal/konfirmasi hapus memakai `hapus = true`. Jangan menulis gradasi tombol baru di layar.
-- Dipakai di Aktivitas, Catatan (daftar), Profil, Kalender, Bukti Dukung, dan dialognya. Beranda, menu, portal, Pena AI, dan Kamera GPS tidak memakai gaya ini.
+- Dipakai di Aktivitas, Catatan (daftar dan bilah atas editor), Profil, Kalender, Bukti Dukung, dan dialognya. Beranda, menu, portal, Pena AI, dan Kamera GPS tidak memakai gaya ini.
 
 ## Kamera GPS
 - Tiga gaya bingkai (`GpsWatermarkStyle`): Minimal Glass (bawaan), Editorial Clean, Compact Pro. Pilihan pengguna disimpan di preferensi `kamera_gps` / `gaya_bingkai`.

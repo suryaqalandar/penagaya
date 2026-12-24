@@ -8,7 +8,9 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -134,7 +136,14 @@ class ScreenshotTest {
                 capture(device, "s_kalender-bulan", failures) {
                     bukaMenu(); composeRule.waitForIdle()
                     composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()
-                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick()
+                    // Kolom Tahun langsung terfokus saat dialog terbuka: pindahkan fokus agar layar bisa diam
+                    composeRule.mainClock.autoAdvance = false
+                    try {
+                        composeRule.onAllNodesWithText("2026", substring = true)[0].performClick()
+                        composeRule.mainClock.advanceTimeBy(600)
+                        composeRule.onNodeWithText("Des").requestFocus()
+                        composeRule.mainClock.advanceTimeBy(600)
+                    } finally { composeRule.mainClock.autoAdvance = true }
                 }
                 // Dialog Aktivitas lainnya: kalender, tanda tangan, tandai lalu hapus massal, tambah template
                 capture(device, "o_kalender-saring", failures) {
