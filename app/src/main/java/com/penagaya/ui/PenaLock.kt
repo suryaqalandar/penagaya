@@ -136,7 +136,7 @@ private fun PenaHomeBackdrop(isDarkTheme: Boolean, modifier: Modifier) {
             }
         }
         Column(
-            Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp).fillMaxWidth()
+            Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp)).background(penaSoft(isDarkTheme)).border(1.dp, border, RoundedCornerShape(28.dp))
         ) {
             Text("Tanya Pena AI…", fontSize = 16.sp, color = subColor, modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp))
@@ -149,6 +149,7 @@ private fun PenaHomeBackdrop(isDarkTheme: Boolean, modifier: Modifier) {
                 }
             }
         }
+        PenaCatatanKaki(subColor, Modifier.align(Alignment.CenterHorizontally))
     }
 }
 

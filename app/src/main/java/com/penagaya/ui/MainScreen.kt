@@ -64,6 +64,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DarkMode
@@ -3870,10 +3872,11 @@ fun MainScreen(
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
                             title = "SSO Kemenag",
-                            iconRes = R.drawable.logo_sso_kemenag,
+                            iconRes = if (isDarkTheme) R.drawable.logo_sso_kemenag_gelap else R.drawable.logo_sso_kemenag,
                             contentDescription = "SSO Kemenag",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            isWideLogo = true,
                             containerBg = if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.22f) else Color(0xFFE0F2FE),
                             containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
                             onClick = {
@@ -4754,7 +4757,7 @@ private fun ModernFeatureGridItem(
                     painter = painterResource(id = iconRes),
                     contentDescription = contentDescription,
                     modifier = Modifier
-                        .height(if (isCompactScreen) 16.dp else 17.dp)
+                        .height(if (isCompactScreen) 18.dp else 19.dp)
                         .width(if (isCompactScreen) 36.dp else 38.dp),
                     contentScale = ContentScale.Fit
                 )
@@ -5292,7 +5295,7 @@ private fun CalendarDialog(
                                 TombolDatar(
                                     onClick = { expandedYear = true },
                                     gelap = isDarkTheme,
-                                    modifier = Modifier.width(222.dp).height(44.dp)
+                                    modifier = Modifier.width(216.dp).height(44.dp)
                                 ) {
                                     Text("Tahun $tempYear", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -5310,7 +5313,7 @@ private fun CalendarDialog(
                                     scrollState = gulirTahun,
                                     shape = RoundedCornerShape(18.dp),
                                     containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                                    modifier = Modifier.width(222.dp).heightIn(max = 320.dp)
+                                    modifier = Modifier.width(216.dp).heightIn(max = 320.dp)
                                 ) {
                                     yearOptions.forEach { yearVal ->
                                         DropdownMenuItem(
@@ -5352,17 +5355,21 @@ private fun CalendarDialog(
                             }
                         }
                     },
+                    // Lebar baris tombol sama dengan pilihan tahun dan kisi bulan, jadi semuanya sejajar di tengah
                     confirmButton = {
-                        TombolTimbul(onClick = {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            val sel = Modifier.width(103.dp).height(44.dp)
+                            val isi = PaddingValues(horizontal = 6.dp)
+                            TombolDatar(onClick = { showMonthYearPicker = false }, gelap = isDarkTheme, modifier = sel, isi = isi) {
+                                Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            TombolTimbul(onClick = {
                                 current = LocalDate.of(tempYear, tempMonth + 1, 1)
                                 showMonthYearPicker = false
-                            }, gelap = isDarkTheme, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 22.dp)) {
-                            Text("Terapkan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    },
-                    dismissButton = {
-                        TombolDatar(onClick = { showMonthYearPicker = false }, gelap = isDarkTheme, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 22.dp)) {
-                            Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            }, gelap = isDarkTheme, modifier = sel, isi = isi) {
+                                Text("Terapkan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 )
@@ -6142,11 +6149,12 @@ private fun CalendarDialog(
                                         .clickable(enabled = canMinus) { tempOffset-- },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "–",
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (canMinus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8))
+                                    // Ikon, bukan huruf: letaknya tepat di tengah pada jenis huruf apa pun
+                                    Icon(
+                                        Icons.Rounded.Remove,
+                                        contentDescription = "Kurangi satu hari",
+                                        tint = if (canMinus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
 
@@ -6199,11 +6207,12 @@ private fun CalendarDialog(
                                         .clickable(enabled = canPlus) { tempOffset++ },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "+",
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (canPlus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8))
+                                    // Ikon, bukan huruf: letaknya tepat di tengah pada jenis huruf apa pun
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = "Tambah satu hari",
+                                        tint = if (canPlus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }

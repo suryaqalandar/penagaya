@@ -617,7 +617,7 @@ fun PenaAiScreen(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .widthIn(max = LEBAR_ISI_HALAMAN)
-                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(soft)
@@ -661,6 +661,7 @@ fun PenaAiScreen(
             }
             }
         }
+        PenaCatatanKaki(subColor, Modifier.align(Alignment.CenterHorizontally))
     }
     }
     }
@@ -703,6 +704,14 @@ fun PenaAiScreen(
         }
     }
 }
+
+/** Pengingat kecil di bawah kotak tanya. */
+@Composable
+internal fun PenaCatatanKaki(warna: Color, modifier: Modifier = Modifier) = Text(
+    "Pena AI adalah akal buatan, kendalikan dengan akal pikiran.",
+    fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp, color = warna, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    modifier = modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+)
 
 /** Halaman Kunci API berdiri sendiri (dipakai editor Catatan sesudah Pena AI dibuka). */
 @Composable
