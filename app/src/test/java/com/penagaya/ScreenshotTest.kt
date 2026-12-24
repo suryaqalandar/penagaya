@@ -103,6 +103,12 @@ class ScreenshotTest {
                 bukaAktivitas()
                 composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick()
             }
+            // HP mendatar: template harus bisa dijangkau dengan menggulir
+            if (device.name.startsWith("L1_") || device.name.startsWith("L2_")) capture(device, "d2_template-digulir", failures) {
+                bukaAktivitas()
+                composeRule.onAllNodesWithText("Tambah Aktivitas", substring = true)[0].performClick(); composeRule.waitForIdle()
+                composeRule.onAllNodesWithText("Gunakan", substring = true)[0].performScrollTo()
+            }
             capture(device, "e_catatan", failures) {
                 bukaMenu()
                 composeRule.waitForIdle()

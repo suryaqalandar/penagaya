@@ -6614,10 +6614,15 @@ fun AddEditActivityDialog(
                 }
             }
         ) { innerPadding ->
+            // HP mendatar: formulir menghabiskan tinggi layar, jadi seluruh layar digulir agar template terjangkau
+            val tinggiLayar = LocalConfiguration.current.screenHeightDp
+            val layarPendek = tinggiLayar < 480
+            val gulirLayar = rememberScrollState()
             Column(
                 modifier = Modifier
                     .padding(innerPadding)
                     .fillMaxSize()
+                    .then(if (layarPendek) Modifier.verticalScroll(gulirLayar) else Modifier)
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.Top
             ) {
@@ -6763,8 +6768,7 @@ fun AddEditActivityDialog(
 
                 // Section Template Harian (Area Template & Jadwal)
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = (if (layarPendek) Modifier.height((tinggiLayar - 72).coerceAtLeast(220).dp) else Modifier.weight(1f))
                         .fillMaxWidth()
                 ) {
                     ActivityWorkTemplateSection(
