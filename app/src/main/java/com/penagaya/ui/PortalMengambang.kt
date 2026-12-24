@@ -30,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +114,6 @@ internal fun PortalTombolMengambang(
             Offset((x / ruangX).coerceIn(0f, 1f), y / ruangY)
         }
         val kini = letak ?: awal
-        val kiniTerbaru by rememberUpdatedState(kini)
 
         if (isLoading) {
             val p = if (progress > 1f) progress / 100f else progress
@@ -131,14 +129,15 @@ internal fun PortalTombolMengambang(
                 .pointerInput(Unit) {
                     awaitPointerEventScope { while (true) { if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) sentuhan++ } }
                 }
-                .pointerInput(ruangX, ruangY) {
+                .pointerInput(ruangX, ruangY, awal) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { digeser = true; getar.performHapticFeedback(HapticFeedbackType.LongPress) },
                         onDragEnd = { digeser = false; letak?.let { prefs.edit().putFloat("${kunci}_x", it.x).putFloat("${kunci}_y", it.y).apply() } },
                         onDragCancel = { digeser = false }
                     ) { ubah, d ->
                         ubah.consume()
-                        letak = Offset((kiniTerbaru.x + d.x / ruangX).coerceIn(0f, 1f), (kiniTerbaru.y + d.y / ruangY).coerceIn(0f, 1f))
+                        val l = letak ?: awal // dibaca langsung: beberapa gerakan bisa datang sebelum layar sempat digambar ulang
+                        letak = Offset((l.x + d.x / ruangX).coerceIn(0f, 1f), (l.y + d.y / ruangY).coerceIn(0f, 1f))
                     }
                 }
         ) {
