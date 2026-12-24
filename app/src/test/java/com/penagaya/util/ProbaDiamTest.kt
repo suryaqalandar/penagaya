@@ -29,7 +29,7 @@ class ProbaDiamTest {
     private fun coba(nama: String, tombol: Boolean = false, isi: @Composable () -> Unit) {
         val s = ActivityScenario.launch(ComponentActivity::class.java)
         val hasil = runCatching {
-            s.onActivity { it.setContent { com.penagaya.ui.theme.PenagayaTheme { AlertDialog(onDismissRequest = {}, confirmButton = { if (tombol) TombolTimbul(onClick = {}, gelap = false, modifier = Modifier.height(44.dp)) { Text("Terapkan") } }, dismissButton = { if (tombol) TombolDatar(onClick = {}, gelap = false, modifier = Modifier.height(44.dp)) { Text("Batal") } }, text = { isi() }) } } }
+            s.onActivity { it.setContent { com.penagaya.ui.theme.PenagayaTheme(darkTheme = false) { AlertDialog(onDismissRequest = {}, confirmButton = { if (tombol) TombolTimbul(onClick = {}, gelap = false, modifier = Modifier.height(44.dp)) { Text("Terapkan") } }, dismissButton = { if (tombol) TombolDatar(onClick = {}, gelap = false, modifier = Modifier.height(44.dp)) { Text("Batal") } }, text = { isi() }) } } }
             rule.waitForIdle()
         }.fold({ "diam" }, { "TIDAK DIAM ${it.javaClass.simpleName}" })
         File("build/screenshots").mkdirs(); File("build/screenshots/_proba.txt").appendText("$nama: $hasil\n")
