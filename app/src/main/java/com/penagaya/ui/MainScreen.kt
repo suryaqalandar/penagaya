@@ -2601,7 +2601,7 @@ fun MainScreen(
                                                         .fillMaxWidth()
                                                         .padding(horizontal = 14.dp, vertical = 12.dp)
                                                 ) {
-                                                    Button(
+                                                    TombolTimbul(
                                                         onClick = {
                                                             viewModel.saveUserProfile(
                                                                 name = name,
@@ -2621,61 +2621,17 @@ fun MainScreen(
                                                             isUserProfileVisible = false
                                                             backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
                                                         },
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(48.dp)
-                                                            .shadow(
-                                                                elevation = 8.dp,
-                                                                shape = RoundedCornerShape(50),
-                                                                spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.5f) else Color(0xFF2563EB).copy(alpha = 0.45f),
-                                                                ambientColor = if (isDarkTheme) Color(0xFF4F46E5).copy(alpha = 0.25f) else Color(0xFF1D4ED8).copy(alpha = 0.2f)
-                                                            ),
-                                                        shape = RoundedCornerShape(50),
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = Color.Transparent,
-                                                            contentColor = Color.White
-                                                        ),
-                                                        contentPadding = PaddingValues()
+                                                        gelap = isDarkTheme,
+                                                        modifier = Modifier.fillMaxWidth().height(48.dp)
                                                     ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .background(
-                                                                    Brush.horizontalGradient(
-                                                                        colors = if (isDarkTheme) listOf(
-                                                                            Color(0xFF4338CA),
-                                                                            Color(0xFF4F46E5),
-                                                                            Color(0xFF6366F1)
-                                                                        ) else listOf(
-                                                                            Color(0xFF1D4ED8),
-                                                                            Color(0xFF2563EB),
-                                                                            Color(0xFF3B82F6)
-                                                                        )
-                                                                    ),
-                                                                    shape = RoundedCornerShape(50)
-                                                                ),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Row(
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.Center
-                                                            ) {
-                                                                Icon(
-                                                                    Icons.Default.Save, 
-                                                                    contentDescription = null,
-                                                                    tint = Color.White,
-                                                                    modifier = Modifier.size(18.dp)
-                                                                )
-                                                                Spacer(Modifier.width(8.dp))
-                                                                Text(
-                                                                    stringResource(R.string.save_profile),
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    fontSize = 14.sp,
-                                                                    color = Color.White,
-                                                                    letterSpacing = 0.5.sp
-                                                                )
-                                                            }
-                                                        }
+                                                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text(
+                                                            stringResource(R.string.save_profile),
+                                                            style = teksTimbul(),
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontSize = 14.sp
+                                                        )
                                                     }
                                                 }
                                             }
@@ -4213,26 +4169,10 @@ fun MainScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 6.dp)
                     ) {
-                        // Translucent Circular Gradient Badge for Back Button
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .shadow(elevation = 3.dp, shape = CircleShape, spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.3f) else Color(0xFF4F46E5).copy(alpha = 0.2f))
-                                .background(
-                                    brush = Brush.radialGradient(
-                                        listOf(
-                                            if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.20f) else Color(0xFF4F46E5).copy(alpha = 0.10f),
-                                            if (isDarkTheme) Color(0xFF1E293B) else Color.White
-                                        )
-                                    ),
-                                    shape = CircleShape
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.35f) else Color(0xFF4F46E5).copy(alpha = 0.25f),
-                                    shape = CircleShape
-                                )
-                                .clip(CircleShape)
+                                .tombolDatar(CircleShape, isDarkTheme)
                                 .clickable {
                                     showNotesScreen = false
                                     showSheet = true
@@ -4243,14 +4183,13 @@ fun MainScreen(
                             Icon(
                                 Icons.Default.ArrowBack,
                                 contentDescription = "Kembali",
-                                tint = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF1E293B),
+                                tint = WarnaTombol.teks(isDarkTheme),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                     }
 
-                    // Prominent Tactile Pill Button: "+ Tambah Catatan Baru"
-                    Surface(
+                    TombolTimbul(
                         onClick = {
                             selectedNote = null
                             noteTitle = ""
@@ -4260,70 +4199,22 @@ fun MainScreen(
                             showNoteDialog = true
                             showNotesScreen = false
                         },
+                        gelap = isDarkTheme,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 12.dp)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(50),
-                        color = Color.Transparent,
-                        shadowElevation = 8.dp
+                            .height(52.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    brush = Brush.horizontalGradient(
-                                        if (isDarkTheme) {
-                                            listOf(
-                                                Color(0xFF4338CA),
-                                                Color(0xFF4F46E5),
-                                                Color(0xFF6366F1)
-                                            )
-                                        } else {
-                                            listOf(
-                                                Color(0xFF1E3A8A),
-                                                Color(0xFF2563EB),
-                                                Color(0xFF3B82F6)
-                                            )
-                                        }
-                                    )
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = Color.White.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(50)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .background(Color.White.copy(alpha = 0.22f), shape = CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Tambah Catatan Baru",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = Color.White,
-                                    letterSpacing = 0.3.sp
-                                )
-                            }
-                        }
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Tambah Catatan Baru",
+                            style = teksTimbul(),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
                     }
-                
+
                 // Notes List
                 if (notes.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -5439,51 +5330,16 @@ private fun CalendarDialog(
                                             val monthIdx = row * 3 + col
                                             if (monthIdx < 12) {
                                                 val monthShort = java.text.DateFormatSymbols().shortMonths[monthIdx]
-                                                Button(
-                                                    onClick = { tempMonth = monthIdx },
-                                                    modifier = Modifier
-                                                        .padding(2.dp)
-                                                        .height(32.dp)
-                                                        .width(60.dp),
-                                                    colors = if (isDarkTheme)
-                                                        if (tempMonth == monthIdx)
-                                                            ButtonDefaults.buttonColors(
-                                                                containerColor = MaterialTheme.colorScheme.primary,
-                                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                                            )
-                                                        else
-                                                            ButtonDefaults.buttonColors(
-                                                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
-                                                    else
-                                                        if (tempMonth == monthIdx)
-                                                            ButtonDefaults.buttonColors(
-                                                                containerColor = Color(0xFF2B6787),
-                                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                                            )
-                                                        else
-                                                            ButtonDefaults.buttonColors(
-                                                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            ),
-                                                    elevation = ButtonDefaults.buttonElevation(
-                                                        defaultElevation = 0.dp,
-                                                        pressedElevation = 0.dp,
-                                                        hoveredElevation = 0.dp
-                                                    ),
-                                                    contentPadding = PaddingValues(vertical = 6.dp, horizontal = 0.dp)
-                                                ) {
-                                                    Text(
-                                                        monthShort,
-                                                        fontSize = 14.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        textAlign = TextAlign.Center
-                                                    )
+                                                val dipilih = tempMonth == monthIdx
+                                                val sel = Modifier.padding(3.dp).height(38.dp).width(68.dp)
+                                                val sudut = RoundedCornerShape(12.dp)
+                                                if (dipilih) TombolTimbul(onClick = { tempMonth = monthIdx }, gelap = isDarkTheme, modifier = sel, shape = sudut, isi = PaddingValues(0.dp)) {
+                                                    Text(monthShort, style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                                } else TombolDatar(onClick = { tempMonth = monthIdx }, gelap = isDarkTheme, modifier = sel, shape = sudut, isi = PaddingValues(0.dp)) {
+                                                    Text(monthShort, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                                                 }
                                             } else {
-                                                Spacer(modifier = Modifier.width(60.dp))
+                                                Spacer(modifier = Modifier.width(74.dp))
                                             }
                                         }
                                     }
@@ -5492,26 +5348,16 @@ private fun CalendarDialog(
                         }
                     },
                     confirmButton = {
-                        TextButton(
-                            onClick = {
+                        TombolTimbul(onClick = {
                                 current = LocalDate.of(tempYear, tempMonth + 1, 1)
                                 showMonthYearPicker = false
-                            },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Text("Terapkan")
+                            }, gelap = isDarkTheme, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 22.dp)) {
+                            Text("Terapkan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     },
                     dismissButton = {
-                        TextButton(
-                            onClick = { showMonthYearPicker = false },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            )
-                        ) {
-                            Text("Batal")
+                        TombolDatar(onClick = { showMonthYearPicker = false }, gelap = isDarkTheme, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 22.dp)) {
+                            Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 )
@@ -6156,26 +6002,12 @@ private fun CalendarDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showEditReminder = false },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress(),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
-                            )
-                        ) {
-                            Text(
-                                "Batal",
-                                color = bodyColor,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        TombolDatar(
+                            onClick = { showEditReminder = false }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
+                        ) { Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 
-                        Button(
+                        TombolTimbul(
                             onClick = {
                                 editDate?.let { d ->
                                     editIndex?.let { i ->
@@ -6188,27 +6020,12 @@ private fun CalendarDialog(
                                 }
                                 showEditReminder = false
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = primaryTeal
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress()
+                            gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Simpan",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Simpan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -6316,11 +6133,7 @@ private fun CalendarDialog(
                                 Box(
                                     modifier = Modifier
                                         .size(42.dp)
-                                        .background(
-                                            if (canMinus) primaryTeal else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                            CircleShape
-                                        )
-                                        .clip(CircleShape)
+                                        .tombolTimbul(CircleShape, isDarkTheme, aktif = canMinus)
                                         .clickable(enabled = canMinus) { tempOffset-- },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -6377,11 +6190,7 @@ private fun CalendarDialog(
                                 Box(
                                     modifier = Modifier
                                         .size(42.dp)
-                                        .background(
-                                            if (canPlus) primaryTeal else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                            CircleShape
-                                        )
-                                        .clip(CircleShape)
+                                        .tombolTimbul(CircleShape, isDarkTheme, aktif = canPlus)
                                         .clickable(enabled = canPlus) { tempOffset++ },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -6433,52 +6242,23 @@ private fun CalendarDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showSettings = false },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress(),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
-                            )
-                        ) {
-                            Text(
-                                "Batal",
-                                color = bodyColor,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        TombolDatar(
+                            onClick = { showSettings = false }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
+                        ) { Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 
-                        Button(
+                        TombolTimbul(
                             onClick = {
                                 CalendarUtils.setHijriOffsetDays(tempOffset.toLong())
                                 scope.launch { CalendarPreferences.setHijriOffsetDays(context, tempOffset) }
                                 showSettings = false
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = primaryTeal
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress()
+                            gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Simpan",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Simpan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -6606,26 +6386,12 @@ private fun CalendarDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showAddNote = false },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress(),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
-                            )
-                        ) {
-                            Text(
-                                "Batal",
-                                color = bodyColor,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        TombolDatar(
+                            onClick = { showAddNote = false }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
+                        ) { Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 
-                        Button(
+                        TombolTimbul(
                             onClick = {
                                 val text = noteText.ifBlank { "Pengingat kegiatan" }
                                 val list = reminders.getOrPut(date) { mutableListOf() }
@@ -6633,27 +6399,12 @@ private fun CalendarDialog(
                                 onPersistReminders()
                                 showAddNote = false
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = primaryTeal
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress()
+                            gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Simpan",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Simpan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -131,6 +131,11 @@ class ScreenshotTest {
                 capture(device, "g_profil", failures) { composeRule.onAllNodesWithText("Profil Pengguna")[0].performClick() }
                 for ((nama, teks) in listOf("h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
                     capture(device, nama, failures) { bukaAktivitas(); gulirKe(teks); composeRule.onAllNodesWithText(teks)[0].performClick() }
+                capture(device, "s_kalender-bulan", failures) {
+                    bukaMenu(); composeRule.waitForIdle()
+                    composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick()
+                }
                 // Dialog Aktivitas lainnya: kalender, tanda tangan, tandai lalu hapus massal, tambah template
                 capture(device, "o_kalender-saring", failures) {
                     bukaAktivitas(); composeRule.onNodeWithContentDescription(context.getString(R.string.filter_by_date)).performClick()

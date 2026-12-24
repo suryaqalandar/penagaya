@@ -143,7 +143,7 @@ internal class IsianBuktiDukung {
 }
 
 /** Warna formulir untuk mode terang dan gelap. */
-private class WarnaForm(gelap: Boolean) {
+private class WarnaForm(val gelap: Boolean) {
     val latar = if (gelap) Color(0xFF0B1120) else Color(0xFFF4F7FA)
     val kartu = if (gelap) Color(0xFF172033) else Color.White
     val kolom = if (gelap) Color(0xFF111A2B) else Color.White
@@ -151,10 +151,10 @@ private class WarnaForm(gelap: Boolean) {
     val redup = if (gelap) Color(0xFF9AA8BC) else Color(0xFF64748B)
     val garis = if (gelap) Color(0xFF2C3950) else Color(0xFFE2E8F0)
     val putus = if (gelap) Color(0xFF52627C) else Color(0xFF94A3B8)
-    val aksen = if (gelap) Color(0xFF62C3F5) else Color(0xFF0278B5)
-    val lembut = if (gelap) Color(0xFF12344A) else Color(0xFFE3F2FB)
+    val aksen = WarnaTombol.aksen(gelap)
+    val lembut = if (gelap) Color(0xFF1B3848) else Color(0xFFE6F0F5)
     val hapus = if (gelap) Color(0xFFFF9A9A) else Color(0xFFC62828)
-    val utama = Color(0xFF0278B5)
+    val utama = Color(0xFF286480)
 }
 
 /**
@@ -194,20 +194,20 @@ internal fun BuktiDukungForm(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(w.kartu).border(1.dp, w.garis, CircleShape).clickable(role = Role.Button, onClick = onDismiss),
+                    Modifier.size(44.dp).tombolDatar(CircleShape, isDarkTheme).clickable(role = Role.Button, onClick = onDismiss),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", modifier = Modifier.size(20.dp)) }
+                ) { Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = WarnaTombol.teks(isDarkTheme), modifier = Modifier.size(20.dp)) }
                 Text(
                     "Bukti Dukung", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() }
                 )
                 Row(
-                    Modifier.heightIn(min = 44.dp).clip(CircleShape).background(w.lembut).clickable(role = Role.Button, onClickLabel = "Pilih template tersimpan") { pilihTemplate = true }.padding(horizontal = 14.dp),
+                    Modifier.heightIn(min = 44.dp).tombolDatar(CircleShape, isDarkTheme).clickable(role = Role.Button, onClickLabel = "Pilih template tersimpan") { pilihTemplate = true }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.LibraryBooks, null, tint = w.aksen, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Default.LibraryBooks, null, tint = WarnaTombol.teks(isDarkTheme), modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Template", color = w.aksen, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text("Template", color = WarnaTombol.teks(isDarkTheme), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             }
 
@@ -283,17 +283,17 @@ internal fun BuktiDukungForm(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
-                        Modifier.size(50.dp).clip(RoundedCornerShape(15.dp)).background(w.lembut).clickable(role = Role.Button) { simpanTemplate = true },
+                        Modifier.size(50.dp).tombolDatar(CircleShape, isDarkTheme).clickable(role = Role.Button) { simpanTemplate = true },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Save, contentDescription = "Simpan isian sebagai template", tint = w.aksen, modifier = Modifier.size(22.dp)) }
+                    ) { Icon(Icons.Default.Save, contentDescription = "Simpan isian sebagai template", tint = WarnaTombol.teks(isDarkTheme), modifier = Modifier.size(22.dp)) }
                     Row(
-                        Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(15.dp)).background(w.utama).clickable(enabled = !isian.memproses, role = Role.Button, onClick = onPratinjau),
+                        Modifier.weight(1f).height(50.dp).tombolTimbul(PIL, isDarkTheme).clickable(enabled = !isian.memproses, role = Role.Button, onClick = onPratinjau),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isian.memproses) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                         else Icon(Icons.Default.PictureAsPdf, null, tint = Color.White, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(if (isian.memproses) "Menyiapkan…" else "Pratinjau PDF", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(if (isian.memproses) "Menyiapkan…" else "Pratinjau PDF", style = teksTimbul(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -444,9 +444,8 @@ private fun KartuFoto(w: WarnaForm, foto: Uri?, onPilih: () -> Unit, onHapus: ()
 
 @Composable
 private fun TombolFoto(w: WarnaForm, ikon: ImageVector, teks: String, warna: Color, modifier: Modifier, onTekan: () -> Unit) {
-    val bentuk = RoundedCornerShape(12.dp)
     Row(
-        modifier.heightIn(min = 44.dp).clip(bentuk).border(1.dp, w.garis, bentuk).clickable(role = Role.Button, onClick = onTekan),
+        modifier.heightIn(min = 44.dp).tombolDatar(PIL, w.gelap).clickable(role = Role.Button, onClick = onTekan),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(ikon, null, tint = warna, modifier = Modifier.size(18.dp))
@@ -576,7 +575,7 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = null,
-                            tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                            tint = WarnaTombol.aksen(isDarkTheme),
                             modifier = Modifier.size(19.dp)
                         )
                     },
@@ -596,7 +595,7 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                        focusedBorderColor = WarnaTombol.aksen(isDarkTheme),
                         unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
                         focusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
                         unfocusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
@@ -624,7 +623,7 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
                         Icon(
                             imageVector = Icons.Default.Info,
                             contentDescription = null,
-                            tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                            tint = WarnaTombol.aksen(isDarkTheme),
                             modifier = Modifier.size(16.dp).padding(top = 1.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -644,25 +643,11 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { onDismiss() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .bouncePress(),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-                        )
-                    ) {
-                        Text("Batal", fontWeight = FontWeight.Medium)
+                    TombolDatar(onClick = { onDismiss() }, gelap = isDarkTheme, modifier = Modifier.weight(1f).bouncePress().height(46.dp)) {
+                        Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
 
-                    Button(
+                    TombolTimbul(
                         onClick = {
                             val template = isian.jadiTemplate(newTemplateName.trim().ifEmpty { bawaan })
                             coroutineScope.launch {
@@ -673,19 +658,9 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
                                 }
                             }
                         },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .bouncePress(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787),
-                            contentColor = Color.White,
-                            disabledContainerColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                            disabledContentColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                        )
+                        gelap = isDarkTheme, modifier = Modifier.weight(1f).bouncePress().height(46.dp)
                     ) {
-                        Text("Simpan", fontWeight = FontWeight.SemiBold)
+                        Text("Simpan", style = teksTimbul(), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -912,7 +887,7 @@ private fun DialogPilihTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, o
                                     Icon(
                                         imageVector = Icons.Default.ArrowForward,
                                         contentDescription = "Terapkan",
-                                        tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                        tint = WarnaTombol.aksen(isDarkTheme),
                                         modifier = Modifier
                                             .padding(start = 4.dp)
                                             .size(18.dp)
@@ -925,18 +900,8 @@ private fun DialogPilihTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, o
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Button(
-                    onClick = { onDismiss() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                        contentColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B)
-                    )
-                ) {
-                    Text("Tutup", fontWeight = FontWeight.SemiBold)
+                TombolDatar(onClick = { onDismiss() }, gelap = isDarkTheme, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+                    Text("Tutup", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
