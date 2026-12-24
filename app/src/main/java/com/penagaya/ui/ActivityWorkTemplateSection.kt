@@ -707,7 +707,7 @@ private fun TemplateItemCard(
                     onClick = { onCopy() },
                     shape = RoundedCornerShape(8.dp),
                     color = WarnaTombol.datar(isDarkTheme),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
+                    border = androidx.compose.foundation.BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -736,7 +736,7 @@ private fun TemplateItemCard(
                     onClick = { onMove() },
                     shape = RoundedCornerShape(8.dp),
                     color = WarnaTombol.datar(isDarkTheme),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
+                    border = androidx.compose.foundation.BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -765,7 +765,7 @@ private fun TemplateItemCard(
                     onClick = { onEdit() },
                     shape = RoundedCornerShape(8.dp),
                     color = WarnaTombol.datar(isDarkTheme),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
+                    border = androidx.compose.foundation.BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -794,7 +794,7 @@ private fun TemplateItemCard(
                     onClick = { onDelete() },
                     shape = RoundedCornerShape(8.dp),
                     color = WarnaTombol.datar(isDarkTheme),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
+                    border = androidx.compose.foundation.BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),

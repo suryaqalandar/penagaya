@@ -42,6 +42,8 @@ object WarnaTombol {
     fun hapus(gelap: Boolean) = if (gelap) Color(0xFFFF8087) else Color(0xFFC93A42)
     fun garis(gelap: Boolean) = if (gelap) Color.White.copy(alpha = 0.14f) else Color(0xFFD3DEE6)
     fun datar(gelap: Boolean) = if (gelap) Color(0xFF243140) else Color.White
+    /** Tebal garis tombol datar. */
+    val TEBAL = 0.8.dp
     /** Tulisan pada bidang putih di dalam tombol timbul (lencana Word). */
     val DALAM = Color(0xFF22566F)
 }
@@ -78,23 +80,23 @@ fun Modifier.tombolTimbul(shape: Shape, gelap: Boolean, aktif: Boolean = true, h
     val k = if (hapus) (if (gelap) MERAH_GELAP else MERAH_TERANG) else (if (gelap) BIRU_GELAP else BIRU_TERANG)
     return shadow(6.dp, shape, ambientColor = k.bayang.copy(alpha = 0.35f), spotColor = k.bayang.copy(alpha = 0.75f))
         .background(Brush.verticalGradient(k.isi), shape)
-        .border(0.6.dp, k.luar, shape)
-        .padding(0.6.dp)
-        .border(1.4.dp, Brush.verticalGradient(0f to k.tepi[0], 0.35f to k.tepi[1], 0.62f to k.tepi[2], 1f to k.tepi[3]), shape)
-        .border(1.9.dp, k.luar.copy(alpha = 0.18f), shape)
+        .border(0.5.dp, k.luar, shape)
+        .padding(0.5.dp)
+        .border(0.9.dp, Brush.verticalGradient(0f to k.tepi[0], 0.35f to k.tepi[1], 0.62f to k.tepi[2], 1f to k.tepi[3]), shape)
+        .border(1.3.dp, k.luar.copy(alpha = 0.16f), shape)
         .clip(shape)
 }
 
 /** Latar tombol pendukung. [ditandai] memberi garis biru laut yang lebih tegas (mis. tanda tangan sudah tersimpan). */
 fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false): Modifier =
     background(WarnaTombol.datar(gelap), shape)
-        .border(if (ditandai) 1.6.dp else 1.dp, if (ditandai) WarnaTombol.aksen(gelap) else WarnaTombol.garis(gelap), shape)
+        .border(if (ditandai) 1.4.dp else WarnaTombol.TEBAL, if (ditandai) WarnaTombol.aksen(gelap) else WarnaTombol.garis(gelap), shape)
         .clip(shape)
 
 /** Lingkaran pilihan yang belum dicentang: garisnya lebih tegas daripada tombol datar supaya jelas bisa diketuk. */
 fun Modifier.kotakCentang(gelap: Boolean): Modifier =
     background(WarnaTombol.datar(gelap), CircleShape)
-        .border(1.4.dp, if (gelap) Color(0xFF6B8092) else Color(0xFF8FA9B8), CircleShape)
+        .border(1.2.dp, if (gelap) Color(0xFF6B8092) else Color(0xFF8FA9B8), CircleShape)
         .clip(CircleShape)
 
 /** Tombol utama siap pakai. */

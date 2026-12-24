@@ -6849,7 +6849,7 @@ fun AddEditActivityDialog(
                         onClick = { handleBackNavigation() },
                         shape = CircleShape,
                         color = WarnaTombol.datar(isDarkTheme),
-                        border = BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme)),
+                        border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
                         modifier = Modifier
                             .size(42.dp)
                             .align(Alignment.CenterStart)
