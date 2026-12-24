@@ -63,3 +63,4 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 - ASN Digital, SSO, dan e-PA memakai `util/WebTampilanLebar.kt`. Skala dihitung dari lebar layar; jangan kembali ke `initial-scale` tetap, karena halaman jadi hanya separuh layar saat HP diputar.
 - "Tabel penuh" (ASN Digital) melebarkan halaman sampai tabel yang terpotong tampil utuh.
+- Saat HP mendatar, ASN Digital, SSO, dan e-PA memakai tombol mengambang (`ui/PortalMengambang.kt`) sebagai pengganti header. Pusaka dan Pi7 tetap berheader; jangan pasang di Pusaka karena bisa menutupi halaman presensi.

@@ -1861,7 +1861,8 @@ val clearBrowserCache = {
             onMenu = { showMenu = true },
             onDismissMenu = { showMenu = false },
             accent = PortalAccents.Epa,
-            applyStatusBarInset = true
+            applyStatusBarInset = true,
+            mengambang = "epa"
         ) {
                 PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
                                         showMenu = false
@@ -2391,7 +2392,7 @@ val clearBrowserCache = {
         
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(remember(isLoading) { webView?.url }),
-                isDark = isDarkTheme, accent = PortalAccents.Epa,
+                isDark = isDarkTheme, accent = PortalAccents.Epa, mengambang = "epa",
                 modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))

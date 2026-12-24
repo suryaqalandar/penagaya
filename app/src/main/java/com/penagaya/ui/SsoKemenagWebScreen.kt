@@ -574,7 +574,8 @@ fun SsoKemenagWebScreen(
             onMenu = { showMenu = true },
             onDismissMenu = { showMenu = false },
             accent = PortalAccents.Sso,
-            applyStatusBarInset = true
+            applyStatusBarInset = true,
+            mengambang = "sso"
         ) {
                 PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
                                         showMenu = false
@@ -914,7 +915,7 @@ if (hasError || !isOnline) {
         
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isLoginPageUrl(currentUrl),
-                isDark = isDarkTheme, accent = PortalAccents.Sso,
+                isDark = isDarkTheme, accent = PortalAccents.Sso, mengambang = "sso",
                 modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))

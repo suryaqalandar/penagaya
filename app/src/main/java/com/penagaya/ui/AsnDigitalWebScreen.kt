@@ -397,7 +397,8 @@ fun AsnDigitalWebScreen(
             onMenu = { showMenu = true },
             onDismissMenu = { showMenu = false },
             accent = PortalAccents.Asn,
-            applyStatusBarInset = true
+            applyStatusBarInset = true,
+            mengambang = "asn"
         ) {
                 PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
                                         showMenu = false
@@ -720,7 +721,7 @@ if (hasError || !isOnline) {
         
             PortalFillAccountButton(
                 visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(currentUrl) && adaKolomSandi,
-                isDark = isDarkTheme, accent = PortalAccents.Asn,
+                isDark = isDarkTheme, accent = PortalAccents.Asn, mengambang = "asn",
                 modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))

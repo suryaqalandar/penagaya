@@ -47,6 +47,8 @@ fun AnchoredDropdownMenu(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 8.dp,
     border: BorderStroke? = null,
+    /** Dibuka di samping tombol dan boleh setinggi layar; untuk tombol mengambang di layar yang pendek. */
+    diSamping: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!expanded) return
@@ -57,7 +59,7 @@ fun AnchoredDropdownMenu(
     // Bawah dan samping diberi ruang penuh (bayangan jatuh ke bawah); atas hanya sedikit agar tidak menutupi tombol titik tiga.
     val shadowRoom = 24.dp
     val shadowRoomTop = 4.dp
-    val provider = remember(density) {
+    val provider = remember(density, diSamping) {
         val gap = with(density) { 6.dp.roundToPx() }
         val edge = with(density) { 8.dp.roundToPx() }
         val room = with(density) { shadowRoom.roundToPx() }
@@ -69,6 +71,15 @@ fun AnchoredDropdownMenu(
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize,
             ): IntOffset {
+                if (diSamping) {
+                    val tersedia = (windowSize.height - edge * 2).coerceAtLeast(edge * 20)
+                    if (tersedia != maxHeightPx) maxHeightPx = tersedia
+                    val mw = popupContentSize.width - room * 2; val mh = popupContentSize.height - room - roomTop
+                    val kanan = anchorBounds.center.x < windowSize.width / 2
+                    val mx = (if (kanan) anchorBounds.right + gap else anchorBounds.left - gap - mw).coerceIn(edge, (windowSize.width - mw - edge).coerceAtLeast(edge))
+                    val my = (anchorBounds.bottom - mh).coerceIn(edge, (windowSize.height - mh - edge).coerceAtLeast(edge))
+                    return IntOffset(mx - room, my - roomTop)
+                }
                 // Posisi dihitung untuk menunya sendiri (tanpa ruang bayangan), lalu digeser sebesar ruang itu
                 val top = anchorBounds.bottom + gap
                 val available = (windowSize.height - top - edge - room).coerceAtLeast(edge * 20)

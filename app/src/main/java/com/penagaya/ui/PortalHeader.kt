@@ -110,9 +110,15 @@ fun PortalHeader(
     onDismissMenu: () -> Unit,
     applyStatusBarInset: Boolean = true,
     accent: PortalAccent = PortalAccents.Default,
+    /** Nama portal untuk tombol mengambang saat HP mendatar; null: selalu memakai header. */
+    mengambang: String? = null,
     menu: @Composable () -> Unit
 ) {
     androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides accent) {
+    if (mengambang != null && tombolPortalMengambang(mengambang)) {
+        PortalTombolMengambang(mengambang, isDark, isLoading, progress, menuOpen, onBack, onMenu, onDismissMenu, accent, menu)
+        return@CompositionLocalProvider
+    }
     val insets = if (applyStatusBarInset) WindowInsets.statusBars.union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     else WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
@@ -283,14 +289,14 @@ fun PortalOfflineStrip(visible: Boolean, isDark: Boolean) {
 
 /** Tombol mengambang di halaman masuk: isi formulir dengan akun yang tersimpan. */
 @Composable
-fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifier = Modifier, accent: PortalAccent = PortalAccents.Default, onClick: () -> Unit) {
+fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifier = Modifier, accent: PortalAccent = PortalAccents.Default, mengambang: String? = null, onClick: () -> Unit) {
     if (!visible) return
     Row(
         modifier
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             .navigationBarsPadding()
             // Lanskap: di sudut kiri bawah, supaya tidak menutupi kolom isian di tengah
-            .padding(start = if (lanskap()) 20.dp else 0.dp, bottom = if (lanskapPendek()) 12.dp else 20.dp)
+            .padding(start = if (tombolPortalMengambang(mengambang)) 68.dp else if (lanskap()) 20.dp else 0.dp, bottom = if (lanskapPendek()) 12.dp else 20.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(accent.button(isDark))
             .clickable(role = Role.Button, onClick = onClick)
