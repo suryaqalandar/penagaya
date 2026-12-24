@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -130,6 +131,23 @@ class ScreenshotTest {
                 capture(device, "g_profil", failures) { composeRule.onAllNodesWithText("Profil Pengguna")[0].performClick() }
                 for ((nama, teks) in listOf("h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor", "j_kegiatan" to "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi"))
                     capture(device, nama, failures) { bukaAktivitas(); gulirKe(teks); composeRule.onAllNodesWithText(teks)[0].performClick() }
+                // Dialog Aktivitas lainnya: kalender, tanda tangan, tandai lalu hapus massal, tambah template
+                capture(device, "o_kalender-saring", failures) {
+                    bukaAktivitas(); composeRule.onNodeWithContentDescription(context.getString(R.string.filter_by_date)).performClick()
+                }
+                capture(device, "p_tanda-tangan", failures) {
+                    bukaAktivitas(); gulirKe("Ekspor"); composeRule.onAllNodesWithText("Ekspor")[0].performClick()
+                    composeRule.waitForIdle(); composeRule.onAllNodesWithText("Atasan")[0].performClick()
+                    composeRule.onAllNodesWithText("T.T. Atasan")[0].performClick()
+                }
+                capture(device, "q_tandai", failures) {
+                    bukaAktivitas(); composeRule.onAllNodesWithContentDescription("Opsi")[0].performClick()
+                    composeRule.waitForIdle(); composeRule.onAllNodesWithText("Tandai")[0].performClick()
+                }
+                capture(device, "r_tambah-template", failures) {
+                    bukaAktivitas(); composeRule.onAllNodesWithText("Tambah Aktivitas")[0].performClick()
+                    composeRule.waitForIdle(); composeRule.onAllNodesWithText("Tambah")[0].performScrollTo().performClick()
+                }
                 for ((nama, teks) in listOf("k_info" to "Information", "m_bukti-dukung" to "Bukti Dukung"))
                     capture(device, nama, failures) {
                         bukaMenu()

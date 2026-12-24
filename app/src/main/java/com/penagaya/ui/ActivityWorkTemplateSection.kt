@@ -710,7 +710,7 @@ private fun TemplateItemCard(
                     border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -729,7 +729,7 @@ private fun TemplateItemCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
 
                 // Tombol Pindah Hari
                 Surface(
@@ -739,7 +739,7 @@ private fun TemplateItemCard(
                     border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -758,7 +758,7 @@ private fun TemplateItemCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
 
                 // Tombol Edit
                 Surface(
@@ -768,7 +768,7 @@ private fun TemplateItemCard(
                     border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -787,7 +787,7 @@ private fun TemplateItemCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
 
                 // Tombol Hapus
                 Surface(

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -89,6 +90,12 @@ fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false
     background(WarnaTombol.datar(gelap), shape)
         .border(if (ditandai) 1.6.dp else 1.dp, if (ditandai) WarnaTombol.aksen(gelap) else WarnaTombol.garis(gelap), shape)
         .clip(shape)
+
+/** Lingkaran pilihan yang belum dicentang: garisnya lebih tegas daripada tombol datar supaya jelas bisa diketuk. */
+fun Modifier.kotakCentang(gelap: Boolean): Modifier =
+    background(WarnaTombol.datar(gelap), CircleShape)
+        .border(1.4.dp, if (gelap) Color(0xFF6B8092) else Color(0xFF8FA9B8), CircleShape)
+        .clip(CircleShape)
 
 /** Tombol utama siap pakai. */
 @Composable

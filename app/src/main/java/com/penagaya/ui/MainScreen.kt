@@ -1527,7 +1527,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .then(if (includeAtasanSignature) Modifier.tombolTimbul(CircleShape, isDarkTheme) else Modifier.tombolDatar(CircleShape, isDarkTheme)),
+                                    .then(if (includeAtasanSignature) Modifier.tombolTimbul(CircleShape, isDarkTheme) else Modifier.kotakCentang(isDarkTheme)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (includeAtasanSignature) {
@@ -1563,7 +1563,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .then(if (includePegawaiSignature) Modifier.tombolTimbul(CircleShape, isDarkTheme) else Modifier.tombolDatar(CircleShape, isDarkTheme)),
+                                    .then(if (includePegawaiSignature) Modifier.tombolTimbul(CircleShape, isDarkTheme) else Modifier.kotakCentang(isDarkTheme)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (includePegawaiSignature) {
