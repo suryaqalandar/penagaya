@@ -667,14 +667,16 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
                             val template = isian.jadiTemplate(newTemplateName.trim().ifEmpty { bawaan })
                             coroutineScope.launch {
                                 TemplatePreferences.saveTemplate(context, template)
-                                onDismiss()
-                                Toast.makeText(context, "Template berhasil disimpan", Toast.LENGTH_SHORT).show()
+                                withContext(Dispatchers.Main.immediate) {
+                                    Toast.makeText(context, "Template berhasil disimpan", Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                }
                             }
                         },
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
-                            .bouncePress(enabled = newTemplateName.isNotBlank()),
+                            .bouncePress(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787),
