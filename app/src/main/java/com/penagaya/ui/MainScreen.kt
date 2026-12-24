@@ -3891,8 +3891,8 @@ fun MainScreen(
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
                             isWideLogo = true,
-                            containerBg = if (isDarkTheme) Color(0xFF065F46).copy(alpha = 0.25f) else Color(0xFFECFDF5),
-                            containerBorder = if (isDarkTheme) Color(0xFF34D399).copy(alpha = 0.35f) else Color(0xFFA7F3D0),
+                            containerBg = if (isDarkTheme) Color(0xFF262E55) else Color(0xFFE7EBFB),
+                            containerBorder = if (isDarkTheme) Color(0xFF4B5899) else Color(0xFFCCD5F4),
                             onClick = {
                                 showSimpenaisScreen = true
                                 showSheet = false

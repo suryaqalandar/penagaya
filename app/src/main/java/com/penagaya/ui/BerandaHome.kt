@@ -51,8 +51,8 @@ import com.penagaya.R
 private data class TileColors(val bgLight: Color, val borderLight: Color, val bgDark: Color, val borderDark: Color)
 
 private val PENA_TILE = TileColors(Color(0xFFE2F4EF), Color(0xFFCBE9E0), Color(0xFF134E4A).copy(alpha = 0.45f), Color(0xFF2DD4BF).copy(alpha = 0.30f))
-private val AKTIVITAS_TILE = TileColors(Color(0xFFEDE9F8), Color(0xFFD9D1F0), Color(0xFF3B2F6B).copy(alpha = 0.55f), Color(0xFFA78BFA).copy(alpha = 0.30f))
-private val EPA_TILE = TileColors(Color(0xFFFBF3E1), Color(0xFFEFE1C0), Color(0xFF78350F).copy(alpha = 0.35f), Color(0xFFFBBF24).copy(alpha = 0.30f))
+private val AKTIVITAS_TILE = TileColors(Color(0xFFFDEBE5), Color(0xFFF6D1C5), Color(0xFF472431), Color(0xFF8A4658)) // koral
+private val EPA_TILE = TileColors(Color(0xFFE7EBFB), Color(0xFFCCD5F4), Color(0xFF262E55), Color(0xFF4B5899)) // biru nila
 private val PUSAKA_TILE = TileColors(Color(0xFFE0F0FA), Color(0xFFC6E1F2), Color(0xFF0C4A6E).copy(alpha = 0.45f), Color(0xFF38BDF8).copy(alpha = 0.30f))
 
 /**
@@ -99,7 +99,7 @@ internal fun BerandaFeatureGrid(
         }
         val aktivitas = @Composable {
             FeatureTile(w, h, sisi, "+ Aktivitas", isDarkTheme, AKTIVITAS_TILE, onAktivitas) {
-                Image(painterResource(R.drawable.ic_aktivitas_harian), contentDescription = null, modifier = Modifier.height(sisi * 0.40f).aspectRatio(168f / 208f))
+                Image(painterResource(if (isDarkTheme) R.drawable.ic_aktivitas_gelap else R.drawable.ic_aktivitas_terang), contentDescription = null, modifier = Modifier.height(sisi * 0.40f).aspectRatio(168f / 208f))
             }
         }
         val epa = @Composable {

@@ -84,7 +84,7 @@ data class PortalAccent(
 
 object PortalAccents {
     val Default = PortalAccent(Color(0xFF0F6E56), Color(0xFF5DCAA5), Color(0xFFE1F5EE), Color(0xFF12352C), Color(0xFF0F5E4A), Color(0xFFA7E3CF), buttonDark = Color(0xFF1D9E75))
-    /** e-PA: emas krem, senada dengan kotak e-PA di beranda */
+    /** e-PA: emas krem */
     val Epa = PortalAccent(Color(0xFFB7791F), Color(0xFFE0B25C), Color(0xFFFBF3E1), Color(0xFF3A2C12), Color(0xFF7A4E0F), Color(0xFFF1D9A6))
     /** Pusaka: biru langit, senada dengan kotak Pusaka di beranda */
     val Pusaka = PortalAccent(Color(0xFF0369A1), Color(0xFF7CC8F0), Color(0xFFE0F0FA), Color(0xFF0F2E44), Color(0xFF0C4A6E), Color(0xFFBFE3F7))
