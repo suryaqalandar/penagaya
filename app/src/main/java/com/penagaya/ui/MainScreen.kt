@@ -1999,7 +1999,7 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.StickyNote2, accent = Color(0xFFD97706),
                                 title = "Catatan & Tanya AI",
-                                description = "Editor Markdown layar penuh dengan kartu berwarna, favorit, dan ekspor. Naskah bisa ditulis langsung oleh Pena AI, atau lewat aplikasi Gemini lalu kutipan Arabnya dicocokkan dengan kitab.",
+                                description = "Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
