@@ -768,7 +768,7 @@ private fun injectLocationPickerScript(
                 return null;
             }
 
-            // Warna emas krem, senada dengan kotak e-PA di beranda; chip terpilih diberi tanda centang
+            // Warna biru nila, senada dengan kotak e-PA di beranda; chip terpilih diberi tanda centang
             function styleChip(chip, isSelected) {
                 chip.style.cssText = 'display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 6px 12px; font-size: 12px; border-radius: 16px; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; outline: none; -webkit-tap-highlight-color: transparent; text-align: left; max-width: 100%; white-space: normal; word-break: break-word; line-height: 1.35; margin: 0; box-sizing: border-box; font-weight: 500; box-shadow: none !important; ' +
                     (isSelected ? 'background: #4C62C0 !important; color: #ffffff !important; border: 1px solid #4C62C0 !important;'
@@ -1068,7 +1068,6 @@ fun SimpenaisWebScreen(
     androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides PortalAccents.Epa) {
     val context = LocalContext.current
     val primaryColor = Color(0xFF1B6B3A)   // Hijau Kemenag
-    val accentColor  = Color(0xFFD4A017)   // Emas
 
     // SharedPreferences untuk akun e-PA tersimpan
     val epaPrefs = remember(context) { context.getSharedPreferences("epa_account_prefs", Context.MODE_PRIVATE) }

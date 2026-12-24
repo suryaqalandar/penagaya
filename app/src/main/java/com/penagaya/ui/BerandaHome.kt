@@ -53,7 +53,7 @@ private data class TileColors(val bgLight: Color, val borderLight: Color, val bg
 private val PENA_TILE = TileColors(Color(0xFFE2F4EF), Color(0xFFCBE9E0), Color(0xFF134E4A).copy(alpha = 0.45f), Color(0xFF2DD4BF).copy(alpha = 0.30f))
 private val AKTIVITAS_TILE = TileColors(Color(0xFFFDEBE5), Color(0xFFF6D1C5), Color(0xFF472431), Color(0xFF8A4658)) // koral
 private val EPA_TILE = TileColors(Color(0xFFE7EBFB), Color(0xFFCCD5F4), Color(0xFF262E55), Color(0xFF4B5899)) // biru nila
-private val PUSAKA_TILE = TileColors(Color(0xFFE0F0FA), Color(0xFFC6E1F2), Color(0xFF0C4A6E).copy(alpha = 0.45f), Color(0xFF38BDF8).copy(alpha = 0.30f))
+private val PUSAKA_TILE = TileColors(Color(0xFFC9EDF5), Color(0xFFA3DAE7), Color(0xFF0C4A6E).copy(alpha = 0.45f), Color(0xFF38BDF8).copy(alpha = 0.30f))
 
 /**
  * Empat fitur utama di beranda (2×2): Pena AI, Aktivitas Harian, e-PA, Pusaka.
