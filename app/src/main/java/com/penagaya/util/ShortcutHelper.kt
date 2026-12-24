@@ -24,7 +24,7 @@ object ShortcutHelper {
             val pusakaShortcut = ShortcutInfoCompat.Builder(context, "shortcut_pusaka")
                 .setShortLabel(context.getString(R.string.shortcut_pusaka_short))
                 .setLongLabel(context.getString(R.string.shortcut_pusaka_long))
-                .setIcon(IconCompat.createWithResource(context, R.drawable.logo_pusaka))
+                .setIcon(IconCompat.createWithResource(context, R.drawable.ic_pintasan_pusaka))
                 .setIntent(intent)
                 .build()
 
