@@ -771,8 +771,8 @@ private fun injectLocationPickerScript(
             // Warna emas krem, senada dengan kotak e-PA di beranda; chip terpilih diberi tanda centang
             function styleChip(chip, isSelected) {
                 chip.style.cssText = 'display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 6px 12px; font-size: 12px; border-radius: 16px; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; outline: none; -webkit-tap-highlight-color: transparent; text-align: left; max-width: 100%; white-space: normal; word-break: break-word; line-height: 1.35; margin: 0; box-sizing: border-box; font-weight: 500; box-shadow: none !important; ' +
-                    (isSelected ? 'background: #B7791F !important; color: #ffffff !important; border: 1px solid #B7791F !important;'
-                               : 'background: #FBF3E1 !important; color: #7A4E0F !important; border: 1px solid #EFE1C0 !important;');
+                    (isSelected ? 'background: #4C62C0 !important; color: #ffffff !important; border: 1px solid #4C62C0 !important;'
+                               : 'background: #E7EBFB !important; color: #33438F !important; border: 1px solid #CCD5F4 !important;');
                 var label = chip.getAttribute('data-label');
                 if (label === null) { label = chip.textContent.replace(/^\u2713\s*/, ''); chip.setAttribute('data-label', label); }
                 chip.textContent = (isSelected ? '\u2713 ' : '') + label;
