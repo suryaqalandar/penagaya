@@ -108,6 +108,11 @@ class ScreenshotTest {
                 composeRule.waitForIdle()
                 composeRule.onNodeWithContentDescription("Catatan").performClick()
             }
+            // Info di layar kecil dan huruf besar: tombolnya tidak boleh terpotong
+            if (device.name.startsWith("1_") || device.name.startsWith("5_") || device.name.startsWith("7_")) capture(device, "k_info", failures) {
+                bukaMenu(); composeRule.waitForIdle()
+                composeRule.onNodeWithContentDescription("Information").performClick()
+            }
             capture(device, "f_catatan-editor", failures) {
                 bukaMenu()
                 composeRule.waitForIdle()

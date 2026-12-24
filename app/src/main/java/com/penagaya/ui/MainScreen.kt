@@ -1764,13 +1764,14 @@ fun MainScreen(
     Isolated { if (showInfoDialog) {
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = Color(0xFF0D9488)
+        val primaryTeal = if (isDarkTheme) Color(0xFF2DB8A9) else Color(0xFF0D9488)
 
         AlertDialog(
             onDismissRequest = { 
                 showInfoDialog = false 
                 showSheet = true
             },
+            containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
             title = null,
             text = {
                 Box(
@@ -1795,6 +1796,7 @@ fun MainScreen(
                             "PENAGAYA",
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
+                            color = titleColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
@@ -1992,25 +1994,24 @@ fun MainScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { 
-                        showInfoDialog = false 
-                        showSheet = true
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                    )
-                ) {
-                    Text("Tutup", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = checkUpdateManually,
-                    enabled = !isCheckingUpdate,
-                    colors = ButtonDefaults.textButtonColors(contentColor = primaryTeal)
-                ) {
-                    Text(if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan", fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val isi = PaddingValues(horizontal = 8.dp)
+                    TombolDatar(
+                        onClick = {
+                            showInfoDialog = false
+                            showSheet = true
+                        },
+                        gelap = isDarkTheme, modifier = Modifier.weight(1f).height(44.dp), isi = isi
+                    ) { AutoSizeText("Tutup", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                    TombolTimbul(
+                        onClick = checkUpdateManually,
+                        gelap = isDarkTheme, aktif = !isCheckingUpdate, modifier = Modifier.weight(1.5f).height(44.dp), isi = isi
+                    ) {
+                        AutoSizeText(
+                            if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan",
+                            style = teksTimbul(!isCheckingUpdate), fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         )
@@ -4219,65 +4220,45 @@ fun MainScreen(
 
                 // Notes List
                 if (notes.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Card(
+                    // Kartu langsung di atas lembar; tepinya sejajar dengan tombol "Tambah Catatan Baru"
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(2),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(horizontal = 12.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isDarkTheme) Color(0xFF2A2A2A) else Color(0xFFF5F5F5)
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                            .pointerInput(noteIdForDeleteIcon) {
+                                detectTapGestures(
+                                    onTap = {
+                                        noteIdForDeleteIcon = null
+                                    }
+                                )
+                            },
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalItemSpacing = 10.dp
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight()
-                                .padding(16.dp)
-                                .pointerInput(noteIdForDeleteIcon) {
-                                    detectTapGestures(
-                                        onTap = {
-                                            noteIdForDeleteIcon = null
-                                        }
-                                    )
-                                }
-                        ) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            LazyVerticalStaggeredGrid(
-                                columns = StaggeredGridCells.Fixed(2),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentPadding = PaddingValues(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalItemSpacing = 8.dp
-                            ) {
-                                items(notes) { note ->
-                                    NoteCard(
-                                        note = note,
-                                        isDarkTheme = isDarkTheme,
-                                        onEdit = {
-                                            selectedNote = note
-                                            noteTitle = note.title
-                                            noteContent = note.content
-                                            selectedIconName = note.iconName
-                                            selectedColor = note.color
-                                            showNoteDialog = true
-                                            showNotesScreen = false
-                                        },
-                                        onDelete = {
-                                            viewModel.deleteNote(note)
-                                            backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
-                                        },
-                                        showDeleteIcon = noteIdForDeleteIcon == note.id,
-                                        onShowDeleteIcon = { noteIdForDeleteIcon = note.id },
-                                        onHideDeleteIcon = { noteIdForDeleteIcon = null },
-                                        onFavorite = { viewModel.toggleNoteFavorite(note) }
-                                    )
-                                }
-                            }
+                        items(notes) { note ->
+                            NoteCard(
+                                note = note,
+                                isDarkTheme = isDarkTheme,
+                                onEdit = {
+                                    selectedNote = note
+                                    noteTitle = note.title
+                                    noteContent = note.content
+                                    selectedIconName = note.iconName
+                                    selectedColor = note.color
+                                    showNoteDialog = true
+                                    showNotesScreen = false
+                                },
+                                onDelete = {
+                                    viewModel.deleteNote(note)
+                                    backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
+                                },
+                                showDeleteIcon = noteIdForDeleteIcon == note.id,
+                                onShowDeleteIcon = { noteIdForDeleteIcon = note.id },
+                                onHideDeleteIcon = { noteIdForDeleteIcon = null },
+                                onFavorite = { viewModel.toggleNoteFavorite(note) }
+                            )
                         }
                     }
                 } else {
