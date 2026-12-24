@@ -141,6 +141,12 @@ class ScreenshotTest {
                     composeRule.onAllNodesWithText("2027")[0].performClick(); composeRule.waitForIdle()
                     composeRule.onNodeWithText("Mar").performClick()
                 }
+                capture(device, "s1_kalender-tahun", failures) {
+                    bukaMenu(); composeRule.waitForIdle()
+                    composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    composeRule.onNodeWithContentDescription("Pilih tahun", useUnmergedTree = true).performClick()
+                }
                 capture(device, "s2_kalender-terapkan", failures) {
                     bukaMenu(); composeRule.waitForIdle()
                     composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()

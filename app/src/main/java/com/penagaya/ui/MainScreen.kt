@@ -5299,9 +5299,16 @@ private fun CalendarDialog(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Icon(Icons.Default.ArrowDropDown, contentDescription = "Pilih tahun", modifier = Modifier.size(20.dp))
                                 }
+                                // Terbuka di sekitar tahun terpilih, bukan dari tahun terlama
+                                val barisPx = with(LocalDensity.current) { 48.dp.roundToPx() }
+                                val gulirTahun = rememberScrollState()
+                                LaunchedEffect(expandedYear) {
+                                    if (expandedYear) gulirTahun.scrollTo(((yearOptions.indexOf(tempYear) - 2).coerceAtLeast(0)) * barisPx)
+                                }
                                 DropdownMenu(
                                     expanded = expandedYear,
                                     onDismissRequest = { expandedYear = false },
+                                    scrollState = gulirTahun,
                                     shape = RoundedCornerShape(18.dp),
                                     containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
                                     modifier = Modifier.width(222.dp).heightIn(max = 320.dp)
