@@ -159,7 +159,7 @@ internal fun PortalTombolMengambang(
 private fun Tombol(ikon: ImageVector, nama: String, isDark: Boolean, warna: Color, onClick: () -> Unit) {
     Box(Modifier.size(TOMBOL).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(44.dp).shadow(4.dp, CircleShape).background(Pc.bg(isDark), CircleShape).border(0.5.dp, Pc.line(isDark), CircleShape),
+            Modifier.size(44.dp).shadow(4.dp, CircleShape).background(Pc.bg(isDark), CircleShape).border(1.dp, if (isDark) Color(0xFF3A434B) else Color(0xFFAEB8C1), CircleShape),
             contentAlignment = Alignment.Center
         ) { Icon(ikon, contentDescription = nama, tint = warna, modifier = Modifier.size(23.dp)) }
     }
