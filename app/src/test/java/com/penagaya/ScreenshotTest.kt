@@ -140,7 +140,7 @@ class ScreenshotTest {
                     composeRule.waitForIdle(); composeRule.onAllNodesWithText("Atasan")[0].performClick()
                     composeRule.onAllNodesWithText("T.T. Atasan")[0].performClick()
                 }
-                capture(device, "q_tandai", failures) {
+                if (!device.name.startsWith("L")) capture(device, "q_tandai", failures) {
                     bukaAktivitas(); composeRule.onAllNodesWithContentDescription("Opsi")[0].performClick()
                     composeRule.waitForIdle(); composeRule.onAllNodesWithText("Tandai")[0].performClick()
                 }

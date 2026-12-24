@@ -42,6 +42,10 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Tanda "Flash lambat" hanya berlaku dalam satu panggilan; jangan dibuat lintas panggilan (semua jawaban akan turun ke Flash-Lite).
 - Jangan memasang rem jumlah permintaan ke situs kitab untuk pemakaian biasa (mengurangi sumber). Jeda hanya di uji mutu (`PenaUji.JEDA_SOAL`).
 
+## Gaya tombol
+- Tombol memakai `ui/TombolKaca.kt`, tiga tingkat: `tombolTimbul` (biru laut) hanya untuk tombol utama dan pilihan aktif, `tombolDatar` untuk tombol pendukung, dan ikon kecil di daftar tetap polos. Hapus massal/konfirmasi hapus memakai `hapus = true`. Jangan menulis gradasi tombol baru di layar.
+- Sudah dipakai di Aktivitas dan dialognya. Berikutnya (menunggu persetujuan pemilik): Catatan, Profil, Kalender, Bukti Dukung. Beranda, menu, portal, Pena AI, dan Kamera GPS tidak memakai gaya ini.
+
 ## Kamera GPS
 - Tiga gaya bingkai (`GpsWatermarkStyle`): Minimal Glass (bawaan), Editorial Clean, Compact Pro. Pilihan pengguna disimpan di preferensi `kamera_gps` / `gaya_bingkai`.
 - Panel Minimal Glass adalah kaca gelap (`WatermarkGlass`): isi foto diburamkan di balik panel. Pratinjau mengambil latarnya dari pratinjau kamera (`PreviewGrabber`), foto dari fotonya sendiri; keduanya lewat `WatermarkGlass.scene`.
