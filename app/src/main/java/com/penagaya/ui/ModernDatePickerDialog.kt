@@ -103,7 +103,7 @@ fun ModernDatePickerDialog(
 
     // Theme Colors
     val cardBackground = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.95f) else Color.White.copy(alpha = 0.95f)
-    val cardBorder = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.35f) else Color(0xFF3B82F6).copy(alpha = 0.25f)
+    val cardBorder = WarnaTombol.garis(isDarkTheme)
     val textColorPrimary = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
     val textColorSecondary = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
 
@@ -134,7 +134,7 @@ fun ModernDatePickerDialog(
                     .shadow(
                         elevation = 24.dp,
                         shape = RoundedCornerShape(24.dp),
-                        spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.35f) else Color(0xFF2563EB).copy(alpha = 0.25f)
+                        spotColor = Color.Black.copy(alpha = 0.35f)
                     ),
                 shape = RoundedCornerShape(24.dp),
                 color = cardBackground,
@@ -155,10 +155,10 @@ fun ModernDatePickerDialog(
                         Surface(
                             onClick = { showYearSelector = !showYearSelector },
                             shape = RoundedCornerShape(50),
-                            color = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFF1F5F9),
+                            color = WarnaTombol.datar(isDarkTheme),
                             border = BorderStroke(
                                 1.dp,
-                                if (showYearSelector) (if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF3B82F6)) else (if (isDarkTheme) Color(0xFF475569) else Color(0xFFE2E8F0))
+                                if (showYearSelector) WarnaTombol.aksen(isDarkTheme) else WarnaTombol.garis(isDarkTheme)
                             )
                         ) {
                             Row(
@@ -176,7 +176,7 @@ fun ModernDatePickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
                                     contentDescription = "Pilih Tahun",
-                                    tint = if (showYearSelector) (if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF3B82F6)) else textColorSecondary,
+                                    tint = if (showYearSelector) WarnaTombol.aksen(isDarkTheme) else textColorSecondary,
                                     modifier = Modifier
                                         .size(20.dp)
                                         .rotate(if (showYearSelector) 180f else 0f)
@@ -193,10 +193,7 @@ fun ModernDatePickerDialog(
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .shadow(2.dp, CircleShape)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFF8FAFC))
-                                    .border(1.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFFE2E8F0), CircleShape)
+                                    .tombolDatar(CircleShape, isDarkTheme)
                                     .clickable {
                                         val newCal = Calendar.getInstance().apply {
                                             time = displayCalendar.time
@@ -209,7 +206,7 @@ fun ModernDatePickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.ChevronLeft,
                                     contentDescription = "Bulan Sebelumnya",
-                                    tint = textColorPrimary,
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -218,10 +215,7 @@ fun ModernDatePickerDialog(
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .shadow(2.dp, CircleShape)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFF8FAFC))
-                                    .border(1.dp, if (isDarkTheme) Color(0xFF475569) else Color(0xFFE2E8F0), CircleShape)
+                                    .tombolDatar(CircleShape, isDarkTheme)
                                     .clickable {
                                         val newCal = Calendar.getInstance().apply {
                                             time = displayCalendar.time
@@ -234,7 +228,7 @@ fun ModernDatePickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.ChevronRight,
                                     contentDescription = "Bulan Berikutnya",
-                                    tint = textColorPrimary,
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -260,18 +254,7 @@ fun ModernDatePickerDialog(
                                 val isSelectedYear = yr == currentYear
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(
-                                            if (isSelectedYear) {
-                                                Brush.horizontalGradient(
-                                                    if (isDarkTheme) listOf(Color(0xFF4F46E5), Color(0xFF6366F1))
-                                                    else listOf(Color(0xFF1D4ED8), Color(0xFF3B82F6))
-                                                )
-                                            } else {
-                                                if (isDarkTheme) Brush.linearGradient(listOf(Color(0xFF334155), Color(0xFF1E293B)))
-                                                else Brush.linearGradient(listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0)))
-                                            }
-                                        )
+                                        .then(if (isSelectedYear) Modifier.tombolTimbul(RoundedCornerShape(14.dp), isDarkTheme) else Modifier.tombolDatar(RoundedCornerShape(14.dp), isDarkTheme))
                                         .clickable {
                                             val newCal = Calendar.getInstance().apply {
                                                 time = displayCalendar.time
@@ -287,7 +270,7 @@ fun ModernDatePickerDialog(
                                         text = yr.toString(),
                                         fontWeight = if (isSelectedYear) FontWeight.Bold else FontWeight.Medium,
                                         fontSize = 15.sp,
-                                        color = if (isSelectedYear) Color.White else textColorPrimary
+                                        color = if (isSelectedYear) Color.White else WarnaTombol.teks(isDarkTheme)
                                     )
                                 }
                             }
@@ -368,28 +351,10 @@ fun ModernDatePickerDialog(
                                                     modifier = Modifier
                                                         .size(38.dp)
                                                         .then(
-                                                            if (isSelected) {
-                                                                // Glowing 3D-like circular badge with outer drop shadow
-                                                                Modifier.shadow(
-                                                                    elevation = 10.dp,
-                                                                    shape = CircleShape,
-                                                                    spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.75f) else Color(0xFF2563EB).copy(alpha = 0.65f)
-                                                                )
-                                                            } else Modifier
-                                                        )
-                                                        .clip(CircleShape)
-                                                        .then(
-                                                            if (isSelected) {
-                                                                Modifier.background(
-                                                                    Brush.radialGradient(
-                                                                        if (isDarkTheme) listOf(Color(0xFF818CF8), Color(0xFF4F46E5))
-                                                                        else listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
-                                                                    )
-                                                                )
-                                                            } else if (isToday) {
-                                                                Modifier.border(1.5.dp, if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF3B82F6), CircleShape)
-                                                            } else {
-                                                                Modifier
+                                                            when {
+                                                                isSelected -> Modifier.tombolTimbul(CircleShape, isDarkTheme)
+                                                                isToday -> Modifier.border(1.5.dp, WarnaTombol.aksen(isDarkTheme), CircleShape).clip(CircleShape)
+                                                                else -> Modifier.clip(CircleShape)
                                                             }
                                                         )
                                                         .clickable {
@@ -420,7 +385,7 @@ fun ModernDatePickerDialog(
                                                         modifier = Modifier
                                                             .size(4.dp)
                                                             .clip(CircleShape)
-                                                            .background(if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF3B82F6))
+                                                            .background(WarnaTombol.aksen(isDarkTheme))
                                                     )
                                                 } else {
                                                     Spacer(modifier = Modifier.size(4.dp))
@@ -444,58 +409,20 @@ fun ModernDatePickerDialog(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // "Cancel" / "Batal" soft ghost button
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { onDismissRequest() }
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Batal",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
-                            )
+                        TombolDatar(onClick = onDismissRequest, gelap = isDarkTheme, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 24.dp)) {
+                            Text(text = "Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
 
                         Spacer(modifier = Modifier.width(10.dp))
 
-                        // "OK" prominent pill-shaped primary button with rich Royal Sapphire/Indigo gradient
-                        Box(
-                            modifier = Modifier
-                                .shadow(
-                                    elevation = 10.dp,
-                                    shape = RoundedCornerShape(50),
-                                    spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.5f) else Color(0xFF2563EB).copy(alpha = 0.5f)
-                                )
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        if (isDarkTheme) listOf(
-                                            Color(0xFF4F46E5),
-                                            Color(0xFF6366F1)
-                                        ) else listOf(
-                                            Color(0xFF1D4ED8),
-                                            Color(0xFF2563EB),
-                                            Color(0xFF3B82F6)
-                                        )
-                                    )
-                                )
-                                .clickable {
-                                    onDateSelected(selectedCalendar.timeInMillis)
-                                    onDismissRequest()
-                                }
-                                .padding(horizontal = 26.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
+                        TombolTimbul(
+                            onClick = {
+                                onDateSelected(selectedCalendar.timeInMillis)
+                                onDismissRequest()
+                            },
+                            gelap = isDarkTheme, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 34.dp)
                         ) {
-                            Text(
-                                text = "OK",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
+                            Text(text = "OK", style = teksTimbul(), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

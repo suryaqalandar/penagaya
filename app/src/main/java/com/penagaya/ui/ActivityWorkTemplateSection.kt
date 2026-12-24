@@ -187,14 +187,7 @@ fun ActivityWorkTemplateSection(
             // Tombol Tambah Template Baru
             Box(
                 modifier = Modifier
-                    .shadow(3.dp, RoundedCornerShape(50), spotColor = Color(0xFF0284C7).copy(alpha = 0.3f))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFF00C6FF), Color(0xFF0072FF))
-                        ),
-                        RoundedCornerShape(50)
-                    )
-                    .clip(RoundedCornerShape(50))
+                    .tombolDatar(PIL, isDarkTheme)
                     .clickable {
                         templateToEdit = null
                         showEditDialog = true
@@ -209,14 +202,14 @@ fun ActivityWorkTemplateSection(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Tambah",
-                        tint = Color.White,
+                        tint = WarnaTombol.teks(isDarkTheme),
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = "Tambah",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = WarnaTombol.teks(isDarkTheme),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -228,43 +221,22 @@ fun ActivityWorkTemplateSection(
                 val isSelected = activeTabCode == dayKey.code
                 val isKondisional = dayKey == ActivityDayKey.KONDISIONAL
 
-                val tabBg = when {
-                    isSelected && isKondisional -> Brush.horizontalGradient(
-                        listOf(Color(0xFFF59E0B), Color(0xFFD97706)) // Amber/Gold
-                    )
-                    isSelected -> Brush.horizontalGradient(
-                        listOf(Color(0xFF00C6FF), Color(0xFF0072FF)) // Vibrant Blue
-                    )
-                    isDarkTheme -> Brush.horizontalGradient(
-                        listOf(Color(0xFF1E293B), Color(0xFF1E293B))
-                    )
-                    else -> Brush.horizontalGradient(
-                        listOf(Color.White, Color.White)
-                    )
+                // Kondisional tetap kuning emas saat dipilih, supaya beda dari hari biasa
+                val tab = when {
+                    isSelected && isKondisional -> Modifier
+                        .shadow(4.dp, PIL, spotColor = Color(0xFFF59E0B).copy(alpha = 0.35f))
+                        .background(Brush.verticalGradient(listOf(Color(0xFFD98A0B), Color(0xFFB96C05))), PIL)
+                        .clip(PIL)
+                    isSelected -> Modifier.tombolTimbul(PIL, isDarkTheme)
+                    else -> Modifier.tombolDatar(PIL, isDarkTheme)
                 }
-
-                val borderModifier = if (!isSelected) {
-                    Modifier.border(
-                        1.2.dp,
-                        if (isKondisional) Color(0xFFF59E0B).copy(alpha = 0.45f)
-                        else if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                        RoundedCornerShape(50)
-                    )
-                } else Modifier
 
                 Box(
                     modifier = Modifier
-                        .shadow(
-                            elevation = if (isSelected) 5.dp else 1.dp,
-                            shape = RoundedCornerShape(50),
-                            spotColor = if (isKondisional) Color(0xFFF59E0B).copy(alpha = 0.35f) else Color(0xFF0072FF).copy(alpha = 0.3f)
-                        )
                         .onGloballyPositioned { coords ->
                             tabPositions[dayKey.code] = coords.positionInParent().x.toInt()
                         }
-                        .then(borderModifier)
-                        .background(tabBg, RoundedCornerShape(50))
-                        .clip(RoundedCornerShape(50))
+                        .then(tab)
                         .clickable { activeTabCode = dayKey.code }
                         .padding(horizontal = 14.dp, vertical = 7.5.dp),
                     contentAlignment = Alignment.Center
@@ -276,7 +248,7 @@ fun ActivityWorkTemplateSection(
                         color = when {
                             isSelected -> Color.White
                             isKondisional -> if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
-                            else -> textColor
+                            else -> WarnaTombol.teks(isDarkTheme)
                         }
                     )
                 }
@@ -460,20 +432,20 @@ fun ActivityWorkTemplateSection(
                 )
             },
             confirmButton = {
-                Button(
+                TombolTimbul(
                     onClick = {
                         templates = ActivityWorkTemplatePreferences.resetToDefaults(context)
                         showResetConfirmDialog = false
                         Toast.makeText(context, "Template dikembalikan ke bawaan awal", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White)
+                    gelap = isDarkTheme, hapus = true, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Text("Reset", color = Color.White)
+                    Text("Reset", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showResetConfirmDialog = false }) {
-                    Text("Batal")
+                TombolDatar(onClick = { showResetConfirmDialog = false }, gelap = isDarkTheme, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 22.dp)) {
+                    Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
         )
@@ -494,20 +466,20 @@ fun ActivityWorkTemplateSection(
                 )
             },
             confirmButton = {
-                Button(
+                TombolTimbul(
                     onClick = {
                         templates = ActivityWorkTemplatePreferences.deleteTemplate(context, target.id)
                         templateToDelete = null
                         Toast.makeText(context, "Template dihapus", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White)
+                    gelap = isDarkTheme, hapus = true, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Text("Hapus", color = Color.White)
+                    Text("Hapus", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { templateToDelete = null }) {
-                    Text("Batal")
+                TombolDatar(onClick = { templateToDelete = null }, gelap = isDarkTheme, modifier = Modifier.height(44.dp), isi = PaddingValues(horizontal = 22.dp)) {
+                    Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
         )
@@ -649,8 +621,6 @@ private fun TemplateItemCard(
     val cardBorder = if (isDarkTheme) palette.darkBorder else palette.lightBorder
     val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
     val descColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)
-    val actionBg = if (isDarkTheme) palette.darkActionBg else palette.lightActionBg
-    val actionAccent = if (isDarkTheme) palette.buttonGradient[0] else palette.accentTag
 
     Box(
         modifier = Modifier
@@ -687,14 +657,9 @@ private fun TemplateItemCard(
                 // Tombol Terapkan Cepat
                 Box(
                     modifier = Modifier
-                        .shadow(2.dp, RoundedCornerShape(50), spotColor = palette.buttonGradient[0].copy(alpha = 0.25f))
-                        .background(
-                            Brush.horizontalGradient(palette.buttonGradient),
-                            RoundedCornerShape(50)
-                        )
-                        .clip(RoundedCornerShape(50))
+                        .tombolTimbul(PIL, isDarkTheme)
                         .clickable { onApply() }
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -741,7 +706,8 @@ private fun TemplateItemCard(
                 Surface(
                     onClick = { onCopy() },
                     shape = RoundedCornerShape(8.dp),
-                    color = actionBg
+                    color = WarnaTombol.datar(isDarkTheme),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -751,13 +717,13 @@ private fun TemplateItemCard(
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Salin ke Hari",
-                            tint = actionAccent,
+                            tint = WarnaTombol.teks(isDarkTheme),
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = "Salin",
                             fontSize = 11.sp,
-                            color = actionAccent,
+                            color = WarnaTombol.teks(isDarkTheme),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -769,7 +735,8 @@ private fun TemplateItemCard(
                 Surface(
                     onClick = { onMove() },
                     shape = RoundedCornerShape(8.dp),
-                    color = actionBg
+                    color = WarnaTombol.datar(isDarkTheme),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -779,13 +746,13 @@ private fun TemplateItemCard(
                         Icon(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = "Pindah Hari",
-                            tint = actionAccent,
+                            tint = WarnaTombol.teks(isDarkTheme),
                             modifier = Modifier.size(13.5.dp)
                         )
                         Text(
                             text = "Pindah Hari",
                             fontSize = 11.sp,
-                            color = actionAccent,
+                            color = WarnaTombol.teks(isDarkTheme),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -797,7 +764,8 @@ private fun TemplateItemCard(
                 Surface(
                     onClick = { onEdit() },
                     shape = RoundedCornerShape(8.dp),
-                    color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFF1F5F9)
+                    color = WarnaTombol.datar(isDarkTheme),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -807,13 +775,13 @@ private fun TemplateItemCard(
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit",
-                            tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
+                            tint = WarnaTombol.teks(isDarkTheme),
                             modifier = Modifier.size(13.5.dp)
                         )
                         Text(
                             text = "Edit",
                             fontSize = 11.sp,
-                            color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
+                            color = WarnaTombol.teks(isDarkTheme),
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -825,7 +793,8 @@ private fun TemplateItemCard(
                 Surface(
                     onClick = { onDelete() },
                     shape = RoundedCornerShape(8.dp),
-                    color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFFEE2E2).copy(alpha = 0.5f)
+                    color = WarnaTombol.datar(isDarkTheme),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -834,7 +803,7 @@ private fun TemplateItemCard(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Hapus",
-                            tint = Color(0xFFEF4444).copy(alpha = 0.85f),
+                            tint = WarnaTombol.hapus(isDarkTheme),
                             modifier = Modifier.size(13.5.dp)
                         )
                     }
@@ -903,7 +872,7 @@ private fun ModernAddEditTemplateDialog(
                                 .shadow(4.dp, CircleShape, spotColor = Color(0xFF0284C7).copy(alpha = 0.35f))
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(Color(0xFF38BDF8), Color(0xFF0284C7))
+                                        listOf(Color(0xFF478AA6), Color(0xFF1F4C66))
                                     ),
                                     CircleShape
                                 ),
@@ -972,18 +941,14 @@ private fun ModernAddEditTemplateDialog(
                         val isChosen = dayKey.equals(d.code, ignoreCase = true)
                         val isKond = d == ActivityDayKey.KONDISIONAL
 
-                        val bgBrush = when {
-                            isChosen && isKond -> Brush.horizontalGradient(listOf(Color(0xFFF59E0B), Color(0xFFD97706)))
-                            isChosen -> Brush.horizontalGradient(listOf(Color(0xFF00C6FF), Color(0xFF0072FF)))
-                            isDarkTheme -> Brush.horizontalGradient(listOf(Color(0xFF334155), Color(0xFF334155)))
-                            else -> Brush.horizontalGradient(listOf(Color(0xFFF1F5F9), Color(0xFFF1F5F9)))
+                        val latar = when {
+                            isChosen && isKond -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFD98A0B), Color(0xFFB96C05))), PIL).clip(PIL)
+                            isChosen -> Modifier.tombolTimbul(PIL, isDarkTheme)
+                            else -> Modifier.tombolDatar(PIL, isDarkTheme)
                         }
 
                         Box(
-                            modifier = Modifier
-                                .shadow(if (isChosen) 3.dp else 0.dp, RoundedCornerShape(50), spotColor = Color(0xFF0284C7).copy(alpha = 0.3f))
-                                .background(bgBrush, RoundedCornerShape(50))
-                                .clip(RoundedCornerShape(50))
+                            modifier = latar
                                 .clickable { dayKey = d.code }
                                 .padding(horizontal = 12.dp, vertical = 6.5.dp),
                             contentAlignment = Alignment.Center
@@ -1097,7 +1062,7 @@ private fun ModernAddEditTemplateDialog(
                     }
 
                     // Tombol Simpan
-                    Button(
+                    TombolTimbul(
                         onClick = {
                             if (isValid) {
                                 val result = template?.copy(
@@ -1112,60 +1077,21 @@ private fun ModernAddEditTemplateDialog(
                                 onSave(result)
                             }
                         },
-                        enabled = isValid,
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent
-                        ),
-                        contentPadding = PaddingValues(),
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .height(46.dp)
-                            .shadow(
-                                if (isValid) 6.dp else 0.dp,
-                                RoundedCornerShape(50),
-                                spotColor = Color(0xFF0072FF).copy(alpha = 0.4f)
-                            )
+                        gelap = isDarkTheme, aktif = isValid,
+                        modifier = Modifier.weight(1.3f).height(46.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    if (isValid) {
-                                        Brush.horizontalGradient(
-                                            listOf(Color(0xFF00C6FF), Color(0xFF0072FF))
-                                        )
-                                    } else {
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
-                                                if (isDarkTheme) Color(0xFF1E293B) else Color(0xFF94A3B8)
-                                            )
-                                        )
-                                    },
-                                    RoundedCornerShape(50)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
                                 Icon(
                                     imageVector = Icons.Default.Save,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = androidx.compose.material3.LocalContentColor.current,
                                     modifier = Modifier.size(16.dp)
                                 )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Simpan",
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                            }
-                        }
                     }
                 }
             }
@@ -1388,7 +1314,7 @@ private fun ModernCopyDayDialog(
                                 .shadow(4.dp, CircleShape, spotColor = Color(0xFF0284C7).copy(alpha = 0.35f))
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(Color(0xFF38BDF8), Color(0xFF0284C7))
+                                        listOf(Color(0xFF478AA6), Color(0xFF1F4C66))
                                     ),
                                     CircleShape
                                 ),

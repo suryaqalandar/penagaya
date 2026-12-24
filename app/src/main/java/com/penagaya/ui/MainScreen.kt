@@ -1472,28 +1472,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
-                                .then(
-                                    if (hasAtasanSignature) {
-                                        Modifier.shadow(
-                                            elevation = 6.dp,
-                                            shape = RoundedCornerShape(50),
-                                            spotColor = Color(0xFF06B6D4).copy(alpha = 0.45f)
-                                        )
-                                    } else Modifier
-                                )
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (hasAtasanSignature) {
-                                        if (isDarkTheme) Color(0xFF0F172A) else Color.White
-                                    } else {
-                                        if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.35f) else Color(0xFFE2E8F0).copy(alpha = 0.5f)
-                                    }
-                                )
-                                .border(
-                                    width = if (hasAtasanSignature) 2.dp else 1.2.dp,
-                                    color = if (hasAtasanSignature) Color(0xFF2DD4BF) else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
-                                    shape = RoundedCornerShape(50)
-                                )
+                                .tombolDatar(PIL, isDarkTheme, ditandai = hasAtasanSignature)
                                 .clickable { signatureTarget = "atasan" },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1501,7 +1480,7 @@ fun MainScreen(
                                 text = "T.T. Atasan",
                                 fontSize = 13.sp,
                                 fontWeight = if (hasAtasanSignature) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
+                                color = WarnaTombol.teks(isDarkTheme)
                             )
                         }
 
@@ -1510,28 +1489,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
-                                .then(
-                                    if (hasPegawaiSignature) {
-                                        Modifier.shadow(
-                                            elevation = 6.dp,
-                                            shape = RoundedCornerShape(50),
-                                            spotColor = Color(0xFF06B6D4).copy(alpha = 0.45f)
-                                        )
-                                    } else Modifier
-                                )
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (hasPegawaiSignature) {
-                                        if (isDarkTheme) Color(0xFF0F172A) else Color.White
-                                    } else {
-                                        if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.35f) else Color(0xFFE2E8F0).copy(alpha = 0.5f)
-                                    }
-                                )
-                                .border(
-                                    width = if (hasPegawaiSignature) 2.dp else 1.2.dp,
-                                    color = if (hasPegawaiSignature) Color(0xFF2DD4BF) else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
-                                    shape = RoundedCornerShape(50)
-                                )
+                                .tombolDatar(PIL, isDarkTheme, ditandai = hasPegawaiSignature)
                                 .clickable { signatureTarget = "pegawai" },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1539,7 +1497,7 @@ fun MainScreen(
                                 text = "T.T. Pegawai",
                                 fontSize = 13.sp,
                                 fontWeight = if (hasPegawaiSignature) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
+                                color = WarnaTombol.teks(isDarkTheme)
                             )
                         }
                     }
@@ -1569,39 +1527,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .then(
-                                        if (includeAtasanSignature) {
-                                            Modifier.shadow(
-                                                elevation = 10.dp,
-                                                shape = CircleShape,
-                                                spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.6f) else Color(0xFF2563EB).copy(alpha = 0.5f)
-                                            )
-                                        } else Modifier
-                                    )
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (includeAtasanSignature) {
-                                            Brush.radialGradient(
-                                                if (isDarkTheme) {
-                                                    listOf(Color(0xFF818CF8), Color(0xFF4F46E5))
-                                                } else {
-                                                    listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
-                                                }
-                                            )
-                                        } else {
-                                            Brush.radialGradient(
-                                                listOf(
-                                                    if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                                                    if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFCBD5E1)
-                                                )
-                                            )
-                                        }
-                                    )
-                                    .border(
-                                        width = if (includeAtasanSignature) 1.5.dp else 1.2.dp,
-                                        color = if (includeAtasanSignature) (if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF60A5FA)) else (if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8)),
-                                        shape = CircleShape
-                                    ),
+                                    .then(if (includeAtasanSignature) Modifier.tombolTimbul(CircleShape, isDarkTheme) else Modifier.tombolDatar(CircleShape, isDarkTheme)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (includeAtasanSignature) {
@@ -1637,39 +1563,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .then(
-                                        if (includePegawaiSignature) {
-                                            Modifier.shadow(
-                                                elevation = 10.dp,
-                                                shape = CircleShape,
-                                                spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.6f) else Color(0xFF2563EB).copy(alpha = 0.5f)
-                                            )
-                                        } else Modifier
-                                    )
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (includePegawaiSignature) {
-                                            Brush.radialGradient(
-                                                if (isDarkTheme) {
-                                                    listOf(Color(0xFF818CF8), Color(0xFF4F46E5))
-                                                } else {
-                                                    listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
-                                                }
-                                            )
-                                        } else {
-                                            Brush.radialGradient(
-                                                listOf(
-                                                    if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                                                    if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFCBD5E1)
-                                                )
-                                            )
-                                        }
-                                    )
-                                    .border(
-                                        width = if (includePegawaiSignature) 1.5.dp else 1.2.dp,
-                                        color = if (includePegawaiSignature) (if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF60A5FA)) else (if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8)),
-                                        shape = CircleShape
-                                    ),
+                                    .then(if (includePegawaiSignature) Modifier.tombolTimbul(CircleShape, isDarkTheme) else Modifier.tombolDatar(CircleShape, isDarkTheme)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (includePegawaiSignature) {
@@ -1693,22 +1587,12 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    // Button 1: Ekspor ke PDF (Vibrant Blue Pill with Glowing Shadow)
+                    // Ekspor ke PDF
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
-                            .shadow(
-                                elevation = 16.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color(0xFF1D4ED8).copy(alpha = 0.65f)
-                            )
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xFF0284C7), Color(0xFF2563EB))
-                                )
-                            )
+                            .tombolTimbul(PIL, isDarkTheme)
                             .clickable {
                                 showExportDialog = false
                                 exportType = "PDF"
@@ -1729,6 +1613,7 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 "Ekspor ke PDF",
+                                style = teksTimbul(),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -1738,22 +1623,12 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Button 2: Ekspor ke Word (Vibrant Blue Pill with Glowing Shadow & Word badge)
+                    // Ekspor ke Word
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
-                            .shadow(
-                                elevation = 16.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color(0xFF2563EB).copy(alpha = 0.65f)
-                            )
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xFF0284C7), Color(0xFF1E40AF))
-                                )
-                            )
+                            .tombolTimbul(PIL, isDarkTheme)
                             .clickable {
                                 showExportDialog = false
                                 exportType = "WORD"
@@ -1774,7 +1649,7 @@ fun MainScreen(
                             ) {
                                 Text(
                                     text = "W",
-                                    color = Color(0xFF1D4ED8),
+                                    color = WarnaTombol.DALAM,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Black
                                 )
@@ -1782,6 +1657,7 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 "Ekspor ke Word",
+                                style = teksTimbul(),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -1791,20 +1667,20 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Batal text button at bottom right (coral red)
+                    // Batal
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
                         Text(
                             text = "Batal",
-                            color = Color(0xFFEF4444),
+                            color = WarnaTombol.hapus(isDarkTheme),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .tombolDatar(PIL, isDarkTheme)
                                 .clickable { showExportDialog = false }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 28.dp, vertical = 11.dp)
                         )
                     }
                 }
@@ -2194,21 +2070,7 @@ fun MainScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(
-                                    elevation = 2.dp,
-                                    shape = RoundedCornerShape(16.dp),
-                                    spotColor = if (isDarkTheme) Color.Black else Color(0x12000000)
-                                )
-                                .background(
-                                    color = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0),
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .clip(RoundedCornerShape(16.dp))
+                                .tombolDatar(RoundedCornerShape(16.dp), isDarkTheme)
                                 .clickable { expandedYear = !expandedYear }
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
@@ -2317,51 +2179,16 @@ fun MainScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(44.dp)
-                                                .then(
-                                                    if (isSelected) {
-                                                        Modifier
-                                                            .shadow(
-                                                                elevation = 8.dp,
-                                                                shape = RoundedCornerShape(14.dp),
-                                                                spotColor = Color(0x660D9488)
-                                                            )
-                                                            .background(
-                                                                brush = Brush.horizontalGradient(
-                                                                    listOf(
-                                                                        Color(0xFF0D9488),
-                                                                        Color(0xFF0E7490),
-                                                                        Color(0xFF059669)
-                                                                    )
-                                                                ),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                            .border(
-                                                                width = 1.dp,
-                                                                color = Color.White.copy(alpha = 0.45f),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                    } else {
-                                                        Modifier
-                                                            .background(
-                                                                color = if (isDarkTheme) Color(0xFF283548) else Color(0xFFF1F5F9),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                            .border(
-                                                                width = 1.dp,
-                                                                color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                    }
-                                                )
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .then(if (isSelected) Modifier.tombolTimbul(RoundedCornerShape(14.dp), isDarkTheme) else Modifier.tombolDatar(RoundedCornerShape(14.dp), isDarkTheme))
                                                 .clickable { tempMonth = monthIdx },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = monthShort,
+                                                style = teksTimbul(isSelected),
                                                 fontSize = 14.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) Color.White else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)),
+                                                color = if (isSelected) Color.White else WarnaTombol.teks(isDarkTheme),
                                                 textAlign = TextAlign.Center
                                             )
                                         }
@@ -2383,16 +2210,7 @@ fun MainScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(46.dp)
-                                    .background(
-                                        color = if (isDarkTheme) Color(0xFF283548) else Color(0xFFF1F5F9),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFFCBD5E1),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .clip(RoundedCornerShape(50))
+                                    .tombolDatar(PIL, isDarkTheme)
                                     .clickable { showMonthPicker = false },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -2400,41 +2218,16 @@ fun MainScreen(
                                     text = "Batal",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                    color = WarnaTombol.teks(isDarkTheme)
                                 )
                             }
 
-                            // Terapkan (Primary Capsule with Rich Teal Gradient and Glowing Shadow)
+                            // Terapkan
                             Box(
                                 modifier = Modifier
                                     .weight(1.3f)
                                     .height(46.dp)
-                                    .shadow(
-                                        elevation = 8.dp,
-                                        shape = RoundedCornerShape(50),
-                                        spotColor = Color(0x660E7490)
-                                    )
-                                    .background(
-                                        brush = Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xFF0D9488),
-                                                Color(0xFF0E7490),
-                                                Color(0xFF1E3A8A)
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.45f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .clip(RoundedCornerShape(50))
+                                    .tombolTimbul(PIL, isDarkTheme)
                                     .clickable {
                                         viewModel.selectMonthYear(tempMonth, tempYear)
                                         showMonthPicker = false
@@ -2443,6 +2236,7 @@ fun MainScreen(
                             ) {
                                 Text(
                                     text = "Terapkan",
+                                    style = teksTimbul(),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -2660,7 +2454,7 @@ fun MainScreen(
                                 .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            Button(
+                            TombolTimbul(
                                 onClick = {
                                     // Hapus semua yang ditandai
                                     activities.filter { selectedActivities.contains(it.id) }
@@ -2668,15 +2462,8 @@ fun MainScreen(
                                     selectedActivities = setOf()
                                     backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
                                 },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
-                                ),
-                                elevation = ButtonDefaults.buttonElevation(
-                                    defaultElevation = 0.dp,
-                                    pressedElevation = 0.dp,
-                                    hoveredElevation = 0.dp
-                                )
+                                gelap = isDarkTheme, hapus = true,
+                                modifier = Modifier.height(46.dp), isi = PaddingValues(horizontal = 22.dp)
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -3191,22 +2978,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .size(circleBtnSize)
                                 .bouncePress()
-                                .shadow(
-                                    elevation = if (isDarkTheme) 0.dp else 3.dp,
-                                    shape = CircleShape,
-                                    ambientColor = Color.Black.copy(alpha = 0.04f),
-                                    spotColor = Color.Black.copy(alpha = 0.08f)
-                                )
-                                .background(
-                                    if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                                    CircleShape
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFE2E8F0),
-                                    shape = CircleShape
-                                )
-                                .clip(CircleShape)
+                                .tombolDatar(CircleShape, isDarkTheme)
                                 .clickable { showAktivitas = false },
                             contentAlignment = Alignment.Center
                         ) {
@@ -3214,7 +2986,7 @@ fun MainScreen(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Kembali ke beranda",
                                 modifier = Modifier.size(circleIconSize),
-                                tint = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
+                                tint = WarnaTombol.teks(isDarkTheme)
                             )
                         }
 
@@ -3225,22 +2997,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .size(circleBtnSize)
                                 .bouncePress()
-                                .shadow(
-                                    elevation = if (isDarkTheme) 0.dp else 3.dp,
-                                    shape = CircleShape,
-                                    ambientColor = Color.Black.copy(alpha = 0.04f),
-                                    spotColor = Color.Black.copy(alpha = 0.08f)
-                                )
-                                .background(
-                                    if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                                    CircleShape
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFE2E8F0),
-                                    shape = CircleShape
-                                )
-                                .clip(CircleShape)
+                                .tombolDatar(CircleShape, isDarkTheme)
                                 .clickable { showSheet = true },
                             contentAlignment = Alignment.Center
                         ) {
@@ -3248,7 +3005,7 @@ fun MainScreen(
                                 imageVector = Icons.Rounded.GridView,
                                 contentDescription = "Layanan Lainnya",
                                 modifier = Modifier.size(circleIconSize),
-                                tint = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
+                                tint = WarnaTombol.teks(isDarkTheme)
                             )
                         }
 
@@ -3288,31 +3045,7 @@ fun MainScreen(
                                     scaleX = addBtnScale.value
                                     scaleY = addBtnScale.value
                                 }
-                                .shadow(
-                                    elevation = if (isAddActivityPressed) 1.dp else 4.dp,
-                                    shape = RoundedCornerShape(50),
-                                    spotColor = Color(0x350E7490)
-                                )
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    brush = Brush.horizontalGradient(
-                                        listOf(
-                                            Color(0xFF0E7490),
-                                            Color(0xFF155E75),
-                                            Color(0xFF1E3A8A)
-                                        )
-                                    )
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    brush = Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.35f),
-                                            Color.Transparent
-                                        )
-                                    ),
-                                    shape = RoundedCornerShape(50)
-                                )
+                                .tombolTimbul(PIL, isDarkTheme)
                                 .clickable(
                                     interactionSource = addActivityInteractionSource,
                                     indication = LocalIndication.current
@@ -3408,11 +3141,6 @@ fun MainScreen(
                                     .weight(1f)
                                     .heightIn(min = responsiveButtonSize.height + (if (screenSize == ScreenSize.SMALL) 2.dp else 6.dp))
                                     .padding(top = 4.dp, bottom = 4.dp)
-                                    .shadow(
-                                        elevation = 3.dp,
-                                        shape = CircleShape,
-                                        spotColor = if (isDarkTheme) Color.Black.copy(alpha = 0.4f) else Color(0x12000000)
-                                    )
                                     .onFocusChanged { focusState -> isSearchFocused = focusState.isFocused },
                                 shape = CircleShape,
                                 singleLine = true,
@@ -3426,48 +3154,34 @@ fun MainScreen(
                                     Icon(
                                         imageVector = Icons.Default.Search,
                                         contentDescription = "Cari",
-                                        tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF2B6787),
+                                        tint = WarnaTombol.teks(isDarkTheme),
                                         modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 18.dp else 20.dp)
                                     )
                                 },
                                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                    unfocusedBorderColor = if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0),
-                                    focusedBorderColor = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0E7490),
-                                    focusedContainerColor = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.95f),
-                                    unfocusedContainerColor = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.75f) else Color.White.copy(alpha = 0.88f)
+                                    unfocusedBorderColor = WarnaTombol.garis(isDarkTheme),
+                                    focusedBorderColor = WarnaTombol.aksen(isDarkTheme),
+                                    focusedContainerColor = WarnaTombol.datar(isDarkTheme),
+                                    unfocusedContainerColor = WarnaTombol.datar(isDarkTheme)
                                 )
                             )
 
                             Spacer(Modifier.width(if (screenSize == ScreenSize.SMALL) 6.dp else 10.dp))
 
-                            // Elevated Tactile Square Calendar Button with rounded corners
+                            // Saring menurut tanggal
                             val calBtnSize = if (screenSize == ScreenSize.SMALL) responsiveButtonSize.height else responsiveButtonSize.height + 4.dp
                             Box(
                                 modifier = Modifier
                                     .size(calBtnSize)
                                     .bouncePress()
-                                    .shadow(
-                                        elevation = 4.dp,
-                                        shape = RoundedCornerShape(14.dp),
-                                        spotColor = if (isDarkTheme) Color.Black.copy(alpha = 0.45f) else Color(0x18000000)
-                                    )
-                                    .background(
-                                        color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .tombolDatar(RoundedCornerShape(14.dp), isDarkTheme)
                                     .clickable { showFilterDatePicker = true },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DateRange,
                                     contentDescription = stringResource(R.string.filter_by_date),
-                                    tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF2B6787),
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 19.dp else 21.dp)
                                 )
                             }
@@ -3488,18 +3202,9 @@ fun MainScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 color = headerTextColor
                             )
-                                Button(
-                                    onClick = { viewModel.onFilterDateChanged(null) },
-                                    modifier = Modifier.bouncePress(),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787),
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ),
-                                    elevation = ButtonDefaults.buttonElevation(
-                                        defaultElevation = 0.dp,
-                                        pressedElevation = 0.dp,
-                                        hoveredElevation = 0.dp
-                                    )
+                                TombolDatar(
+                                    onClick = { viewModel.onFilterDateChanged(null) }, gelap = isDarkTheme,
+                                    modifier = Modifier.bouncePress().height(40.dp)
                                 ) {
                                         Icon(
                                             Icons.Default.Clear, 
@@ -3529,171 +3234,47 @@ fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selectedMonth != null && selectedYear != null) {
-                            Button(
-                                onClick = { viewModel.clearMonthYear() },
-                                modifier = Modifier
-                                    .bouncePress()
-                                    .height(responsiveButtonSize.height)
-                                    .weight(1f)
-                                    .padding(horizontal = 8.dp),
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(0.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.Transparent,
-                                    contentColor = Color.White
-                                ),
-                                elevation = ButtonDefaults.buttonElevation(
-                                    defaultElevation = 0.dp,
-                                    pressedElevation = 0.dp,
-                                    hoveredElevation = 0.dp
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(
-                                                    Color(0xFF246A8E),
-                                                    Color(0xFF2B789E),
-                                                    Color(0xFF1E5B7C)
-                                                )
-                                            ),
-                                            shape = RoundedCornerShape(50)
-                                        )
-                                        .border(
-                                            width = 1.dp,
-                                            brush = Brush.verticalGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.35f),
-                                                    Color.Transparent
-                                                )
-                                            ),
-                                            shape = RoundedCornerShape(50)
-                                        )
-                                        .padding(horizontal = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "Bulan ini",
-                                        fontSize = responsiveTextSize.small,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                        Button(
-                            onClick = { showMonthPicker = true },
-                            modifier = Modifier
-                                .bouncePress()
-                                .height(responsiveButtonSize.height)
-                                .weight(1f)
-                                .padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp),
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(0.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = Color.White
-                            ),
-                            elevation = ButtonDefaults.buttonElevation(
-                                defaultElevation = 0.dp,
-                                pressedElevation = 0.dp,
-                                hoveredElevation = 0.dp
-                            )
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        brush = Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xFF246A8E),
-                                                Color(0xFF2B789E),
-                                                Color(0xFF1E5B7C)
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.35f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center
+                            TombolDatar(
+                                onClick = { viewModel.clearMonthYear() }, gelap = isDarkTheme,
+                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).bouncePress().height(responsiveButtonSize.height),
+                                isi = PaddingValues(horizontal = 8.dp)
                             ) {
                                 Text(
-                                    "Pilih Bulan", 
+                                    "Bulan ini",
                                     fontSize = responsiveTextSize.small,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = Color.White
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        Button(
-                            onClick = { showExportDialog = true },
-                            modifier = Modifier
-                                .bouncePress()
-                                .height(responsiveButtonSize.height)
-                                .weight(1f)
-                                .padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp),
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(0.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = Color.White
-                            ),
-                            elevation = ButtonDefaults.buttonElevation(
-                                defaultElevation = 0.dp,
-                                pressedElevation = 0.dp,
-                                hoveredElevation = 0.dp
-                            )
+                        TombolTimbul(
+                            onClick = { showMonthPicker = true }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp).bouncePress().height(responsiveButtonSize.height),
+                            isi = PaddingValues(horizontal = 8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        brush = Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xFF246A8E),
-                                                Color(0xFF2B789E),
-                                                Color(0xFF1E5B7C)
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.35f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "Ekspor", 
-                                    fontSize = responsiveTextSize.small,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = Color.White
-                                )
-                            }
+                            Text(
+                                "Pilih Bulan",
+                                style = teksTimbul(),
+                                fontSize = responsiveTextSize.small,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TombolTimbul(
+                            onClick = { showExportDialog = true }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp).bouncePress().height(responsiveButtonSize.height),
+                            isi = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(
+                                "Ekspor",
+                                style = teksTimbul(),
+                                fontSize = responsiveTextSize.small,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -4029,21 +3610,13 @@ fun MainScreen(
                                             .padding(horizontal = 16.dp, vertical = 8.dp),
                                         horizontalArrangement = Arrangement.SpaceEvenly
                                     ) {
-                                        Button(
+                                        TombolTimbul(
                                             onClick = {
                                                 selectedActivities = selectedActivities + activity.id
                                                 selectedActivityForOptions = null
                                             },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787),
-                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                            ),
-                                            elevation = ButtonDefaults.buttonElevation(
-                                                defaultElevation = 0.dp,
-                                                pressedElevation = 0.dp,
-                                                hoveredElevation = 0.dp
-                                            ),
-                                            modifier = Modifier.weight(1f).padding(end = 4.dp).bouncePress()
+                                            gelap = isDarkTheme, hapus = false,
+                                            modifier = Modifier.weight(1f).padding(end = 4.dp).bouncePress().height(42.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Check,
@@ -4056,22 +3629,14 @@ fun MainScreen(
                                                 fontSize = responsiveTextSize.small
                                             )
                                         }
-                                        Button(
+                                        TombolTimbul(
                                             onClick = {
                                                 viewModel.deleteActivity(activity)
                                                 selectedActivityForOptions = null
                                                 backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
                                             },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.error,
-                                                contentColor = MaterialTheme.colorScheme.onError
-                                            ),
-                                            elevation = ButtonDefaults.buttonElevation(
-                                                defaultElevation = 0.dp,
-                                                pressedElevation = 0.dp,
-                                                hoveredElevation = 0.dp
-                                            ),
-                                            modifier = Modifier.weight(1f).padding(start = 4.dp).bouncePress()
+                                            gelap = isDarkTheme, hapus = true,
+                                            modifier = Modifier.weight(1f).padding(start = 4.dp).bouncePress().height(42.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Delete,
@@ -7283,8 +6848,8 @@ fun AddEditActivityDialog(
                     Surface(
                         onClick = { handleBackNavigation() },
                         shape = CircleShape,
-                        color = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                        shadowElevation = 3.dp,
+                        color = WarnaTombol.datar(isDarkTheme),
+                        border = BorderStroke(1.dp, WarnaTombol.garis(isDarkTheme)),
                         modifier = Modifier
                             .size(42.dp)
                             .align(Alignment.CenterStart)
@@ -7297,7 +6862,7 @@ fun AddEditActivityDialog(
                             Icon(
                                 Icons.Default.ArrowBack,
                                 contentDescription = "Kembali",
-                                tint = textColor,
+                                tint = WarnaTombol.teks(isDarkTheme),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -7405,24 +6970,9 @@ fun AddEditActivityDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Date Selector Pill Button
-                    Button(
-                        onClick = { showDatePicker = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .bouncePress()
-                            .shadow(
-                                elevation = 3.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color.Black.copy(alpha = 0.12f),
-                                ambientColor = Color.Black.copy(alpha = 0.06f)
-                            ),
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFF334E68),
-                            contentColor = Color.White
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp)
+                    TombolDatar(
+                        onClick = { showDatePicker = true }, gelap = isDarkTheme,
+                        modifier = Modifier.weight(1f).bouncePress().height(52.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -7431,7 +6981,7 @@ fun AddEditActivityDialog(
                             Icon(
                                 imageVector = Icons.Default.DateRange,
                                 contentDescription = "Pilih Tanggal",
-                                tint = Color.White.copy(alpha = 0.95f),
+                                tint = WarnaTombol.teks(isDarkTheme),
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -7439,68 +6989,28 @@ fun AddEditActivityDialog(
                                 text = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(selectedDate)),
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,
-                                color = Color.White
+                                color = WarnaTombol.teks(isDarkTheme)
                             )
                         }
                     }
 
-                    // Save Button with vibrant blue gradient and soft glowing shadow
-                    Button(
+                    // Simpan
+                    TombolTimbul(
                         onClick = {
                             if (isFormValid) {
                                 onSave(activityName, workDescription, selectedDate)
                                 onDismiss()
                             }
                         },
-                        enabled = isFormValid,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .bouncePress(enabled = isFormValid)
-                            .shadow(
-                                elevation = if (isFormValid) 10.dp else 0.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color(0xFF0072FF).copy(alpha = 0.45f),
-                                ambientColor = Color(0xFF00C6FF).copy(alpha = 0.25f)
-                            ),
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent
-                        ),
-                        contentPadding = PaddingValues()
+                        gelap = isDarkTheme, aktif = isFormValid,
+                        modifier = Modifier.weight(1f).bouncePress(enabled = isFormValid).height(52.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    if (isFormValid) {
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                Color(0xFF00C6FF),
-                                                Color(0xFF0072FF)
-                                            )
-                                        )
-                                    } else {
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
-                                                if (isDarkTheme) Color(0xFF1E293B) else Color(0xFF94A3B8)
-                                            )
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(50)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.save),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = if (isFormValid) Color.White else Color.White.copy(alpha = 0.7f),
-                                letterSpacing = 0.5.sp
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.save),
+                            style = teksTimbul(isFormValid),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
                     }
                 }
 

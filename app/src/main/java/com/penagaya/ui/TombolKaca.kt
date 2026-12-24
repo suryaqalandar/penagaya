@@ -1,0 +1,116 @@
+package com.penagaya.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+
+/**
+ * Gaya tombol Penagaya, tiga tingkat:
+ * - [tombolTimbul]: biru laut dengan bingkai cahaya tipis, hanya untuk tombol utama dan pilihan yang aktif (merah untuk hapus);
+ * - [tombolDatar]: polos bergaris tipis tanpa bayangan, untuk tombol pendukung;
+ * - ikon kecil di daftar (⋮, panah) dan keterangan tetap polos, tidak memakai keduanya.
+ * Ubah warna tombol cukup di sini.
+ */
+object WarnaTombol {
+    /** Tulisan dan ikon tombol datar. */
+    fun teks(gelap: Boolean) = if (gelap) Color(0xFFCFE6F2) else Color(0xFF235E7C)
+    /** Garis penanda pilihan (hari ini, tanda tangan yang sudah ada). */
+    fun aksen(gelap: Boolean) = if (gelap) Color(0xFF6FB1D0) else Color(0xFF2D7391)
+    fun hapus(gelap: Boolean) = if (gelap) Color(0xFFFF8087) else Color(0xFFC93A42)
+    fun garis(gelap: Boolean) = if (gelap) Color.White.copy(alpha = 0.14f) else Color(0xFFD3DEE6)
+    fun datar(gelap: Boolean) = if (gelap) Color(0xFF243140) else Color.White
+    /** Tulisan pada bidang putih di dalam tombol timbul (lencana Word). */
+    val DALAM = Color(0xFF22566F)
+}
+
+val PIL = RoundedCornerShape(50)
+
+/** Tulisan putih yang tampak timbul di atas [tombolTimbul]. */
+@Composable
+fun teksTimbul(timbul: Boolean = true): TextStyle =
+    if (timbul) LocalTextStyle.current.copy(shadow = Shadow(Color(0x8C061E2C), Offset(0f, -1.5f), 0.5f)) else LocalTextStyle.current
+
+private class Kaca(val isi: List<Color>, val tepi: List<Color>, val luar: Color, val bayang: Color)
+
+private val BIRU_TERANG = Kaca(
+    listOf(Color(0xFF1F4C66), Color(0xFF286480), Color(0xFF357A99)),
+    listOf(Color(0xFF8DBBD0), Color(0xFF3D7690), Color(0xFF478AA6), Color(0xFFA9DDF0)), Color(0xFF12384C), Color(0xFF10344A)
+)
+private val BIRU_GELAP = Kaca(
+    listOf(Color(0xFF1B3C50), Color(0xFF234E67), Color(0xFF2D617E)),
+    listOf(Color(0xFF5B8BA5), Color(0xFF2A566F), Color(0xFF33667F), Color(0xFF8CC3DE)), Color(0xFF081820), Color.Black
+)
+private val MERAH_TERANG = Kaca(
+    listOf(Color(0xFF9E2A35), Color(0xFFB93A44), Color(0xFFC9484F)),
+    listOf(Color(0xFFEBA3A8), Color(0xFFBC5058), Color(0xFFC65A62), Color(0xFFFFC4C6)), Color(0xFF6B1620), Color(0xFF6E1822)
+)
+private val MERAH_GELAP = Kaca(
+    listOf(Color(0xFF6E1F28), Color(0xFF8A2D37), Color(0xFFA03B45)),
+    listOf(Color(0xFFC2747B), Color(0xFF7F333B), Color(0xFF8D3C45), Color(0xFFEFA3A8)), Color(0xFF2A0A0E), Color.Black
+)
+
+/** Latar tombol utama. Tombol yang belum bisa dipakai ([aktif] = false) tampil abu datar. */
+fun Modifier.tombolTimbul(shape: Shape, gelap: Boolean, aktif: Boolean = true, hapus: Boolean = false): Modifier {
+    if (!aktif) return background(if (gelap) Color(0xFF2B3746) else Color(0xFFB9C6D0), shape).clip(shape)
+    val k = if (hapus) (if (gelap) MERAH_GELAP else MERAH_TERANG) else (if (gelap) BIRU_GELAP else BIRU_TERANG)
+    return shadow(6.dp, shape, ambientColor = k.bayang.copy(alpha = 0.35f), spotColor = k.bayang.copy(alpha = 0.75f))
+        .background(Brush.verticalGradient(k.isi), shape)
+        .border(0.6.dp, k.luar, shape)
+        .padding(0.6.dp)
+        .border(1.4.dp, Brush.verticalGradient(0f to k.tepi[0], 0.35f to k.tepi[1], 0.62f to k.tepi[2], 1f to k.tepi[3]), shape)
+        .border(1.9.dp, k.luar.copy(alpha = 0.18f), shape)
+        .clip(shape)
+}
+
+/** Latar tombol pendukung. [ditandai] memberi garis biru laut yang lebih tegas (mis. tanda tangan sudah tersimpan). */
+fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false): Modifier =
+    background(WarnaTombol.datar(gelap), shape)
+        .border(if (ditandai) 1.6.dp else 1.dp, if (ditandai) WarnaTombol.aksen(gelap) else WarnaTombol.garis(gelap), shape)
+        .clip(shape)
+
+/** Tombol utama siap pakai. */
+@Composable
+fun TombolTimbul(
+    onClick: () -> Unit, gelap: Boolean, modifier: Modifier = Modifier, aktif: Boolean = true, hapus: Boolean = false,
+    shape: Shape = PIL, isi: PaddingValues = PaddingValues(horizontal = 16.dp), content: @Composable RowScope.() -> Unit
+) = Tombol(onClick, modifier.tombolTimbul(shape, gelap, aktif, hapus), aktif, isi,
+    if (aktif) Color(0xFFF4FAFF) else if (gelap) Color(0xFF8FA0AF) else Color(0xFFF4F8FA), content)
+
+/** Tombol pendukung siap pakai; [hapus] hanya memerahkan tulisannya. */
+@Composable
+fun TombolDatar(
+    onClick: () -> Unit, gelap: Boolean, modifier: Modifier = Modifier, hapus: Boolean = false,
+    shape: Shape = PIL, isi: PaddingValues = PaddingValues(horizontal = 16.dp), content: @Composable RowScope.() -> Unit
+) = Tombol(onClick, modifier.tombolDatar(shape, gelap), true, isi, if (hapus) WarnaTombol.hapus(gelap) else WarnaTombol.teks(gelap), content)
+
+@Composable
+private fun Tombol(onClick: () -> Unit, modifier: Modifier, aktif: Boolean, isi: PaddingValues, warna: Color, content: @Composable RowScope.() -> Unit) {
+    CompositionLocalProvider(LocalContentColor provides warna) {
+        Row(
+            modifier = modifier.clickable(enabled = aktif, role = Role.Button, onClick = onClick).padding(isi),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, content = content
+        )
+    }
+}

@@ -226,168 +226,62 @@ fun SignatureDialog(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 if (isDrawingMode) {
-                    // Drawing Mode Tool Bar: Bersihkan & Impor
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = {
-                                path = Path()
-                                isEmpty = true
-                            },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                            ),
-                            shape = RoundedCornerShape(50)
-                        ) {
+                    // Bersihkan & Impor
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val tombol = Modifier.weight(1f).height(42.dp)
+                        val isi = PaddingValues(horizontal = 8.dp)
+                        TombolDatar(onClick = { path = Path(); isEmpty = true }, gelap = isDarkTheme, modifier = tombol, isi = isi) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Bersihkan", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Bersihkan", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
-
-                        TextButton(
-                            onClick = { imagePickerLauncher.launch("image/*") },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = Color(0xFF0284C7)
-                            ),
-                            shape = RoundedCornerShape(50)
-                        ) {
+                        TombolDatar(onClick = { imagePickerLauncher.launch("image/*") }, gelap = isDarkTheme, modifier = tombol, isi = isi) {
                             Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Impor Foto", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Impor Foto", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Bottom Row: Batal (ghost) & Simpan (tactile glowing emerald primary button)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = { 
-                                if (file.exists()) isDrawingMode = false else onDismiss()
-                            },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                            ),
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text("Batal", fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        val canSave = !isEmpty && boxSize.width > 0
-                        Box(
-                            modifier = Modifier
-                                .shadow(
-                                    elevation = if (canSave) 14.dp else 0.dp,
-                                    shape = RoundedCornerShape(50),
-                                    spotColor = Color(0xFF059669).copy(alpha = 0.7f)
-                                )
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (canSave) {
-                                        Brush.horizontalGradient(
-                                            listOf(Color(0xFF059669), Color(0xFF047857))
-                                        )
-                                    } else {
-                                        Brush.horizontalGradient(
-                                            listOf(Color(0xFF94A3B8), Color(0xFF64748B))
-                                        )
+                    val canSave = !isEmpty && boxSize.width > 0
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TombolDatar(
+                            onClick = { if (file.exists()) isDrawingMode = false else onDismiss() },
+                            gelap = isDarkTheme, modifier = Modifier.weight(1f).height(46.dp)
+                        ) { Text("Batal", fontWeight = FontWeight.Medium, fontSize = 14.sp) }
+                        TombolTimbul(
+                            onClick = {
+                                scope.launch {
+                                    val newFile = saveSignatureToBitmap(context, path, boxSize.width, boxSize.height, filename)
+                                    if (newFile != null) {
+                                        onSaved(newFile)
                                     }
-                                )
-                                .clickable(enabled = canSave) {
-                                    scope.launch {
-                                        val newFile = saveSignatureToBitmap(context, path, boxSize.width, boxSize.height, filename)
-                                        if (newFile != null) {
-                                            onSaved(newFile)
-                                        }
-                                        onDismiss()
-                                    }
-                                }
-                                .padding(horizontal = 26.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "Simpan",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
-                } else {
-                    // Preview Mode - Exactly matching the reference image:
-                    // Left: "Hapus" (coral red)
-                    // Center: "Tutup" (slate)
-                    // Right: "Ubah" (tactile glowing emerald pill button)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Hapus",
-                            color = Color(0xFFEF4444),
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    if (file.exists()) {
-                                        file.delete()
-                                    }
-                                    onDeleted()
                                     onDismiss()
                                 }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                        )
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Tutup",
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF334155),
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onDismiss() }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .shadow(
-                                        elevation = 16.dp,
-                                        shape = RoundedCornerShape(50),
-                                        spotColor = Color(0xFF059669).copy(alpha = 0.75f)
-                                    )
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(Color(0xFF059669), Color(0xFF047857))
-                                        )
-                                    )
-                                    .clickable { isDrawingMode = true }
-                                    .padding(horizontal = 28.dp, vertical = 12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "Ubah",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp
-                                )
-                            }
+                            },
+                            gelap = isDarkTheme, aktif = canSave, modifier = Modifier.weight(1.3f).height(46.dp)
+                        ) { Text("Simpan", style = teksTimbul(canSave), fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                    }
+                } else {
+                    // Tanda tangan tersimpan: Hapus, Tutup, Ubah
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val isi = PaddingValues(horizontal = 6.dp)
+                        TombolDatar(
+                            onClick = {
+                                if (file.exists()) {
+                                    file.delete()
+                                }
+                                onDeleted()
+                                onDismiss()
+                            },
+                            gelap = isDarkTheme, hapus = true, modifier = Modifier.weight(1f).height(46.dp), isi = isi
+                        ) { Text("Hapus", fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1) }
+                        TombolDatar(onClick = { onDismiss() }, gelap = isDarkTheme, modifier = Modifier.weight(1f).height(46.dp), isi = isi) {
+                            Text("Tutup", fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
+                        }
+                        TombolTimbul(onClick = { isDrawingMode = true }, gelap = isDarkTheme, modifier = Modifier.weight(1.2f).height(46.dp), isi = isi) {
+                            Text("Ubah", style = teksTimbul(), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
                         }
                     }
                 }
