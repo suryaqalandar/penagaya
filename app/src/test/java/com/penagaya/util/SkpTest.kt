@@ -245,7 +245,7 @@ class SkpTest {
 
     private fun hal(form: String?, realisasi: String = "") = SkpHalaman("BUKTI", false, emptyList(), emptyList(), listOf(rhk("1", a1, "12", realisasi, "100%", "3 bulan")), listOf(t("2026-07-01") to t("2026-09-30")), form, "")
     private inner class Uji(otomatis: Boolean) {
-        val m = SkpMesin(SkpTugas.Isi(t("2026-01-01"), t("2026-12-31"), t("2026-07-01"), t("2026-09-30"), listOf(SkpLangkah("1", a1, "Kuantitas", "realisasi", "12 berkas", "bukti"))), hari, otomatis) { _, _ -> }
+        val m = SkpMesin(SkpTugas.Isi(t("2026-01-01"), t("2026-12-31"), t("2026-07-01"), t("2026-09-30"), listOf(SkpLangkah("1", a1, "Kuantitas", "realisasi", "12 berkas", Skp.SUMBER))), hari, otomatis) { _, _ -> }
         var pada = 0L; val js = mutableListOf<String>()
         fun jalan(h: SkpHalaman, lama: Long, jawab: (String) -> String = { "ok" }) { val z = pada + lama; while (pada < z) { pada += 400; val p = m.terima(h, pada); if (p is SkpPerintah.Js) { js += p.js.substringBefore("("); m.jawaban(p, jawab(p.js), pada) } } }
         fun terisi() { jalan(hal(null), 3_000); jalan(hal("realisasi"), 1_200); assertEquals(SkpMesin.Tahap.TERISI, m.tahap) }
