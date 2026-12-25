@@ -183,6 +183,8 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
                 if (salahPeriode(h, p)) return gagal("Periode yang terbuka tidak sesuai. Coba baca ulang.")
                 val r = h.rhk.orEmpty()
                 if (r.isEmpty() && pada - sidikPada < 6_000) return SkpPerintah.Tunggu
+                // Tombol isiannya bisa menyusul sesudah tabelnya: tunggu sebentar sebelum dicatat tidak ada
+                if (r.any { x -> x.aspek.any { !it.tombol } } && pada - sidikPada < 2_500) return SkpPerintah.Tunggu
                 isi[p] = r; simpanBacaan()
             }
             pesan = "Terbaca ${isi.size} dari ${daftar.size} periode"

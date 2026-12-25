@@ -99,6 +99,8 @@ window.__pgSkp = window.__pgSkp || (function () {
     var b = semuaTombol(c).filter(function (b) { return /^(tambah|edit|hapus|info|ubah)$/i.test(nama(b)); });
     return sambung(c, function (p) { return !p.getClientRects().length || b.some(function (x) { return x.contains(p); }); }).isi;
   }
+  /* Ada tombol pengisian yang tampak di sel ini. */
+  function bisaDiisi(c) { return !!c && semuaTombol(c).some(function (b) { return tampak(b) && /^(tambah|edit|ubah)$/i.test(nama(b)); }); }
   function bacaRhk() {
     var t = tabelBukti(); if (!t) return null;
     var k = t.kol, hasil = [], kini = null, bag = '';
@@ -120,7 +122,7 @@ window.__pgSkp = window.__pgSkp || (function () {
       });
       if (!bk.length) Array.prototype.forEach.call(cb.querySelectorAll('li'), function (l) { var s = rapi(isiSel(l)); if (s) bk.push({ nama: s, url: '' }); });
       var r = rapi(isiSel(b[k.realisasi])).replace(/^-$/, ''), p = r.match(/^(.*?)\s*\bberdasarkan\b\s*(.*)$/i);
-      kini.aspek.push({ aspek: k.aspek != null ? teks(b[k.aspek]) : '', target: k.target != null ? teks(b[k.target]) : '', bukti: bk, realisasi: p ? p[1] : r, sumber: p ? p[2] : '', catatan: k.feedback != null && b[k.feedback] ? rapi(isiSel(b[k.feedback])).replace(/^-$/, '') : '', _baris: b });
+      kini.aspek.push({ aspek: k.aspek != null ? teks(b[k.aspek]) : '', target: k.target != null ? teks(b[k.target]) : '', bukti: bk, realisasi: p ? p[1] : r, sumber: p ? p[2] : '', catatan: k.feedback != null && b[k.feedback] ? rapi(isiSel(b[k.feedback])).replace(/^-$/, '') : '', tombol: (bk.length > 0 || bisaDiisi(cb)) && (!!r || bisaDiisi(b[k.realisasi])), _baris: b });
     }
     return { rhk: hasil, kol: k };
   }
@@ -257,7 +259,7 @@ window.__pgSkp = window.__pgSkp || (function () {
         h.periode.push({ a: x.a, z: x.z, batas: m ? iso(m[1], m[2], m[3]) : '', nilai: n });
       });
       if (d) {
-        h.rhk = d.rhk.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aksi: x.aksi, adaAksi: x.adaAksi, target: x.target, rencana: x.rencana, aspek: x.aspek.map(function (a) { return { aspek: a.aspek, target: a.target, bukti: a.bukti, realisasi: a.realisasi, sumber: a.sumber, catatan: a.catatan }; }) }; });
+        h.rhk = d.rhk.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aksi: x.aksi, adaAksi: x.adaAksi, target: x.target, rencana: x.rencana, aspek: x.aspek.map(function (a) { return { aspek: a.aspek, target: a.target, bukti: a.bukti, realisasi: a.realisasi, sumber: a.sumber, catatan: a.catatan, tombol: a.tombol }; }) }; });
         h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; });
       }
       if (ak) { h.aksi = ak.map(function (x) { return { no: x.no, rhk: x.rhk, rencana: x.rencana }; }); h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; }); }

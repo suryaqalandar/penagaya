@@ -9,7 +9,8 @@ import java.time.temporal.ChronoUnit
 /** Isi SKP yang dibaca dari e-Kinerja. Disimpan di perangkat saja; nama dan NIP tidak ikut dibaca. */
 data class SkpBukti(val nama: String, val url: String)
 
-data class SkpAspek(val aspek: String, val target: String, val bukti: List<SkpBukti>, val realisasi: String, val sumber: String, val catatan: String = "") {
+/** [tombol]: yang masih kosong di aspek ini punya tombol isian di e-Kinerja. */
+data class SkpAspek(val aspek: String, val target: String, val bukti: List<SkpBukti>, val realisasi: String, val sumber: String, val catatan: String = "", val tombol: Boolean = true) {
     val kosong get() = bukti.isEmpty() && realisasi.isBlank()
 }
 
@@ -480,14 +481,14 @@ object Skp {
             o.optJSONArray("target")?.let { t -> List(t.length()) { t.optString(it) } }.orEmpty(),
             (o.optJSONArray("aspek") ?: JSONArray()).daftar { s ->
                 SkpAspek(s.optString("aspek"), s.optString("target"), (s.optJSONArray("bukti") ?: JSONArray()).daftar { b -> SkpBukti(b.optString("nama"), b.optString("url")) },
-                    s.optString("realisasi"), s.optString("sumber"), s.optString("catatan"))
+                    s.optString("realisasi"), s.optString("sumber"), s.optString("catatan"), s.optBoolean("tombol", true))
             }, (o.optJSONArray("rencana") ?: JSONArray()).daftar { x -> SkpAksi(x.optString("aksi"), x.optString("target")) })
     }
 
     private fun rhkKe(l: List<SkpRhk>) = JSONArray(l.map { r ->
         JSONObject().put("no", r.no).put("bagian", r.bagian).put("rhk", r.rhk).put("aksi", r.aksi).put("adaAksi", r.adaAksi).put("target", JSONArray(r.target)).put("rencana", JSONArray(r.rencana.map { JSONObject().put("aksi", it.aksi).put("target", it.target) }))
             .put("aspek", JSONArray(r.aspek.map { a ->
-                JSONObject().put("aspek", a.aspek).put("target", a.target).put("realisasi", a.realisasi).put("sumber", a.sumber).put("catatan", a.catatan)
+                JSONObject().put("aspek", a.aspek).put("target", a.target).put("realisasi", a.realisasi).put("sumber", a.sumber).put("catatan", a.catatan).also { if (!a.tombol) it.put("tombol", false) }
                     .put("bukti", JSONArray(a.bukti.map { JSONObject().put("nama", it.nama).put("url", it.url) }))
             }))
     })

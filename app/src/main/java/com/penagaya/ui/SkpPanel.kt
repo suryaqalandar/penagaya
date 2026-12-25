@@ -117,11 +117,16 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
      * mengetuk Coba Lagi atau SKP dibaca ulang.
      */
     var tanpaTombol by mutableStateOf(emptySet<Triple<LocalDate, LocalDate, String>>())
+    /** Yang terbaca tanpa tombol, tetapi pengguna minta dicoba. */
+    private var dicoba by mutableStateOf(emptySet<Triple<LocalDate, LocalDate, String>>())
+    /** Tidak ada tombol isiannya: ketahuan saat SKP dibaca, atau saat pengisian. */
+    fun tanpaTombol(p: com.penagaya.util.SkpPeriode, r: com.penagaya.util.SkpRhk) = Triple(p.awal, p.akhir, r.kunci).let { it in tanpaTombol || (it !in dicoba && r.aspek.any { a -> !a.tombol }) }
+    fun cobaTombol(p: com.penagaya.util.SkpPeriode, r: com.penagaya.util.SkpRhk) { val x = Triple(p.awal, p.akhir, r.kunci); tanpaTombol = tanpaTombol - x; dicoba = dicoba + x }
 
     /** Sesudah pengisian: [tanpa] adalah langkah yang tombolnya tidak ada; RHK lain yang ikut diisi berarti tombolnya ada. */
     fun catatTombol(t: SkpTugas.Isi, tanpa: List<com.penagaya.util.SkpLangkah>) {
         fun kunci(l: List<com.penagaya.util.SkpLangkah>) = l.map { x -> Triple(t.awal, t.akhir, com.penagaya.util.SkpRhk(x.no, "", x.rhk, "", false, emptyList(), emptyList()).kunci) }.toSet()
-        tanpaTombol = tanpaTombol - kunci(t.langkah) + kunci(tanpa)
+        tanpaTombol = tanpaTombol - kunci(t.langkah) + kunci(tanpa); dicoba = dicoba - kunci(tanpa)
     }
 
     fun mulai(t: SkpTugas, hariIni: LocalDate = LocalDate.now()) {
@@ -133,7 +138,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
             tahunPilih = th.awal
             SkpSimpanan.simpan(app, data)
         }
-        if (t is SkpTugas.Baca) tanpaTombol = emptySet()
+        if (t is SkpTugas.Baca) { tanpaTombol = emptySet(); dicoba = emptySet() }
         mesin = m; segarkan(); portal = true; lembar = false
     }
     fun berhenti() { mesin = null; tampilan = null; infoBuka = false }
@@ -157,6 +162,8 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
 
 data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "", val otomatis: Boolean = false) {
     val gagal get() = tahap == Tahap.GAGAL || (tahap == Tahap.SIAP && manual)
+    /** Penagaya sedang bekerja sendiri: layar dijaga tetap menyala, karena pengisian berhenti saat layarnya mati. */
+    val bekerja get() = when (tahap) { Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN -> true; Tahap.SIAP -> !jeda && !manual; Tahap.TERISI -> otomatis; else -> false }
 }
 
 private suspend fun WebView.jalankan(js: String): String? = withTimeoutOrNull(5_000) {
@@ -193,6 +200,8 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
         }
     }
     val mesin = k.mesin ?: return
+    val layar = androidx.compose.ui.platform.LocalView.current; val nyala = k.tampilan?.bekerja == true
+    androidx.compose.runtime.DisposableEffect(layar, nyala) { layar.keepScreenOn = nyala; onDispose { layar.keepScreenOn = false } }
     LaunchedEffect(mesin, web) {
         val pustaka = try { context.assets.open("skp/skp.js").bufferedReader().use { it.readText() } } catch (_: Exception) { return@LaunchedEffect }
         var tahapLama: Tahap? = null

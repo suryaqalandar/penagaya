@@ -381,6 +381,22 @@ class SkpTest {
         rule.runOnUiThread { k.catatTombol(SkpTugas.Isi(t("2026-01-01"), t("2026-12-31"), t("2026-07-01"), t("2026-09-30"), l), listOf(l[1])) }; assertEquals(setOf(kunci[1], kunci[2]), k.tanpaTombol)
         rule.runOnUiThread { k.mulai(SkpTugas.Baca(t("2026-01-01"))) }; assertTrue(k.tanpaTombol.isEmpty())
     }
+    /** Tidak adanya tombol sudah ketahuan saat SKP dibaca, sebelum pengisian dimulai. */
+    @Test fun tanpaTombolDariBacaan() {
+        fun data(vararg no: String) = contoh().let { c -> c.copy(periode = c.periode.mapIndexed { i, p -> if (i < 2) p else p.copy(rhk = p.rhk!!.map { r -> if (r.no in no) r.copy(aspek = r.aspek.map { it.copy(tombol = !it.kosong) }) else r }) }) }
+        val satu = data("2"); assertEquals("tersimpan", satu, Skp.dariJson(Skp.keJson(SkpSemua(listOf(satu)))).tahun[0]); assertTrue("data lama tanpa keterangan tombol", Skp.dariJson(Skp.keJson(SkpSemua(listOf(contoh())))).tahun[0].periode[2].rhk!!.all { r -> r.aspek.all { it.tombol } })
+        pasang(false, SkpSemua(listOf(data("1", "2")))); rule.onNodeWithText("Lengkapi Sekarang").performClick()
+        // Semuanya tanpa tombol: dikatakan sekali saja
+        rule.onNodeWithText("e-Kinerja tidak menampilkan tombol isian di periode ini.", substring = true).assertExists(); rule.onAllNodesWithText("Tombol isiannya tidak ada di e-Kinerja").assertCountEquals(0); rule.onNodeWithText("2 RHK tanpa tombol tidak diikutkan.").assertExists(); gambar("skp_tanpa_tombol_semua")
+        rule.onAllNodesWithText("Coba Lagi")[0].performClick(); rule.waitForIdle(); rule.onNodeWithText("Pakai 12").assertExists(); rule.onNodeWithText("Tombol isiannya tidak ada di e-Kinerja").assertExists()
+        rule.onNodeWithText("Pakai 12").performClick(); rule.waitForIdle(); rule.onNodeWithText("Isi 1 RHK").assertExists(); rule.onNodeWithText("1 RHK tanpa tombol tidak diikutkan.", substring = true).assertExists()
+    }
+    @Test fun layarMenyalaHanyaSaatBekerja() {
+        listOf(SkpMesin.Tahap.JALAN, SkpMesin.Tahap.MEMBUKA, SkpMesin.Tahap.MEMASTIKAN, SkpMesin.Tahap.SIAP).forEach { assertTrue("$it", tp(it).bekerja) }
+        listOf(SkpMesin.Tahap.MASUK, SkpMesin.Tahap.GAGAL, SkpMesin.Tahap.SELESAI, SkpMesin.Tahap.TERISI).forEach { assertFalse("$it", tp(it).bekerja) }
+        assertTrue("OK Otomatis", tp(SkpMesin.Tahap.TERISI).copy(otomatis = true).bekerja); assertFalse("dijeda", tp(SkpMesin.Tahap.SIAP, j = true).bekerja); assertFalse("menunggu pengguna", tp(SkpMesin.Tahap.SIAP, m = true).bekerja)
+    }
+
     /** Periode tahunan: yang diusulkan jumlah triwulannya, bukan target setahun. */
     @Test fun usulanTahunanDariJumlahTriwulan() {
         val th = SkpPeriode(t("2026-01-01"), t("2026-12-31"), t("2027-01-15"), "", listOf(rhk("1", a1, "", url = kosong, aksi = false)))

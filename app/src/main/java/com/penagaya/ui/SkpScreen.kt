@@ -685,10 +685,13 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
     val kurang = hasil.filter { it.kurang.isNotEmpty() }; val cukup = hasil.filter { it.cukup }; val lengkap = hasil - kurang.toSet() - cukup.toSet(); val final = tahunan(p.awal, p.akhir)
     var semua by remember { mutableStateOf(kurang.isEmpty()) }
     val prefs = LocalContext.current.getSharedPreferences("skp", Context.MODE_PRIVATE)
+    // Semuanya tanpa tombol: cukup dikatakan sekali di atas
+    val semuaTanpa = kurang.size > 1 && kurang.all { kendali(k, t, p, it.rhk, isian(k, semuaAwal, p, it.rhk).second) == Kendali.TOMBOL }
     val info = listOfNotNull(
+        if (semuaTanpa) "e-Kinerja tidak menampilkan tombol isian di periode ini. Periksa Rencana Aksi-nya, lalu ketuk Perbarui." else
         if (kurang.any { isian(k, semuaAwal, p, it.rhk).let { (a, i) -> a.tautanLama && a.url == i.url } }) (if (final) "Pastikan foldernya di Drive memuat berkas setahun." else "Pastikan berkasnya sudah ada di Drive.") else null,
         // Hilang sesudah pengguna pernah membuka satu RHK
-        if (kurang.isNotEmpty() && !prefs.getBoolean(TAHU_KETUK, false)) "Ketuk nama RHK untuk mengubah tautannya." else null,
+        if (kurang.isNotEmpty() && !semuaTanpa && !prefs.getBoolean(TAHU_KETUK, false)) "Ketuk nama RHK untuk mengubah tautannya." else null,
         if (p.nilai.isNotBlank()) "Sudah dinilai ${p.nilai}, jadi perubahan mungkin tidak bisa disimpan lagi." else null
     )
     if (hasil.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -712,7 +715,7 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
     if (kurang.isNotEmpty()) {
         val satuan = remember(t, p, kurang) { kurang.mapNotNull { h -> Skp.usulKuantitas(t, p, h.rhk)?.let(::satuan) }.distinct().singleOrNull().orEmpty() }
         val adaJumlah = kurang.any { h -> kendali(k, t, p, h.rhk, isian(k, semuaAwal, p, h.rhk).second) in setOf(Kendali.PAKAI, Kendali.JUMLAH) }
-        KartuDaftar("RHK", if (adaJumlah) "Jumlah ${satuan.replaceFirstChar(Char::uppercase)}".trim() else "", w, Modifier.padding(bottom = 10.dp)) { kurang.forEach { h -> BarisIsi(k, t, p, h.rhk, isian(k, semuaAwal, p, h.rhk).second, isDark, w) } }
+        KartuDaftar("RHK", if (adaJumlah) "Jumlah ${satuan.replaceFirstChar(Char::uppercase)}".trim() else "", w, Modifier.padding(bottom = 10.dp)) { kurang.forEach { h -> BarisIsi(k, t, p, h.rhk, isian(k, semuaAwal, p, h.rhk).second, isDark, w, semuaTanpa) } }
     }
     if (lengkap.isNotEmpty()) {
         Lipatan(if (kurang.isEmpty() && cukup.isEmpty()) "Semua ${lengkap.size} RHK sudah lengkap" else "${lengkap.size} RHK sudah lengkap", semua, w) { semua = !semua }
@@ -757,7 +760,7 @@ private fun kendali(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: Skp
     val final = tahunan(p.awal, p.akhir); val kuant = r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }
     return when {
         r.adaAksi && r.aksi.isBlank() && !final -> Kendali.AKSI
-        Triple(p.awal, p.akhir, r.kunci) in k.tanpaTombol -> Kendali.TOMBOL
+        k.tanpaTombol(p, r) -> Kendali.TOMBOL
         tanpaTautan(r, i) || lainKosong(r, i).isNotEmpty() -> Kendali.LENGKAPI
         kuant == null -> Kendali.ISI
         !i.realisasi[kuant.aspek].isNullOrBlank() -> Kendali.JUMLAH
@@ -768,7 +771,7 @@ private fun kendali(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: Skp
 
 /** Satu RHK yang belum lengkap. Keterangannya hanya yang perlu diperhatikan; rinciannya di halaman RHK, dibuka dengan mengetuk namanya. */
 @Composable
-private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: SkpIsian, isDark: Boolean, w: SkpWarna) {
+private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: SkpIsian, isDark: Boolean, w: SkpWarna, semuaTanpa: Boolean = false) {
     val final = tahunan(p.awal, p.akhir); val target = remember(p, r) { Skp.targetPeriode(p, r) }; val kuant = r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }
     val v = kuant?.let { i.realisasi[it.aspek] }.orEmpty()
     val jumlah = remember(t, p, r) { if (final && kuant != null) Skp.jumlahSetahun(t, r, kuant.aspek) else null }
@@ -781,7 +784,7 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: Sk
     fun pakai(s: String) = ubah(k, p, r, i.copy(realisasi = i.realisasi + (kuant!!.aspek to s)))
     val (ket, awas) = when {
         tanpaAksi -> "Rencana Aksi belum ada" to true
-        kendali == Kendali.TOMBOL -> "Tombol isiannya tidak ada di e-Kinerja" to true
+        kendali == Kendali.TOMBOL && !semuaTanpa -> "Tombol isiannya tidak ada di e-Kinerja" to true
         tanpaTautan(r, i) -> "Tautan Drive belum ada" to true
         lainKosong.isNotEmpty() -> "${Skp.gabung(lainKosong)} belum diisi" to true
         final && jumlah == null && v.isBlank() -> "Ada triwulan yang jumlahnya masih kosong" to true
@@ -793,7 +796,7 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: Sk
             val a = Skp.angka(v)
             when (kendali) {
                 Kendali.AKSI, Kendali.ISI -> TombolBaris("Isi", isDark, ::bukaRhk)
-                Kendali.TOMBOL -> TombolBaris("Coba Lagi", isDark) { k.tanpaTombol -= Triple(p.awal, p.akhir, r.kunci) }
+                Kendali.TOMBOL -> TombolBaris("Coba Lagi", isDark) { k.cobaTombol(p, r) }
                 Kendali.LENGKAPI -> TombolBaris("Lengkapi", isDark, ::bukaRhk)
                 Kendali.PAKAI -> TombolBaris("Pakai ${Skp.angka(usul!!)?.let(Skp::rapi)}", isDark) { pakai(usul) }
                 Kendali.JUMLAH -> if (a != null) Penghitung(Skp.rapi(a), "jumlah", isDark, w) { pakai(Skp.ubahAngka(v, it)) }
@@ -815,7 +818,7 @@ private fun BilahIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean, 
         // RHK yang sudah lengkap hanya ikut bila isiannya memang diubah pengguna
         if (r !in kurang && (k.draf[kunciDraf(p, r)] == null || l.isEmpty())) return@forEach
         val m = Skp.menunggu(p, r, i)
-        if (m.isNotEmpty()) tunggu += r else if (Triple(p.awal, p.akhir, r.kunci) in k.tanpaTombol) tanpa++ else if (l.isNotEmpty()) siap += r to l
+        if (k.tanpaTombol(p, r) && kendali(k, t, p, r, i) == Kendali.TOMBOL) tanpa++ else if (m.isNotEmpty()) tunggu += r else if (l.isNotEmpty()) siap += r to l
     }
     if (siap.isEmpty() && tunggu.isEmpty() && tanpa == 0) return
     val n = siap.sumOf { it.second.size }
