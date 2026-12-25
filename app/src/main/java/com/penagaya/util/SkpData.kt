@@ -74,7 +74,7 @@ object Skp {
         1 -> bulan(a)
         3 -> if (a.monthValue % 3 == 1) "Triwulan ${(a.monthValue + 2) / 3}" else "${bulan(a)} sampai ${bulan(z)}"
         6 -> if (a.monthValue % 6 == 1) "Semester ${(a.monthValue + 5) / 6}" else "${bulan(a)} sampai ${bulan(z)}"
-        12 -> "Periode Tahunan"
+        12 -> "Periode Tahunan (Final)"
         else -> "${a.dayOfMonth} ${bulan(a)} sampai ${z.dayOfMonth} ${bulan(z)}"
     }
 
@@ -156,7 +156,8 @@ object Skp {
         listOf(SkpLangkah("", "", "", "periode", namaPeriode(a, z), "")) + aksi.filter { it.aksi.isNotBlank() && it.target.isNotBlank() }.map { SkpLangkah(it.rhk.no, it.rhk.rhk, "", "aksi", it.aksi.trim(), it.target.trim()) }
 
     /** Yang perlu dikerjakan, yang paling mendesak lebih dulu. Periode yang sudah dinilai di belakang, karena mungkin sudah terkunci. */
-    fun pekerjaan(t: SkpTahun, hariIni: LocalDate): List<SkpKotak> = setahun(t, hariIni).filter { it.status == SkpStatus.KURANG || it.status == SkpStatus.BELUM_ADA }
+    fun pekerjaan(t: SkpTahun, hariIni: LocalDate): List<SkpKotak> = setahun(t, hariIni)
+        .filter { it.status == SkpStatus.KURANG || it.status == SkpStatus.BELUM_ADA || (it.status == SkpStatus.BELUM_TERBACA && !it.awal.isAfter(hariIni)) }
         .sortedWith(compareBy({ !it.periode?.nilai.isNullOrBlank() }, { it.tahunan }, { it.batas }, { it.status == SkpStatus.BELUM_ADA }, { it.awal }))
 
     /**
@@ -199,6 +200,61 @@ object Skp {
         return hasil
     }
 
+    // ---------- Sebutan RHK ----------
+
+    private val SINGKATAN = listOf("rencana kerja tahunan" to "RKT", "rencana kerja operasional" to "RKO", "rencana kerja dan anggaran" to "RKA", "rencana kerja anggaran" to "RKA", "kantor urusan agama" to "KUA", "sasaran kinerja pegawai" to "SKP")
+    private val SAMBUNG = setOf("pada", "di", "ke", "bagi", "kepada", "untuk", "dalam", "melalui", "dengan", "yang", "oleh", "sesuai", "secara", "tentang", "terhadap", "dari", "berdasarkan", "sebagai", "guna", "terkait", "mengenai", "antar")
+    private val PEMBUKA = Regex("ter\\p{L}+nya|terlaksana|tersusun|tercapai|meningkatnya|adanya|jumlah|persentase|me\\p{L}+kan|mendukung|menyusun|membuat|penyusunan|pelaksanaan|pembuatan|kegiatan")
+    private val PENGISI = setOf("kegiatan", "pelaksanaan", "hasil", "suatu", "para", "berbagai", "setiap")
+
+    /** Kata-kata penting sebuah RHK; tiap kelompok adalah satu bagian kalimat ("materi bimbingan" | "kelompok sasaran"). */
+    private fun kataPenting(teks: String): List<List<String>> {
+        var x = teks
+        SINGKATAN.forEach { (a, b) -> x = x.replace(Regex(a.replace(" ", "\\s+"), RegexOption.IGNORE_CASE), b) }
+        // Kepanjangan yang diikuti singkatannya cukup ditulis singkatannya: "Bimbingan Perkawinan (BIMWIN)"
+        Regex("\\(([A-Z]{2,8})\\)").findAll(x).map { it.groupValues[1] }.toList().forEach { s ->
+            val depan = x.substringBefore("($s)").trimEnd(); val kata = depan.split(Regex("\\s+"))
+            fun termuat(l: List<String>): Boolean { var i = 0; l.joinToString("").forEach { c -> if (i < s.length && c.equals(s[i], true)) i++ }; return i == s.length && l[0].startsWith(s[0], true) }
+            (2..minOf(s.length, kata.size)).firstOrNull { termuat(kata.takeLast(it)) }?.let { n -> x = (kata.dropLast(n) + s).joinToString(" ") + x.substringAfter("($s)") }
+        }
+        x = x.replace(Regex("\\([^)]*\\)"), " ").replace(Regex("[\"“”'‘’<>.:;]"), " ").replace(Regex("\\s*,\\s*(?:dan|atau|serta)?\\s*", RegexOption.IGNORE_CASE), "/")
+            .replace(Regex("\\s+(?:dan/atau|dan|atau|serta|&)\\s+", RegexOption.IGNORE_CASE), "/").replace(Regex("\\s*/\\s*"), "/").trim(' ', '/')
+        var kata = x.split(Regex("\\s+")).filter { it.isNotBlank() }
+        while (kata.size > 1 && PEMBUKA.matches(kata[0].lowercase())) kata = kata.drop(1)
+        val hasil = mutableListOf(mutableListOf<String>())
+        kata.forEach { k -> if (k.lowercase() in SAMBUNG) hasil += mutableListOf<String>() else if (k.lowercase() !in PENGISI) hasil.last() += k.split('/').filter { it.isNotBlank() }.distinctBy { it.lowercase() }.joinToString("/") { b -> if (b.any(Char::isUpperCase)) b else b.replaceFirstChar(Char::uppercase) } }
+        return hasil.filter { it.isNotEmpty() }
+    }
+
+    /** Berapa kata yang dipakai lebih dulu: singkatan cukup sendiri, selebihnya paling banyak tiga kata dan tidak lebih dari 31 huruf. */
+    private fun kataAwal(k: List<List<String>>): Int {
+        val satu = k.firstOrNull() ?: return 0
+        if (satu[0].split('/').all { it.length >= 2 && it.none(Char::isLowerCase) }) return 1
+        val calon = if (satu.size == 1 && '/' !in satu[0]) satu + k.getOrNull(1).orEmpty().take(2) else satu
+        var n = 1; while (n < calon.size && n < 3 && calon.take(n + 1).joinToString(" ").length <= 31) n++
+        return n
+    }
+
+    /**
+     * Sebutan pendek tiap RHK supaya langsung dikenali tanpa menghafal nomornya: "RKT/RKO", "Data/Bahan Bimbingan". Kuncinya [SkpRhk.kunci].
+     * Bila dua RHK bermula sama, sebutannya ditambah kata pembedanya; kalau tetap sama barulah nomornya disertakan.
+     */
+    fun sebutan(rhk: List<SkpRhk>): Map<String, String> {
+        val l = rhk.distinctBy { it.kunci }; val kata = l.map { kataPenting(it.rhk) }; val nama = kata.map { it.flatten().take(kataAwal(it)).joinToString(" ") }.toMutableList()
+        fun kembar() = l.indices.filter { nama[it].isNotBlank() }.groupBy { nama[it].lowercase() }.values.filter { it.size > 1 }
+        // Tambahkan kata yang hanya ada di RHK itu: "Bimbingan/Penyuluhan Tatap Muka" dan "Bimbingan/Penyuluhan Media Sosial"
+        kembar().forEach { g ->
+            val sisa = g.associateWith { i -> kata[i].flatten().drop(kataAwal(kata[i])) }
+            g.forEach { i -> val khas = sisa.getValue(i).filter { x -> g.none { it != i && sisa.getValue(it).any { y -> y.equals(x, true) } } }.take(2); if (khas.isNotEmpty()) nama[i] += " " + khas.joinToString(" ") }
+        }
+        kembar().forEach { g -> g.forEach { i -> nama[i] += " (${l[i].no.trimEnd('.')})" } }
+        return l.indices.associate { i -> l[i].kunci to nama[i].ifBlank { l[i].no.trimEnd('.') } }
+    }
+    fun sebutan(t: SkpTahun) = sebutan(t.periode.sortedBy { it.awal }.flatMap { it.rhk.orEmpty() })
+
+    /** RHK yang masih harus dilengkapi di satu periode. */
+    fun rhkKurang(p: SkpPeriode?): List<SkpRhk> = p?.let(::periksa).orEmpty().filter { it.kurang.isNotEmpty() }.map { it.rhk }
+
     fun sisaHari(z: LocalDate, hariIni: LocalDate): Long = ChronoUnit.DAYS.between(hariIni, z)
 
     /** Angka pertama pada "12 berkas" atau "100%". */
@@ -213,18 +269,18 @@ object Skp {
 
     fun tautanWajar(url: String) = Regex("^https?://[^\\s/]+\\.[^\\s/]+(/\\S*)?$", RegexOption.IGNORE_CASE).matches(url.trim())
 
-    private fun gabung(l: List<String>) = when (l.size) { 0 -> ""; 1 -> l[0]; 2 -> "${l[0]} dan ${l[1]}"; else -> l.dropLast(1).joinToString(", ") + ", dan " + l.last() }
+    internal fun gabung(l: List<String>) = when (l.size) { 0 -> ""; 1 -> l[0]; 2 -> "${l[0]} dan ${l[1]}"; else -> l.dropLast(1).joinToString(", ") + ", dan " + l.last() }
 
     /** Yang belum dan yang kurang pada tiap RHK di [p]. [sebelum]: periode sebelumnya, untuk mengenali tautan yang tertinggal. */
     fun periksa(p: SkpPeriode, sebelum: List<SkpPeriode> = emptyList(), folderTetap: Boolean = true): List<SkpHasil> = p.rhk.orEmpty().map { r ->
         val kurang = mutableListOf<String>(); val periksa = mutableListOf<String>()
         // Rencana aksi disusun per triwulan; periode tahunan hanya merangkumnya
-        if (r.adaAksi && r.aksi.isBlank() && !tahunan(p.awal, p.akhir)) kurang += "Rencana aksi belum diisi"
+        if (r.adaAksi && r.aksi.isBlank() && !tahunan(p.awal, p.akhir)) kurang += "Rencana Aksi belum diisi"
         val beraspek = r.aspek.size > 1
-        if (r.aspek.isEmpty() || r.aspek.all { it.kosong }) kurang += "Bukti dukung dan realisasi belum diisi"
+        if (r.aspek.isEmpty() || r.aspek.all { it.kosong }) kurang += "Bukti Dukung dan Realisasi belum diisi"
         else {
             val b = r.aspek.filter { it.bukti.isEmpty() }.map { it.aspek }
-            if (b.isNotEmpty()) kurang += if (beraspek && b.size < r.aspek.size) "Bukti dukung ${gabung(b)} belum ada" else "Bukti dukung belum ada"
+            if (b.isNotEmpty()) kurang += if (beraspek && b.size < r.aspek.size) "Bukti Dukung ${gabung(b)} belum ada" else "Bukti Dukung belum ada"
             val k = r.aspek.filter { it.realisasi.isBlank() }.map { it.aspek }
             if (k.isNotEmpty()) kurang += if (beraspek && k.size < r.aspek.size) "Realisasi ${gabung(k)} masih kosong" else "Realisasi masih kosong"
             val kuantitas = r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }
@@ -317,8 +373,8 @@ object Skp {
 
     /** Yang masih ditunggu dari pengguna sebelum RHK ini bisa diisikan. Kosong berarti siap. */
     fun menunggu(p: SkpPeriode, r: SkpRhk, i: SkpIsian): List<String> = buildList {
-        if (r.adaAksi && r.aksi.isBlank() && !tahunan(p.awal, p.akhir)) { add("rencana aksi"); return@buildList }
-        if (r.aspek.any { it.bukti.isEmpty() } && !tautanWajar(i.url)) add("tautan bukti")
+        if (r.adaAksi && r.aksi.isBlank() && !tahunan(p.awal, p.akhir)) { add("Rencana Aksi"); return@buildList }
+        if (r.aspek.any { it.bukti.isEmpty() } && !tautanWajar(i.url)) add("tautan Bukti Dukung")
         r.aspek.forEach { a -> if (i.realisasi[a.aspek].isNullOrBlank()) add(if (a.aspek.equals("Kuantitas", true)) "jumlah" else a.aspek.ifBlank { "realisasi" }) }
     }
 

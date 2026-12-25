@@ -74,9 +74,12 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Realisasi terdiri dari dua kolom (Realisasi dan Sumber Data); kata "berdasarkan" ditambahkan e-Kinerja sendiri.
 - Formulir berikutnya boleh terbuka sendiri, tetapi hanya sesudah pengguna menekan OK dan isian sebelumnya terbukti tersimpan. Bila satu isian gagal atau formulir ditutup, pengisian harus berhenti (`jeda`).
 - Di portal, keadaan SKP hanya tampil sebagai penanda kecil di header (`SkpPenanda`); keterangannya muncul saat diketuk, dan terbuka sendiri hanya bila ada yang gagal. Jangan kembalikan bilah besar di atas halaman, karena menutupi tombol e-Kinerja.
-- Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di titik tiga.
+- Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di menu kotak empat.
 - Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
 - Pencocokan aktivitas ke RHK dihapus atas permintaan pemilik; jangan ditambahkan lagi tanpa diminta. Jangan mengirim teks SKP ke penyedia AI tanpa persetujuan pemilik.
-- Pengingat (`util/SkpPengingat.kt`) memakai ringkasan terakhir di perangkat, bisa dimatikan di titik tiga, dan tidak membuka e-Kinerja sendiri.
+- Pengingat (`util/SkpPengingat.kt`) memakai ringkasan terakhir di perangkat, bisa dimatikan di menu kotak empat, dan tidak membuka e-Kinerja sendiri.
 - Urutan setahun: empat triwulan, lalu periode tahunan (final). Yang tahunan baru ditagih sesudah semua triwulan ada; realisasinya diusulkan dari jumlah triwulan dan rencana aksinya tidak diwajibkan.
 - Membuat periode memakai satu mesin yang sama (`isiLangkah`): Penagaya membuka formulir dan memilihkan periodenya, pengguna menekan OK. Periode dan rencana aksi yang sudah ada dilewati supaya tidak dobel. Target usulan adalah sisa target setahun, bukan salinan triwulan lalu.
+- RHK disebut dengan kata kuncinya (`Skp.sebutan`, mis. "RHK RKT/RKO"), bukan nomor; bunyi lengkapnya tetap ditampilkan di kartunya. Angka selisih selalu diberi kata "Kurang" atau "Lebih".
+- Periode yang dibuat pengguna sendiri di e-Kinerja dikenali saat daftar periodenya terbuka di portal (`SkpKendali.amati`): hanya membaca, tidak menyentuh halaman, dan tidak memindahkan pengguna.
+- Penulisan: judul, tombol, menu, dan istilah SKP memakai huruf besar di awal kata (Rencana Hasil Kerja, Rencana Aksi, Bukti Dukung, Tahunan (Final)); kalimat penjelasan ditulis seperti kalimat biasa.

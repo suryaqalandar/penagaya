@@ -47,10 +47,15 @@ object SkpPengingat {
     fun pesan(s: SkpSemua, hari: LocalDate): Pesan? {
         val baris = mutableListOf<Pesan>()
         s.tahun.forEach { t ->
+            val sebut = Skp.sebutan(t)
             Skp.pekerjaan(t, hari).forEach { q ->
                 if (q.batas == LocalDate.MAX || !q.periode?.nilai.isNullOrBlank()) return@forEach
                 val n = Skp.sisaHari(q.batas, hari); if (n !in JARAK) return@forEach
-                baris += if (q.status == SkpStatus.BELUM_ADA) Pesan("SKP ${q.nama} belum dibuat", "${q.nama} berakhir ${kapan(n)}.") else Pesan("SKP ${q.nama} belum lengkap", "${q.kurang} rencana ${q.nama} belum lengkap, batasnya ${kapan(n)}.")
+                baris += when (q.status) {
+                    SkpStatus.BELUM_ADA -> Pesan("SKP ${q.nama} belum dibuat", "${q.nama} berakhir ${kapan(n)}.")
+                    SkpStatus.BELUM_TERBACA -> Pesan("Periksa SKP ${q.nama}", "Isi ${q.nama} belum dibaca Penagaya, batasnya ${kapan(n)}.")
+                    else -> Skp.rhkKurang(q.periode).mapNotNull { sebut[it.kunci] }.let { x -> Pesan("SKP ${q.nama} belum lengkap", "${q.kurang} RHK ${q.nama} belum lengkap (${Skp.gabung(if (x.size > 3) x.take(2) + "${x.size - 2} lainnya" else x)}), batasnya ${kapan(n)}.") }
+                }
             }
         }
         return if (baris.isEmpty()) null else Pesan(baris.first().judul, baris.joinToString(" ") { it.isi })

@@ -8,7 +8,7 @@ import java.time.LocalDate
 data class SkpLangkah(
     val no: String, val rhk: String, val aspek: String, val jenis: String, val satu: String, val dua: String, val ganti: Boolean = false
 ) {
-    val judul get() = when (jenis) { "periode" -> "membuat $satu"; "aksi" -> "rencana aksi"; else -> (if (aspek.isBlank()) "" else "$aspek: ") + (if (jenis == "bukti") "bukti dukung" else "realisasi") }
+    val judul get() = when (jenis) { "periode" -> "membuat $satu"; "aksi" -> "Rencana Aksi"; else -> (if (aspek.isBlank()) "" else "$aspek: ") + (if (jenis == "bukti") "Bukti Dukung" else "Realisasi") }
     /** Isian ini sudah tersimpan di e-Kinerja? */
     fun tersimpan(l: List<SkpRhk>): Boolean {
         if (jenis == "aksi") return l.firstOrNull { it.kunci == kunci(rhk) }?.rencana?.any { kunci(it.aksi) == kunci(satu) } == true
@@ -203,13 +203,13 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
             kePenilaian(h, pada)?.let { return it }
             daftar = h.periode
             if (h.periode.none { it.sama(t.awal, t.akhir) }) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("${Skp.namaPeriode(t.awal, t.akhir)} tidak ada di halaman penilaian.")
-            if (terlaluSering(p)) return gagal("Tabel bukti dukung tidak terbuka.")
+            if (terlaluSering(p)) return gagal("Tabel Bukti Dukung tidak terbuka.")
             pesan = "Membuka ${Skp.namaPeriode(t.awal, t.akhir)}"
             return bukaPeriode(h, pada, t.awal, t.akhir)
         }
         if (salahPeriode(h, p)) return gagal("Periode yang terbuka tidak sesuai. Pengisian dihentikan.")
         val r = h.rhk.orEmpty()
-        if (r.isEmpty()) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("Tabel bukti dukung belum terbaca.")
+        if (r.isEmpty()) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("Tabel Bukti Dukung belum terbaca.")
         val l = kini ?: run { tahap = Tahap.SELESAI; return SkpPerintah.Tunggu }
         return isiLangkah(h, pada, l.tersimpan(r), aspek(r, l)?.let { isian(it, l) },
             sorot = "sorot(${q(l.no)},${q(l.rhk)},${q(l.aspek)},'${l.jenis}')", buka = "bukaForm(${q(l.no)},${q(l.rhk)},${q(l.aspek)},'${l.jenis}',${l.ganti})",
@@ -233,13 +233,13 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
             kePenilaian(h, pada)?.let { return it }
             daftar = h.periode
             if (h.periode.none { it.sama(t.awal, t.akhir) }) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("$nama belum ada di halaman penilaian.")
-            if (terlaluSering(p)) return gagal("Halaman rencana aksi tidak terbuka.")
-            pesan = "Membuka rencana aksi $nama"; periodeTerbuka = p
+            if (terlaluSering(p)) return gagal("Halaman Rencana Aksi tidak terbuka.")
+            pesan = "Membuka Rencana Aksi $nama"; periodeTerbuka = p
             return aksi(h, pada, SkpPerintah.Js("bukaAksi('${t.awal}','${t.akhir}')"))
         }
         if (salahPeriode(h, p)) return gagal("Periode yang terbuka tidak sesuai. Pengisian dihentikan.")
         val r = h.aksi.orEmpty()
-        if (r.isEmpty()) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("Tabel rencana aksi belum terbaca.")
+        if (r.isEmpty()) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("Tabel Rencana Aksi belum terbaca.")
         val kini = r.firstOrNull { x -> x.kunci == l.rhk.lowercase().filter { it.isLetterOrDigit() } }?.rencana?.toString()
         return isiLangkah(h, pada, l.tersimpan(r), kini, "sorotAksi(${q(l.rhk)})", "formAksi(${q(l.rhk)})", "isi('aksi',{aksi:${q(l.satu)},target:${q(l.dua)}})") {}
     }
@@ -313,6 +313,17 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
             !ok -> { aksiPada = pada - 60_000; tunda = pada + 700 }
         }
     }
+}
+
+/**
+ * Periode yang baru terlihat di daftar e-Kinerja (misalnya dibuat pengguna sendiri) dicatat sebagai belum dibaca, tanpa mengubah
+ * yang sudah ada. Hanya untuk SKP yang sudah pernah dibaca. Hasil kedua: periode barunya.
+ */
+fun SkpSemua.tambahPeriode(skp: Pair<LocalDate, LocalDate>, daftar: List<SkpPeriode>): Pair<SkpSemua, List<SkpPeriode>> {
+    val t = tahun.firstOrNull { it.awal == skp.first && it.akhir == skp.second } ?: return this to emptyList()
+    val baru = daftar.filter { x -> t.periode.none { it.sama(x.awal, x.akhir) } && !x.awal.isBefore(t.awal.withDayOfYear(1)) && !x.akhir.isAfter(t.akhir) }.map { it.copy(rhk = null) }
+    if (baru.isEmpty()) return this to baru
+    return copy(tahun = tahun.map { if (it === t) t.copy(periode = (t.periode + baru).sortedBy { p -> p.awal }) else it }) to baru
 }
 
 /** Gabungkan bacaan baru ke ringkasan. [SkpTahun.dibaca] 0 berarti hanya periode yang ada di [t] yang diganti. */
