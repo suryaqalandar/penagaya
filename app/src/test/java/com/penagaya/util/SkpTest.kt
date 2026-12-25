@@ -338,6 +338,31 @@ class SkpTest {
         Uji(true).apply { terisi(); m.jeda(); jalan(hal("realisasi"), 9_000); assertFalse("dijeda sebelum ditekan", "tekanOk" in js) }
         Uji(true).apply { terisi(); jalan(hal("realisasi"), 3_000); jalan(hal(null, "99 berkas"), 12_000); assertTrue("yang tersimpan lain: berhenti", m.tersimpan.isEmpty()); assertTrue(m.jeda); assertEquals(SkpMesin.Tahap.SIAP, m.tahap) }
     }
+    private fun ujiTombol(rhk: List<String>, tutup: Set<String>, muncul: Long = Long.MAX_VALUE): SkpMesin {
+        val isi = rhk.mapIndexed { i, x -> rhk("${i + 1}", x, "1") }; val siap = mutableSetOf<String>(); var form: String? = null; var pada = 0L
+        val m = SkpMesin(SkpTugas.Isi(t("2026-01-01"), t("2026-12-31"), t("2026-07-01"), t("2026-09-30"), rhk.mapIndexed { i, x -> SkpLangkah("${i + 1}", x, "Kuantitas", "realisasi", "1 berkas", Skp.SUMBER) }), hari, true) { _, _ -> }
+        while (pada < 120_000 && m.tahap !in setOf(SkpMesin.Tahap.SELESAI, SkpMesin.Tahap.GAGAL)) {
+            pada += 400; val h = SkpHalaman("BUKTI", false, emptyList(), emptyList(), isi.map { r -> if (r.rhk in siap) r.copy(aspek = r.aspek.mapIndexed { i, a -> if (i == 0) a.copy(realisasi = "1 berkas", sumber = Skp.SUMBER) else a }) else r }, listOf(t("2026-07-01") to t("2026-09-30")), form, "")
+            val p = m.terima(h, pada) as? SkpPerintah.Js ?: continue; val x = m.kini!!.rhk
+            m.jawaban(p, if (p.js.startsWith("bukaForm(")) { if (x in tutup && pada < muncul) "tanpa tombol" else { form = "realisasi"; "ok" } } else { if (p.js.startsWith("tekanOk(")) { siap += x; form = null }; "ok" }, pada)
+        }
+        return m
+    }
+    @Test fun tanpaTombolDilewati() {
+        val l = listOf(a1, a2, a3, "Terlaksananya layanan informasi")
+        ujiTombol(l, setOf(a1)).let { m -> assertEquals(SkpMesin.Tahap.SELESAI, m.tahap); assertEquals(setOf(0), m.tanpaTombol); assertEquals("yang lain tetap terisi", setOf(1, 2, 3), m.tersimpan) }
+        ujiTombol(l, setOf(a1), 5_000).let { m -> assertTrue("tombolnya menyusul", m.tanpaTombol.isEmpty()); assertEquals(4, m.tersimpan.size) }
+        ujiTombol(l, l.toSet()).let { m -> assertEquals("periodenya yang belum bisa diisi", SkpMesin.Tahap.GAGAL, m.tahap); assertTrue("tidak menampilkan tombol" in m.pesan); assertEquals(0, m.indeks); assertTrue(m.tersimpan.isEmpty()); m.cobaLagi(); assertEquals(SkpMesin.Tahap.JALAN, m.tahap) }
+    }
+    @Test fun tanpaTombolTerlihatDiDaftar() {
+        pasang(false); rule.runOnUiThread { k.tanpaTombol = setOf(Triple(t("2026-07-01"), t("2026-09-30"), contoh().periode[2].rhk!![0].kunci)) }; rule.onNodeWithText("Lengkapi Sekarang").performClick()
+        rule.onNodeWithText("Tombol isiannya tidak ada di e-Kinerja").assertExists(); gambar("skp_tanpa_tombol")
+    }
+    /** Kejadian nyata: keterangan kegagalan tertimpa "Membuka Triwulan 4" sesudah halamannya dibuka ulang. */
+    @Test fun keteranganGagalTidakTertinggal() {
+        Uji(false).apply { jalan(hal(null), 8_000) { if (it.startsWith("bukaForm")) "tidak ada" else "ok" }; assertTrue(m.manual); assertTrue("Tombolnya" in m.pesan)
+            jalan(SkpHalaman("PENILAIAN", false, listOf(t("2026-01-01") to t("2026-12-31")), contoh().periode, null, emptyList(), null, ""), 2_000); jalan(hal(null), 2_000); assertFalse(m.manual); assertTrue(m.pesan.isBlank()); assertTrue("menunggu Lanjutkan", m.jeda) }
+    }
     private fun alurOk(n: String, gelap: Boolean) {
         pasang(gelap); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("OK Otomatis").performClick(); gambar("skp_ok_${n}_1_tanya")
         rule.onNodeWithText("Batal").performClick(); assertFalse(k.okOtomatis); rule.onNodeWithText("OK Otomatis").performClick(); rule.onNodeWithText("Nyalakan").performClick(); rule.waitForIdle(); assertTrue(k.okOtomatis)

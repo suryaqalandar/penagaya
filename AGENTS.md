@@ -73,6 +73,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Halaman dikenali dari tulisannya, bukan alamat atau kelas CSS. Jam pemeliharaan dan tanggal batas dibaca dari halaman, jangan ditulis tetap di kode.
 - Realisasi terdiri dari dua kolom (Realisasi dan Sumber Data); kata "berdasarkan" ditambahkan e-Kinerja sendiri.
 - Formulir berikutnya boleh terbuka sendiri, tetapi hanya sesudah OK ditekan dan isian sebelumnya terbukti tersimpan. Bila satu isian gagal atau formulir ditutup, pengisian harus berhenti (`jeda`).
+- Bila sel di e-Kinerja tidak punya tombol Tambah/Edit, langkah itu dicari ulang beberapa detik lalu dilewati dan dilaporkan (`SkpMesin.tanpaTombol`), bukan menghentikan semua isian. Tiga RHK berturut-turut tanpa tombol berarti periodenya belum bisa diisi: berhenti. Tombol yang disembunyikan halaman tidak boleh ditekan.
 - Di portal, keadaan SKP hanya tampil sebagai penanda kecil di header (`SkpPenanda`); keterangannya muncul saat diketuk, dan terbuka sendiri hanya bila ada yang gagal. Jangan kembalikan bilah besar di atas halaman, karena menutupi tombol e-Kinerja.
 - Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di menu kotak empat.
 - Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.

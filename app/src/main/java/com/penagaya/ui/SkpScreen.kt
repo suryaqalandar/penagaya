@@ -752,6 +752,7 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: Sk
     fun pakai(s: String) = ubah(k, p, r, i.copy(realisasi = i.realisasi + (kuant!!.aspek to s)))
     val (ket, awas) = when {
         tanpaAksi -> "Rencana Aksi belum ada" to true
+        Triple(p.awal, p.akhir, r.kunci) in k.tanpaTombol -> "Tombol isiannya tidak ada di e-Kinerja" to true
         tanpaTautan -> "Tautan Drive belum ada" to true
         lainKosong.isNotEmpty() -> "${Skp.gabung(lainKosong)} belum diisi" to true
         final && jumlah == null && v.isBlank() -> "Ada triwulan yang jumlahnya masih kosong" to true

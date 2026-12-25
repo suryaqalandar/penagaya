@@ -84,8 +84,23 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     /** Formulir berikutnya dibuka sendiri sesudah pengguna menekan OK. Berhenti bila dijeda, atau bila satu isian gagal. */
     var jeda = false; private set
 
-    fun buka() { if (tahap == Tahap.SIAP) { jeda = false; mintaBuka = true } }
+    fun buka() { if (tahap == Tahap.SIAP) { jeda = false; mintaBuka = true; cariSejak = 0L } }
     fun jeda() { jeda = true }
+
+    /** Langkah yang tombolnya tidak ada di halaman: dilewati, supaya yang lain tetap terisi. Tidak ada yang ditulis untuk langkah ini. */
+    val tanpaTombol = linkedSetOf<Int>()
+    private var cariSejak = 0L; private val beruntun = mutableListOf<Int>()
+    private fun tombolTidakAda(tersembunyi: Boolean, pada: Long) {
+        // Tombolnya bisa menyusul sesudah tabelnya tampil: cari lagi beberapa kali sebelum menyerah
+        if (cariSejak == 0L) cariSejak = pada
+        if (pada - cariSejak < if (beruntun.isEmpty()) 5_000L else 1_500L) { tahap = Tahap.SIAP; tahapPada = pada + 300; pesan = ""; return }
+        tanpaTombol += indeks; beruntun += indeks
+        if (beruntun.map { langkah[it].rhk }.distinct().size >= 3) {
+            // Berturut-turut di tiga RHK: bukan RHK-nya, melainkan periodenya yang belum bisa diisi
+            val awal = beruntun.first(); tanpaTombol -= beruntun.toSet(); beruntun.clear(); indeks = awal; cariSejak = 0L; disorot = -1
+            gagal(if (tersembunyi) "Tombol isiannya disembunyikan e-Kinerja di ukuran layar ini. Coba putar layar, lalu Coba Lagi." else "e-Kinerja tidak menampilkan tombol isian di periode ini. Coba muat ulang halamannya, atau periksa Rencana Aksi-nya.")
+        } else maju()
+    }
 
     private var okDitekan = false; private var okSendiri = false
     /** Formulir yang terbuka ini akan (atau sedang) disimpan Penagaya; bila tidak, pengguna yang menekan OK. */
@@ -94,7 +109,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     /** Pengguna sudah menyalin dan menyimpan sendiri, atau mencoba lagi sesudah gagal. */
     fun cobaLagi() { if (tahap == Tahap.GAGAL) { tahap = Tahap.JALAN; ulang = 0; aksiJenis = null; sidik = ""; dibuka.clear() } }
 
-    private fun maju() { indeks++; okDitekan = false; okSendiri = false; manual = false; mintaBuka = false; disorot = -1; tahap = if (indeks >= langkah.size) Tahap.SELESAI else Tahap.JALAN; pesan = "" }
+    private fun maju() { indeks++; okDitekan = false; okSendiri = false; manual = false; mintaBuka = false; cariSejak = 0L; disorot = -1; tahap = if (indeks >= langkah.size) Tahap.SELESAI else Tahap.JALAN; pesan = "" }
 
     /** Pilih SKP yang berjalan hari ini; bila tidak ada, yang paling baru. */
     private fun pilihTahun(l: List<Pair<LocalDate, LocalDate>>): Pair<LocalDate, LocalDate>? = when (tugas) {
@@ -204,7 +219,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         val p = t.awal to t.akhir
         if (h.jenis == "BUKTI" && periodeTerbuka == null && p in h.rentang && !tahunan(p.first, p.second)) periodeTerbuka = p
         if (h.jenis != "BUKTI" || periodeTerbuka != p) {
-            if (tahap != Tahap.MEMASTIKAN) { tahap = Tahap.JALAN; disorot = -1 }
+            if (tahap != Tahap.MEMASTIKAN) { tahap = Tahap.JALAN; disorot = -1; manual = false }
             kePenilaian(h, pada)?.let { return it }
             daftar = h.periode
             if (h.periode.none { it.sama(t.awal, t.akhir) }) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("${Skp.namaPeriode(t.awal, t.akhir)} tidak ada di halaman penilaian.")
@@ -226,7 +241,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         val p = t.awal to t.akhir; val nama = Skp.namaPeriode(t.awal, t.akhir)
         val l = kini ?: run { tahap = Tahap.SELESAI; return SkpPerintah.Tunggu }
         if (l.jenis == "periode") {
-            kePenilaian(h, pada)?.let { if (tahap != Tahap.MEMASTIKAN) { tahap = Tahap.JALAN; disorot = -1 }; return it }
+            kePenilaian(h, pada)?.let { if (tahap != Tahap.MEMASTIKAN) { tahap = Tahap.JALAN; disorot = -1; manual = false }; return it }
             // Daftar yang belum selesai dimuat jangan dianggap "belum ada", nanti periodenya jadi dobel
             if (h.periode.isEmpty() && pada - sidikPada < 6_000) return SkpPerintah.Tunggu
             daftar = h.periode
@@ -234,7 +249,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
                 "isi('periode',{cari:${q(Skp.polaPeriode(t.awal, t.akhir))},tahun:${t.akhir.year}})", tungguSimpan = 15_000, gagalSimpan = "$nama belum terlihat di daftar") {}
         }
         if (h.jenis != "AKSI" || periodeTerbuka != p) {
-            if (tahap != Tahap.MEMASTIKAN) { tahap = Tahap.JALAN; disorot = -1 }
+            if (tahap != Tahap.MEMASTIKAN) { tahap = Tahap.JALAN; disorot = -1; manual = false }
             kePenilaian(h, pada)?.let { return it }
             daftar = h.periode
             if (h.periode.none { it.sama(t.awal, t.akhir) }) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("$nama belum ada di halaman penilaian.")
@@ -281,7 +296,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         // OK otomatis lebih ketat: yang tersimpan harus persis yang disiapkan, kalau tidak pengisian berhenti
         val berubah = !okDitekan && tahap == Tahap.MEMASTIKAN && sebelumDibuka != null && sidikIsi != null && sidikIsi != sebelumDibuka
         if (h.form == null && (sudah || berubah)) {
-            dibuka.clear(); tersimpan += indeks; sesudah(); maju(); return SkpPerintah.Tunggu
+            dibuka.clear(); beruntun.clear(); tersimpan += indeks; sesudah(); maju(); return SkpPerintah.Tunggu
         }
         if (tahap == Tahap.MEMASTIKAN) {
             if (pada - tahapPada < tungguSimpan) return SkpPerintah.Tunggu
@@ -323,7 +338,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         when {
             p.js.startsWith("tekanOk(") -> if (!ok) sendiri(if ("isian berubah" in jawab) "Isiannya berbeda dari yang disiapkan. Periksa, lalu tekan OK sendiri" else "Tombol OK-nya meragukan. Periksa, lalu tekan OK sendiri")
             p.js.startsWith("isi(") -> { menunggu = false; if (ok) { okDitekan = false; okSendiri = false; tahapPada = pada; tahap = Tahap.TERISI; pesan = "Sudah terisi. Periksa, lalu tekan OK" } else kembaliSiap(if ("pilihan tidak ada" in jawab) "${kini?.satu} tidak ada di pilihan. Mungkin belum dibuka admin instansi Anda." else "Kolomnya tidak bisa diisi otomatis. Salin isiannya.") }
-            p.js.startsWith("bukaForm(") || p.js.startsWith("form") -> { menunggu = false; if (!ok) kembaliSiap("Tombolnya tidak ditemukan. Buka formulirnya sendiri, lalu salin isiannya.") }
+            p.js.startsWith("bukaForm(") || p.js.startsWith("form") -> { menunggu = false; if ("tombol" in jawab) tombolTidakAda("tersembunyi" in jawab, pada) else if (!ok) kembaliSiap("Tombolnya tidak ditemukan. Buka formulirnya sendiri, lalu salin isiannya.") }
             p.js.startsWith("sorot") -> {}
             // Tombol tidak ada: langsung coba cara lain, tidak perlu menunggu halaman berpindah
             !ok -> { aksiPada = pada - 60_000; tunda = pada + 700 }

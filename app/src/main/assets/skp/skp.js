@@ -206,6 +206,11 @@ window.__pgSkp = window.__pgSkp || (function () {
     if (!IZIN.test(nama(b))) return 'dilarang';
     b.scrollIntoView({ block: 'center' }); b.click(); return 'ok';
   }
+  /* Selnya ada, tetapi e-Kinerja tidak memberi tombolnya (atau menyembunyikannya di layar ini). Yang tersembunyi tidak ditekan. */
+  function klikDi(c, re) {
+    var b = semuaTombol(c).filter(function (b) { return re.test(nama(b)); }), t = b.filter(tampak)[0];
+    return t ? klik(t) : b.length ? 'tombol tersembunyi' : 'tanpa tombol';
+  }
   function menuSkp() {
     return semuaTombol().filter(function (b) { return /^skp$/i.test(nama(b)); })[0];
   }
@@ -268,7 +273,7 @@ window.__pgSkp = window.__pgSkp || (function () {
     formPeriode: function () { if (formulir()) return 'formulir lain terbuka'; return klik(semuaTombol().filter(function (b) { return tampak(b) && /^tambah periode penilaian$/i.test(nama(b)); })[0]); },
     formAksi: function (rhk) {
       if (formulir()) return 'formulir lain terbuka'; var c = selAksi(rhk); if (!c) return 'tidak ada';
-      return klik(semuaTombol(c).filter(function (b) { return tampak(b) && /^tambah$/i.test(nama(b)); })[0]);
+      return klikDi(c, /^tambah$/i);
     },
     sorotAksi: function (rhk) { var c = selAksi(rhk); if (!c) return 'tidak ada'; sorotSel(c); return 'ok'; },
     /* Buka formulir satu aspek. ganti = ubah bukti yang sudah ada, bukan menambah. */
@@ -277,7 +282,7 @@ window.__pgSkp = window.__pgSkp || (function () {
       var s = cariAspek(no, rhk, aspek); if (!s) return 'tidak ada';
       if (jenis === 'bukti' && !ganti && s.isi.bukti.length) return 'sudah ada';
       var re = jenis === 'bukti' && !ganti ? /^tambah$/i : jenis === 'bukti' ? /^edit$/i : /^(edit|tambah)$/i;
-      return klik(semuaTombol(s[jenis]).filter(function (b) { return tampak(b) && re.test(nama(b)); })[0]);
+      return klikDi(s[jenis], re);
     },
     /* Isi formulir yang terbuka. Tombol OK sengaja tidak disentuh di sini. */
     isi: function (jenis, v) {

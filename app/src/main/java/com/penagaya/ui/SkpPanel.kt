@@ -116,6 +116,9 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var okOtomatis by mutableStateOf(app.getSharedPreferences("skp", Context.MODE_PRIVATE).getBoolean("okOtomatis", false)); private set
     fun aturOk(nyala: Boolean) { okOtomatis = nyala; app.getSharedPreferences("skp", Context.MODE_PRIVATE).edit().putBoolean("okOtomatis", nyala).apply() }
 
+    /** RHK yang tombol isiannya tidak ada saat pengisian terakhir: awal dan akhir periode, lalu kunci RHK. */
+    var tanpaTombol by mutableStateOf(emptySet<Triple<LocalDate, LocalDate, String>>())
+
     fun mulai(t: SkpTugas, hariIni: LocalDate = LocalDate.now()) {
         infoBuka = false
         if (contoh != null) { PortalSnack.show("Ini hanya contoh"); return }
@@ -125,6 +128,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
             tahunPilih = th.awal
             SkpSimpanan.simpan(app, data)
         }
+        if (t is SkpTugas.Isi) tanpaTombol = emptySet()
         mesin = m; segarkan(); portal = true; lembar = false
     }
     fun berhenti() { mesin = null; tampilan = null; infoBuka = false }
@@ -209,7 +213,10 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
                 when (val t = mesin.tugas) {
                     is SkpTugas.Isi -> {
                         val n = mesin.tersimpan.size; val semua = mesin.langkah.size
-                        PortalSnack.show(if (n == semua) "$n isian tersimpan di e-Kinerja" else "$n dari $semua isian tersimpan, sisanya dilewati")
+                        val l = mesin.tanpaTombol.map { mesin.langkah[it] }
+                        k.tanpaTombol = l.map { x -> Triple(t.awal, t.akhir, com.penagaya.util.SkpRhk(x.no, "", x.rhk, "", false, emptyList(), emptyList()).kunci) }.toSet()
+                        val rhk = l.map { it.rhk }.distinct().size
+                        PortalSnack.show(if (n == semua) "$n isian tersimpan di e-Kinerja" else if (rhk > 0) "$n dari $semua isian tersimpan. $rhk RHK tidak punya tombol isian di e-Kinerja" else "$n dari $semua isian tersimpan, sisanya dilewati")
                     }
                     is SkpTugas.BuatPeriode -> {
                         // Baca ulang supaya periode barunya lengkap, lalu langsung tampilkan
