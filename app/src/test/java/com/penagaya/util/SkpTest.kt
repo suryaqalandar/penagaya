@@ -231,27 +231,36 @@ class SkpTest {
         assertEquals(listOf("1"), sebut("()"))
     }
 
-    @Test fun sebutanDanIkonUntukJabatanLain() {
+    @Test fun sebutanUntukJabatanLain() {
         assertEquals(listOf("Pemeriksaan Berkas", "Data BMN", "Layanan Selesai", "Surat Masuk/Keluar", "Penilaian Belajar"),
             sebut("Terlaksananya pemeriksaan berkas calon pengantin", "Tersedianya data barang milik negara", "80% layanan selesai tepat waktu", "Terkelolanya surat masuk dan surat keluar", "Terlaksananya penilaian hasil belajar peserta didik"))
-        fun ikon(x: String) = sebut(x)[0]!!.let { Skp.ikon(it, x) ?: Skp.inisial(it) }
-        mapOf("Tersusunnya Rencana Kerja Tahunan" to "rencana", "Terkumpulnya data, bahan, dan informasi" to "data", "Terlaksananya bimbingan atau penyuluhan keagamaan" to "bimbingan", "Terlaksananya bimbingan atau penyuluhan kerukunan" to "rukun",
-            "Terlaksananya layanan informasi" to "informasi", "Terlaksananya publikasi bimbingan atau penyuluhan" to "publikasi", "Terlaksananya pelayanan konsultasi" to "konsultasi", "Terlaksananya monitoring dan evaluasi pelayanan" to "evaluasi",
-            "Terlaksananya pelayanan nikah di kantor" to "keluarga", "Terlaksananya proses pembelajaran sesuai jadwal" to "ajar", "Tersusunnya laporan keuangan bulanan" to "keuangan", "Terkelolanya arsip kepegawaian" to "arsip",
-            "Terpeliharanya jaringan komputer kantor" to "komputer", "Terlaksananya asuhan keperawatan pada pasien" to "kesehatan", "Melaksanakan tugas kedinasan lain yang diberikan pimpinan" to "TK").forEach { (x, y) -> assertEquals(x, y, ikon(x)) }
-        assertEquals("tiap kunci ikon punya gambar", Skp.SEMUA_IKON.toSet(), com.penagaya.ui.KUNCI_GAMBAR); assertEquals("RK", Skp.inisial("RKT/KUA")); assertEquals("MA", Skp.inisial("Materi")); assertEquals("", Skp.inisial("()"))
     }
 
-    @Test fun namaDanIkonBisaDiganti() {
-        pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick()
+    /** Nomornya persis seperti di SKP walau tidak berurutan, dan warnanya tetap sama di periode lain. */
+    @Test fun nomorDanWarnaRhk() {
+        val c = contoh(); val l = c.periode[0].rhk!!
+        fun periode(p: SkpPeriode, vararg x: Pair<Int, String>) = p.copy(rhk = x.map { (i, no) -> l[i].copy(no = no) })
+        val t = c.copy(periode = listOf(periode(c.periode[0], 2 to "7", 0 to "3"), periode(c.periode[1], 0 to "3", 1 to "12", 2 to "7")))
+        assertEquals(mapOf(l[2].kunci to 6, l[0].kunci to 2, l[1].kunci to 11), Skp.warna(t))
+        val kembar = Skp.warna(c.copy(periode = listOf(periode(c.periode[0], 0 to "1", 1 to "1", 2 to "2")))); assertEquals("nomor kembar tetap beda warna", 3, kembar.values.toSet().size)
+        assertTrue("cukup untuk SKP yang panjang", com.penagaya.ui.JUMLAH_PASTEL >= 20)
+        pasang(false); rule.runOnUiThread { k.data = SkpSemua(listOf(t)); k.periodePilih = t.periode[0].awal to t.periode[0].akhir }; rule.waitForIdle()
+        rule.onNodeWithText("2 RHK sudah lengkap").performClick(); rule.waitForIdle(); listOf("Nomor 7", "Nomor 3").forEach { rule.onNodeWithContentDescription(it).assertExists() }; gambar("skp_nomor")
+    }
+
+    @Test fun namaBisaDiganti() {
+        pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); rule.onNodeWithText("Ubah Nama").performScrollTo().performClick()
         val n = rule.onNodeWithContentDescription("Nama RHK"); n.performTextClearance(); rule.waitForIdle(); val r = contoh().periode[0].rhk!![0]; assertEquals("dikosongkan: kembali ke bawaan", "RKT/RKO", k.nama(r))
-        n.performTextInput("Tugas Saya"); rule.waitForIdle(); assertEquals("ikon mengikuti kata di namanya, atau di tulisan lengkapnya", "rencana", k.ikon(r)); rule.onNodeWithText("RHK Tugas Saya").assertExists()
-        rule.onNodeWithContentDescription("Ikon Surat").performScrollTo().performClick(); rule.waitForIdle(); assertEquals("surat", k.ikon(r)); gambar("skp_khas_1_ubah"); rule.onNodeWithText("Tutup").performScrollTo().performClick(); rule.waitForIdle()
-        gambar("skp_khas_2_hasil"); assertEquals("tersimpan di perangkat", mapOf(r.kunci to SkpKhas("Tugas Saya", "surat")), SkpSimpanan.baca(RuntimeEnvironment.getApplication()).khas)
+        n.performTextInput("Tugas Saya"); rule.waitForIdle(); rule.onNodeWithText("RHK Tugas Saya").assertExists(); gambar("skp_khas_1_ubah"); rule.onNodeWithText("Tutup").performScrollTo().performClick(); rule.waitForIdle()
+        gambar("skp_khas_2_hasil"); assertEquals("tersimpan di perangkat", mapOf(r.kunci to SkpKhas("Tugas Saya")), SkpSimpanan.baca(RuntimeEnvironment.getApplication()).khas)
         assertTrue("dipakai juga di pengingat", "Tugas Saya" in SkpPengingat.pesan(k.data, t("2026-12-27"))!!.isi); assertEquals("tidak hilang saat dibaca ulang", k.data.khas, k.data.gabung(contoh(), "").khas); assertEquals(a1, k.data.tahun[0].periode[0].rhk!![0].rhk)
-        rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick(); rule.onNodeWithText("Kembalikan ke Bawaan").performScrollTo().performClick(); rule.waitForIdle()
-        assertEquals("RKT/RKO", k.nama(r)); assertEquals("rencana", k.ikon(r)); assertTrue(k.data.khas.isEmpty())
+        rule.onNodeWithText("Ubah Nama").performScrollTo().performClick(); rule.onNodeWithText("Kembalikan ke Bawaan").performScrollTo().performClick(); rule.waitForIdle(); assertEquals("RKT/RKO", k.nama(r)); assertTrue(k.data.khas.isEmpty())
         rule.onNodeWithText("Tutup").performScrollTo().performClick(); rule.waitForIdle(); assertTrue(SkpSimpanan.baca(RuntimeEnvironment.getApplication()).khas.isEmpty())
+    }
+    /** Data dari versi uji sebelumnya masih menyimpan ikon: namanya tetap terpakai, ikonnya diabaikan. */
+    @Test fun khasLamaTetapTerbaca() {
+        val lama = Skp.keJson(SkpSemua(listOf(contoh()))).let { org.json.JSONObject(it).put("khas", org.json.JSONObject("""{"a":{"nama":"Tugas","ikon":"surat"},"b":{"nama":"","ikon":"data"}}""")).toString() }
+        assertEquals(mapOf("a" to SkpKhas("Tugas")), Skp.dariJson(lama).khas)
     }
 
     /** Kartu, tombol, dan kendali tiap baris berada di garis yang sama. */

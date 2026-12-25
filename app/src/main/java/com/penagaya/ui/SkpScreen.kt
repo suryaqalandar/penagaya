@@ -249,7 +249,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
             }
         }
         SkpDialog.HAPUS -> Lembar("Hapus Ringkasan SKP?", isDark, w, { dialog = null }, tutup = "Batal", utama = "Hapus", onUtama = { dialog = null; k.hapusData() }) {
-            Kecil("Hanya ringkasan di perangkat ini yang dihapus, beserta nama dan ikon RHK yang Anda ubah. SKP Anda di e-Kinerja tidak berubah.", w, Modifier.padding(top = 10.dp))
+            Kecil("Hanya ringkasan di perangkat ini yang dihapus, beserta nama RHK yang Anda ubah. SKP Anda di e-Kinerja tidak berubah.", w, Modifier.padding(top = 10.dp))
         }
         null -> {}
     }
@@ -449,11 +449,11 @@ private fun hurufBesar() = androidx.compose.ui.platform.LocalDensity.current.fon
 /** Jarak dari tepi isi kartu ke tulisan di sebelah ikon. */
 private val SESUDAH_IKON = 40.dp
 
-/** Satu RHK: ikon, nama, satu baris keterangan bila perlu, dan kendalinya di kanan. Pada huruf besar, kendalinya turun ke bawah nama ([turun]). */
+/** Satu RHK: nomor, nama, satu baris keterangan bila perlu, dan kendalinya di kanan. Pada huruf besar, kendalinya turun ke bawah nama ([turun]). */
 @Composable
 private fun BarisRhk(k: SkpKendali, r: SkpRhk, w: SkpWarna, onNama: (() -> Unit)?, label: String, ket: String = "", awas: Boolean = false, tinggi: Dp = 64.dp, turun: Boolean = true, kanan: @Composable () -> Unit = {}) {
     @Composable fun kiri(m: Modifier) = Row(m.then(if (onNama != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onNama) else Modifier).heightIn(min = tinggi).padding(top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IkonRhk(k, r, w.gelap)
+        NomorRhk(k, r, w.gelap)
         Column(Modifier.padding(start = 10.dp)) {
             Text(k.nama(r), color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
             if (ket.isNotBlank()) Text(ket, color = if (awas) w.kurang else w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
@@ -890,15 +890,15 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
     var khas by remember { mutableStateOf(false) }
     Kartu(w, dalam = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 2.dp)) {
         Row {
-            IkonRhk(k, r, isDark)
+            NomorRhk(k, r, isDark)
             Column(Modifier.padding(start = 10.dp)) {
                 Text(r.rhk, color = w.teks, fontSize = 14.sp, lineHeight = 20.sp)
                 if (r.target.isNotEmpty()) Kecil("Target ${p.nama}: " + r.target.joinToString(" dan "), w, Modifier.padding(top = 6.dp))
                 hasil?.periksa?.forEach { Butir(it, w, w.titik) }
-                if (khas) Spacer(Modifier.height(12.dp)) else TeksKetuk("Ubah Nama dan Ikon", w, modifier = Modifier.offset(x = (-10).dp)) { khas = true }
+                if (khas) Spacer(Modifier.height(12.dp)) else TeksKetuk("Ubah Nama", w, modifier = Modifier.offset(x = (-10).dp)) { khas = true }
             }
         }
-        if (khas) SuntingKhas(k, r, isDark, w) { khas = false }
+        if (khas) SuntingNama(k, r, w) { khas = false }
     }
 
     JudulBagian("Realisasi", w)
