@@ -47,7 +47,7 @@ object SkpPengingat {
     fun pesan(s: SkpSemua, hari: LocalDate): Pesan? {
         val baris = mutableListOf<Pesan>()
         s.tahun.forEach { t ->
-            val sebut = Skp.sebutan(t)
+            val sebut = Skp.sebutan(t, s.khas)
             Skp.pekerjaan(t, hari).forEach { q ->
                 if (q.batas == LocalDate.MAX || !q.periode?.nilai.isNullOrBlank()) return@forEach
                 val n = Skp.sisaHari(q.batas, hari); if (n !in JARAK) return@forEach

@@ -186,7 +186,7 @@ class SkpTest {
     }
 
     private fun alurBuat(n: String, gelap: Boolean) {
-        pasang(gelap); rule.onNodeWithText("Tahunan (Final)").assertExists(); rule.onNodeWithText("Buat").performScrollTo().performClick(); gambar("skp_buat_${n}_1_tw4")
+        pasang(gelap); rule.onNodeWithText("Final").assertExists(); rule.onNodeWithText("Kurang 2").assertExists(); rule.onNodeWithText("Buat").performScrollTo().performClick(); gambar("skp_buat_${n}_1_tw4")
         rule.onAllNodesWithText("Buat Triwulan 4").assertCountEquals(2); rule.onNodeWithText("4 formulir. Anda tinggal menekan OK.").assertExists()
         rule.onAllNodesWithContentDescription("Kurangi target")[0].performScrollTo().performClick(); rule.onNodeWithText("12").assertExists()
         rule.onNodeWithText("Data/Bahan Bimbingan").performScrollTo().performClick(); rule.onNodeWithText("Lewati").performScrollTo().performClick(); rule.onNodeWithText("Dilewati").assertExists(); rule.onNodeWithText("Ikutkan").assertExists()
@@ -229,6 +229,41 @@ class SkpTest {
         assertEquals("yang bermula sama dibedakan", listOf("Bimluh Tatap Muka", "Bimluh Media Sosial"), sebut("Terlaksananya bimbingan atau penyuluhan tatap muka", "Terlaksananya bimbingan atau penyuluhan melalui media sosial"))
         assertEquals("tulisan sama persis tetap satu", 1, sebut("Materi", "Materi").toSet().size); assertEquals(listOf("Materi", "Materi A"), sebut("Materi", "Materi A"))
         assertEquals(listOf("1"), sebut("()"))
+    }
+
+    @Test fun sebutanDanIkonUntukJabatanLain() {
+        assertEquals(listOf("Pemeriksaan Berkas", "Data BMN", "Layanan Selesai", "Surat Masuk/Keluar", "Penilaian Belajar"),
+            sebut("Terlaksananya pemeriksaan berkas calon pengantin", "Tersedianya data barang milik negara", "80% layanan selesai tepat waktu", "Terkelolanya surat masuk dan surat keluar", "Terlaksananya penilaian hasil belajar peserta didik"))
+        fun ikon(x: String) = sebut(x)[0]!!.let { Skp.ikon(it, x) ?: Skp.inisial(it) }
+        mapOf("Tersusunnya Rencana Kerja Tahunan" to "rencana", "Terkumpulnya data, bahan, dan informasi" to "data", "Terlaksananya bimbingan atau penyuluhan keagamaan" to "bimbingan", "Terlaksananya bimbingan atau penyuluhan kerukunan" to "rukun",
+            "Terlaksananya layanan informasi" to "informasi", "Terlaksananya publikasi bimbingan atau penyuluhan" to "publikasi", "Terlaksananya pelayanan konsultasi" to "konsultasi", "Terlaksananya monitoring dan evaluasi pelayanan" to "evaluasi",
+            "Terlaksananya pelayanan nikah di kantor" to "keluarga", "Terlaksananya proses pembelajaran sesuai jadwal" to "ajar", "Tersusunnya laporan keuangan bulanan" to "keuangan", "Terkelolanya arsip kepegawaian" to "arsip",
+            "Terpeliharanya jaringan komputer kantor" to "komputer", "Terlaksananya asuhan keperawatan pada pasien" to "kesehatan", "Melaksanakan tugas kedinasan lain yang diberikan pimpinan" to "TK").forEach { (x, y) -> assertEquals(x, y, ikon(x)) }
+        assertEquals("tiap kunci ikon punya gambar", Skp.SEMUA_IKON.toSet(), com.penagaya.ui.KUNCI_GAMBAR); assertEquals("RK", Skp.inisial("RKT/KUA")); assertEquals("MA", Skp.inisial("Materi")); assertEquals("", Skp.inisial("()"))
+    }
+
+    @Test fun namaDanIkonBisaDiganti() {
+        pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick()
+        val n = rule.onNodeWithContentDescription("Nama RHK"); n.performTextClearance(); n.performTextInput("Rencana Kerja Saya"); rule.onNodeWithContentDescription("Ikon Surat").performScrollTo().performClick(); gambar("skp_khas_1_lembar"); rule.onNodeWithText("Simpan").performClick(); rule.waitForIdle()
+        val r = contoh().periode[0].rhk!![0]; assertEquals("Rencana Kerja Saya", k.nama(r)); assertEquals("surat", k.ikon(r)); rule.onNodeWithText("RHK Rencana Kerja Saya").assertExists(); gambar("skp_khas_2_hasil")
+        assertEquals("tetap ada sesudah disimpan", k.data, Skp.dariJson(Skp.keJson(k.data))); assertTrue("dipakai juga di pengingat", "Rencana Kerja Saya" in SkpPengingat.pesan(k.data, t("2026-12-27"))!!.isi)
+        assertEquals("tidak hilang saat dibaca ulang", k.data.khas, k.data.gabung(contoh(), "").khas); assertEquals(a1, k.data.tahun[0].periode[0].rhk!![0].rhk)
+        rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick(); rule.onNodeWithText("Kembalikan ke Bawaan").performScrollTo().performClick(); rule.waitForIdle()
+        assertEquals("RKT/RKO", k.nama(r)); assertEquals("rencana", k.ikon(r)); assertTrue(k.data.khas.isEmpty())
+        // Dibuka lalu disimpan tanpa perubahan: tidak ada yang dicatat
+        rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick(); rule.onNodeWithText("Simpan").performClick(); rule.waitForIdle(); assertTrue(k.data.khas.isEmpty())
+    }
+
+    /** Kartu, tombol, dan kendali tiap baris berada di garis yang sama. */
+    @Test fun tepinyaLurus() {
+        fun tepi(n: androidx.compose.ui.test.SemanticsNodeInteraction) = n.getUnclippedBoundsInRoot().let { it.left.value to it.right.value }
+        fun semua(d: String) = rule.onAllNodesWithContentDescription(d).let { l -> List(l.fetchSemanticsNodes().size) { tepi(l[it]) } }
+        pasang(false)
+        rule.onNodeWithText("Buat").performScrollTo().performClick(); rule.waitForIdle()
+        assertEquals("kurang", listOf(230f to 264f), semua("Kurangi target").distinct()); assertEquals("tambah", listOf(296f to 330f), semua("Tambah target").distinct()); assertEquals(3, semua("Tambah target").size)
+        assertEquals("tombol utama", 16f to 344f, tepi(rule.onNode(hasText("Buat Triwulan 4") and hasClickAction())))
+        rule.runOnUiThread { k.buatPilih = null; k.periodePilih = t("2026-07-01") to t("2026-09-30") }; rule.waitForIdle()
+        assertEquals("tombol di baris", 230f to 330f, tepi(rule.onNodeWithText("Pakai 12"))); assertEquals(230f to 330f, semua("Kurangi jumlah")[0].first to semua("Tambah jumlah")[0].second)
     }
 
     @Test fun periodeBaruLangsungDikenali() {
@@ -383,7 +418,7 @@ class SkpTest {
     }
     @Test fun rhkBedaTautan() {
         pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("1 RHK sudah lengkap").performScrollTo().performClick()
-        rule.onNodeWithText("Terlaksananya", substring = true).performScrollTo().performClick(); rule.onNodeWithText("Ganti").performScrollTo().performClick(); rule.onNodeWithText("Selesai").performClick()
+        rule.onNodeWithText("Bimluh Contoh").performScrollTo().performClick(); rule.onNodeWithText("Ganti").performScrollTo().performClick(); rule.onNodeWithText("Selesai").performClick()
         rule.onNodeWithText("Isi 2 RHK Sekaligus").assertExists(); gambar("skp_beda_tautan")
     }
 

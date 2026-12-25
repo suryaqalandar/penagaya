@@ -28,9 +28,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 
 /**
- * Gaya tombol Penagaya, tiga tingkat:
+ * Gaya tombol Penagaya:
  * - [tombolTimbul]: biru laut dengan bingkai cahaya tipis, hanya untuk tombol utama dan pilihan yang aktif (merah untuk hapus);
  * - [tombolDatar]: polos bergaris tipis tanpa bayangan, untuk tombol pendukung;
+ * - [tombolLembut]: biru muda tanpa garis, untuk tombol di dalam baris daftar;
  * - ikon kecil di daftar (⋮, panah) dan keterangan tetap polos, tidak memakai keduanya.
  * Ubah warna tombol cukup di sini.
  */
@@ -92,6 +93,9 @@ fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false
     background(WarnaTombol.datar(gelap), shape)
         .border(if (ditandai) 1.4.dp else WarnaTombol.TEBAL, if (ditandai) WarnaTombol.aksen(gelap) else WarnaTombol.garis(gelap), shape)
         .clip(shape)
+
+/** Latar tombol pendukung di dalam baris daftar (mis. "Pakai 12"): biru muda tanpa garis, supaya beda dari angka yang bisa diubah. */
+fun Modifier.tombolLembut(shape: Shape, gelap: Boolean): Modifier = background(if (gelap) Color(0xFF24405A) else Color(0xFFE4F0F6), shape).clip(shape)
 
 /** Lingkaran pilihan yang belum dicentang: garisnya lebih tegas daripada tombol datar supaya jelas bisa diketuk. */
 fun Modifier.kotakCentang(gelap: Boolean): Modifier =

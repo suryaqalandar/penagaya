@@ -35,7 +35,10 @@ data class SkpTahun(val awal: LocalDate, val akhir: LocalDate, val periode: List
 }
 
 /** [ada]: semua SKP di daftar e-Kinerja, termasuk tahun yang belum dibaca isinya. */
-data class SkpSemua(val tahun: List<SkpTahun> = emptyList(), val pengumuman: String = "", val ada: List<Pair<LocalDate, LocalDate>> = emptyList())
+/** [khas]: nama dan ikon RHK yang diganti pengguna, kuncinya [SkpRhk.kunci]. */
+data class SkpSemua(val tahun: List<SkpTahun> = emptyList(), val pengumuman: String = "", val ada: List<Pair<LocalDate, LocalDate>> = emptyList(), val khas: Map<String, SkpKhas> = emptyMap())
+/** Pilihan pengguna untuk satu RHK; kosong berarti memakai bawaan Penagaya. */
+data class SkpKhas(val nama: String = "", val ikon: String = "")
 
 /** Hasil pemeriksaan satu RHK. [kurang] harus dilengkapi; [periksa] hanya perlu dilihat. */
 data class SkpHasil(val rhk: SkpRhk, val kurang: List<String>, val periksa: List<String>,
@@ -229,12 +232,15 @@ object Skp {
 
     // ---------- Sebutan RHK ----------
 
-    private val SINGKATAN = listOf("rencana kerja tahunan" to "RKT", "rencana kerja operasional" to "RKO", "rencana kerja dan anggaran" to "RKA", "rencana kerja anggaran" to "RKA", "kantor urusan agama" to "KUA", "sasaran kinerja pegawai" to "SKP")
+    private val SINGKATAN = listOf("rencana kerja tahunan" to "RKT", "rencana kerja operasional" to "RKO", "rencana kerja dan anggaran" to "RKA", "rencana kerja anggaran" to "RKA", "kantor urusan agama" to "KUA", "sasaran kinerja pegawai" to "SKP", "barang milik negara" to "BMN", "barang milik daerah" to "BMD")
     /** Pasangan kata yang lazim disingkat di kalangan penyuluh. */
     private val LAZIM = listOf(Regex("\\b(?:bimbingan/penyuluhan|penyuluhan/bimbingan)\\b", RegexOption.IGNORE_CASE) to "Bimluh", Regex("\\b(?:monitoring/evaluasi|pemantauan/evaluasi)\\b", RegexOption.IGNORE_CASE) to "Monev")
     private const val PANJANG = 26
     private val SAMBUNG = setOf("pada", "di", "ke", "bagi", "kepada", "untuk", "dalam", "melalui", "dengan", "yang", "oleh", "sesuai", "secara", "tentang", "terhadap", "dari", "berdasarkan", "sebagai", "guna", "terkait", "mengenai", "antar")
     private val PEMBUKA = Regex("ter\\p{L}+nya|terlaksana|tersusun|tercapai|meningkatnya|adanya|jumlah|persentase|me\\p{L}+kan|mendukung|menyusun|membuat|penyusunan|pelaksanaan|pembuatan|kegiatan")
+    /** Kata yang terasa terputus bila menjadi kata terakhir sebutan: "Pemeriksaan Berkas Calon". */
+    private val GANTUNG = setOf("calon", "peserta", "milik", "tingkat", "jenis", "tim", "pihak", "bidang", "sebagai", "wali", "tepat")
+    private val BILANGAN = Regex("[\\d.,/]+%?|%|persen")
     private val PENGISI = setOf("kegiatan", "pelaksanaan", "hasil", "suatu", "para", "berbagai", "setiap")
 
     /** Kata-kata penting sebuah RHK; tiap kelompok adalah satu bagian kalimat ("materi bimbingan" | "kelompok sasaran"). */
@@ -250,8 +256,10 @@ object Skp {
         x = x.replace(Regex("\\([^)]*\\)"), " ").replace(Regex("[\"“”'‘’<>.:;]"), " ").replace(Regex("\\s*,\\s*(?:dan|atau|serta)?\\s*", RegexOption.IGNORE_CASE), "/")
             .replace(Regex("\\s+(?:dan/atau|dan|atau|serta|&)\\s+", RegexOption.IGNORE_CASE), "/").replace(Regex("\\s*/\\s*"), "/").trim(' ', '/')
         LAZIM.forEach { (a, b) -> x = x.replace(a, b) }
+        // "Surat Masuk/Surat Keluar" cukup "Surat Masuk/Keluar"
+        x = x.replace(Regex("(?<![\\p{L}])(\\p{L}{3,}) (\\p{L}+)/\\1 (?=\\p{L})", RegexOption.IGNORE_CASE), "$1 $2/")
         var kata = x.split(Regex("\\s+")).filter { it.isNotBlank() }
-        while (kata.size > 1 && PEMBUKA.matches(kata[0].lowercase())) kata = kata.drop(1)
+        while (kata.size > 1 && kata[0].lowercase().let { PEMBUKA.matches(it) || BILANGAN.matches(it) }) kata = kata.drop(1)
         val hasil = mutableListOf(mutableListOf<String>())
         kata.forEach { k -> if (k.lowercase() in SAMBUNG) hasil += mutableListOf<String>() else if (k.lowercase() !in PENGISI) hasil.last() += k.split('/').filter { it.isNotBlank() }.distinctBy { it.lowercase() }.joinToString("/") { b -> if (b.any(Char::isUpperCase)) b else b.replaceFirstChar(Char::uppercase) } }
         return hasil.filter { it.isNotEmpty() }
@@ -263,6 +271,7 @@ object Skp {
         if (satu[0].split('/').all { it.length >= 2 && it.none(Char::isLowerCase) }) return 1
         val calon = if (satu.size == 1 && '/' !in satu[0]) satu + k.getOrNull(1).orEmpty().take(2) else satu
         var n = 1; while (n < calon.size && n < 3 && calon.take(n + 1).joinToString(" ").length <= PANJANG) n++
+        while (n > 1 && n < calon.size && calon[n - 1].lowercase() in GANTUNG) n--
         return n
     }
     /** Sambungkan kata pembeda selama masih pendek; "Keagamaan/Pembangunan" boleh menjadi "Keagamaan" saja. */
@@ -291,7 +300,49 @@ object Skp {
         kembar().forEach { g -> g.forEach { i -> nama[i] += " (${l[i].no.trimEnd('.')})" } }
         return l.indices.associate { i -> l[i].kunci to nama[i].ifBlank { l[i].no.trimEnd('.') } }
     }
-    fun sebutan(t: SkpTahun) = sebutan(t.periode.sortedBy { it.awal }.flatMap { it.rhk.orEmpty() })
+    private fun rhkSetahun(t: SkpTahun) = t.periode.sortedBy { it.awal }.flatMap { it.rhk.orEmpty() }.distinctBy { it.kunci }
+    /** Sebutan seluruh RHK setahun; [khas]: nama yang ditulis pengguna sendiri selalu didahulukan. */
+    fun sebutan(t: SkpTahun, khas: Map<String, SkpKhas> = emptyMap()) = sebutan(rhkSetahun(t)).mapValues { (k, v) -> khas[k]?.nama.orEmpty().ifBlank { v } }
+    /** Urutan RHK dalam setahun, dipakai untuk membedakan warnanya. */
+    fun urutan(t: SkpTahun): Map<String, Int> = rhkSetahun(t).withIndex().associate { (i, r) -> r.kunci to i }
+
+    // Ikon RHK dipilih dari kata di RHK masing-masing orang, bukan dari urutannya. Yang khusus lebih dulu daripada yang umum.
+    private val IKON = listOf(
+        "evaluasi" to "monev|monitoring|evaluasi|pemantauan|pengawasan|supervisi|audit|reviu|inspeksi",
+        "keluarga" to "nikah|pernikahan|perkawinan|bimwin|pengantin|rujuk|keluarga",
+        "rukun" to "kerukunan|toleransi|moderasi|lintas agama",
+        "damping" to "mediasi|pendampingan|advokasi|kerja sama|kemitraan|koordinasi",
+        "konsultasi" to "konsultasi|konseling|penasihatan|pengaduan",
+        "publikasi" to "publikasi|media sosial|website|berita|konten|siaran|kehumasan|humas",
+        "keuangan" to "keuangan|anggaran|bendahara|gaji|pajak|zakat|spj|belanja|perbendaharaan",
+        "barang" to "bmn|bmd|barang|aset|inventaris|persediaan|pengadaan",
+        "kesehatan" to "kesehatan|pasien|medis|imunisasi|posyandu|gizi|keperawatan|farmasi|obat",
+        "ajar" to "pembelajaran|belajar|mengajar|peserta didik|siswa|murid|mahasiswa|kurikulum|wali kelas|sekolah|madrasah",
+        "latihan" to "pelatihan|diklat|kompetensi|bimtek|workshop|seminar",
+        "komputer" to "aplikasi|komputer|jaringan|server|perangkat lunak|sistem informasi|sistem",
+        "hukum" to "hukum|peraturan|perundang-undangan|regulasi|sengketa|perkara",
+        "ibadah" to "masjid|mushalla|musala|ibadah|haji|umrah|wakaf|taklim|al-qur'an|gereja|pura|wihara|kelenteng",
+        "arsip" to "arsip|kearsipan",
+        "pegawai" to "kepegawaian|pegawai|cuti|presensi|kenaikan pangkat",
+        "surat" to "surat|persuratan|naskah",
+        "data" to "data|bahan|materi|statistik",
+        "laporan" to "laporan|pelaporan",
+        "rencana" to "rkt|rko|rka|rencana kerja|program kerja|rencana|jadwal|kalender",
+        "bimbingan" to "bimluh|bimbingan|penyuluhan|pembinaan|sosialisasi|ceramah|kelompok",
+        "tani" to "pertanian|tanaman|petani|peternakan|perikanan|kehutanan",
+        "bangunan" to "pembangunan|gedung|jalan|jembatan|sarana|prasarana|pemeliharaan",
+        "informasi" to "informasi",
+        "layanan" to "pelayanan|layanan|administrasi",
+        "dokumen" to "dokumen|berkas|keputusan"
+    ).map { (k, p) -> k to Regex("(?<![\\p{L}])(?:$p)(?![\\p{L}])") }
+    val SEMUA_IKON = IKON.map { it.first }
+    /** Ikon untuk RHK bersebutan [nama]; null bila tidak ada kata yang dikenal, jadi yang tampil inisialnya. */
+    fun ikon(nama: String, rhk: String): String? {
+        val a = nama.lowercase(); IKON.firstOrNull { it.second.containsMatchIn(a) }?.let { return it.first }
+        // Tidak ada di sebutannya: pakai kata pertama yang dikenal di tulisan lengkapnya
+        val b = rhk.lowercase(); return IKON.mapNotNull { (k, p) -> p.find(b)?.let { it.range.first to k } }.minByOrNull { it.first }?.second
+    }
+    fun inisial(nama: String): String = nama.split(' ', '/').filter { it.firstOrNull()?.isLetterOrDigit() == true }.let { l -> if (l.size > 1) "${l[0][0]}${l[1][0]}" else nama.filter(Char::isLetterOrDigit).take(2) }.uppercase()
 
     /** RHK yang masih harus dilengkapi di satu periode. */
     fun rhkKurang(t: SkpTahun, p: SkpPeriode?): List<SkpRhk> = p?.let { periksa(it, t.periode) }.orEmpty().filter { it.kurang.isNotEmpty() }.map { it.rhk }
@@ -471,7 +522,8 @@ object Skp {
 
     internal fun tgl(s: String?): LocalDate? = try { if (s.isNullOrBlank()) null else LocalDate.parse(s) } catch (_: Exception) { null }
 
-    fun keJson(s: SkpSemua): String = JSONObject().put("v", 1).put("pengumuman", s.pengumuman).put("ada", JSONArray(s.ada.map { JSONObject().put("a", "${it.first}").put("z", "${it.second}") })).put("tahun", JSONArray(s.tahun.map { t ->
+    fun keJson(s: SkpSemua): String = JSONObject().put("v", 1).put("pengumuman", s.pengumuman).put("ada", JSONArray(s.ada.map { JSONObject().put("a", "${it.first}").put("z", "${it.second}") }))
+        .put("khas", JSONObject().also { o -> s.khas.forEach { (k, v) -> o.put(k, JSONObject().put("nama", v.nama).put("ikon", v.ikon)) } }).put("tahun", JSONArray(s.tahun.map { t ->
         JSONObject().put("a", "${t.awal}").put("z", "${t.akhir}").put("dibaca", t.dibaca).put("periode", JSONArray(t.periode.map { p ->
             JSONObject().put("a", "${p.awal}").put("z", "${p.akhir}").put("batas", p.batas?.toString() ?: "").put("nilai", p.nilai).also { o -> p.rhk?.let { o.put("rhk", rhkKe(it)) } }
         }))
@@ -483,7 +535,8 @@ object Skp {
             SkpTahun(LocalDate.parse(t.getString("a")), LocalDate.parse(t.getString("z")), (t.optJSONArray("periode") ?: JSONArray()).daftar { p ->
                 SkpPeriode(LocalDate.parse(p.getString("a")), LocalDate.parse(p.getString("z")), tgl(p.optString("batas")), p.optString("nilai"), p.optJSONArray("rhk")?.let(::rhkDari))
             }, t.optLong("dibaca"))
-        }, o.optString("pengumuman"), (o.optJSONArray("ada") ?: JSONArray()).daftar { LocalDate.parse(it.getString("a")) to LocalDate.parse(it.getString("z")) })
+        }, o.optString("pengumuman"), (o.optJSONArray("ada") ?: JSONArray()).daftar { LocalDate.parse(it.getString("a")) to LocalDate.parse(it.getString("z")) },
+            o.optJSONObject("khas")?.let { x -> x.keys().asSequence().associateWith { k -> x.getJSONObject(k).let { SkpKhas(it.optString("nama"), it.optString("ikon")) } } }.orEmpty())
     } catch (_: Exception) { SkpSemua() }
 }
 

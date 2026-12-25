@@ -64,6 +64,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import kotlin.coroutines.resume
 
+/** Pilihan ikon "huruf": tampilkan inisial sebutan RHK. */
+internal const val INISIAL = "inisial"
+
 /**
  * Keadaan fitur SKP: ringkasan di perangkat, halaman yang tampil, dan tugas yang sedang berjalan di e-Kinerja.
  * Portal ASN Digital tetap hidup di balik halaman SKP, sehingga cukup masuk (dan OTP) sekali.
@@ -87,9 +90,21 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var contoh by mutableStateOf<SkpSemua?>(null)
     val tampil get() = contoh ?: data
     /** Sebutan pendek tiap RHK, mis. "RKT/RKO". Yang dipakai bila RHK-nya ada di beberapa tahun: tahun terbaru. */
-    private val sebutan by androidx.compose.runtime.derivedStateOf { tampil.tahun.asReversed().flatMap { com.penagaya.util.Skp.sebutan(it).toList() }.toMap() }
+    private val sebutan by androidx.compose.runtime.derivedStateOf { tampil.tahun.asReversed().flatMap { com.penagaya.util.Skp.sebutan(it, tampil.khas).toList() }.toMap() }
+    private val urutan by androidx.compose.runtime.derivedStateOf { tampil.tahun.asReversed().flatMap { com.penagaya.util.Skp.urutan(it).toList() }.toMap() }
     fun nama(r: com.penagaya.util.SkpRhk): String = sebutan[r.kunci] ?: com.penagaya.util.Skp.sebutan(listOf(r)).getValue(r.kunci)
     fun sebut(r: com.penagaya.util.SkpRhk) = "RHK ${nama(r)}"
+    /** Sebutan bawaan, sebelum diganti pengguna. */
+    fun bawaan(r: com.penagaya.util.SkpRhk): String = tampil.tahun.firstNotNullOfOrNull { com.penagaya.util.Skp.sebutan(it)[r.kunci] } ?: com.penagaya.util.Skp.sebutan(listOf(r)).getValue(r.kunci)
+    /** Kunci ikon RHK: pilihan pengguna, atau dari kata di RHK-nya; null berarti inisial. */
+    fun ikon(r: com.penagaya.util.SkpRhk): String? = when (val x = tampil.khas[r.kunci]?.ikon.orEmpty()) { "" -> com.penagaya.util.Skp.ikon(nama(r), r.rhk); INISIAL -> null; else -> x }
+    fun urut(r: com.penagaya.util.SkpRhk): Int = urutan[r.kunci] ?: 0
+    /** Simpan nama dan ikon pilihan pengguna; keduanya kosong berarti kembali ke bawaan. Hanya di Penagaya, tidak dikirim ke e-Kinerja. */
+    fun aturKhas(r: com.penagaya.util.SkpRhk, x: com.penagaya.util.SkpKhas) {
+        fun SkpSemua.dengan() = copy(khas = if (x == com.penagaya.util.SkpKhas()) khas - r.kunci else khas + (r.kunci to x))
+        if (contoh != null) { contoh = contoh?.dengan(); return }
+        data = data.dengan(); SkpSimpanan.simpan(app, data)
+    }
 
     /** Periode yang sedang disiapkan untuk dibuat (atau dilengkapi rencana aksinya). */
     var buatPilih by mutableStateOf<Pair<LocalDate, LocalDate>?>(null)
