@@ -397,6 +397,45 @@ class SkpTest {
         assertTrue("OK Otomatis", tp(SkpMesin.Tahap.TERISI).copy(otomatis = true).bekerja); assertFalse("dijeda", tp(SkpMesin.Tahap.SIAP, j = true).bekerja); assertFalse("menunggu pengguna", tp(SkpMesin.Tahap.SIAP, m = true).bekerja)
     }
 
+    // ---------- Sesi masuk yang habis tanpa pemberitahuan ----------
+
+    @Test fun halamanBerputarDikenali() {
+        val a = "https://asndigital.bkn.go.id/beranda"; val sso = "https://sso.contoh.bkn.go.id/realms/x/auth?state="; val k = "https://kinerja.contoh.bkn.go.id/"
+        fun JejakHalaman.lempar(n: Int, mulai: Long, jeda: Long = 6_000): Boolean { var h = catat(a, true, mulai); for (i in 1..n) { val t = mulai + i * jeda; catat(k, false, t - 900); catat(sso + i, false, t - 500); h = catat("$a?x=$i", true, t) }; return h }
+        assertFalse("sekali dilempar masih wajar, misalnya sesudah masuk", JejakHalaman().lempar(1, 0)); assertTrue("dua kali dilempar kembali", JejakHalaman().lempar(2, 0)); assertFalse("berjauhan waktunya", JejakHalaman().lempar(2, 0, 45_000))
+        JejakHalaman().apply { lempar(1, 0); mulaiLagi(); assertFalse("pengguna kembali sendiri", lempar(1, 8_000)) }
+        // Masuk biasa: halaman masuk, lalu dua layanan lewat SSO yang sama
+        JejakHalaman().apply { listOf(a to false, sso to false, sso to true, a to false, a to true, k to false, sso to false, k to false, k to true).forEachIndexed { i, (u, t) -> assertFalse("$i", catat(u, t, i * 700L)) } }
+        // Berpindah di dalam satu layanan
+        JejakHalaman().apply { (0..7).forEach { assertFalse(catat(if (it % 2 == 0) k + "daftar" else k + "bukti", true, it * 4_000L)) } }
+        JejakHalaman().apply { val h = (0..9).map { catat(if (it % 2 == 0) k else k + "login", true, it * 1_000L) }; assertTrue("berputar cepat di satu situs", h.any { it }) }
+        JejakHalaman().apply { catat(sso + "rahasia", true, 0); assertTrue("parameternya tidak dicatat", dilalui.none { "rahasia" in it || "?" in it }); assertFalse(catat("about:blank", true, 1)); assertFalse(catat(null, true, 2)) }
+    }
+    @Test fun cookieHanyaMilikSatuLayanan() {
+        assertEquals("SID=; Max-Age=0; Path=/realms/x/; Secure", SesiPortal.penghapus("SID=abc=; path=/realms/x/; secure; httponly")); assertEquals("T=; Max-Age=0; Path=/; Domain=.bkn.go.id; Secure", SesiPortal.penghapus("T=1; Domain=.bkn.go.id; Path=/")); assertNull(SesiPortal.penghapus(""))
+        val cm = android.webkit.CookieManager.getInstance(); cm.setCookie("https://asndigital.bkn.go.id/", "sesi=1"); cm.setCookie("https://portal.contoh.go.id/", "lain=1")
+        SesiPortal.hapus("bkn.go.id", listOf("https://asndigital.bkn.go.id/", "https://portal.contoh.go.id/", "https://palsubkn.go.id/")); assertTrue("portal lain tidak tersentuh", "lain=1" in cm.getCookie("https://portal.contoh.go.id/").orEmpty())
+    }
+    @Test fun mesinBerhentiSaatSesiHabis() {
+        val nilai = SkpHalaman("PENILAIAN", false, listOf(t("2026-01-01") to t("2026-12-31")), contoh().periode, null, emptyList(), null, ""); fun kosong(j: String) = SkpHalaman(j, false, emptyList(), emptyList(), null, emptyList(), null, "")
+        fun mesin() = SkpMesin(SkpTugas.Baca(), hari) { _, _ -> }
+        fun SkpMesin.jalan(mulai: Long, vararg l: SkpHalaman): Long { var p = mulai; l.forEach { h -> repeat(12) { p += 400; val x = terima(h, p); if (x is SkpPerintah.Js) jawaban(x, "ok", p) } }; return p }
+        // Menu SKP ditekan, tetapi selalu dilempar kembali ke beranda
+        mesin().apply { var p = 0L; repeat(8) { p = jalan(p, kosong("LAIN"), kosong("LUAR")) }; assertEquals(SkpMesin.Tahap.GAGAL, tahap); assertTrue(sesiHabis); assertTrue("sesi" in pesan.lowercase()); cobaLagi(); assertFalse(sesiHabis); assertEquals(SkpMesin.Tahap.JALAN, tahap) }
+        // Diminta masuk di tengah pekerjaan: dikatakan, lalu dilanjutkan sesudah masuk
+        mesin().apply { var p = jalan(0, nilai, kosong("MASUK")); assertEquals(SkpMesin.Tahap.MASUK, tahap); assertTrue(terputus); assertTrue(pesan.startsWith("Sesi masuk habis")); p = jalan(p, nilai); assertFalse(terputus); assertEquals(SkpMesin.Tahap.JALAN, tahap) }
+        mesin().apply { jalan(0, kosong("MASUK")); assertFalse("masuk pertama kali bukan terputus", terputus) }
+        mesin().apply { jalan(0, nilai, kosong("SESI")); assertTrue(sesiHabis) }
+    }
+    @Test fun penandaSesiHabis() {
+        penanda(false, listOf(tp(SkpMesin.Tahap.GAGAL, "Halaman terus kembali dan tidak sampai ke tujuan. Sesi masuk Anda sepertinya habis.").copy(sesiHabis = true) to isi10), 0)
+        rule.onNodeWithText("Masuk Ulang").assertExists(); rule.onAllNodesWithText("Coba Lagi").assertCountEquals(0); gambar("skp_penanda_8_sesi")
+    }
+    @Test fun dialogMasukUlang() {
+        var ya = 0; rule.setContent { PenagayaTheme(darkTheme = false) { com.penagaya.ui.PortalMasukUlangDialog("ASN Digital", true, false, { ya++ }, {}) } }
+        rule.onNodeWithText("Sesi masuk sepertinya habis").assertExists(); gambar("asn_masuk_ulang"); rule.onNodeWithText("Masuk ulang").performClick(); assertEquals(1, ya)
+    }
+
     /** Periode tahunan: yang diusulkan jumlah triwulannya, bukan target setahun. */
     @Test fun usulanTahunanDariJumlahTriwulan() {
         val th = SkpPeriode(t("2026-01-01"), t("2026-12-31"), t("2027-01-15"), "", listOf(rhk("1", a1, "", url = kosong, aksi = false)))

@@ -141,15 +141,18 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         if (t is SkpTugas.Baca) { tanpaTombol = emptySet(); dicoba = emptySet() }
         mesin = m; segarkan(); portal = true; lembar = false
     }
+    /** Pengguna memilih masuk ulang; portal yang menghapus sesinya lalu membuka halaman masuk. Tugasnya dilanjutkan sesudah masuk. */
+    var mintaMasuk by mutableStateOf(false)
     fun berhenti() { mesin = null; tampilan = null; infoBuka = false }
     fun segarkan() {
         val lama = tampilan
         tampilan = mesin?.let { m ->
             val rhk = m.kini?.takeIf { it.rhk.isNotBlank() }?.let { sebut(com.penagaya.util.SkpRhk(it.no, "", it.rhk, "", false, emptyList(), emptyList())) }.orEmpty()
-            SkpTampilan(m.tahap, m.pesan, m.indeks, m.langkah.size, m.kini, m.manual, m.tersimpan.size, m.jeda, m.jumlahTerbaca, m.jumlahPeriode, rhk, m.akanMenekan)
+            SkpTampilan(m.tahap, m.pesan, m.indeks, m.langkah.size, m.kini, m.manual, m.tersimpan.size, m.jeda, m.jumlahTerbaca, m.jumlahPeriode, rhk, m.akanMenekan, m.sesiHabis, m.terputus)
         }
         // Keterangan terbuka sendiri hanya saat ada yang gagal; selebihnya cukup penanda kecil supaya halaman tidak tertutup
-        if (tampilan?.gagal != lama?.gagal) infoBuka = tampilan?.gagal == true
+        fun perlu(t: SkpTampilan?) = t?.gagal == true || (t?.terputus == true && t.tahap == Tahap.MASUK)
+        if (perlu(tampilan) != perlu(lama)) infoBuka = perlu(tampilan)
     }
     /** Daftar periode yang kebetulan terbuka di portal: periode yang baru dibuat langsung dikenali. */
     fun amati(h: SkpHalaman) {
@@ -160,7 +163,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     fun hapusData() { data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); SkpSimpanan.hapus(app) }
 }
 
-data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "", val otomatis: Boolean = false) {
+data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "", val otomatis: Boolean = false, val sesiHabis: Boolean = false, val terputus: Boolean = false) {
     val gagal get() = tahap == Tahap.GAGAL || (tahap == Tahap.SIAP && manual)
     /** Penagaya sedang bekerja sendiri: layar dijaga tetap menyala, karena pengisian berhenti saat layarnya mati. */
     val bekerja get() = when (tahap) { Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN -> true; Tahap.SIAP -> !jeda && !manual; Tahap.TERISI -> otomatis; else -> false }
@@ -251,7 +254,7 @@ internal fun SkpIndikator(k: SkpKendali, isDark: Boolean) {
     SkpPenanda(
         t, mesin.tugas, isDark, k.infoBuka, { k.infoBuka = it },
         onBuka = { mesin.buka(); k.segarkan(); k.infoBuka = false }, onLewati = { mesin.lewati(); k.segarkan(); k.infoBuka = false },
-        onJeda = { mesin.jeda(); k.segarkan(); k.infoBuka = false }, onUlang = { mesin.cobaLagi(); k.segarkan(); k.infoBuka = false },
+        onJeda = { mesin.jeda(); k.segarkan(); k.infoBuka = false }, onUlang = { if (mesin.sesiHabis) k.mintaMasuk = true; mesin.cobaLagi(); k.segarkan(); k.infoBuka = false },
         onTutup = { k.berhenti(); k.lembar = true }
     )
 }
@@ -263,7 +266,7 @@ internal fun SkpPenanda(
     onBuka: () -> Unit, onLewati: () -> Unit, onJeda: () -> Unit, onUlang: () -> Unit, onTutup: () -> Unit
 ) {
     val tekan = t.tahap == Tahap.TERISI && !t.otomatis // saatnya pengguna menekan OK: warnanya sama dengan bingkai tombol OK di halaman
-    val perlu = t.gagal || (t.jeda && t.tahap == Tahap.SIAP)
+    val perlu = t.gagal || (t.jeda && t.tahap == Tahap.SIAP) || (t.terputus && t.tahap == Tahap.MASUK)
     val warna = if (tekan) Color(0xFF3A2204) else if (perlu) (if (isDark) Color(0xFFF2B27C) else Color(0xFF9A4F0E)) else PortalAccents.Asn.onTile(isDark)
     val latar = if (tekan) Color(0xFFF2A33A) else if (perlu) (if (isDark) Color(0xFF3D2A1B) else Color(0xFFFCEBDD)) else PortalAccents.Asn.tile(isDark)
     val maju = "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}"
@@ -278,7 +281,7 @@ internal fun SkpPenanda(
             Row(Modifier.clip(CircleShape).background(latar).padding(horizontal = 11.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
                     tekan -> Icon(Icons.Outlined.TouchApp, null, tint = warna, modifier = Modifier.size(18.dp))
-                    t.gagal -> Icon(Icons.Outlined.ErrorOutline, null, tint = warna, modifier = Modifier.size(17.dp))
+                    t.gagal || (perlu && t.terputus) -> Icon(Icons.Outlined.ErrorOutline, null, tint = warna, modifier = Modifier.size(17.dp))
                     perlu -> Icon(Icons.Outlined.Pause, null, tint = warna, modifier = Modifier.size(17.dp))
                     t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN, Tahap.SIAP, Tahap.TERISI) -> CircularProgressIndicator(Modifier.size(14.dp), color = warna, strokeWidth = 2.dp)
                     else -> Icon(Icons.Outlined.Info, null, tint = warna, modifier = Modifier.size(17.dp))
@@ -329,7 +332,7 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
             }
             when (t.tahap) {
                 Tahap.SIAP -> if (t.jeda) Baris { if (t.manual) Polos("Lewati", onLewati) else Polos("Selesai", onTutup); Putih(if (t.manual) "Coba Lagi" else "Lanjutkan", onBuka) }
-                Tahap.GAGAL -> Baris { Polos("Tutup", onTutup); Putih("Coba Lagi", onUlang) }
+                Tahap.GAGAL -> Baris { Polos("Tutup", onTutup); Putih(if (t.sesiHabis) "Masuk Ulang" else "Coba Lagi", onUlang) }
                 else -> {}
             }
             // Kemajuan seluruh isian, juga saat berpindah antarformulir

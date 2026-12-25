@@ -239,6 +239,9 @@ window.__pgSkp = window.__pgSkp || (function () {
     baca: function () {
       var h = { jenis: 'LUAR', sibuk: document.readyState !== 'complete', skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '' };
       if (Array.prototype.some.call(document.querySelectorAll('input[type=password]'), tampak)) { h.jenis = 'MASUK'; return h; }
+      /* Halaman pendek yang isinya memang menyatakan sesi habis; pengumuman panjang tidak dihitung. */
+      var bd = document.body ? rapi(document.body.innerText || '') : '';
+      if (bd.length < 600 && /(sesi|session)[^.]{0,40}(habis|berakhir|kedaluwarsa|kadaluarsa|expired)|page expired|unauthenticated/i.test(bd)) { h.jenis = 'SESI'; return h; }
       var t = semuaTombol().map(nama), ada = function (re) { return t.some(function (s) { return re.test(s); }); };
       var d = bacaRhk(), ak = d ? null : bacaAksi();
       if (d) h.jenis = 'BUKTI'; else if (ak) h.jenis = 'AKSI';

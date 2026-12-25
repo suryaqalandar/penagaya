@@ -323,6 +323,17 @@ fun PortalClearCacheDialog(portal: String, isDark: Boolean, onConfirm: () -> Uni
     )
 }
 
+/** Masuk ulang ke satu portal. [terdeteksi]: halamannya terlihat berputar-putar; selain itu diminta pengguna dari menu. */
+@Composable
+fun PortalMasukUlangDialog(portal: String, terdeteksi: Boolean, isDark: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    PortalConfirmDialog(
+        title = if (terdeteksi) "Sesi masuk sepertinya habis" else "Masuk ulang?",
+        message = (if (terdeteksi) "Halaman terus kembali dan tidak sampai ke tujuan. Masuk ulang biasanya menyelesaikannya. " else "Sesi $portal di aplikasi ini diakhiri, lalu halaman masuknya dibuka. ") +
+            "Anda mungkin perlu memasukkan OTP lagi. Akun tersimpan dan portal lain tidak berubah.",
+        confirm = "Masuk ulang", isDark = isDark, destructive = false, onConfirm = onConfirm, onDismiss = onDismiss
+    )
+}
+
 /** Samarkan bagian tengah NIP/nama pengguna: 1991 •••• •••• 1027. */
 fun maskNip(value: String): String {
     val v = value.trim()

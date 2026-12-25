@@ -1,5 +1,6 @@
 package com.penagaya.ui
 
+import androidx.compose.material.icons.automirrored.outlined.Login
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ClipData
@@ -339,6 +340,26 @@ fun AsnDigitalWebScreen(
         }
     }
 
+    // Sesi yang habis tanpa pemberitahuan: halaman dilempar bolak-balik antarlayanan. Tidak dihitung selama Penagaya sendiri yang berpindah halaman
+    val jejak = remember { com.penagaya.util.JejakHalaman() }
+    var tanyaMasuk by remember { mutableStateOf<Boolean?>(null) } // true: terdeteksi berputar, false: diminta dari menu
+    var diamSampai by remember { mutableStateOf(0L) }
+    val catatJejak = { url: String?, tampil: Boolean ->
+        val kini = android.os.SystemClock.elapsedRealtime(); val berputar = jejak.catat(url, tampil, kini)
+        if (skp?.tampilan?.bekerja == true) jejak.mulaiLagi() else if (berputar && kini > diamSampai && tanyaMasuk == null) { jejak.mulaiLagi(); tanyaMasuk = true }
+    }
+    val masukUlang = {
+        tanyaMasuk = null; hasError = false; webErrorCode = null
+        com.penagaya.util.SesiPortal.hapus("bkn.go.id", (jejak.dilalui + currentUrl + ASN_DIGITAL_DEFAULT_URL).distinct()); jejak.mulaiLagi()
+        // WebView dibuat ulang supaya data sementara halaman lama ikut hilang
+        val lama = webView; webView = null; webKey++; runCatching { (lama?.parent as? ViewGroup)?.removeView(lama); lama?.destroy() }
+        PortalSnack.show("Silakan masuk lagi dengan akun Anda")
+    }
+    LaunchedEffect(skp?.mintaMasuk) { if (skp?.mintaMasuk == true) { skp.mintaMasuk = false; masukUlang() } }
+    tanyaMasuk?.let { terdeteksi ->
+        PortalMasukUlangDialog("ASN Digital", terdeteksi, isDarkTheme, onConfirm = { masukUlang() }, onDismiss = { tanyaMasuk = null; diamSampai = android.os.SystemClock.elapsedRealtime() + 120_000 })
+    }
+
     var showExitAppDialog by remember { mutableStateOf(false) }
 
     var confirmClearCache by remember { mutableStateOf(false) }
@@ -356,6 +377,7 @@ fun AsnDigitalWebScreen(
     }
     // Kembali: mundur ke halaman web sebelumnya; di halaman pertama baru menawarkan keluar.
     BackHandler {
+        jejak.mulaiLagi()
         if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true
     }
 
@@ -394,7 +416,7 @@ fun AsnDigitalWebScreen(
             isLoading = isLoading,
             progress = progress,
             menuOpen = showMenu,
-            onBack = { if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
+            onBack = { jejak.mulaiLagi(); if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
             onMenu = { showMenu = true },
             onDismissMenu = { showMenu = false },
             accent = PortalAccents.Asn,
@@ -430,6 +452,7 @@ fun AsnDigitalWebScreen(
                                         showMenu = false
                                         skp.lembar = true
                                     })
+                PortalMenuRow(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Login, "Masuk ulang", isDarkTheme, onClick = { showMenu = false; tanyaMasuk = false })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                                         showMenu = false
                                         try {
@@ -599,6 +622,7 @@ fun AsnDigitalWebScreen(
                                                 startDownload(targetUrl, view.settings.userAgentString, null, null)
                                                 return true
                                             }
+                                            catatJejak(targetUrl, false)
                                             view.loadUrl(targetUrl)
                                             return true
                                         }
@@ -627,6 +651,7 @@ fun AsnDigitalWebScreen(
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
                                 url?.let { currentUrl = it }
+                                catatJejak(url, false)
                                 canGoBack = canGoBack()
                                 hasError = false
                                 adaKolomSandi = false
@@ -646,6 +671,7 @@ fun AsnDigitalWebScreen(
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
                                 url?.let { currentUrl = it }
+                                if (!hasError) catatJejak(url, true)
                                 canGoBack = canGoBack()
                                 isLoading = false
 
@@ -665,6 +691,7 @@ fun AsnDigitalWebScreen(
                                 request: WebResourceRequest?
                             ): Boolean {
                                 val url = request?.url?.toString() ?: return false
+                                if (request.isForMainFrame) catatJejak(url, false)
                                 if (url.startsWith("blob:") || url.startsWith("data:") || WebDownloadHelper.isDownloadableUrl(url)) {
                                     startDownload(url, view?.settings?.userAgentString, null, null)
                                     return true

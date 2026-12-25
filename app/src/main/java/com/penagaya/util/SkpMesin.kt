@@ -74,6 +74,16 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     private var pengumuman = ""
     var daftarTahun: List<Pair<LocalDate, LocalDate>> = emptyList(); private set
 
+    /** Berhenti karena sesi masuk e-Kinerja sepertinya habis: yang ditawarkan masuk ulang. */
+    var sesiHabis = false; private set
+    /** Sempat bekerja, lalu diminta masuk lagi di tengah jalan. */
+    var terputus = false; private set
+    private var pernahMasuk = false; private var terlempar = 0; private var gagalBuka = 0
+    /** Berapa kali tujuan yang sama dibuka sejak kemajuan terakhir. */
+    private val dituju = mutableMapOf<String, Int>()
+    private fun adaKemajuan() { dituju.clear(); terlempar = 0; gagalBuka = 0 }
+    private fun gagalSesi(s: String = "Halaman terus kembali dan tidak sampai ke tujuan. Sesi masuk Anda sepertinya habis."): SkpPerintah { sesiHabis = true; return gagal(s) }
+
     private var aksiJenis: String? = null; private var aksiPada = 0L; private var ulang = 0; private var tunda = 0L
     private var sidik = ""; private var sidikPada = 0L
     private var disorot = -1; private var mintaBuka = false; private var tahapPada = 0L; private var menunggu = false
@@ -107,7 +117,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     val akanMenekan get() = otomatis && !okSendiri && (okDitekan || !jeda) && kini?.jenis != "periode"
     fun lewati() { if (tugas !is SkpTugas.Baca && tahap != Tahap.SELESAI) maju() }
     /** Pengguna sudah menyalin dan menyimpan sendiri, atau mencoba lagi sesudah gagal. */
-    fun cobaLagi() { if (tahap == Tahap.GAGAL) { tahap = Tahap.JALAN; ulang = 0; aksiJenis = null; sidik = ""; dibuka.clear() } }
+    fun cobaLagi() { if (tahap == Tahap.GAGAL) { tahap = Tahap.JALAN; ulang = 0; aksiJenis = null; sidik = ""; dibuka.clear(); adaKemajuan(); sesiHabis = false } }
 
     private fun maju() { indeks++; okDitekan = false; okSendiri = false; manual = false; mintaBuka = false; cariSejak = 0L; disorot = -1; tahap = if (indeks >= langkah.size) Tahap.SELESAI else Tahap.JALAN; pesan = "" }
 
@@ -134,18 +144,29 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         aksiJenis?.let { a ->
             if (h.jenis != a) { aksiJenis = null; ulang = 0 }
             else if (pada - aksiPada < 12_000L) return SkpPerintah.Tunggu
-            else { aksiJenis = null; if (++ulang > 2) return gagal("Halaman e-Kinerja tidak berpindah. Coba muat ulang halamannya.") }
+            else { aksiJenis = null; if (++ulang > 2) return gagalSesi("Halaman e-Kinerja tidak berpindah. Sesi masuk Anda mungkin habis.") }
         }
         if (pada < tunda) return SkpPerintah.Tunggu
 
         when (h.jenis) {
-            "MASUK", "LUAR" -> { tahap = Tahap.MASUK; pesan = if (h.jenis == "MASUK") "Masuk dulu dengan akun Anda" else "Buka layanan e-Kinerja seperti biasa"; return SkpPerintah.Tunggu }
+            "SESI" -> return gagalSesi("Sesi masuk e-Kinerja sudah habis.")
+            "MASUK", "LUAR" -> {
+                if (tahap != Tahap.MASUK && pernahMasuk && ++terlempar > 2) return gagalSesi()
+                terputus = pernahMasuk
+                tahap = Tahap.MASUK; pesan = (if (terputus) "Sesi masuk habis. " else "") + if (h.jenis == "MASUK") (if (terputus) "Masuk lagi dengan akun Anda" else "Masuk dulu dengan akun Anda") else if (terputus) "Buka lagi layanan e-Kinerja" else "Buka layanan e-Kinerja seperti biasa"; return SkpPerintah.Tunggu
+            }
         }
         if (tahap == Tahap.MASUK) tahap = Tahap.JALAN
+        terputus = false; if (h.jenis != "LAIN") pernahMasuk = true
         return when (tugas) { is SkpTugas.Baca -> membaca(h, pada); is SkpTugas.Isi -> mengisi(tugas, h, pada); is SkpTugas.BuatPeriode -> membuat(tugas, h, pada) }
     }
 
-    private fun aksi(h: SkpHalaman, pada: Long, p: SkpPerintah): SkpPerintah { aksiJenis = h.jenis; aksiPada = pada; sidik = ""; return p }
+    private fun aksi(h: SkpHalaman, pada: Long, p: SkpPerintah): SkpPerintah {
+        // Tujuan yang sama terus dibuka tanpa hasil: halamannya berputar-putar. Halaman periode punya batasnya sendiri
+        val tuju = (p as? SkpPerintah.Js)?.js ?: "mundur"
+        if (!tuju.startsWith("bukaPeriode(")) { dituju[tuju] = (dituju[tuju] ?: 0) + 1; if (dituju.getValue(tuju) > 3) return gagalSesi() }
+        aksiJenis = h.jenis; aksiPada = pada; sidik = ""; return p
+    }
     private fun gagal(s: String): SkpPerintah { tahap = Tahap.GAGAL; pesan = s; return SkpPerintah.Tunggu }
     private fun q(s: String) = JSONObject.quote(s)
 
@@ -185,7 +206,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
                 if (r.isEmpty() && pada - sidikPada < 6_000) return SkpPerintah.Tunggu
                 // Tombol isiannya bisa menyusul sesudah tabelnya: tunggu sebentar sebelum dicatat tidak ada
                 if (r.any { x -> x.aspek.any { !it.tombol } } && pada - sidikPada < 2_500) return SkpPerintah.Tunggu
-                isi[p] = r; simpanBacaan()
+                isi[p] = r; adaKemajuan(); simpanBacaan()
             }
             pesan = "Terbaca ${isi.size} dari ${daftar.size} periode"
         } else kePenilaian(h, pada)?.let { return it }
@@ -199,7 +220,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         if (h.jenis == "BUKTI") return aksi(h, pada, mundur())
         pesan = "Membaca ${sisa.nama}"
         // Halamannya tidak pernah menampilkan tabel: lewati, ditandai belum terbaca
-        if (terlaluSering(sisa.awal to sisa.akhir)) { isi[sisa.awal to sisa.akhir] = emptyList(); return SkpPerintah.Tunggu }
+        if (terlaluSering(sisa.awal to sisa.akhir)) { if (++gagalBuka > 1) return gagalSesi(); isi[sisa.awal to sisa.akhir] = emptyList(); return SkpPerintah.Tunggu }
         return bukaPeriode(h, pada, sisa.awal, sisa.akhir)
     }
 
@@ -298,7 +319,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         // OK otomatis lebih ketat: yang tersimpan harus persis yang disiapkan, kalau tidak pengisian berhenti
         val berubah = !okDitekan && tahap == Tahap.MEMASTIKAN && sebelumDibuka != null && sidikIsi != null && sidikIsi != sebelumDibuka
         if (h.form == null && (sudah || berubah)) {
-            dibuka.clear(); beruntun.clear(); tersimpan += indeks; sesudah(); maju(); return SkpPerintah.Tunggu
+            dibuka.clear(); beruntun.clear(); tersimpan += indeks; adaKemajuan(); sesudah(); maju(); return SkpPerintah.Tunggu
         }
         if (tahap == Tahap.MEMASTIKAN) {
             if (pada - tahapPada < tungguSimpan) return SkpPerintah.Tunggu
