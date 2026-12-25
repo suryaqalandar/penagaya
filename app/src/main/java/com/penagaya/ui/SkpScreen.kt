@@ -393,7 +393,7 @@ private fun BarisRhk(nama: String, w: SkpWarna, onNama: () -> Unit, label: Strin
 @Composable
 private fun Penghitung(n: String, benda: String, isDark: Boolean, w: SkpWarna, geser: (Int) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
     BulatIkon(Icons.Outlined.Remove, "Kurangi $benda", isDark) { geser(-1) }
-    Text(n, color = w.teks, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 38.dp))
+    Text(n, color = w.teks, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 34.dp))
     BulatIkon(Icons.Outlined.Add, "Tambah $benda", isDark) { geser(1) }
 }
 
@@ -532,14 +532,15 @@ private fun BulatStatus(q: SkpKotak, w: SkpWarna) {
 private fun KotakTahunan(q: SkpKotak, sesudah: SkpKotak?, w: SkpWarna, onClick: () -> Unit) {
     val s = RoundedCornerShape(16.dp)
     Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(s).background(w.kartu).border(1.dp, w.garis, s).clickable(role = Role.Button, onClickLabel = "Buka ${q.nama}", onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Tahunan (Final)", color = if (q.status == SkpStatus.NANTI) w.redup else w.teks, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(end = 10.dp))
+        val judul = @Composable { Text("Tahunan (Final)", color = if (q.status == SkpStatus.NANTI) w.redup else w.teks, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium) }
         val (ket, warna) = when (q.status) {
             SkpStatus.NANTI -> "Nanti, sesudah ${sesudah?.let { Skp.namaPendek(it.awal, it.akhir) } ?: "triwulan terakhir"}" to w.redup
             SkpStatus.KURANG -> "${q.kurang} RHK Kurang" to w.kurang
             SkpStatus.LENGKAP -> "Lengkap" to w.baik
             else -> ketStatus(q) to w.aksen
         }
-        Text(ket, color = warna, fontSize = 13.sp, lineHeight = 18.sp)
+        val status = @Composable { Text(ket, color = warna, fontSize = 13.sp, lineHeight = 18.sp) }
+        if (hurufBesar()) Column { judul(); status() } else { Box(Modifier.weight(1f).padding(end = 10.dp)) { judul() }; status() }
     }
 }
 
@@ -603,7 +604,7 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
     if (lengkap.isNotEmpty()) {
         Kartu(w, Modifier.padding(bottom = 10.dp), onClick = { semua = !semua }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (kurang.isEmpty()) "Semua ${lengkap.size} RHK sudah lengkap" else "${lengkap.size} RHK sudah lengkap", color = w.baik, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
+                Text(if (kurang.isEmpty()) "Semua ${lengkap.size} RHK sudah lengkap" else "${lengkap.size} RHK sudah lengkap", color = w.baik, fontSize = 14.5.sp, modifier = Modifier.weight(1f).padding(end = 10.dp))
                 Text(if (semua) "Tutup" else "Lihat", color = w.aksen, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
             }
         }
@@ -645,7 +646,6 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: Sk
             else -> listOfNotNull(target?.let { "Target ${Skp.rapi(it)}" } ?: r.target.takeIf { it.isNotEmpty() }?.let { "Target " + it.joinToString(" dan ") }, if (kuant != null && kuant.realisasi.isNotBlank() && kuant.realisasi.trim() != v.trim()) "sebelumnya ${kuant.realisasi}" else null).joinToString(", ").replaceFirstChar(Char::uppercase) to false
         }
         if (s.isNotBlank()) Text(s, color = if (awas) w.kurang else w.redup, fontSize = 13.sp, lineHeight = 18.sp)
-        if (catatan != null) Text("Catatan Atasan: $catatan", color = w.kurang, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }) {
         val a = Skp.angka(v)
         when {
@@ -657,6 +657,7 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: Sk
             else -> Text(v, color = w.teks, fontSize = 14.5.sp)
         }
     }
+    if (catatan != null) Text("Catatan Atasan: $catatan", color = w.kurang, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
 }
 
 @Composable
@@ -664,7 +665,7 @@ private fun Garis(w: SkpWarna, bawah: Dp = 11.dp) = Box(Modifier.padding(top = 1
 
 @Composable
 private fun BulatIkon(ikon: androidx.compose.ui.graphics.vector.ImageVector, nama: String, isDark: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).tombolDatar(CircleShape, isDark).clickable(role = Role.Button, onClickLabel = nama, onClick = onClick).semantics { contentDescription = nama }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).tombolDatar(CircleShape, isDark).clickable(role = Role.Button, onClickLabel = nama, onClick = onClick).semantics { contentDescription = nama }, contentAlignment = Alignment.Center) {
         Icon(ikon, null, tint = WarnaTombol.teks(isDark), modifier = Modifier.size(20.dp))
     }
 }
