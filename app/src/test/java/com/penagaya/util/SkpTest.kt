@@ -244,7 +244,7 @@ class SkpTest {
         assertEquals(mapOf(l[2].kunci to 6, l[0].kunci to 2, l[1].kunci to 11), Skp.warna(t))
         val kembar = Skp.warna(c.copy(periode = listOf(periode(c.periode[0], 0 to "1", 1 to "1", 2 to "2")))); assertEquals("nomor kembar tetap beda warna", 3, kembar.values.toSet().size)
         assertTrue("cukup untuk SKP yang panjang", com.penagaya.ui.JUMLAH_PASTEL >= 20)
-        pasang(false); rule.runOnUiThread { k.data = SkpSemua(listOf(t)); k.periodePilih = t.periode[0].awal to t.periode[0].akhir }; rule.waitForIdle()
+        pasang(false, SkpSemua(listOf(t))); rule.runOnUiThread { k.periodePilih = t.periode[0].awal to t.periode[0].akhir }; rule.waitForIdle()
         rule.onNodeWithText("2 RHK sudah lengkap").performClick(); rule.waitForIdle(); listOf("Nomor 7", "Nomor 3").forEach { rule.onNodeWithContentDescription(it).assertExists() }; gambar("skp_nomor")
     }
 

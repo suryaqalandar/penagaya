@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -14,14 +16,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -34,16 +39,19 @@ import com.penagaya.util.SkpKhas
 import com.penagaya.util.SkpRhk
 import kotlinx.coroutines.delay
 
-/** Warna pastel dan warna angkanya, satu pasang untuk tiap RHK; hanya pembeda, tidak membawa arti baik atau buruk. */
-private class Pastel(latar: List<Long>, angka: List<Long>) { val isi = latar.map { Color(it) }.zip(angka.map { Color(it) }) }
+/** Satu pasang warna pastel untuk tiap RHK: kotaknya (muda), latar nomornya, dan angkanya. Hanya pembeda, tidak membawa arti baik atau buruk. */
+private class Pastel(kotak: List<Long>, latar: List<Long>, angka: List<Long>) { val isi = List(kotak.size) { Triple(Color(kotak[it]), Color(latar[it]), Color(angka[it])) } }
 private val PASTEL = Pastel(
-    listOf(0xFFB8E7FF, 0xFFFFD7B7, 0xFFC0EDCE, 0xFFECD5FF, 0xFFE9E1B2, 0xFFFFD0D2, 0xFFB0EDEC, 0xFFD3DDFF, 0xFFD6E8BB, 0xFFFFD0E9, 0xFFF6DCB2, 0xFFC5E2FF, 0xFFA1D4FF, 0xFFF1C593, 0xFF9ADFC0, 0xFFE6BDF0, 0xFFD0D394, 0xFFFFB9B3, 0xFF8ADEE7, 0xFFC8C7FF, 0xFFB7DAA4, 0xFFFAB8D0, 0xFFE3CC8F, 0xFFB4CEFF),
-    listOf(0xFF0A5475, 0xFF6E4015, 0xFF1E5A38, 0xFF5B3F70, 0xFF584E05, 0xFF74383E, 0xFF005B5B, 0xFF40487B, 0xFF42551B, 0xFF6D3958, 0xFF654704, 0xFF2B4E7A, 0xFF0A4268, 0xFF5A3500, 0xFF004C33, 0xFF522E5A, 0xFF424200, 0xFF642A27, 0xFF004A54, 0xFF3B3669, 0xFF2A4815, 0xFF602941, 0xFF503B00, 0xFF283C6B)
+    listOf(0xFFD9F2FF, 0xFFFFE9D8, 0xFFDDF5E4, 0xFFF5E8FF, 0xFFF3EFD5, 0xFFFFE5E6, 0xFFD5F5F5, 0xFFE7EDFF, 0xFFE8F2DA, 0xFFFFE5F3, 0xFFFAECD5, 0xFFDFF0FF, 0xFFCEEAFF, 0xFFFAE2C7, 0xFFCCF0DF, 0xFFF4DDF9, 0xFFE7E9C7, 0xFFFFDBD7, 0xFFC4F0F5, 0xFFE2E3FF, 0xFFDAEED0, 0xFFFFDAE8, 0xFFF2E6C5, 0xFFD8E7FF),
+    listOf(0xFF9DDCFF, 0xFFFBC79C, 0xFFA8E3BB, 0xFFE3C4FC, 0xFFDFD496, 0xFFFFBDC1, 0xFF90E4E3, 0xFFC2CFFF, 0xFFC6DDA2, 0xFFFBBDDF, 0xFFEFCD95, 0xFFAFD6FF, 0xFF87C8FF, 0xFFEBB576, 0xFF7DD6B1, 0xFFDFACEA, 0xFFC5C778, 0xFFFCA7A0, 0xFF66D4E0, 0xFFBAB8FF, 0xFFA4D08D, 0xFFF6A5C4, 0xFFDABE71, 0xFFA1C0FF),
+    listOf(0xFF004666, 0xFF5F3302, 0xFF0B4C2B, 0xFF4D3161, 0xFF4A4000, 0xFF652A31, 0xFF004D4E, 0xFF333B6C, 0xFF35470B, 0xFF5E2B4A, 0xFF573900, 0xFF1D406B, 0xFF003459, 0xFF4C2700, 0xFF003E26, 0xFF44214C, 0xFF353400, 0xFF551C1A, 0xFF003D46, 0xFF2E295A, 0xFF1D3A06, 0xFF511C34, 0xFF422E00, 0xFF1C2F5C)
 )
 private val PASTEL_GELAP = Pastel(
+    listOf(0xFF193443, 0xFF402B1A, 0xFF1E3727, 0xFF372A40, 0xFF353117, 0xFF432729, 0xFF113737, 0xFF2A2F46, 0xFF2B341C, 0xFF402835, 0xFF3B2E16, 0xFF223145, 0xFF273D4F, 0xFF493722, 0xFF244235, 0xFF443348, 0xFF3C3D22, 0xFF4E322F, 0xFF1D4145, 0xFF383750, 0xFF314029, 0xFF4C313C, 0xFF433A20, 0xFF303A51),
     listOf(0xFF8EC6E7, 0xFFE2B38D, 0xFF97CDA9, 0xFFCDB1E2, 0xFFC9BF87, 0xFFEAAAAE, 0xFF82CDCD, 0xFFAFBBEF, 0xFFB3C792, 0xFFE2ABC9, 0xFFD7B986, 0xFF9DC1EE, 0xFF78B3E5, 0xFFD3A268, 0xFF6EC09D, 0xFFC799D2, 0xFFB0B269, 0xFFE2958E, 0xFF59BEC9, 0xFFA6A4E6, 0xFF92BA7D, 0xFFDD93AF, 0xFFC4AA63, 0xFF8FACE9),
     listOf(0xFF002A3F, 0xFF3B1E02, 0xFF062F19, 0xFF2F1D3C, 0xFF2D2700, 0xFF3F181D, 0xFF002F2F, 0xFF1E2343, 0xFF202B06, 0xFF3A192D, 0xFF362200, 0xFF102743, 0xFF062942, 0xFF392000, 0xFF002F1F, 0xFF331C38, 0xFF282900, 0xFF3F1917, 0xFF002E34, 0xFF242142, 0xFF192D0C, 0xFF3C1928, 0xFF322400, 0xFF182544)
 )
+private fun pastel(k: SkpKendali, r: SkpRhk, gelap: Boolean) = (if (gelap) PASTEL_GELAP else PASTEL).isi.let { it[k.warna(r).mod(it.size)] }
 internal val JUMLAH_PASTEL get() = PASTEL.isi.size
 
 /** Kotak ikon di awal baris yang bukan RHK (Kuantitas, tautan Drive, catatan). */
@@ -54,10 +62,22 @@ internal fun KotakIkon(gambar: ImageVector, warna: Color, gelap: Boolean, modifi
     }
 }
 
+/** Benar di dalam [KotakRhk]: tombol barisnya memakai latar putih supaya tidak menyatu dengan warna kotaknya. */
+internal val LocalDiKotak = staticCompositionLocalOf { false }
+
+/** Kotak satu RHK, seluruhnya berwarna pastel miliknya. Isinya memakai warna tulisan yang lebih tegas supaya tetap terbaca. */
+@Composable
+internal fun KotakRhk(k: SkpKendali, r: SkpRhk, w: SkpWarna, dalam: PaddingValues = PaddingValues(horizontal = 14.dp), isi: @Composable ColumnScope.(SkpWarna) -> Unit) {
+    val x = remember(w.gelap) { SkpWarna(w.gelap, diKotak = true) }
+    CompositionLocalProvider(LocalDiKotak provides true) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(pastel(k, r, w.gelap).first).padding(dalam)) { isi(x) }
+    }
+}
+
 /** Nomor RHK persis seperti di SKP, di atas warna pastel miliknya; sama di semua halaman dan semua periode. */
 @Composable
 internal fun NomorRhk(k: SkpKendali, r: SkpRhk, gelap: Boolean, modifier: Modifier = Modifier) {
-    val (latar, warna) = (if (gelap) PASTEL_GELAP else PASTEL).isi.let { it[k.warna(r).mod(it.size)] }
+    val (_, latar, warna) = pastel(k, r, gelap)
     val no = r.no.trim().trimEnd('.'); val f = (if (no.length > 2) 12f else 14.5f) / LocalDensity.current.fontScale.coerceAtLeast(1f)
     Box(modifier.size(30.dp).background(latar, RoundedCornerShape(9.dp)).clearAndSetSemantics { if (no.isNotBlank()) contentDescription = "Nomor $no" }, contentAlignment = Alignment.Center) {
         Text(no, color = warna, fontSize = f.sp, lineHeight = (f * 1.2f).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)

@@ -117,12 +117,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Warna halaman SKP; tombolnya memakai TombolKaca. */
-internal class SkpWarna(val gelap: Boolean) {
+internal class SkpWarna(val gelap: Boolean, diKotak: Boolean = false) {
     val latar = if (gelap) Color(0xFF0F172A) else Color(0xFFFBFBFD)
     val kartu = if (gelap) Color(0xFF1B2636) else Color.White
     val garis = if (gelap) Color(0xFF2E3D50) else Color(0xFFDCE5EB)
     val teks = if (gelap) Color(0xFFEAF1F6) else Color(0xFF0F2B3A)
-    val redup = if (gelap) Color(0xFF9DB0BF) else Color(0xFF5A7382)
+    val redup = if (diKotak) (if (gelap) Color(0xFFB4C4D0) else Color(0xFF4A6272)) else if (gelap) Color(0xFF9DB0BF) else Color(0xFF5A7382)
     val baik = if (gelap) Color(0xFF6BD6AE) else Color(0xFF0B7A5B)
     val baikBg = if (gelap) Color(0xFF14382F) else Color(0xFFE3F4EC)
     val kurang = if (gelap) Color(0xFFF2B27C) else Color(0xFF9A4F0E)
@@ -427,7 +427,7 @@ private fun SkpMenu(k: SkpKendali, kini: SkpTahun, isDark: Boolean, w: SkpWarna,
 @Composable
 private fun lebarKanan(): Dp = 100.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
 
-/** Daftar RHK dalam satu kartu, judul kolomnya sekali saja di atas. [tengah]: judul kanan tepat di atas tengah kolom tombolnya. */
+/** Daftar RHK, tiap RHK di [KotakRhk] sendiri; judul kolomnya sekali saja di atas. [tengah]: judul kanan tepat di atas tengah kolom tombolnya. */
 @Composable
 private fun KartuDaftar(kiri: String, kanan: String, w: SkpWarna, modifier: Modifier = Modifier, tengah: Boolean = true, isi: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth()) {
@@ -437,7 +437,7 @@ private fun KartuDaftar(kiri: String, kanan: String, w: SkpWarna, modifier: Modi
                 Text(kanan, color = w.redup, fontSize = 13.5.sp, lineHeight = 19.5.sp, maxLines = 1, softWrap = false, modifier = Modifier.wrapContentWidth(unbounded = true))
             }
         }
-        Kartu(w, dalam = PaddingValues(horizontal = 14.dp), isi = isi)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = isi)
     }
 }
 @Composable
@@ -451,7 +451,7 @@ private val SESUDAH_IKON = 40.dp
 
 /** Satu RHK: nomor, nama, satu baris keterangan bila perlu, dan kendalinya di kanan. Pada huruf besar, kendalinya turun ke bawah nama ([turun]). */
 @Composable
-private fun BarisRhk(k: SkpKendali, r: SkpRhk, w: SkpWarna, onNama: (() -> Unit)?, label: String, ket: String = "", awas: Boolean = false, tinggi: Dp = 64.dp, turun: Boolean = true, kanan: @Composable () -> Unit = {}) {
+private fun BarisRhk(k: SkpKendali, r: SkpRhk, w: SkpWarna, onNama: (() -> Unit)?, label: String, ket: String = "", awas: Boolean = false, tinggi: Dp = 60.dp, turun: Boolean = true, kanan: @Composable () -> Unit = {}) {
     @Composable fun kiri(m: Modifier) = Row(m.then(if (onNama != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onNama) else Modifier).heightIn(min = tinggi).padding(top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         NomorRhk(k, r, w.gelap)
         Column(Modifier.padding(start = 10.dp)) {
@@ -478,7 +478,7 @@ private fun Penghitung(n: String, benda: String, isDark: Boolean, w: SkpWarna, g
     sisi(Icons.Outlined.Add, "Tambah $benda", 1)
 }
 @Composable
-private fun TombolBaris(s: String, isDark: Boolean, onClick: () -> Unit) = Box(Modifier.width(lebarKanan()).heightIn(min = 40.dp).tombolLembut(PIL, isDark).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+private fun TombolBaris(s: String, isDark: Boolean, onClick: () -> Unit) = Box(Modifier.width(lebarKanan()).heightIn(min = 40.dp).tombolLembut(PIL, isDark, LocalDiKotak.current).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
     Text(s, color = WarnaTombol.teks(isDark), fontSize = ukuranMuat(s, 14.5f, 10), lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
 }
 
@@ -546,13 +546,14 @@ private fun SkpUtama(k: SkpKendali, t: SkpTahun, terlihat: Set<String>, isDark: 
     if (target != null) {
         var buka by remember(t) { mutableStateOf<String?>(null) }
         KartuDaftar(target.untuk?.let { "Kekurangan Target untuk ${it.nama}" } ?: "Selisih dari Target Setahun", if (target.untuk != null) "Kurang" else "", w, Modifier.padding(top = 24.dp), tengah = false) {
-            target.isi.forEachIndexed { i, x ->
-                if (i > 0) GarisTipis(w)
+            target.isi.forEach { x ->
                 val terbuka = buka == x.rhk.kunci
-                BarisRhk(k, x.rhk, w, { buka = if (terbuka) null else x.rhk.kunci }, if (terbuka) "Tutup rincian" else "Lihat rincian", tinggi = 56.dp, turun = false) {
-                    Text(if (target.untuk != null) Skp.rapi(x.sisa) else if (x.sisa > 0) "Kurang ${Skp.rapi(x.sisa)}" else "Lebih ${Skp.rapi(-x.sisa)}", color = w.kurang, fontSize = if (target.untuk != null) 16.sp else 14.5.sp, fontWeight = FontWeight.Medium)
+                KotakRhk(k, x.rhk, w) { w ->
+                    BarisRhk(k, x.rhk, w, { buka = if (terbuka) null else x.rhk.kunci }, if (terbuka) "Tutup rincian" else "Lihat rincian", tinggi = 52.dp, turun = false) {
+                        Text(if (target.untuk != null) Skp.rapi(x.sisa) else if (x.sisa > 0) "Kurang ${Skp.rapi(x.sisa)}" else "Lebih ${Skp.rapi(-x.sisa)}", color = w.kurang, fontSize = if (target.untuk != null) 16.sp else 14.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                    if (terbuka) Column(Modifier.padding(start = SESUDAH_IKON, end = 40.dp, bottom = 12.dp)) { Kecil(x.rhk.rhk, w); Kecil("Target setahun ${Skp.rapi(x.setahun)}, sudah ${Skp.rapi(x.sudah)}", w, Modifier.padding(top = 4.dp)) }
                 }
-                if (terbuka) Column(Modifier.padding(start = SESUDAH_IKON, end = 40.dp, bottom = 12.dp)) { Kecil(x.rhk.rhk, w); Kecil("Target setahun ${Skp.rapi(x.setahun)}, sudah ${Skp.rapi(x.sudah)}", w, Modifier.padding(top = 4.dp)) }
             }
         }
     }
@@ -701,14 +702,15 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
     if (hasil.isEmpty()) Kecil("Belum ada RHK yang terbaca.", w, Modifier.fillMaxWidth().padding(vertical = 30.dp), rata = TextAlign.Center)
     if (kurang.isNotEmpty()) {
         val satuan = remember(t, p, kurang) { kurang.mapNotNull { h -> Skp.usulKuantitas(t, p, h.rhk)?.let(::satuan) }.distinct().singleOrNull().orEmpty() }
-        KartuDaftar("RHK", "Jumlah ${satuan.replaceFirstChar(Char::uppercase)}".trim(), w, Modifier.padding(bottom = 10.dp)) { kurang.forEachIndexed { n, h -> if (n > 0) GarisTipis(w); BarisIsi(k, t, p, h.rhk, isian(k, semuaAwal, p, h.rhk).second, isDark, w) } }
+        KartuDaftar("RHK", "Jumlah ${satuan.replaceFirstChar(Char::uppercase)}".trim(), w, Modifier.padding(bottom = 10.dp)) { kurang.forEach { h -> BarisIsi(k, t, p, h.rhk, isian(k, semuaAwal, p, h.rhk).second, isDark, w) } }
     }
     if (lengkap.isNotEmpty()) {
         Lipatan(if (kurang.isEmpty() && cukup.isEmpty()) "Semua ${lengkap.size} RHK sudah lengkap" else "${lengkap.size} RHK sudah lengkap", semua, w) { semua = !semua }
-        if (semua) KartuDaftar("", "", w, Modifier.padding(bottom = 10.dp)) { lengkap.forEachIndexed { n, h ->
-            if (n > 0) GarisTipis(w)
+        if (semua) KartuDaftar("", "", w, Modifier.padding(bottom = 10.dp)) { lengkap.forEach { h ->
             // Yang meragukan didahulukan; selebihnya cukup hasilnya
-            BarisRhk(k, h.rhk, w, { k.rhkPilih = h.rhk.no to h.rhk.rhk }, "Ubah ${k.sebut(h.rhk)}", h.periksa.joinToString(". ").ifBlank { h.rhk.aspek.map { it.realisasi }.filter { it.isNotBlank() }.joinToString(", ") }, h.periksa.isNotEmpty(), turun = false) { PanahKanan(w) }
+            KotakRhk(k, h.rhk, w) { w ->
+                BarisRhk(k, h.rhk, w, { k.rhkPilih = h.rhk.no to h.rhk.rhk }, "Ubah ${k.sebut(h.rhk)}", h.periksa.joinToString(". ").ifBlank { h.rhk.aspek.map { it.realisasi }.filter { it.isNotBlank() }.joinToString(", ") }, h.periksa.isNotEmpty(), turun = false) { PanahKanan(w) }
+            }
         } }
     }
     if (cukup.isNotEmpty()) {
@@ -716,9 +718,10 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
         Lipatan("${cukup.size} RHK sudah memenuhi target setahun", lihat, w) { lihat = !lihat }
         if (lihat) {
             Kecil("Tidak perlu diisi di ${p.nama}. Ketuk namanya kalau tetap ingin mengisi.", w, Modifier.padding(bottom = 8.dp))
-            KartuDaftar("", "", w, Modifier.padding(bottom = 10.dp)) { cukup.forEachIndexed { n, h ->
-                if (n > 0) GarisTipis(w)
-                BarisRhk(k, h.rhk, w, { k.rhkPilih = h.rhk.no to h.rhk.rhk }, "Buka ${k.sebut(h.rhk)}", tinggi = 56.dp, turun = false) { PanahKanan(w) }
+            KartuDaftar("", "", w, Modifier.padding(bottom = 10.dp)) { cukup.forEach { h ->
+                KotakRhk(k, h.rhk, w) { w ->
+                    BarisRhk(k, h.rhk, w, { k.rhkPilih = h.rhk.no to h.rhk.rhk }, "Buka ${k.sebut(h.rhk)}", tinggi = 56.dp, turun = false) { PanahKanan(w) }
+                }
             } }
         }
     }
@@ -759,18 +762,20 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, i: Sk
         belum.isNotEmpty() && kuant != null && kuant.aspek !in belum && kuant.realisasi.trim() == v.trim() && (target == null || (Skp.angka(v) ?: 0.0) >= target) -> "Tinggal ${Skp.gabung(belum)}" to false
         else -> listOfNotNull(target?.let { "Target ${Skp.rapi(it)}" } ?: r.target.takeIf { it.isNotEmpty() }?.let { "Target " + it.joinToString(" dan ") }, if (kuant != null && kuant.realisasi.isNotBlank() && kuant.realisasi.trim() != v.trim()) "sebelumnya ${kuant.realisasi}" else null).joinToString(", ").replaceFirstChar(Char::uppercase) to false
     }
-    BarisRhk(k, r, w, ::bukaRhk, if (tanpaAksi) "Isi Rencana Aksi" else "Buka ${k.sebut(r)}", ket, awas) {
-        val a = Skp.angka(v)
-        when {
-            tanpaAksi -> TombolBaris("Isi", isDark, ::bukaRhk)
-            tanpaTautan || lainKosong.isNotEmpty() -> TombolBaris("Lengkapi", isDark, ::bukaRhk)
-            v.isBlank() && usul != null -> TombolBaris("Pakai ${Skp.angka(usul)?.let(Skp::rapi)}", isDark) { pakai(usul) }
-            v.isBlank() -> TombolBaris("Isi", isDark, ::bukaRhk)
-            a != null -> Penghitung(Skp.rapi(a), "jumlah", isDark, w) { pakai(Skp.ubahAngka(v, it)) }
-            else -> Text(v, color = w.teks, fontSize = 14.5.sp, textAlign = TextAlign.Center, modifier = Modifier.width(lebarKanan()))
+    KotakRhk(k, r, w) { w ->
+        BarisRhk(k, r, w, ::bukaRhk, if (tanpaAksi) "Isi Rencana Aksi" else "Buka ${k.sebut(r)}", ket, awas) {
+            val a = Skp.angka(v)
+            when {
+                tanpaAksi -> TombolBaris("Isi", isDark, ::bukaRhk)
+                tanpaTautan || lainKosong.isNotEmpty() -> TombolBaris("Lengkapi", isDark, ::bukaRhk)
+                v.isBlank() && usul != null -> TombolBaris("Pakai ${Skp.angka(usul)?.let(Skp::rapi)}", isDark) { pakai(usul) }
+                v.isBlank() -> TombolBaris("Isi", isDark, ::bukaRhk)
+                a != null -> Penghitung(Skp.rapi(a), "jumlah", isDark, w) { pakai(Skp.ubahAngka(v, it)) }
+                else -> Text(v, color = w.teks, fontSize = 14.5.sp, textAlign = TextAlign.Center, modifier = Modifier.width(lebarKanan()))
+            }
         }
+        if (catatan != null) Text("Catatan Atasan: $catatan", color = w.kurang, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = SESUDAH_IKON, bottom = 12.dp))
     }
-    if (catatan != null) Text("Catatan Atasan: $catatan", color = w.kurang, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = SESUDAH_IKON, bottom = 12.dp))
 }
 
 /** Semua RHK yang sudah siap diisikan berurutan; yang masih menunggu sesuatu disebutkan. */
@@ -827,11 +832,10 @@ private fun SkpBuat(k: SkpKendali, t: SkpTahun, p: Pair<LocalDate, LocalDate>, i
     var terbuka by remember { mutableStateOf(emptySet<Any>()) }
     // Yang target setahunnya sudah terpenuhi dipisah, kecuali pengguna mengikutkannya
     val (cukup, tampil) = usul.partition { (awal, u) -> awal.cukup && u.lewat }
-    if (tampil.isNotEmpty()) KartuDaftar("RHK", "Target", w, Modifier.padding(bottom = 10.dp)) { tampil.forEachIndexed { n, (awal, u) ->
+    if (tampil.isNotEmpty()) KartuDaftar("RHK", "Target", w, Modifier.padding(bottom = 10.dp)) { tampil.forEach { (awal, u) ->
         val kunci = kunciAksi(p, u); var ubah by remember(kunci) { mutableStateOf(false) }; val rinci = kunci in terbuka
         fun atur(x: SkpUsulAksi) { k.drafAksi[kunci] = x }
         val a = Skp.angka(u.target); val tulisan = u.target.isNotBlank() && a == null
-        if (n > 0) GarisTipis(w)
         val salah = if (u.lewat) null else if (u.aksi.isBlank()) "Rencana Aksi belum diisi" else if (u.target.isBlank()) "Target belum diisi" else null
         val ket = when {
             u.lewat -> "Dilewati"
@@ -840,26 +844,29 @@ private fun SkpBuat(k: SkpKendali, t: SkpTahun, p: Pair<LocalDate, LocalDate>, i
             !rinci && usul.count { it.first.rhk.kunci == u.rhk.kunci } > 1 -> if (u.aksi.length > 48) u.aksi.take(46).trimEnd() + "…" else u.aksi
             else -> u.sisa?.let { "Setahun ${Skp.rapi(it.setahun)}" }.orEmpty()
         }
-        BarisRhk(k, u.rhk, w, { terbuka = if (rinci) terbuka - kunci else terbuka + kunci; ubah = false }, if (rinci) "Tutup rincian" else "Lihat rincian", ket, salah != null) {
-            if (u.lewat) TombolBaris("Ikutkan", isDark) { atur(u.copy(lewat = false)) }
-            else if (!tulisan) Penghitung(a?.let(Skp::rapi) ?: "0", "target", isDark, w) { d -> if (a == null) { if (d > 0) atur(u.copy(target = "1")) } else atur(u.copy(target = Skp.ubahAngka(u.target, d))) }
-        }
-        if (tulisan && !u.lewat) Kolom(u.target, { atur(u.copy(target = it)) }, w, "Target", false, Modifier.padding(bottom = 10.dp), sebaris = true, uraian = "Target ${k.sebut(u.rhk)}")
-        if (rinci && !u.lewat) Column(Modifier.fillMaxWidth().padding(start = if (hurufBesar()) 0.dp else SESUDAH_IKON)) {
-            if (ubah) Kolom(u.aksi, { atur(u.copy(aksi = it.replace("\n", " "))) }, w, "Tulis Rencana Aksi", u.aksi.isBlank(), uraian = "Rencana Aksi ${k.nama(u.rhk)}") else Kecil(u.aksi, w)
-            Kecil(u.sisa?.let { "Target setahun ${Skp.rapi(it.setahun)}, sudah ${Skp.rapi(it.sudah)}" } ?: "Target sama seperti periode sebelumnya", w, Modifier.padding(top = if (ubah) 8.dp else 3.dp))
-            Row(Modifier.fillMaxWidth().offset(x = 10.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
-                TeksKetuk("Lewati", w, w.redup) { atur(u.copy(aksi = u.aksi.ifBlank { awal.aksi }, lewat = true)); ubah = false }
-                TeksKetuk(if (ubah) "Selesai" else "Ubah Tulisan", w) { ubah = !ubah }
+        KotakRhk(k, u.rhk, w) { w ->
+            BarisRhk(k, u.rhk, w, { terbuka = if (rinci) terbuka - kunci else terbuka + kunci; ubah = false }, if (rinci) "Tutup rincian" else "Lihat rincian", ket, salah != null) {
+                if (u.lewat) TombolBaris("Ikutkan", isDark) { atur(u.copy(lewat = false)) }
+                else if (!tulisan) Penghitung(a?.let(Skp::rapi) ?: "0", "target", isDark, w) { d -> if (a == null) { if (d > 0) atur(u.copy(target = "1")) } else atur(u.copy(target = Skp.ubahAngka(u.target, d))) }
+            }
+            if (tulisan && !u.lewat) Kolom(u.target, { atur(u.copy(target = it)) }, w, "Target", false, Modifier.padding(bottom = 10.dp), sebaris = true, uraian = "Target ${k.sebut(u.rhk)}")
+            if (rinci && !u.lewat) Column(Modifier.fillMaxWidth().padding(start = if (hurufBesar()) 0.dp else SESUDAH_IKON)) {
+                if (ubah) Kolom(u.aksi, { atur(u.copy(aksi = it.replace("\n", " "))) }, w, "Tulis Rencana Aksi", u.aksi.isBlank(), uraian = "Rencana Aksi ${k.nama(u.rhk)}") else Kecil(u.aksi, w)
+                Kecil(u.sisa?.let { "Target setahun ${Skp.rapi(it.setahun)}, sudah ${Skp.rapi(it.sudah)}" } ?: "Target sama seperti periode sebelumnya", w, Modifier.padding(top = if (ubah) 8.dp else 3.dp))
+                Row(Modifier.fillMaxWidth().offset(x = 10.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                    TeksKetuk("Lewati", w, w.redup) { atur(u.copy(aksi = u.aksi.ifBlank { awal.aksi }, lewat = true)); ubah = false }
+                    TeksKetuk(if (ubah) "Selesai" else "Ubah Tulisan", w) { ubah = !ubah }
+                }
             }
         }
     } }
     if (cukup.isNotEmpty()) {
         var lihat by remember { mutableStateOf(false) }
         Lipatan("${cukup.map { it.first.rhk.kunci }.distinct().size} RHK sudah memenuhi target setahun", lihat, w) { lihat = !lihat }
-        if (lihat) KartuDaftar("Tidak perlu dibuat lagi", "", w, Modifier.padding(bottom = 10.dp)) { cukup.forEachIndexed { n, (_, u) ->
-            if (n > 0) GarisTipis(w)
-            BarisRhk(k, u.rhk, w, null, "") { TombolBaris("Ikutkan", isDark) { k.drafAksi[kunciAksi(p, u)] = u.copy(lewat = false) } }
+        if (lihat) KartuDaftar("Tidak perlu dibuat lagi", "", w, Modifier.padding(bottom = 10.dp)) { cukup.forEach { (_, u) ->
+            KotakRhk(k, u.rhk, w) { w ->
+                BarisRhk(k, u.rhk, w, null, "") { TombolBaris("Ikutkan", isDark) { k.drafAksi[kunciAksi(p, u)] = u.copy(lewat = false) } }
+            }
         } }
     }
 }
@@ -888,7 +895,7 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
     val hasil = remember(p, r, tetap) { Skp.periksa(p, t.periode, tetap).firstOrNull { it.rhk == r } }
 
     var khas by remember { mutableStateOf(false) }
-    Kartu(w, dalam = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 2.dp)) {
+    KotakRhk(k, r, w, PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 2.dp)) { w ->
         Row {
             NomorRhk(k, r, isDark)
             Column(Modifier.padding(start = 10.dp)) {

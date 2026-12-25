@@ -95,7 +95,7 @@ fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false
         .clip(shape)
 
 /** Latar tombol pendukung di dalam baris daftar (mis. "Pakai 12"): biru muda tanpa garis, supaya beda dari angka yang bisa diubah. */
-fun Modifier.tombolLembut(shape: Shape, gelap: Boolean): Modifier = background(if (gelap) Color(0xFF24405A) else Color(0xFFE4F0F6), shape).clip(shape)
+fun Modifier.tombolLembut(shape: Shape, gelap: Boolean, diWarna: Boolean = false): Modifier = background(if (diWarna) Color.White.copy(alpha = if (gelap) 0.14f else 0.78f) else if (gelap) Color(0xFF24405A) else Color(0xFFE4F0F6), shape).clip(shape)
 
 /** Lingkaran pilihan yang belum dicentang: garisnya lebih tegas daripada tombol datar supaya jelas bisa diketuk. */
 fun Modifier.kotakCentang(gelap: Boolean): Modifier =
