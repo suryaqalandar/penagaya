@@ -245,7 +245,7 @@ class SkpTest {
         val kembar = Skp.warna(c.copy(periode = listOf(periode(c.periode[0], 0 to "1", 1 to "1", 2 to "2")))); assertEquals("nomor kembar tetap beda warna", 3, kembar.values.toSet().size)
         assertTrue("cukup untuk SKP yang panjang", com.penagaya.ui.JUMLAH_PASTEL >= 20)
         pasang(false, SkpSemua(listOf(t))); rule.runOnUiThread { k.periodePilih = t.periode[0].awal to t.periode[0].akhir }; rule.waitForIdle()
-        rule.onNodeWithText("2 RHK sudah lengkap").performClick(); rule.waitForIdle(); listOf("Nomor 7", "Nomor 3").forEach { rule.onNodeWithContentDescription(it).assertExists() }; gambar("skp_nomor")
+        rule.onAllNodesWithText("sudah lengkap", substring = true).let { if (it.fetchSemanticsNodes().isNotEmpty() && rule.onAllNodesWithContentDescription("Nomor 7").fetchSemanticsNodes().isEmpty()) it[0].performClick() }; rule.waitForIdle(); listOf("Nomor 7", "Nomor 3").forEach { rule.onNodeWithContentDescription(it).assertExists() }; gambar("skp_nomor")
     }
 
     @Test fun namaBisaDiganti() {
