@@ -2,7 +2,8 @@
  * Pembaca dan pengisi halaman e-Kinerja BKN untuk fitur SKP Penagaya.
  *
  * Halaman dikenali dari tulisannya, bukan dari alamat atau kelas CSS, supaya tetap jalan bila susunannya sedikit berubah.
- * Aturan tetap: hanya menekan tombol yang ada di IZIN. OK, Simpan, Hapus, Kirim, dan Ajukan selalu ditekan pengguna sendiri.
+ * Aturan tetap: hanya menekan tombol yang ada di IZIN. Hapus, Kirim, dan Ajukan tidak pernah ditekan.
+ * OK ditekan pengguna sendiri, kecuali ia menyalakan OK Otomatis: lihat tekanOk, satu-satunya jalan untuk itu.
  */
 window.__pgSkp = window.__pgSkp || (function () {
   var P = '\u0001', BLN = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
@@ -184,6 +185,15 @@ window.__pgSkp = window.__pgSkp || (function () {
     ['input', 'keyup', 'change', 'blur'].forEach(function (n) { i.dispatchEvent(new Event(n, { bubbles: true })); });
     return i.value === v;
   }
+  /* Tombol OK milik formulir ini saja. Null bila meragukan: ada lebih dari satu, atau sudah di luar formulir (memuat tabel). */
+  function okFormulir(kotak) {
+    for (var p = kotak; p && p !== document.body; p = p.parentElement) {
+      if (p.querySelector('table')) return null;
+      var o = semuaTombol(p).filter(function (b) { return tampak(b) && /^(ok|simpan)$/i.test(nama(b)); });
+      if (o.length) return o.length === 1 && !o[0].disabled && o[0].getAttribute('aria-disabled') !== 'true' ? o[0] : null;
+    }
+    return null;
+  }
   /* Beri bingkai pada tombol OK milik formulir, supaya jelas mana yang harus ditekan pengguna. Tidak pernah ditekan dari sini. */
   function tandaiOk(kotak) {
     for (var p = kotak; p && p !== document.body; p = p.parentElement) {
@@ -269,7 +279,7 @@ window.__pgSkp = window.__pgSkp || (function () {
       var re = jenis === 'bukti' && !ganti ? /^tambah$/i : jenis === 'bukti' ? /^edit$/i : /^(edit|tambah)$/i;
       return klik(semuaTombol(s[jenis]).filter(function (b) { return tampak(b) && re.test(nama(b)); })[0]);
     },
-    /* Isi formulir yang terbuka. Tombol OK sengaja tidak disentuh. */
+    /* Isi formulir yang terbuka. Tombol OK sengaja tidak disentuh di sini. */
     isi: function (jenis, v) {
       var f = formulir(); if (!f) return 'belum terbuka'; if (f.jenis !== jenis) return 'formulir lain terbuka';
       if (jenis === 'periode') {
@@ -289,6 +299,18 @@ window.__pgSkp = window.__pgSkp || (function () {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       f.kotak.scrollIntoView({ block: 'nearest' }); tandaiOk(f.kotak);
       return ok.every(Boolean) ? 'ok' : 'tidak tertulis';
+    },
+    /*
+     * OK Otomatis. Hanya menekan OK bila formulirnya masih yang tadi diisi, isinya persis sama dengan yang disiapkan pengguna,
+     * dan tombolnya tidak meragukan. Membuat periode tidak termasuk: itu selalu ditekan pengguna sendiri.
+     */
+    tekanOk: function (jenis, v) {
+      if (jenis !== 'bukti' && jenis !== 'realisasi' && jenis !== 'aksi') return 'dilarang';
+      var f = formulir(); if (!f || f.jenis !== jenis) return 'formulir lain terbuka';
+      var k = pilihKolom(f), n = jenis === 'bukti' ? ['nama', 'url'] : jenis === 'aksi' ? ['aksi', 'target'] : ['realisasi', 'sumber'];
+      for (var i = 0; i < n.length; i++) if (!k[n[i]] || !v[n[i]] || rapi(k[n[i]].value) !== rapi(v[n[i]])) return 'isian berubah';
+      var o = okFormulir(f.kotak); if (!o) return 'tombol tidak yakin';
+      o.click(); return 'ok';
     },
     sorot: function (no, rhk, aspek, jenis) {
       var s = cariAspek(no, rhk, aspek); if (!s) return 'tidak ada';

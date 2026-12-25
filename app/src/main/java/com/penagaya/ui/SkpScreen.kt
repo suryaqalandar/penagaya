@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -319,8 +321,27 @@ private fun BilahBawah(w: SkpWarna, isi: @Composable androidx.compose.foundation
     }
 }
 
+/** Pilihan siapa yang menekan OK, di atas tombol mulai supaya terlihat sebelum pengisian berjalan. */
 @Composable
-private fun Lembar(judul: String, isDark: Boolean, w: SkpWarna, onTutup: () -> Unit, tutup: String = "Tutup", utama: String? = null, onUtama: () -> Unit = {}, isi: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun PilihanOk(k: SkpKendali, isDark: Boolean, w: SkpWarna) {
+    var tanya by remember { mutableStateOf(false) }
+    fun ganti(n: Boolean) { if (n) tanya = true else k.aturOk(false) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp)).toggleable(k.okOtomatis, role = Role.Switch, onValueChange = ::ganti).heightIn(min = 44.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("OK Otomatis", color = w.teks, fontSize = 14.5.sp, modifier = Modifier.weight(1f).padding(end = 10.dp))
+        androidx.compose.material3.Switch(k.okOtomatis, null, modifier = Modifier.scale(0.82f), colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF2B6A8A), checkedBorderColor = Color.Transparent, uncheckedThumbColor = w.redup, uncheckedTrackColor = w.netralBg, uncheckedBorderColor = w.garis))
+    }
+    if (tanya) Lembar("Nyalakan OK Otomatis?", isDark, w, { tanya = false }, tutup = "Batal", utama = "Nyalakan", utamaHapus = false, onUtama = { tanya = false; k.aturOk(true) }) {
+        Kecil("Isian langsung tersimpan di e-Kinerja tanpa Anda periksa satu per satu. Pastikan jumlah dan tautannya sudah benar sebelum mulai.", w, Modifier.padding(top = 10.dp, bottom = 8.dp))
+        Butir("Penagaya menekan OK hanya bila isi formulirnya sama dengan yang Anda siapkan", w, w.aksen)
+        Butir("Bila ada yang meragukan atau belum tersimpan, pengisian berhenti dan Anda yang menekan OK", w, w.aksen)
+        Butir("Membuat periode tetap Anda tekan sendiri", w, w.aksen)
+        Butir("Ketuk penanda SKP di atas, lalu Jeda, untuk mengambil alih", w, w.aksen)
+    }
+}
+
+@Composable
+private fun Lembar(judul: String, isDark: Boolean, w: SkpWarna, onTutup: () -> Unit, tutup: String = "Tutup", utama: String? = null, onUtama: () -> Unit = {}, utamaHapus: Boolean = true, isi: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onTutup) {
         Surface(Modifier.widthIn(max = 460.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = w.kartu, contentColor = w.teks) {
             Column(Modifier.padding(20.dp)) {
@@ -328,7 +349,7 @@ private fun Lembar(judul: String, isDark: Boolean, w: SkpWarna, onTutup: () -> U
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = isi)
                 Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TombolDatar(onTutup, isDark, Modifier.setinggi(44.dp), isi = PaddingValues(horizontal = 22.dp, vertical = 10.dp)) { TeksTombol(tutup) }
-                    if (utama != null) TombolTimbul(onUtama, isDark, Modifier.setinggi(44.dp), hapus = true, isi = PaddingValues(horizontal = 22.dp, vertical = 10.dp)) { TeksTombol(utama) }
+                    if (utama != null) TombolTimbul(onUtama, isDark, Modifier.setinggi(44.dp), hapus = utamaHapus, isi = PaddingValues(horizontal = 22.dp, vertical = 10.dp)) { TeksTombol(utama) }
                 }
             }
         }
@@ -686,10 +707,11 @@ private fun BilahIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean, 
     if (siap.isEmpty() && tunggu.isEmpty()) return
     val n = siap.sumOf { it.second.size }
     BilahBawah(w) {
+        if (siap.isNotEmpty()) PilihanOk(k, isDark, w)
         TombolTimbul({ k.mulai(SkpTugas.Isi(t.awal, t.akhir, p.awal, p.akhir, siap.flatMap { it.second }), hariIni) }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), aktif = siap.isNotEmpty(), isi = ISI_TOMBOL) {
             TeksTombol(if (siap.isEmpty()) "Belum Ada yang Siap Diisi" else if (siap.size == 1) "Isi 1 RHK" else "Isi ${siap.size} RHK Sekaligus", timbul = siap.isNotEmpty())
         }
-        val s = listOfNotNull(if (n > 0) "$n formulir, Anda tinggal menekan OK." else null, if (tunggu.isNotEmpty()) "${tunggu.size} RHK masih menunggu." else null)
+        val s = listOfNotNull(if (n > 0) if (k.okOtomatis) "$n formulir, OK ditekan otomatis." else "$n formulir, Anda tinggal menekan OK." else null, if (tunggu.isNotEmpty()) "${tunggu.size} RHK masih menunggu." else null)
         Kecil(s.joinToString(" "), w, Modifier.fillMaxWidth().padding(top = 8.dp), rata = TextAlign.Center)
     }
 }
@@ -753,10 +775,11 @@ private fun BilahBuat(k: SkpKendali, t: SkpTahun, p: Pair<LocalDate, LocalDate>,
     val ada = t.periode.any { it.sama(p.first, p.second) }
     val n = l.size - 1; val bisa = !ada || n > 0
     BilahBawah(w) {
+        if (n > 0) PilihanOk(k, isDark, w)
         TombolTimbul({ k.mulai(SkpTugas.BuatPeriode(t.awal, t.akhir, p.first, p.second, l), hariIni) }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), aktif = bisa, isi = ISI_TOMBOL) {
             TeksTombol(if (ada) "Isi $n Rencana Aksi" else "Buat ${Skp.namaPeriode(p.first, p.second)}", timbul = bisa)
         }
-        Kecil("${if (ada) n else n + 1} formulir" + if (tunggu.isEmpty()) ". Anda tinggal menekan OK." else ". ${if (tunggu.size == 1) k.sebut(tunggu[0].rhk) else "${tunggu.size} RHK"} menunggu ${if (tunggu.any { it.aksi.isBlank() }) "Rencana Aksi" else "Target"}.", w, Modifier.fillMaxWidth().padding(top = 8.dp), rata = TextAlign.Center)
+        Kecil("${if (ada) n else n + 1} formulir" + if (tunggu.isEmpty()) (if (!k.okOtomatis || n == 0) ". Anda tinggal menekan OK." else if (ada) ". OK ditekan otomatis." else ". OK pertama Anda tekan sendiri, sisanya otomatis.") else ". ${if (tunggu.size == 1) k.sebut(tunggu[0].rhk) else "${tunggu.size} RHK"} menunggu ${if (tunggu.any { it.aksi.isBlank() }) "Rencana Aksi" else "Target"}.", w, Modifier.fillMaxWidth().padding(top = 8.dp), rata = TextAlign.Center)
     }
 }
 

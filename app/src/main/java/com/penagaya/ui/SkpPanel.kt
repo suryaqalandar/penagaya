@@ -96,11 +96,15 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** Perubahan pengguna pada usulan rencana aksi. */
     val drafAksi = androidx.compose.runtime.mutableStateMapOf<Any, com.penagaya.util.SkpUsulAksi>()
 
+    /** OK Otomatis: Penagaya yang menekan OK di formulir yang sudah terisi. Bawaannya mati. */
+    var okOtomatis by mutableStateOf(app.getSharedPreferences("skp", Context.MODE_PRIVATE).getBoolean("okOtomatis", false)); private set
+    fun aturOk(nyala: Boolean) { okOtomatis = nyala; app.getSharedPreferences("skp", Context.MODE_PRIVATE).edit().putBoolean("okOtomatis", nyala).apply() }
+
     fun mulai(t: SkpTugas, hariIni: LocalDate = LocalDate.now()) {
         infoBuka = false
         if (contoh != null) { PortalSnack.show("Ini hanya contoh"); return }
         lateinit var m: SkpMesin
-        m = SkpMesin(t, hariIni) { th, umum ->
+        m = SkpMesin(t, hariIni, okOtomatis && t !is SkpTugas.Baca) { th, umum ->
             data = data.gabung(th, umum).let { d -> if (m.daftarTahun.isEmpty()) d else d.copy(ada = m.daftarTahun) }
             tahunPilih = th.awal
             SkpSimpanan.simpan(app, data)
@@ -112,7 +116,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         val lama = tampilan
         tampilan = mesin?.let { m ->
             val rhk = m.kini?.takeIf { it.rhk.isNotBlank() }?.let { sebut(com.penagaya.util.SkpRhk(it.no, "", it.rhk, "", false, emptyList(), emptyList())) }.orEmpty()
-            SkpTampilan(m.tahap, m.pesan, m.indeks, m.langkah.size, m.kini, m.manual, m.tersimpan.size, m.jeda, m.jumlahTerbaca, m.jumlahPeriode, rhk)
+            SkpTampilan(m.tahap, m.pesan, m.indeks, m.langkah.size, m.kini, m.manual, m.tersimpan.size, m.jeda, m.jumlahTerbaca, m.jumlahPeriode, rhk, m.akanMenekan)
         }
         // Keterangan terbuka sendiri hanya saat ada yang gagal; selebihnya cukup penanda kecil supaya halaman tidak tertutup
         if (tampilan?.gagal != lama?.gagal) infoBuka = tampilan?.gagal == true
@@ -126,7 +130,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     fun hapusData() { data = SkpSemua(); tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); SkpSimpanan.hapus(app) }
 }
 
-data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "") {
+data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "", val otomatis: Boolean = false) {
     val gagal get() = tahap == Tahap.GAGAL || (tahap == Tahap.SIAP && manual)
 }
 
@@ -170,6 +174,8 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
         while (true) {
             delay(400)
             val v = web ?: continue
+            // OK otomatis hanya bekerja saat aplikasinya tampil, supaya tidak ada yang tersimpan tanpa terlihat
+            if (k.tampilan?.otomatis == true && !siklus.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) continue
             // Hanya halaman BKN yang dibaca; halaman lain dianggap belum sampai
             val h = SkpHalaman.dari(if (bkn(v)) v.skp(pustaka, "JSON.stringify(__pgSkp.baca())") else """{"jenis":"LUAR"}""")
             if (h != null) when (val p = mesin.terima(h, System.currentTimeMillis())) {
@@ -219,7 +225,7 @@ internal fun SkpPenanda(
     t: SkpTampilan, tugas: SkpTugas, isDark: Boolean, buka: Boolean, onInfo: (Boolean) -> Unit,
     onBuka: () -> Unit, onLewati: () -> Unit, onJeda: () -> Unit, onUlang: () -> Unit, onTutup: () -> Unit
 ) {
-    val tekan = t.tahap == Tahap.TERISI // saatnya pengguna menekan OK: warnanya sama dengan bingkai tombol OK di halaman
+    val tekan = t.tahap == Tahap.TERISI && !t.otomatis // saatnya pengguna menekan OK: warnanya sama dengan bingkai tombol OK di halaman
     val perlu = t.gagal || (t.jeda && t.tahap == Tahap.SIAP)
     val warna = if (tekan) Color(0xFF3A2204) else if (perlu) (if (isDark) Color(0xFFF2B27C) else Color(0xFF9A4F0E)) else PortalAccents.Asn.onTile(isDark)
     val latar = if (tekan) Color(0xFFF2A33A) else if (perlu) (if (isDark) Color(0xFF3D2A1B) else Color(0xFFFCEBDD)) else PortalAccents.Asn.tile(isDark)
@@ -236,7 +242,7 @@ internal fun SkpPenanda(
                     tekan -> Icon(Icons.Outlined.TouchApp, null, tint = warna, modifier = Modifier.size(18.dp))
                     t.gagal -> Icon(Icons.Outlined.ErrorOutline, null, tint = warna, modifier = Modifier.size(17.dp))
                     perlu -> Icon(Icons.Outlined.Pause, null, tint = warna, modifier = Modifier.size(17.dp))
-                    t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN, Tahap.SIAP) -> CircularProgressIndicator(Modifier.size(14.dp), color = warna, strokeWidth = 2.dp)
+                    t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN, Tahap.SIAP, Tahap.TERISI) -> CircularProgressIndicator(Modifier.size(14.dp), color = warna, strokeWidth = 2.dp)
                     else -> Icon(Icons.Outlined.Info, null, tint = warna, modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.width(6.dp))
@@ -263,7 +269,7 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
         Tahap.JALAN -> { judul = t.pesan.ifBlank { "Sebentar" }; bawah = if (tugas is SkpTugas.Baca) "Hanya membaca, tidak mengubah apa pun" else "Tunggu halamannya terbuka" }
         Tahap.SELESAI -> { judul = "Selesai"; bawah = t.pesan }
         Tahap.GAGAL -> { judul = "Belum berhasil"; bawah = t.pesan }
-        Tahap.TERISI -> { judul = "Sudah terisi, tekan OK"; bawah = if (t.indeks + 1 >= t.jumlah) "Ini formulir terakhir" else if (t.jeda) "Sesudah ini berhenti dulu" else "Formulir berikutnya terbuka sendiri" }
+        Tahap.TERISI -> { judul = if (t.otomatis) "Menekan OK" else "Sudah terisi, tekan OK"; bawah = if (t.otomatis) "OK Otomatis menyala. Ketuk Jeda untuk menekan sendiri" else if ("sendiri" in t.pesan) t.pesan else if (t.indeks + 1 >= t.jumlah) "Ini formulir terakhir" else if (t.jeda) "Sesudah ini berhenti dulu" else "Formulir berikutnya terbuka sendiri" }
         Tahap.MEMBUKA -> { judul = "Membuka formulir"; bawah = langkahIni }
         Tahap.MEMASTIKAN -> { judul = "Memastikan tersimpan"; bawah = langkahIni }
         else -> { judul = if (t.manual) t.pesan else langkahIni; bawah = if (t.manual) langkahIni else if (t.jeda) "Dijeda. Ketuk Lanjutkan bila sudah siap" else "Bersiap membuka formulir" }
@@ -278,7 +284,7 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
                 }
                 if (t.tahap in setOf(Tahap.JALAN, Tahap.MASUK)) Polos("Batal", onTutup)
                 // Selalu ada jalan berhenti: jeda sesudah formulir ini, atau berhenti bila ini yang terakhir
-                if (t.tahap == Tahap.TERISI) { if (!t.jeda && t.indeks + 1 < t.jumlah) Polos("Jeda", onJeda) else Polos("Berhenti", onTutup) }
+                if (t.tahap == Tahap.TERISI || (t.otomatis && t.tahap in setOf(Tahap.MEMBUKA, Tahap.MEMASTIKAN))) { if (!t.jeda && (t.otomatis || t.indeks + 1 < t.jumlah)) Polos("Jeda", onJeda) else Polos("Berhenti", onTutup) }
             }
             if (t.manual && t.kini != null && t.tahap == Tahap.SIAP) {
                 Spacer(Modifier.height(8.dp)); Salin(t.kini.satu, onDisalin); Salin(t.kini.dua, onDisalin)

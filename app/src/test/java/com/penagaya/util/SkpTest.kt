@@ -111,7 +111,8 @@ class SkpTest {
         val js = RuntimeEnvironment.getApplication().assets.open("skp/skp.js").bufferedReader().readText()
         val izin = Regex("IZIN = /(.+?)/i;").find(js)!!.groupValues[1]
         listOf("ok", "simpan", "hapus", "kirim ke siasn", "ajukan keberatan", "hapus periode duplikat", "tambah periode skp", "submit").forEach { assertFalse(it, Regex(izin, RegexOption.IGNORE_CASE).containsMatchIn(it)) }
-        assertEquals("hanya klik() yang menekan tombol", 1, Regex("\\.click\\(").findAll(js).count())
+        assertEquals("hanya klik() dan tekanOk() yang menekan tombol", 2, Regex("\\.click\\(").findAll(js).count())
+        val ok = js.substring(js.indexOf("tekanOk: function"), js.indexOf("sorot: function (no")); assertTrue("isinya dicocokkan dulu", ok.indexOf("isian berubah") in 1 until ok.indexOf(".click(")); assertFalse("periode tetap ditekan pengguna", "'periode'" in ok)
         assertFalse(js.contains("submit()"))
     }
 
@@ -239,6 +240,36 @@ class SkpTest {
         pasang(false, SkpSemua(listOf(d.tahun[0].copy(periode = d.tahun[0].periode.filter { it.nama != "Triwulan 3" }.map { if (it.nama == "Triwulan 4") it else it.copy(nilai = "Baik") } + contoh().periode[0].copy(awal = t("2026-07-01"), akhir = t("2026-09-30"))))))
         rule.onNodeWithText("Periksa Triwulan 4").assertExists(); gambar("skp_baru_terlihat"); rule.onNodeWithText("Baca Sekarang").performClick(); rule.waitForIdle(); assertTrue(k.mesin!!.tugas is SkpTugas.Baca)
     }
+
+    // ---------- OK Otomatis ----------
+
+    private fun hal(form: String?, realisasi: String = "") = SkpHalaman("BUKTI", false, emptyList(), emptyList(), listOf(rhk("1", a1, "12", realisasi, "100%", "3 bulan")), listOf(t("2026-07-01") to t("2026-09-30")), form, "")
+    private inner class Uji(otomatis: Boolean) {
+        val m = SkpMesin(SkpTugas.Isi(t("2026-01-01"), t("2026-12-31"), t("2026-07-01"), t("2026-09-30"), listOf(SkpLangkah("1", a1, "Kuantitas", "realisasi", "12 berkas", "bukti"))), hari, otomatis) { _, _ -> }
+        var pada = 0L; val js = mutableListOf<String>()
+        fun jalan(h: SkpHalaman, lama: Long, jawab: (String) -> String = { "ok" }) { val z = pada + lama; while (pada < z) { pada += 400; val p = m.terima(h, pada); if (p is SkpPerintah.Js) { js += p.js.substringBefore("("); m.jawaban(p, jawab(p.js), pada) } } }
+        fun terisi() { jalan(hal(null), 3_000); jalan(hal("realisasi"), 1_200); assertEquals(SkpMesin.Tahap.TERISI, m.tahap) }
+    }
+
+    @Test fun okOtomatisHanyaBilaDinyalakan() {
+        Uji(false).apply { terisi(); jalan(hal("realisasi"), 30_000); assertFalse("tekanOk" in js); assertFalse(m.akanMenekan); assertEquals(SkpMesin.Tahap.TERISI, m.tahap) }
+        Uji(true).apply { terisi(); assertTrue(m.akanMenekan); jalan(hal("realisasi"), 3_000); assertEquals(1, js.count { it == "tekanOk" }); jalan(hal(null, "12 berkas"), 2_000); assertEquals(SkpMesin.Tahap.SELESAI, m.tahap); assertEquals(setOf(0), m.tersimpan) }
+    }
+    @Test fun okOtomatisMenyerahkanBilaRagu() {
+        Uji(true).apply { terisi(); jalan(hal("realisasi"), 9_000) { if (it.startsWith("tekanOk")) "isian berubah" else "ok" }; assertFalse(m.akanMenekan); assertTrue("sendiri" in m.pesan); assertEquals(1, js.count { it == "tekanOk" }) }
+        Uji(true).apply { terisi(); jalan(hal("realisasi"), 40_000); assertEquals("tidak menekan dua kali", 1, js.count { it == "tekanOk" }); assertFalse("formulir tidak tertutup: serahkan", m.akanMenekan) }
+        Uji(true).apply { terisi(); m.jeda(); jalan(hal("realisasi"), 9_000); assertFalse("dijeda sebelum ditekan", "tekanOk" in js) }
+        Uji(true).apply { terisi(); jalan(hal("realisasi"), 3_000); jalan(hal(null, "99 berkas"), 12_000); assertTrue("yang tersimpan lain: berhenti", m.tersimpan.isEmpty()); assertTrue(m.jeda); assertEquals(SkpMesin.Tahap.SIAP, m.tahap) }
+    }
+    private fun alurOk(n: String, gelap: Boolean) {
+        pasang(gelap); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("OK Otomatis").performClick(); gambar("skp_ok_${n}_1_tanya")
+        rule.onNodeWithText("Batal").performClick(); assertFalse(k.okOtomatis); rule.onNodeWithText("OK Otomatis").performClick(); rule.onNodeWithText("Nyalakan").performClick(); rule.waitForIdle(); assertTrue(k.okOtomatis)
+        rule.onNodeWithText("OK ditekan otomatis", substring = true).assertExists(); gambar("skp_ok_${n}_2_nyala"); assertTrue("diingat", SkpKendali(RuntimeEnvironment.getApplication(), SkpSemua(), false).okOtomatis)
+        rule.onNodeWithText("OK Otomatis").performClick(); rule.waitForIdle(); assertFalse(k.okOtomatis)
+    }
+    @Test fun okTerang() = alurOk("terang", false)
+    @Test @Config(fontScale = 1.6f) fun okHurufBesar() = alurOk("huruf160", true)
+    @Test fun penandaOkOtomatis() { penanda(false, listOf(tp(SkpMesin.Tahap.TERISI, i = 1).copy(otomatis = true) to isi10), 0); rule.onAllNodesWithText("Tekan OK").assertCountEquals(0); rule.onNodeWithText("Jeda").assertExists(); gambar("skp_penanda_6_otomatis") }
 
     // ---------- Pengingat ----------
 
