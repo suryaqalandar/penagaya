@@ -249,7 +249,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
             }
         }
         SkpDialog.HAPUS -> Lembar("Hapus Ringkasan SKP?", isDark, w, { dialog = null }, tutup = "Batal", utama = "Hapus", onUtama = { dialog = null; k.hapusData() }) {
-            Kecil("Hanya ringkasan di perangkat ini yang dihapus. SKP Anda di e-Kinerja tidak berubah.", w, Modifier.padding(top = 10.dp))
+            Kecil("Hanya ringkasan di perangkat ini yang dihapus, beserta nama dan ikon RHK yang Anda ubah. SKP Anda di e-Kinerja tidak berubah.", w, Modifier.padding(top = 10.dp))
         }
         null -> {}
     }
@@ -452,7 +452,7 @@ private val SESUDAH_IKON = 40.dp
 /** Satu RHK: ikon, nama, satu baris keterangan bila perlu, dan kendalinya di kanan. Pada huruf besar, kendalinya turun ke bawah nama ([turun]). */
 @Composable
 private fun BarisRhk(k: SkpKendali, r: SkpRhk, w: SkpWarna, onNama: (() -> Unit)?, label: String, ket: String = "", awas: Boolean = false, tinggi: Dp = 64.dp, turun: Boolean = true, kanan: @Composable () -> Unit = {}) {
-    @Composable fun kiri(m: Modifier) = Row(m.then(if (onNama != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onNama) else Modifier).heightIn(min = tinggi).padding(top = 8.dp, bottom = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    @Composable fun kiri(m: Modifier) = Row(m.then(if (onNama != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onNama) else Modifier).heightIn(min = tinggi).padding(top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         IkonRhk(k, r, w.gelap)
         Column(Modifier.padding(start = 10.dp)) {
             Text(k.nama(r), color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)

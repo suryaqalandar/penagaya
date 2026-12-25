@@ -133,7 +133,7 @@ internal fun SuntingKhas(k: SkpKendali, r: SkpRhk, isDark: Boolean, w: SkpWarna,
             nama = x.replace("\n", " ").take(40)
             k.aturKhas(r, kini.copy(nama = nama.trim().let { if (it == k.bawaan(r)) "" else it }))
         }, w, k.bawaan(r), false, sebaris = true, uraian = "Nama RHK")
-        FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             @Composable fun pilihan(kunci: String, arti: String, isi: @Composable () -> Unit) {
                 val s = RoundedCornerShape(12.dp); val ya = ikon == kunci
                 Box(Modifier.size(44.dp).clip(s).background(if (ya) warna.copy(alpha = if (isDark) 0.2f else 0.13f) else Color.Transparent).border(if (ya) 1.6.dp else 1.dp, if (ya) warna else w.garis, s)
