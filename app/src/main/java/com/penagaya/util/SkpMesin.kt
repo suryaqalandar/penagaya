@@ -77,7 +77,11 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     val jumlahPeriode get() = daftar.size
     val jumlahTerbaca get() = isi.size
 
-    fun buka() { if (tahap == Tahap.SIAP) mintaBuka = true }
+    /** Formulir berikutnya dibuka sendiri sesudah pengguna menekan OK. Berhenti bila dijeda, atau bila satu isian gagal. */
+    var jeda = false; private set
+
+    fun buka() { if (tahap == Tahap.SIAP) { jeda = false; mintaBuka = true } }
+    fun jeda() { jeda = true }
     fun lewati() { if (tugas is SkpTugas.Isi && tahap != Tahap.SELESAI) maju() }
     /** Pengguna sudah menyalin dan menyimpan sendiri, atau mencoba lagi sesudah gagal. */
     fun cobaLagi() { if (tahap == Tahap.GAGAL) { tahap = Tahap.JALAN; ulang = 0; aksiJenis = null; sidik = ""; dibuka.clear() } }
@@ -231,7 +235,9 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
             mintaBuka = false; tahap = Tahap.MEMBUKA; tahapPada = pada; menunggu = true; pesan = "Membuka formulir"
             return SkpPerintah.Js("bukaForm(${q(l.no)},${q(l.rhk)},${q(l.aspek)},'${l.jenis}',${l.ganti})")
         }
-        if (disorot != indeks && h.form == null) { disorot = indeks; return SkpPerintah.Js("sorot(${q(l.no)},${q(l.rhk)},${q(l.aspek)},'${l.jenis}')") }
+        if (disorot != indeks && h.form == null) { disorot = indeks; tahapPada = pada; return SkpPerintah.Js("sorot(${q(l.no)},${q(l.rhk)},${q(l.aspek)},'${l.jenis}')") }
+        // Jeda singkat supaya pengguna sempat melihat baris yang akan diisi
+        if (!jeda && h.form == null && pada - tahapPada > 500) mintaBuka = true
         return SkpPerintah.Tunggu
     }
 
@@ -239,7 +245,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     private fun aspek(r: List<SkpRhk>, l: SkpLangkah) = r.firstOrNull { it.rhk == l.rhk && it.no == l.no }?.aspek?.firstOrNull { it.aspek == l.aspek }
     private fun isian(a: SkpAspek, l: SkpLangkah) = if (l.jenis == "bukti") a.bukti.toString() else a.realisasi + "|" + a.sumber
 
-    private fun kembaliSiap(s: String) { tahap = Tahap.SIAP; pesan = s; manual = true; menunggu = false }
+    private fun kembaliSiap(s: String) { jeda = true; tahap = Tahap.SIAP; pesan = s; manual = true; menunggu = false }
 
     /** Isi periode yang baru diubah langsung masuk ringkasan, tanpa membaca ulang semuanya. */
     private fun periodeBaru(t: SkpTugas.Isi, r: List<SkpRhk>) {

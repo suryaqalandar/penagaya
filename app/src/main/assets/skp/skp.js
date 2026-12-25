@@ -77,7 +77,7 @@ window.__pgSkp = window.__pgSkp || (function () {
           else if (/^rencana hasil kerja/.test(s)) kol.rhk = x; else if (/^rencana aksi/.test(s)) kol.aksi = x;
           else if (/^aspek/.test(s)) kol.aspek = x; else if (/^indikator/.test(s)) kol.indikator = x;
           else if (/^target/.test(s)) kol.target = x; else if (/^bukti dukung/.test(s)) kol.bukti = x;
-          else if (/^realisasi/.test(s)) kol.realisasi = x;
+          else if (/^realisasi/.test(s)) kol.realisasi = x; else if (/^(feedback|umpan balik|catatan)/.test(s)) kol.feedback = x;
         }
         if (kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
       }
@@ -111,7 +111,7 @@ window.__pgSkp = window.__pgSkp || (function () {
       });
       if (!bk.length) Array.prototype.forEach.call(cb.querySelectorAll('li'), function (l) { var s = rapi(isiSel(l)); if (s) bk.push({ nama: s, url: '' }); });
       var r = rapi(isiSel(b[k.realisasi])).replace(/^-$/, ''), p = r.match(/^(.*?)\s*\bberdasarkan\b\s*(.*)$/i);
-      kini.aspek.push({ aspek: k.aspek != null ? teks(b[k.aspek]) : '', target: k.target != null ? teks(b[k.target]) : '', bukti: bk, realisasi: p ? p[1] : r, sumber: p ? p[2] : '', _baris: b });
+      kini.aspek.push({ aspek: k.aspek != null ? teks(b[k.aspek]) : '', target: k.target != null ? teks(b[k.target]) : '', bukti: bk, realisasi: p ? p[1] : r, sumber: p ? p[2] : '', catatan: k.feedback != null && b[k.feedback] ? rapi(isiSel(b[k.feedback])).replace(/^-$/, '') : '', _baris: b });
     }
     return { rhk: hasil, kol: k };
   }
@@ -154,6 +154,13 @@ window.__pgSkp = window.__pgSkp || (function () {
     i.focus(); Object.getOwnPropertyDescriptor(pr, 'value').set.call(i, v);
     ['input', 'keyup', 'change', 'blur'].forEach(function (n) { i.dispatchEvent(new Event(n, { bubbles: true })); });
     return i.value === v;
+  }
+  /* Beri bingkai pada tombol OK milik formulir, supaya jelas mana yang harus ditekan pengguna. Tidak pernah ditekan dari sini. */
+  function tandaiOk(kotak) {
+    for (var p = kotak; p && p !== document.body; p = p.parentElement) {
+      var o = semuaTombol(p).filter(function (b) { return tampak(b) && /^(ok|simpan)$/i.test(nama(b)); })[0];
+      if (o) { o.style.outline = '4px solid #F2A33A'; o.style.outlineOffset = '3px'; o.scrollIntoView({ block: 'nearest' }); return; }
+    }
   }
   function klik(b) {
     if (!b) return 'tidak ada';
@@ -201,7 +208,7 @@ window.__pgSkp = window.__pgSkp || (function () {
         h.periode.push({ a: x.a, z: x.z, batas: m ? iso(m[1], m[2], m[3]) : '', nilai: n });
       });
       if (d) {
-        h.rhk = d.rhk.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aksi: x.aksi, adaAksi: x.adaAksi, target: x.target, aspek: x.aspek.map(function (a) { return { aspek: a.aspek, target: a.target, bukti: a.bukti, realisasi: a.realisasi, sumber: a.sumber }; }) }; });
+        h.rhk = d.rhk.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aksi: x.aksi, adaAksi: x.adaAksi, target: x.target, aspek: x.aspek.map(function (a) { return { aspek: a.aspek, target: a.target, bukti: a.bukti, realisasi: a.realisasi, sumber: a.sumber, catatan: a.catatan }; }) }; });
         h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; });
       }
       if (f) h.form = { judul: f.judul, jenis: f.jenis };
@@ -226,7 +233,7 @@ window.__pgSkp = window.__pgSkp || (function () {
       for (var i = 0; i < n.length; i++) if (!k[n[i]]) return 'kolom tidak dikenal';
       var ok = n.map(function (x) { return tulis(k[x], v[x]); });
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-      f.kotak.scrollIntoView({ block: 'nearest' });
+      f.kotak.scrollIntoView({ block: 'nearest' }); tandaiOk(f.kotak);
       return ok.every(Boolean) ? 'ok' : 'tidak tertulis';
     },
     sorot: function (no, rhk, aspek, jenis) {

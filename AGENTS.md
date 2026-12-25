@@ -72,4 +72,6 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Angka Kuantitas tidak boleh diisi sendiri dari periode lain atau dari target; hanya diusulkan, pengguna yang mengetuknya.
 - Halaman dikenali dari tulisannya, bukan alamat atau kelas CSS. Jam pemeliharaan dan tanggal batas dibaca dari halaman, jangan ditulis tetap di kode.
 - Realisasi terdiri dari dua kolom (Realisasi dan Sumber Data); kata "berdasarkan" ditambahkan e-Kinerja sendiri.
-- Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama, NIP, dan atasan tidak dibaca. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
+- Formulir berikutnya boleh terbuka sendiri, tetapi hanya sesudah pengguna menekan OK dan isian sebelumnya terbukti tersimpan. Bila satu isian gagal atau formulir ditutup, pengisian harus berhenti (`jeda`).
+- Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di titik tiga.
+- Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
