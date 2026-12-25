@@ -3,22 +3,29 @@ package com.penagaya.util
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.penagaya.PenagayaApplication
 import com.penagaya.ui.*
 import com.penagaya.ui.theme.PenagayaTheme
+import java.io.File
+import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -26,8 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.time.LocalDate
 
 /** Data contoh, bukan data pegawai siapa pun. */
 @RunWith(AndroidJUnit4::class)
@@ -323,7 +328,7 @@ class SkpTest {
         rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onAllNodesWithText("Pendampingan/Mediasi").assertCountEquals(0)
         rule.onNodeWithText("1 RHK sudah memenuhi target setahun").performScrollTo().performClick(); rule.onNodeWithText("Pendampingan/Mediasi").performScrollTo().assertExists(); gambar("skp_cukup_1_isi")
         rule.runOnUiThread { k.periodePilih = null; k.buatPilih = t("2026-10-01") to t("2026-12-31") }; rule.waitForIdle()
-        rule.onNodeWithText("4 formulir. Anda tinggal menekan OK.").assertExists(); rule.onNodeWithText("1 RHK sudah memenuhi target setahun").performScrollTo().performClick(); gambar("skp_cukup_2_buat")
+        rule.onNodeWithText("4 formulir. Anda tinggal menekan OK.").assertExists(); rule.onNodeWithText("1 RHK sudah memenuhi target setahun").performScrollTo().performClick(); rule.onNodeWithText("Pendampingan/Mediasi").performScrollTo().performClick(); rule.onNodeWithText(sekali().rhk).assertExists(); gambar("skp_cukup_2_buat")
         rule.onNodeWithText("Ikutkan").performScrollTo().performClick(); rule.onNodeWithText("5 formulir. Anda tinggal menekan OK.").assertExists()
     }
 
@@ -366,7 +371,42 @@ class SkpTest {
     @Test fun tanpaTombolTerlihatDiDaftar() {
         pasang(false); rule.runOnUiThread { k.tanpaTombol = setOf(Triple(t("2026-07-01"), t("2026-09-30"), contoh().periode[2].rhk!![0].kunci)) }; rule.onNodeWithText("Lengkapi Sekarang").performClick()
         rule.onNodeWithText("Tombol isiannya tidak ada di e-Kinerja").assertExists(); gambar("skp_tanpa_tombol")
+        rule.onAllNodesWithText("Pakai 12").assertCountEquals(0); rule.onNodeWithText("Coba Lagi").performClick(); rule.waitForIdle(); rule.onNodeWithText("Pakai 12").performClick(); rule.waitForIdle(); rule.onNodeWithText("Isi 2 RHK Sekaligus").assertExists()
+        // Yang tidak punya tombol tidak ikut dihitung
+        val kunci = contoh().periode[2].rhk!!.map { Triple(t("2026-07-01"), t("2026-09-30"), it.kunci) }
+        rule.runOnUiThread { k.tanpaTombol = setOf(kunci[1]) }; rule.waitForIdle(); rule.onNodeWithText("Isi 1 RHK").assertExists(); rule.onNodeWithText("1 RHK tanpa tombol tidak diikutkan.", substring = true).assertExists()
+        rule.runOnUiThread { k.tanpaTombol = setOf(kunci[0], kunci[1]) }; rule.waitForIdle(); rule.onNodeWithText("Belum Ada yang Siap Diisi").assertExists(); rule.onAllNodesWithText("Jumlah Berkas").assertCountEquals(0)
+        // Pengisian berikutnya hanya memperbarui RHK yang ikut diisi; pembacaan ulang menghapus semuanya
+        val l = listOf(SkpLangkah("1", a1, "Kuantitas", "realisasi", "12 berkas", ""), SkpLangkah("3", a3, "Kuantitas", "realisasi", "6 berkas", ""))
+        rule.runOnUiThread { k.catatTombol(SkpTugas.Isi(t("2026-01-01"), t("2026-12-31"), t("2026-07-01"), t("2026-09-30"), l), listOf(l[1])) }; assertEquals(setOf(kunci[1], kunci[2]), k.tanpaTombol)
+        rule.runOnUiThread { k.mulai(SkpTugas.Baca(t("2026-01-01"))) }; assertTrue(k.tanpaTombol.isEmpty())
     }
+    /** Periode tahunan: yang diusulkan jumlah triwulannya, bukan target setahun. */
+    @Test fun usulanTahunanDariJumlahTriwulan() {
+        val th = SkpPeriode(t("2026-01-01"), t("2026-12-31"), t("2027-01-15"), "", listOf(rhk("1", a1, "", url = kosong, aksi = false)))
+        fun data(x: String) = lengkap().let { c -> c.copy(periode = c.periode.map { if (it.awal == t("2026-10-01")) tw4(x) else it } + th) }
+        val r = th.rhk!![0]; val semua = Skp.jumlahSetahun(data("9 berkas"), r, "Kuantitas")!!; assertFalse("contohnya memang di bawah target", semua == "49 berkas")
+        assertEquals(semua, Skp.usul(data("9 berkas"), th, r, r.aspek[0])); assertNull("ada triwulan kosong", Skp.usul(data(""), th, r, r.aspek[0]))
+        pasang(false, SkpSemua(listOf(data("9 berkas")))); rule.runOnUiThread { k.periodePilih = th.awal to th.akhir; k.rhkPilih = "1" to a1 }; rule.waitForIdle()
+        gambar("skp_final_usul"); rule.onAllNodesWithText("Sesuai Target, 49 berkas").assertCountEquals(0); rule.onNodeWithText("Jumlah Triwulan, $semua").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Realisasi Kuantitas").assert(hasText(semua))
+    }
+    @Test fun isianPanjangTidakTerpotong() {
+        pasang(false); rule.onNodeWithText("Pastikan berkasnya sudah ada di Drive. Ketuk nama RHK untuk mengubah tautannya.").assertDoesNotExist(); rule.onNodeWithText("Lengkapi Sekarang").performClick()
+        rule.onNodeWithText("Ketuk nama RHK untuk mengubah tautannya.", substring = true).assertExists(); gambar("skp_petunjuk"); rule.onNodeWithText("RKT/RKO").performScrollTo().performClick()
+        fun kolom() = rule.onNodeWithContentDescription("Realisasi Kuantitas"); fun lebar() = kolom().getUnclippedBoundsInRoot().let { (it.right - it.left).value }
+        kolom().performScrollTo().performClick(); kolom().performTextInput("12"); rule.waitForIdle(); assertEquals(100f, lebar(), 1f)
+        kolom().performTextInput(" Laporan Kegiatan"); rule.waitForIdle(); assertTrue("kolomnya turun dan melebar", lebar() > 250f); kolom().assertIsFocused(); gambar("skp_isian_panjang")
+        rule.runOnUiThread { k.rhkPilih = null }; rule.waitForIdle(); rule.onAllNodesWithText("Ketuk nama RHK", substring = true).assertCountEquals(0)
+    }
+    /** Selama mengetik, bilah bawah tidak memakan tempat. */
+    @Test fun bilahSembunyiSaatMengetik() {
+        pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("Isi 1 RHK").assertExists()
+        fun papan(tinggi: Int) { rule.runOnUiThread { androidx.core.view.ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, tinggi)).setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), tinggi > 0).build()) }; rule.waitForIdle() }
+        papan(600); rule.onAllNodesWithText("Isi 1 RHK").assertCountEquals(0); papan(0); rule.onNodeWithText("Isi 1 RHK").assertExists()
+    }
+    @Test @Config(fontScale = 1.2f) fun jalurHurufAgakBesar() { pasang(false); rule.onNodeWithText("Kurang 2").assertExists(); gambar("skp_huruf120_utama") }
+
     /** Kejadian nyata: keterangan kegagalan tertimpa "Membuka Triwulan 4" sesudah halamannya dibuka ulang. */
     @Test fun keteranganGagalTidakTertinggal() {
         Uji(false).apply { jalan(hal(null), 8_000) { if (it.startsWith("bukaForm")) "tidak ada" else "ok" }; assertTrue(m.manual); assertTrue("Tombolnya" in m.pesan)
@@ -380,7 +420,7 @@ class SkpTest {
     }
     @Test fun okTerang() = alurOk("terang", false)
     @Test @Config(fontScale = 1.6f) fun okHurufBesar() = alurOk("huruf160", true)
-    @Test fun penandaOkOtomatis() { penanda(false, listOf(tp(SkpMesin.Tahap.TERISI, i = 1).copy(otomatis = true) to isi10), 0); rule.onAllNodesWithText("Tekan OK").assertCountEquals(0); rule.onNodeWithText("Jeda").assertExists(); gambar("skp_penanda_6_otomatis") }
+    @Test fun penandaOkOtomatis() { penanda(false, listOf(tp(SkpMesin.Tahap.TERISI, i = 1).copy(otomatis = true) to isi10), 0); rule.onAllNodesWithText("OK 2/10").assertCountEquals(0); rule.onNodeWithText("Jeda").assertExists(); gambar("skp_penanda_6_otomatis") }
 
     // ---------- Pengingat ----------
 
@@ -476,7 +516,10 @@ class SkpTest {
         gambar("skp_penanda_1"); rule.onAllNodesWithText("Batal").assertCountEquals(0)
         rule.onAllNodesWithContentDescription("Keterangan SKP, SKP")[0].performClick(); rule.onNodeWithText("Batal").assertExists(); gambar("skp_penanda_2_masuk")
     }
-    @Test fun penandaTerisi() { penanda(false, listOf(tp(SkpMesin.Tahap.TERISI, i = 1) to isi10), 0); rule.onNodeWithText("Tekan OK").assertExists(); rule.onNodeWithText("Jeda").assertExists(); gambar("skp_penanda_3_terisi") }
+    @Test fun penandaTerisi() { penanda(false, listOf(tp(SkpMesin.Tahap.TERISI, i = 1) to isi10), 0); rule.onNodeWithText("OK 2/10").assertExists(); rule.onNodeWithContentDescription("Keterangan SKP, Tekan OK, 2 dari 10").assertExists(); rule.onNodeWithText("Jeda").assertExists(); gambar("skp_penanda_3_terisi") }
+    /** Selalu ada jalan berhenti, juga saat formulir baru dibuka atau disimpan dalam mode manual. */
+    @Test fun penandaMembuka() { penanda(false, listOf(tp(SkpMesin.Tahap.MEMBUKA, i = 1) to isi10), 0); rule.onNodeWithText("Berhenti").assertExists(); rule.onAllNodesWithText("Jeda").assertCountEquals(0); gambar("skp_penanda_7_membuka") }
+    @Test fun penandaMemastikan() { penanda(false, listOf(tp(SkpMesin.Tahap.MEMASTIKAN, i = 1) to isi10), 0); rule.onNodeWithText("Berhenti").assertExists() }
     @Test fun penandaFormulirTerakhir() { penanda(true, listOf(tp(SkpMesin.Tahap.TERISI, i = 9) to isi10), 0); rule.onAllNodesWithText("Jeda").assertCountEquals(0); rule.onNodeWithText("Berhenti").assertExists(); gambar("skp_penanda_5_terakhir") }
     @Test @Config(fontScale = 1.6f) fun penandaGagal() { penanda(true, listOf(tp(SkpMesin.Tahap.SIAP, "Belum tersimpan di e-Kinerja", 2, true, true) to isi10), 0); rule.onNodeWithText("Coba Lagi").assertExists(); gambar("skp_penanda_4_gagal") }
 }

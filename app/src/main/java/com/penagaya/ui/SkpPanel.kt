@@ -112,8 +112,17 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var okOtomatis by mutableStateOf(app.getSharedPreferences("skp", Context.MODE_PRIVATE).getBoolean("okOtomatis", false)); private set
     fun aturOk(nyala: Boolean) { okOtomatis = nyala; app.getSharedPreferences("skp", Context.MODE_PRIVATE).edit().putBoolean("okOtomatis", nyala).apply() }
 
-    /** RHK yang tombol isiannya tidak ada saat pengisian terakhir: awal dan akhir periode, lalu kunci RHK. */
+    /**
+     * RHK yang tombol isiannya tidak ada di e-Kinerja: awal dan akhir periode, lalu kunci RHK. Tidak diikutkan lagi sampai pengguna
+     * mengetuk Coba Lagi atau SKP dibaca ulang.
+     */
     var tanpaTombol by mutableStateOf(emptySet<Triple<LocalDate, LocalDate, String>>())
+
+    /** Sesudah pengisian: [tanpa] adalah langkah yang tombolnya tidak ada; RHK lain yang ikut diisi berarti tombolnya ada. */
+    fun catatTombol(t: SkpTugas.Isi, tanpa: List<com.penagaya.util.SkpLangkah>) {
+        fun kunci(l: List<com.penagaya.util.SkpLangkah>) = l.map { x -> Triple(t.awal, t.akhir, com.penagaya.util.SkpRhk(x.no, "", x.rhk, "", false, emptyList(), emptyList()).kunci) }.toSet()
+        tanpaTombol = tanpaTombol - kunci(t.langkah) + kunci(tanpa)
+    }
 
     fun mulai(t: SkpTugas, hariIni: LocalDate = LocalDate.now()) {
         infoBuka = false
@@ -124,7 +133,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
             tahunPilih = th.awal
             SkpSimpanan.simpan(app, data)
         }
-        if (t is SkpTugas.Isi) tanpaTombol = emptySet()
+        if (t is SkpTugas.Baca) tanpaTombol = emptySet()
         mesin = m; segarkan(); portal = true; lembar = false
     }
     fun berhenti() { mesin = null; tampilan = null; infoBuka = false }
@@ -210,7 +219,7 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
                     is SkpTugas.Isi -> {
                         val n = mesin.tersimpan.size; val semua = mesin.langkah.size
                         val l = mesin.tanpaTombol.map { mesin.langkah[it] }
-                        k.tanpaTombol = l.map { x -> Triple(t.awal, t.akhir, com.penagaya.util.SkpRhk(x.no, "", x.rhk, "", false, emptyList(), emptyList()).kunci) }.toSet()
+                        k.catatTombol(t, l)
                         val rhk = l.map { it.rhk }.distinct().size
                         PortalSnack.show(if (n == semua) "$n isian tersimpan di e-Kinerja" else if (rhk > 0) "$n dari $semua isian tersimpan. $rhk RHK tidak punya tombol isian di e-Kinerja" else "$n dari $semua isian tersimpan, sisanya dilewati")
                     }
@@ -248,12 +257,13 @@ internal fun SkpPenanda(
     val perlu = t.gagal || (t.jeda && t.tahap == Tahap.SIAP)
     val warna = if (tekan) Color(0xFF3A2204) else if (perlu) (if (isDark) Color(0xFFF2B27C) else Color(0xFF9A4F0E)) else PortalAccents.Asn.onTile(isDark)
     val latar = if (tekan) Color(0xFFF2A33A) else if (perlu) (if (isDark) Color(0xFF3D2A1B) else Color(0xFFFCEBDD)) else PortalAccents.Asn.tile(isDark)
-    val teks = if (tekan) "Tekan OK" else if (tugas !is SkpTugas.Baca && t.tahap !in setOf(Tahap.MASUK, Tahap.JALAN, Tahap.GAGAL)) "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}" else if (tugas is SkpTugas.Baca && t.periode > 0 && t.tahap == Tahap.JALAN) "${t.terbaca}/${t.periode}" else "SKP"
+    val maju = "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}"
+    val teks = if (tekan) (if (t.jumlah > 1) "OK $maju" else "Tekan OK") else if (tugas !is SkpTugas.Baca && t.tahap !in setOf(Tahap.MASUK, Tahap.JALAN, Tahap.GAGAL)) maju else if (tugas is SkpTugas.Baca && t.periode > 0 && t.tahap == Tahap.JALAN) "${t.terbaca}/${t.periode}" else "SKP"
     val besar = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { if (it > 1.25f) 1.25f / it else 1f }
     Box {
         Box(
             Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { onInfo(!buka) }
-                .semantics { contentDescription = "Keterangan SKP, $teks" + if (perlu) ", perlu dilihat" else ""; liveRegion = LiveRegionMode.Polite },
+                .semantics { contentDescription = "Keterangan SKP, " + (if (tekan) "Tekan OK, ${maju.replace("/", " dari ")}" else teks) + if (perlu) ", perlu dilihat" else ""; liveRegion = LiveRegionMode.Polite },
             contentAlignment = Alignment.Center
         ) {
             Row(Modifier.clip(CircleShape).background(latar).padding(horizontal = 11.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -303,7 +313,7 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
                 }
                 if (t.tahap in setOf(Tahap.JALAN, Tahap.MASUK)) Polos("Batal", onTutup)
                 // Selalu ada jalan berhenti: jeda sesudah formulir ini, atau berhenti bila ini yang terakhir
-                if (t.tahap == Tahap.TERISI || (t.otomatis && t.tahap in setOf(Tahap.MEMBUKA, Tahap.MEMASTIKAN))) { if (!t.jeda && (t.otomatis || t.indeks + 1 < t.jumlah)) Polos("Jeda", onJeda) else Polos("Berhenti", onTutup) }
+                if (t.tahap in setOf(Tahap.TERISI, Tahap.MEMBUKA, Tahap.MEMASTIKAN)) { if (!t.jeda && (t.otomatis || (t.tahap == Tahap.TERISI && t.indeks + 1 < t.jumlah))) Polos("Jeda", onJeda) else Polos("Berhenti", onTutup) }
             }
             if (t.manual && t.kini != null && t.tahap == Tahap.SIAP) {
                 Spacer(Modifier.height(8.dp)); Salin(t.kini.satu, onDisalin); Salin(t.kini.dua, onDisalin)

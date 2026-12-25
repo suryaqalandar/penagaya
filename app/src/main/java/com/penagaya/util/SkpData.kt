@@ -421,9 +421,12 @@ object Skp {
         return "${rapi(n)} $satuan"
     }
 
-    /** Usulan untuk aspek lain, juga hanya bila diketuk: Kualitas sesuai target setahun, Waktu sepanjang periodenya. */
+    /**
+     * Usulan satu aspek, juga hanya bila diketuk: Kualitas sesuai target setahun, Waktu sepanjang periodenya. Kuantitas periode
+     * tahunan adalah jumlah realisasi triwulannya, bukan target setahun; tidak diusulkan selama ada triwulan yang masih kosong.
+     */
     fun usul(t: SkpTahun?, p: SkpPeriode, r: SkpRhk, a: SkpAspek): String? = when {
-        a.aspek.equals("Kuantitas", true) -> usulKuantitas(t, p, r)
+        a.aspek.equals("Kuantitas", true) -> if (tahunan(p.awal, p.akhir)) t?.let { jumlahSetahun(it, r, a.aspek) } else usulKuantitas(t, p, r)
         a.aspek.equals("Kualitas", true) -> a.target.takeIf { it.isNotBlank() }
         a.aspek.equals("Waktu", true) -> lama(p.awal, p.akhir).takeIf { it > 0 }?.let { "$it bulan" }
         else -> null
