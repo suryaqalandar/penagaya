@@ -243,9 +243,10 @@ object Skp {
         val l = rhk.distinctBy { it.kunci }; val kata = l.map { kataPenting(it.rhk) }; val nama = kata.map { it.flatten().take(kataAwal(it)).joinToString(" ") }.toMutableList()
         fun kembar() = l.indices.filter { nama[it].isNotBlank() }.groupBy { nama[it].lowercase() }.values.filter { it.size > 1 }
         // Tambahkan kata yang hanya ada di RHK itu: "Bimbingan/Penyuluhan Tatap Muka" dan "Bimbingan/Penyuluhan Media Sosial"
-        kembar().forEach { g ->
-            val sisa = g.associateWith { i -> kata[i].flatten().drop(kataAwal(kata[i])) }
-            g.forEach { i -> val khas = sisa.getValue(i).filter { x -> g.none { it != i && sisa.getValue(it).any { y -> y.equals(x, true) } } }.take(2); if (khas.isNotEmpty()) nama[i] += " " + khas.joinToString(" ") }
+        val awal = nama.map { it.lowercase() }
+        l.indices.forEach { i ->
+            val mirip = l.indices.filter { it != i && awal[i].isNotBlank() && (awal[it] == awal[i] || awal[it].startsWith(awal[i] + " ")) }
+            if (mirip.isNotEmpty()) nama[i] = (listOf(nama[i]) + kata[i].flatten().drop(kataAwal(kata[i])).filter { x -> mirip.none { kata[it].flatten().any { y -> y.equals(x, true) } } }.take(2)).joinToString(" ")
         }
         kembar().forEach { g -> g.forEach { i -> nama[i] += " (${l[i].no.trimEnd('.')})" } }
         return l.indices.associate { i -> l[i].kunci to nama[i].ifBlank { l[i].no.trimEnd('.') } }
