@@ -85,6 +85,17 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var contoh by mutableStateOf<SkpSemua?>(null)
     val tampil get() = contoh ?: data
 
+    // Aktivitas yang dicatat di Penagaya dan pasangannya ke RHK. Contoh tidak memakai aktivitas pengguna.
+    var aktivitas by mutableStateOf<List<com.penagaya.util.SkpAktivitas>>(emptyList())
+    private var _pasangan by mutableStateOf(com.penagaya.util.SkpCocok.baca(app))
+    val pasangan: com.penagaya.util.SkpPasangan get() = if (contoh != null) emptyMap() else _pasangan
+    fun pasangkan(baru: Map<String, String?>) {
+        _pasangan = (_pasangan + baru).mapNotNull { (a, b) -> b?.let { a to it } }.toMap(); com.penagaya.util.SkpCocok.simpan(app, _pasangan)
+    }
+    var cocok by mutableStateOf(false)
+    /** Judul dan isi daftar aktivitas yang sedang dilihat. */
+    var lihat by mutableStateOf<Pair<String, List<com.penagaya.util.SkpAktivitas>>?>(null)
+
     fun mulai(t: SkpTugas, hariIni: LocalDate = LocalDate.now()) {
         infoBuka = false
         if (contoh != null) { PortalSnack.show("Ini hanya contoh"); return }

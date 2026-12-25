@@ -33,6 +33,7 @@ class PenagayaApplication : Application() {
             com.penagaya.util.HolidayUtils.refreshFromNetwork(this)
             // Jadwalkan pengingat presensi dengan data libur terbaru
             com.penagaya.util.PresensiReminder.schedule(this)
+            com.penagaya.util.SkpPengingat.jadwalkan(this)
         }, "KalenderNU").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY

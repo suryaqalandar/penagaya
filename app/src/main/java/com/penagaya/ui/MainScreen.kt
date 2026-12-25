@@ -2268,6 +2268,9 @@ fun MainScreen(
             viewModel.onSharedTextConsumed()
         }
     }
+    LaunchedEffect(com.penagaya.util.SkpPengingat.minta) {
+        if (com.penagaya.util.SkpPengingat.minta) { com.penagaya.util.SkpPengingat.minta = false; showSkpScreen = true; showSheet = false }
+    }
     val navigateToPusaka by viewModel.navigateToPusaka.collectAsState()
     LaunchedEffect(navigateToPusaka) {
         if (navigateToPusaka) {

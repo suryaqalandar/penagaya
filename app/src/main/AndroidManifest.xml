@@ -96,6 +96,10 @@
             android:enabled="true"
             android:exported="false" />
         <receiver
+            android:name=".util.SkpPengingatReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
             android:name=".util.BootReceiver"
             android:enabled="true"
             android:exported="true"

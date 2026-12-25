@@ -27,6 +27,7 @@ class BootReceiver : BroadcastReceiver() {
 
             // Jadwalkan ulang pengingat presensi
             PresensiReminder.schedule(context)
+            SkpPengingat.jadwalkan(context)
             
             // Jadwalkan ulang semua reminder dari penyimpanan
             try {

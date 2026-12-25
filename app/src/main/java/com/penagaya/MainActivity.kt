@@ -200,6 +200,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        if (action == com.penagaya.util.SkpPengingat.AKSI) { com.penagaya.util.SkpPengingat.minta = true; return }
         val feature = intent.getStringExtra(com.penagaya.util.ShortcutHelper.EXTRA_OPEN_FEATURE)
         val data = intent.dataString
         if (action == com.penagaya.util.ShortcutHelper.ACTION_OPEN_PUSAKA ||

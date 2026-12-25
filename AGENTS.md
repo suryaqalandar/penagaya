@@ -76,3 +76,6 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Di portal, keadaan SKP hanya tampil sebagai penanda kecil di header (`SkpPenanda`); keterangannya muncul saat diketuk, dan terbuka sendiri hanya bila ada yang gagal. Jangan kembalikan bilah besar di atas halaman, karena menutupi tombol e-Kinerja.
 - Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di titik tiga.
 - Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
+- Jumlah dari aktivitas (`util/SkpAktivitas.kt`) hanya menghitung aktivitas yang pasangannya sudah dipastikan pengguna; usulan kemiripan kata tidak pernah langsung dihitung. RHK tanpa pasangan tidak menampilkan angka nol.
+- Pencocokan dihitung di perangkat. Jangan mengirim teks SKP atau aktivitas ke penyedia AI tanpa persetujuan pemilik.
+- Pengingat (`util/SkpPengingat.kt`) memakai ringkasan terakhir di perangkat, bisa dimatikan di titik tiga, dan tidak membuka e-Kinerja sendiri.

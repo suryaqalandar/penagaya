@@ -58,7 +58,7 @@ object Skp {
     fun tanggal(t: LocalDate) = "${t.dayOfMonth} ${bulan(t)} ${t.year}"
 
     /** Lama periode dalam bulan penuh, atau 0 bila tidak tepat awal sampai akhir bulan. */
-    private fun lama(a: LocalDate, z: LocalDate): Int =
+    internal fun lama(a: LocalDate, z: LocalDate): Int =
         if (a.dayOfMonth != 1 || z.plusDays(1).dayOfMonth != 1) 0 else ChronoUnit.MONTHS.between(a, z.plusDays(1)).toInt()
 
     fun namaPeriode(a: LocalDate, z: LocalDate): String = when (lama(a, z)) {
@@ -326,6 +326,6 @@ internal fun <T> JSONArray.daftar(f: (JSONObject) -> T): List<T> = (0 until leng
 object SkpSimpanan {
     private fun berkas(c: Context) = java.io.File(c.noBackupFilesDir, "skp.json")
     fun baca(c: Context): SkpSemua = try { berkas(c).takeIf { it.exists() }?.readText()?.let(Skp::dariJson) ?: SkpSemua() } catch (_: Exception) { SkpSemua() }
-    fun simpan(c: Context, s: SkpSemua) { try { berkas(c).writeText(Skp.keJson(s)) } catch (e: Exception) { Logger.error("Gagal menyimpan ringkasan SKP", e, "PenagayaApp-SKP") } }
-    fun hapus(c: Context) { berkas(c).delete() }
+    fun simpan(c: Context, s: SkpSemua) { try { berkas(c).writeText(Skp.keJson(s)); SkpPengingat.jadwalkan(c) } catch (e: Exception) { Logger.error("Gagal menyimpan ringkasan SKP", e, "PenagayaApp-SKP") } }
+    fun hapus(c: Context) { berkas(c).delete(); SkpPengingat.jadwalkan(c) }
 }

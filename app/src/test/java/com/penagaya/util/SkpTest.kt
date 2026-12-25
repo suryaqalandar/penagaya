@@ -146,6 +146,59 @@ class SkpTest {
         listOf("2026-01-10", "2026-05-05", "2026-12-25").forEach { h -> val d = Skp.contoh(t(h)).tahun[0]; assertTrue(h, Skp.pekerjaan(d, t(h)).any { it.status == SkpStatus.KURANG }) }
     }
 
+    // ---------- Aktivitas dan pengingat ----------
+
+    private fun ak(n: String, tgl: String, u: String = "") = SkpAktivitas(n, u, t(tgl))
+    private val tempat = listOf("Bimbingan Majelis Taklim Masjid Contoh A", "Bimbingan Majelis Taklim Mushalla Contoh B", "Melaksanakan Bimbingan Majelis Taklim Contoh C")
+    private fun catatan() = (0 until 9).map { ak(tempat[it % 3], "2026-08-%02d".format(it + 1), "Penyuluhan pada kelompok binaan") } +
+        (0 until 5).map { ak(tempat[0], "2026-11-%02d".format(it + 1), "Penyuluhan pada kelompok binaan") } + ak("Menyusun Rencana Kerja Tahunan", "2026-07-02", "Rencana kerja operasional") + ak("Rapat koordinasi contoh", "2026-07-03", "Rapat")
+
+    @Test fun aktivitasSejenisDigabung() {
+        val j = SkpCocok.jenis(catatan()); assertEquals("g:bimbingan majelis taklim", j[0].kunci); assertEquals(14, j[0].jumlah); assertEquals(3, j[0].nama.size); assertEquals("Bimbingan Majelis Taklim", j[0].judul)
+        assertEquals("laksana", SkpCocok.akar("melaksanakan")); assertEquals("laksana", SkpCocok.akar("terlaksananya"))
+        val r = contoh().periode[2].rhk!!
+        assertEquals("3", SkpCocok.usul(j[0], r)?.no); assertEquals("1", SkpCocok.usul(j.first { it.judul.startsWith("Menyusun") }, r)?.no)
+        assertNull("tidak yakin: jangan mengusulkan", SkpCocok.usul(j.first { it.judul.startsWith("Rapat") }, r))
+    }
+
+    @Test fun hanyaYangDipastikanDihitung() {
+        val c = contoh(); val p3 = c.periode[2]; val r = p3.rhk!![2]; val l = catatan()
+        assertEquals(0, SkpCocok.milik(l, emptyMap(), r, p3.awal, p3.akhir).size)
+        val p = mapOf("g:bimbingan majelis taklim" to r.kunci)
+        assertEquals(9, SkpCocok.milik(l, p, r, p3.awal, p3.akhir).size)
+        assertEquals("satu nama dikecualikan", 6, SkpCocok.milik(l, p + (SkpCocok.kunciNama(tempat[1]) to SkpCocok.BUKAN), r, p3.awal, p3.akhir).size)
+        assertEquals(listOf("Menyusun Rencana Kerja Tahunan", "Rapat koordinasi contoh"), SkpCocok.belumDicocokkan(l, p).map { it.judul }.sorted())
+        // Triwulan 4 belum dibuat: targetnya sisa setahun, 49 - 18 = 31
+        val (q, m) = SkpCocok.kemajuan(c, l, p, hari)!!; assertEquals("Triwulan 4", q.nama); assertEquals(5, m.single().ada); assertEquals(31.0, m.single().target, 0.0)
+        assertNull(SkpCocok.kemajuan(c, l, emptyMap(), hari))
+        SkpCocok.simpan(RuntimeEnvironment.getApplication(), p); assertEquals(p, SkpCocok.baca(RuntimeEnvironment.getApplication()))
+    }
+
+    @Test fun isiPengingat() {
+        val s = SkpSemua(listOf(contoh())); val p = mapOf("g:bimbingan majelis taklim" to contoh().periode[2].rhk!![2].kunci)
+        assertNull(SkpPengingat.pesan(s, emptyList(), emptyMap(), t("2026-12-25")))
+        val a = SkpPengingat.pesan(s, emptyList(), emptyMap(), t("2026-12-27"))!!; assertEquals("SKP Triwulan 3 belum lengkap", a.judul); assertEquals("2 rencana Triwulan 3 belum lengkap, batasnya 3 hari lagi.", a.isi)
+        val b = SkpPengingat.pesan(s, catatan(), p, t("2026-12-24"))!!; assertTrue(b.isi, "Triwulan 4 berakhir 7 hari lagi." in b.isi && "Rencana 3 kurang 26 kegiatan" in b.isi)
+        assertNull("sudah dinilai tidak ditagih", SkpPengingat.pesan(SkpSemua(listOf(contoh().copy(periode = contoh().periode.take(2)))), emptyList(), emptyMap(), t("2026-09-27"))?.takeIf { "Triwulan 2" in it.isi })
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 27, 8, 10), SkpPengingat.berikutnya(s, java.time.LocalDateTime.of(2026, 12, 25, 11, 0)))
+        assertNull(SkpPengingat.berikutnya(SkpSemua(), java.time.LocalDateTime.of(2026, 12, 25, 11, 0)))
+        SkpPengingat.tampilkan(RuntimeEnvironment.getApplication(), a)
+        val nm = RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager::class.java); assertEquals("SKP Triwulan 3 belum lengkap", nm.activeNotifications.single().notification.extras.getString("android.title"))
+    }
+
+    private fun alurAktivitas(n: String, gelap: Boolean) {
+        pasang(gelap); rule.runOnUiThread { k.aktivitas = catatan() }
+        rule.onNodeWithText("3 jenis aktivitas belum", substring = true).performScrollTo(); gambar("skp_ak_${n}_1_utama"); rule.onAllNodesWithText("Cocokkan")[0].performClick(); gambar("skp_ak_${n}_2_cocok")
+        rule.onNodeWithText("Pakai 2 usulan sekaligus").performClick(); rule.onNodeWithText("Pilih rencana").performScrollTo().performClick(); gambar("skp_ak_${n}_3_pilih"); rule.onNodeWithText("Bukan bagian SKP").performScrollTo().performClick()
+        rule.onNodeWithText("Atur per nama").performScrollTo().performClick(); gambar("skp_ak_${n}_4_cocok_selesai"); rule.onNodeWithContentDescription("Kembali").performClick()
+        rule.onNodeWithText("Triwulan 4 sejauh ini").performScrollTo(); rule.onNodeWithText("Dihitung dari aktivitas", substring = true).performScrollTo(); gambar("skp_ak_${n}_5_maju")
+        rule.onNodeWithText("Lengkapi sekarang").performScrollTo().performClick(); rule.onNodeWithText("Lihat 1 aktivitas").performScrollTo(); gambar("skp_ak_${n}_6_periksa")
+        rule.onNodeWithText("1 sesuai catatan").performScrollTo().performClick(); rule.onNodeWithText("Isi 2 rencana sekaligus").assertExists()
+        rule.onNodeWithText("Lihat 1 aktivitas").performScrollTo().performClick(); rule.onNodeWithText("Menyusun Rencana Kerja Tahunan").assertExists(); gambar("skp_ak_${n}_7_lihat")
+    }
+    @Test fun aktivitasTerang() = alurAktivitas("terang", false)
+    @Test fun aktivitasGelap() = alurAktivitas("gelap", true)
+
     // ---------- Tampilan ----------
 
     private fun gambar(nama: String) {
