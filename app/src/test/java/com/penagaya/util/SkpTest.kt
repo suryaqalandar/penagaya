@@ -403,7 +403,7 @@ class SkpTest {
     /** Selama mengetik, bilah bawah tidak memakan tempat. */
     @Test fun bilahSembunyiSaatMengetik() {
         pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("Isi 1 RHK").assertExists()
-        fun papan(tinggi: Int) { rule.runOnUiThread { androidx.core.view.ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, tinggi)).setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), tinggi > 0).build()) }; rule.waitForIdle() }
+        fun papan(tinggi: Int) { rule.runOnUiThread { androidx.core.view.ViewCompat.dispatchApplyWindowInsets((rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0), androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, tinggi)).setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), tinggi > 0).build()) }; rule.waitForIdle() }
         papan(600); rule.onAllNodesWithText("Isi 1 RHK").assertCountEquals(0); papan(0); rule.onNodeWithText("Isi 1 RHK").assertExists()
     }
     @Test @Config(fontScale = 1.2f) fun jalurHurufAgakBesar() { pasang(false); rule.onNodeWithText("Kurang 2").assertExists(); gambar("skp_huruf120_utama") }

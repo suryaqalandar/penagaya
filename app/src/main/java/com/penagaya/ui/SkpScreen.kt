@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -160,7 +160,6 @@ private enum class SkpDialog { FOLDER, PENGUMUMAN, ISTILAH, CATATAN, PENGINGAT, 
 internal fun SkpScreen(k: SkpKendali, isDark: Boolean, hariIni: LocalDate = remember { LocalDate.now() }, onKembali: () -> Unit) =
     androidx.compose.material3.ProvideTextStyle(TextStyle(letterSpacing = 0.sp)) { IsiSkp(k, isDark, hariIni, onKembali) }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali: () -> Unit) {
     val w = remember(isDark) { SkpWarna(isDark) }
@@ -212,7 +211,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
                     }
                 }
                 // Selama mengetik, bilah bawah disembunyikan supaya ruangnya dipakai isian
-                if (WindowInsets.isImeVisible) Unit
+                if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0) Unit
                 else if (buat != null && tahun != null) BilahBuat(k, tahun, buat, isDark, w, hariIni) else if (periode != null && tahun != null && rhk == null) BilahIsi(k, tahun, periode, tetap, isDark, w, hariIni)
                 else if (rhk != null) BilahBawah(w) { TombolTimbul({ k.rhkPilih = null }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) } }
             }
