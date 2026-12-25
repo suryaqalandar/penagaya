@@ -477,7 +477,7 @@ private fun KotakPeriode(q: SkpKotak, isDark: Boolean, w: SkpWarna, modifier: Mo
             when (q.status) {
                 SkpStatus.LENGKAP -> Icon(Icons.Outlined.Check, null, tint = warna, modifier = Modifier.size(16.dp))
                 SkpStatus.BELUM_ADA -> Icon(Icons.Outlined.Add, null, tint = warna, modifier = Modifier.size(16.dp))
-                SkpStatus.KURANG -> Text("${q.kurang}", color = warna, fontSize = (13f / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).sp)
+                SkpStatus.KURANG -> (13f / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).let { f -> Text("${q.kurang}", color = warna, fontSize = f.sp, lineHeight = (f * 1.2f).sp, maxLines = 1) }
                 else -> Box(Modifier.size(6.dp).background(warna, CircleShape))
             }
         }
@@ -581,7 +581,7 @@ private fun KartuIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, h: SkpHasil, tet
             val (s, kurang) = when {
                 i.url.isBlank() && r.aspek.any { it.bukti.isEmpty() } -> "Tautan Drive belum ada" to true
                 lainKosong.isNotEmpty() -> "${lainKosong.joinToString(" dan ")} belum diisi" to true
-                awal.tautanLama && i.url == awal.url && dari != null -> "Folder Drive sama seperti ${dari.nama}" to false
+                awal.tautanLama && i.url == awal.url && dari != null -> "Folder sama seperti ${dari.nama}" to false
                 else -> "Tautan Drive sudah ada" to false
             }
             Kecil(s, w, Modifier.weight(1f), warna = if (kurang) w.kurang else w.redup)
