@@ -319,8 +319,9 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
  * Periode yang baru terlihat di daftar e-Kinerja (misalnya dibuat pengguna sendiri) dicatat sebagai belum dibaca, tanpa mengubah
  * yang sudah ada. Hanya untuk SKP yang sudah pernah dibaca. Hasil kedua: periode barunya.
  */
-fun SkpSemua.tambahPeriode(skp: Pair<LocalDate, LocalDate>, daftar: List<SkpPeriode>): Pair<SkpSemua, List<SkpPeriode>> {
-    val t = tahun.firstOrNull { it.awal == skp.first && it.akhir == skp.second } ?: return this to emptyList()
+fun SkpSemua.tambahPeriode(skp: Pair<LocalDate, LocalDate>?, daftar: List<SkpPeriode>): Pair<SkpSemua, List<SkpPeriode>> {
+    // Halamannya tidak selalu menulis masa SKP: kenali dari periode yang sudah pernah dibaca
+    val t = tahun.firstOrNull { if (skp != null) it.awal == skp.first && it.akhir == skp.second else it.periode.any { p -> daftar.any { d -> d.sama(p.awal, p.akhir) } } } ?: return this to emptyList()
     val baru = daftar.filter { x -> t.periode.none { it.sama(x.awal, x.akhir) } && !x.awal.isBefore(t.awal.withDayOfYear(1)) && !x.akhir.isAfter(t.akhir) }.map { it.copy(rhk = null) }
     if (baru.isEmpty()) return this to baru
     return copy(tahun = tahun.map { if (it === t) t.copy(periode = (t.periode + baru).sortedBy { p -> p.awal }) else it }) to baru

@@ -118,7 +118,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     }
     /** Daftar periode yang kebetulan terbuka di portal: periode yang baru dibuat langsung dikenali. */
     fun amati(h: SkpHalaman) {
-        val (d, baru) = data.tambahPeriode(h.skp.firstOrNull() ?: return, h.periode); if (baru.isEmpty()) return
+        val (d, baru) = data.tambahPeriode(h.skp.firstOrNull(), h.periode); if (baru.isEmpty()) return
         data = d; SkpSimpanan.simpan(app, d)
         PortalSnack.show("${baru.joinToString(" dan ") { it.nama }} sudah ada. Buka SKP di menu untuk melihat RHK yang belum lengkap")
     }

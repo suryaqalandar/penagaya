@@ -535,7 +535,7 @@ private fun KotakTahunan(q: SkpKotak, w: SkpWarna, onClick: () -> Unit) {
 private fun KotakPeriode(q: SkpKotak, isDark: Boolean, w: SkpWarna, modifier: Modifier, onClick: () -> Unit) {
     val s = RoundedCornerShape(16.dp); val nanti = q.status == SkpStatus.NANTI
     Column(
-        modifier.fillMaxHeight().clip(s).background(w.kartu).border(1.dp, w.garis, s).clickable(role = Role.Button, onClickLabel = "Buka ${q.nama}", onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp),
+        modifier.fillMaxHeight().clip(s).background(w.kartu).border(1.dp, w.garis, s).clickable(role = Role.Button, onClickLabel = "Buka ${q.nama}", onClick = onClick).padding(horizontal = 1.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         BulatStatus(q, w)
@@ -629,8 +629,10 @@ private fun KartuIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, h: SkpHasil, tet
             val v = i.realisasi[kuant.aspek].orEmpty(); val usul = Skp.usulKuantitas(t, p, r)
             val jumlah = if (final) Skp.jumlahSetahun(t, r, kuant.aspek) else null
             val satuan = v.ifBlank { usul.orEmpty() }.replace(Regex("^[\\d.,\\s]+"), "").trim()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            // Huruf besar: tombolnya turun ke bawah supaya tulisan di kiri tidak terjepit
+            val turun = v.isBlank() && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.35f
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, maxItemsInEachRow = if (turun) 1 else Int.MAX_VALUE) {
+                Column((if (turun) Modifier.fillMaxWidth() else Modifier.weight(1f)).padding(end = 10.dp)) {
                     Text("Jumlah $satuan".trim(), color = w.teks, fontSize = 14.5.sp)
                     val ket = listOfNotNull(if (final) target?.let { "Target setahun ${Skp.rapi(it)}" } else r.target.takeIf { it.isNotEmpty() }?.let { "Target " + it.joinToString(" dan ") }, if (kuant.realisasi.isNotBlank() && kuant.realisasi.trim() != v.trim()) "sebelumnya ${kuant.realisasi}" else null)
                     if (ket.isNotEmpty()) Kecil(ket.joinToString(", ").replaceFirstChar { it.uppercase() }, w)

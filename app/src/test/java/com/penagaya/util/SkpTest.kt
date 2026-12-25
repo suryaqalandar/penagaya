@@ -138,7 +138,7 @@ class SkpTest {
 
     @Test fun yangDitungguDanCatatan() {
         val c = contoh(); val p = c.periode[2]; val r = p.rhk!![0]; val i = Skp.isianAwal(c, p, r, true)
-        assertEquals(listOf("jumlah"), Skp.menunggu(p, r, i)); assertEquals(listOf("tautan bukti", "jumlah"), Skp.menunggu(p, r, Skp.isianAwal(c, p, r, false)))
+        assertEquals(listOf("jumlah"), Skp.menunggu(p, r, i)); assertEquals(listOf("tautan Bukti Dukung", "jumlah"), Skp.menunggu(p, r, Skp.isianAwal(c, p, r, false)))
         assertEquals("13 berkas", Skp.ubahAngka("12 berkas", 1)); assertEquals("0 berkas", Skp.ubahAngka("0 berkas", -1)); assertEquals("sesuai", Skp.ubahAngka("sesuai", 1))
         assertEquals("3 bulan", Skp.usul(c, p, r, r.aspek[2]))
         val catatan = p.copy(rhk = listOf(r.copy(aspek = r.aspek.map { it.copy(catatan = "Lengkapi bukti") })))
@@ -200,7 +200,7 @@ class SkpTest {
         pasang(gelap, SkpSemua(listOf(lengkap().let { it.copy(periode = it.periode + th) }))); gambar("skp_tahunan_${n}_1_utama")
         rule.onNodeWithText("Lengkapi Periode Tahunan (Final)").assertExists(); rule.onNodeWithText("Lengkapi Sekarang").performClick(); gambar("skp_tahunan_${n}_2_periksa")
         rule.onNodeWithText("49 Jumlah Triwulan").performScrollTo(); rule.onNodeWithText("Pakai Jumlah Triwulan untuk 3 RHK").performScrollTo().performClick(); gambar("skp_tahunan_${n}_3_siap")
-        rule.onNodeWithText("Isi 3 RHK Sekaligus").performClick(); rule.waitForIdle(); assertEquals(18, k.tampilan!!.jumlah)
+        rule.onNodeWithText("Isi 3 RHK Sekaligus").performClick(); rule.waitForIdle(); assertEquals(18, k.tampilan!!.jumlah); assertEquals("RHK RKT/RKO", k.tampilan!!.rhk)
         assertEquals(listOf("49 berkas", "100%", "12 bulan"), (k.mesin!!.tugas as SkpTugas.Isi).langkah.filter { it.no == "1" && it.jenis == "realisasi" }.map { it.satu })
     }
     @Test fun tahunanTerang() = alurTahunan("terang", false)
@@ -212,7 +212,7 @@ class SkpTest {
     private fun sebut(vararg s: String) = s.mapIndexed { i, x -> rhk("${i + 1}", x, "1") }.let { l -> Skp.sebutan(l).let { m -> l.map { m[it.kunci] } } }
 
     @Test fun sebutanRhkMudahDikenali() {
-        assertEquals(listOf("RKT/RKO", "Data/Bahan Bimbingan Contoh", "Bimbingan/Penyuluhan"), sebut(a1, a2, a3))
+        assertEquals(listOf("RKT/RKO", "Data/Bahan Bimbingan Contoh", "Bimbingan/Penyuluhan Contoh"), sebut(a1, a2, a3))
         assertEquals(listOf("Materi Bimbingan", "Konsultasi Perorangan", "Laporan Bimbingan", "RKO", "Penyuluhan Kelompok Binaan"),
             sebut("Penyusunan materi bimbingan", "Terlaksananya konsultasi perorangan", "Tersusunnya laporan pelaksanaan bimbingan", "Tersusunnya Rencana Kerja Operasional (RKO)", "Penyuluhan pada kelompok binaan"))
         assertEquals("yang bermula sama dibedakan", listOf("Bimbingan/Penyuluhan Tatap Muka", "Bimbingan/Penyuluhan Media Sosial"), sebut("Terlaksananya bimbingan atau penyuluhan tatap muka", "Terlaksananya bimbingan atau penyuluhan melalui media sosial"))
@@ -224,6 +224,7 @@ class SkpTest {
         val s = SkpSemua(listOf(contoh())); val skp = t("2026-01-01") to t("2026-12-31"); val daftar = contoh().periode.map { it.copy(rhk = null) } + SkpPeriode(t("2026-10-01"), t("2026-12-31"), t("2026-12-30"), "", null)
         val (d, baru) = s.tambahPeriode(skp, daftar); assertEquals(listOf("Triwulan 4"), baru.map { it.nama }); assertNotNull("bacaan lama tidak hilang", d.tahun[0].periode[0].rhk)
         assertTrue(Skp.pekerjaan(d.tahun[0], hari).any { it.nama == "Triwulan 4" && it.status == SkpStatus.BELUM_TERBACA }); assertTrue(d.tambahPeriode(skp, daftar).second.isEmpty())
+        assertEquals("masa SKP tidak tertulis di halaman", d, s.tambahPeriode(null, daftar).first)
         assertTrue("SKP yang belum pernah dibaca tidak disentuh", s.tambahPeriode(t("2025-01-01") to t("2025-12-31"), daftar).second.isEmpty())
         pasang(false, SkpSemua(listOf(d.tahun[0].copy(periode = d.tahun[0].periode.filter { it.nama != "Triwulan 3" }.map { if (it.nama == "Triwulan 4") it else it.copy(nilai = "Baik") } + contoh().periode[0].copy(awal = t("2026-07-01"), akhir = t("2026-09-30"))))))
         rule.onNodeWithText("Periksa Triwulan 4").assertExists(); gambar("skp_baru_terlihat"); rule.onNodeWithText("Baca Sekarang").performClick(); rule.waitForIdle(); assertTrue(k.mesin!!.tugas is SkpTugas.Baca)
