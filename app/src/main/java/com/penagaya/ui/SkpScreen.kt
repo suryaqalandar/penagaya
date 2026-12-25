@@ -257,6 +257,7 @@ private fun Kosong(k: SkpKendali, isDark: Boolean, w: SkpWarna) {
 
 // ---------- Semua periode ----------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SkpDaftar(k: SkpKendali, t: SkpTahun, tetap: Boolean, isDark: Boolean, w: SkpWarna, hariIni: LocalDate, onFolder: (Boolean) -> Unit) {
     val dibaca = remember(t.dibaca) { Instant.ofEpochMilli(t.dibaca).atZone(ZoneId.systemDefault()) }
@@ -285,16 +286,15 @@ private fun SkpDaftar(k: SkpKendali, t: SkpTahun, tetap: Boolean, isDark: Boolea
     t.periode.sortedByDescending { it.awal }.forEach { p ->
         val n = Skp.periksa(p, t.periode, tetap).count { it.kurang.isNotEmpty() }
         Kartu(w, Modifier.padding(bottom = 10.dp), onClick = { if (p.rhk != null) k.periodePilih = p.awal to p.akhir else k.mulai(SkpTugas.Baca(t.awal)) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                    Judul(p.nama, w)
-                    Kecil(periodePanjang(p.awal to p.akhir), w, Modifier.padding(top = 2.dp))
-                }
+            // Huruf HP besar: lencana turun ke bawah nama, bukan mendesaknya
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Judul(p.nama, w, Modifier.padding(end = 10.dp))
                 when { p.rhk == null -> Lencana("Belum terbaca", w.redup, w.netralBg); n > 0 -> Lencana("$n perlu dilengkapi", w.kurang, w.kurangBg); else -> Lencana("Lengkap", w.baik, w.baikBg) }
             }
+            Kecil(periodePanjang(p.awal to p.akhir).substringBeforeLast(" "), w, Modifier.padding(top = 3.dp))
             val dekat = p.batas != null && n > 0 && Skp.sisaHari(p.batas, hariIni) <= 14
-            val info = listOfNotNull(p.nilai.takeIf { it.isNotBlank() }?.let { "Nilai $it" }, p.batas?.let { "Batas ${Skp.tanggal(it)}" + if (dekat) ", ${jarak(it, hariIni)}" else "" })
-            if (info.isNotEmpty()) Kecil(info.joinToString("  ·  "), w, Modifier.padding(top = 6.dp), warna = if (dekat) w.kurang else w.redup)
+            val info = listOfNotNull(p.nilai.takeIf { it.isNotBlank() }?.let { "Nilai $it" }, p.batas?.let { "Batas " + (if (it.year == t.akhir.year) "${it.dayOfMonth} ${Skp.bulan(it)}" else Skp.tanggal(it)) + if (dekat) ", ${jarak(it, hariIni)}" else "" })
+            if (info.isNotEmpty()) Kecil(info.joinToString("  ·  "), w, Modifier.padding(top = 3.dp), warna = if (dekat) w.kurang else w.redup)
         }
     }
 

@@ -64,3 +64,12 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - ASN Digital, SSO, dan e-PA memakai `util/WebTampilanLebar.kt`. Skala dihitung dari lebar layar; jangan kembali ke `initial-scale` tetap, karena halaman jadi hanya separuh layar saat HP diputar.
 - "Tabel penuh" (ASN Digital) melebarkan halaman sampai tabel yang terpotong tampil utuh.
 - Saat HP mendatar, ASN Digital, SSO, dan e-PA memakai tombol mengambang (`ui/PortalMengambang.kt`) sebagai pengganti header. Pusaka dan Pi7 tetap berheader; jangan pasang di Pusaka karena bisa menutupi halaman presensi.
+
+## SKP e-Kinerja
+
+- Bagiannya: `assets/skp/skp.js` (pembaca dan pengisi halaman), `util/SkpMesin.kt` (penuntun, hitungan murni), `util/SkpData.kt` (penilai kelengkapan), `ui/SkpPanel.kt` (bilah di portal), `ui/SkpScreen.kt` (halaman SKP).
+- Tombol OK/Simpan SELALU ditekan pengguna sendiri. Jangan menambah tombol ke `IZIN` di skp.js selain untuk membuka halaman atau formulir; Hapus, Kirim ke SIASN, Ajukan Keberatan, dan Hapus Periode Duplikat tidak boleh pernah ditekan. `SkpTest.skripTidakMenyimpanSendiri` menjaganya.
+- Angka Kuantitas tidak boleh diisi sendiri dari periode lain atau dari target; hanya diusulkan, pengguna yang mengetuknya.
+- Halaman dikenali dari tulisannya, bukan alamat atau kelas CSS. Jam pemeliharaan dan tanggal batas dibaca dari halaman, jangan ditulis tetap di kode.
+- Realisasi terdiri dari dua kolom (Realisasi dan Sumber Data); kata "berdasarkan" ditambahkan e-Kinerja sendiri.
+- Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama, NIP, dan atasan tidak dibaca. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
