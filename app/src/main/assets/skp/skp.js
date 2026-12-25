@@ -1,0 +1,243 @@
+/*
+ * Pembaca dan pengisi halaman e-Kinerja BKN untuk fitur SKP Penagaya.
+ *
+ * Halaman dikenali dari tulisannya, bukan dari alamat atau kelas CSS, supaya tetap jalan bila susunannya sedikit berubah.
+ * Aturan tetap: hanya menekan tombol yang ada di IZIN. OK, Simpan, Hapus, Kirim, dan Ajukan selalu ditekan pengguna sendiri.
+ */
+window.__pgSkp = window.__pgSkp || (function () {
+  var P = '\u0001', BLN = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
+  var IZIN = /^(skp|penilaian|pengisian bukti dukung( dan lihat hasil)?|kembali|tambah|edit)$/i;
+  var S = '[\\s\\u0001]', TGL = '(\\d{1,2})' + S + '+(' + BLN.join('|') + ')';
+  var RENTANG = TGL + '(?:' + S + '+(\\d{4}))?' + S + '*(?:s' + S + '*/' + S + '*d|-|–)' + S + '*' + TGL + S + '+(\\d{4})';
+
+  function rapi(s) { return (s || '').replace(/\u0001/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function teks(e) { return rapi(sambung(e).isi); }
+  function tampak(e) { return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }
+  function dua(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(h, b, t) { return t + '-' + dua(BLN.indexOf(b.toLowerCase()) + 1) + '-' + dua(+h); }
+
+  /* Semua teks berurutan. Tiap simpul teks dipisah penanda, supaya "Triwulan 1" dan "1 Januari" tidak menyatu. */
+  function sambung(akar, lewati) {
+    var w = document.createTreeWalker(akar, NodeFilter.SHOW_TEXT, null), isi = '', simpul = [], n;
+    while ((n = w.nextNode())) {
+      var p = n.parentElement; if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+      if (!n.nodeValue.trim()) continue;
+      if (lewati && lewati(p)) continue;
+      simpul.push({ n: n, a: isi.length }); isi += n.nodeValue + P;
+    }
+    return { isi: isi, simpul: simpul };
+  }
+  function semuaTombol(akar) {
+    return Array.prototype.filter.call((akar || document).querySelectorAll('a,button,input[type=button],input[type=submit],[role=button],.btn'), function (e) {
+      return !e.querySelector('a,button,[role=button]');
+    });
+  }
+  function nama(e) { return e.tagName === 'INPUT' ? rapi(e.value) : teks(e); }
+  function rentang(isi) {
+    var re = new RegExp(RENTANG, 'gi'), m, h = [];
+    while ((m = re.exec(isi))) h.push({ a: iso(m[1], m[2], m[3] || m[6]), z: iso(m[4], m[5], m[6]), di: m.index, akhir: re.lastIndex, garis: !/s[\s\u0001]*\/[\s\u0001]*d/i.test(m[0]) });
+    return h;
+  }
+  /* Halaman dibagi per rentang tanggal; tiap tombol milik rentang terakhir sebelum tombol itu. */
+  function bagian(tanpaTombol) {
+    var t = sambung(document.body, function (p) { return !p.getClientRects().length; }), r = rentang(t.isi);
+    r.forEach(function (x, i) { x.isi = t.isi.slice(x.akhir, i + 1 < r.length ? r[i + 1].di : t.isi.length); x.tombol = []; });
+    if (r.length && !tanpaTombol) semuaTombol().forEach(function (b) {
+      var d = -1;
+      for (var i = 0; i < t.simpul.length; i++) if (b.contains(t.simpul[i].n)) { d = t.simpul[i].a; break; }
+      if (d < 0) return;
+      for (var j = r.length - 1; j >= 0; j--) if (r[j].di <= d) { r[j].tombol.push(b); break; }
+    });
+    return r;
+  }
+  function punya(x, re) { return x.tombol.filter(function (b) { return re.test(nama(b)); })[0]; }
+
+  var BUKTI = /^pengisian bukti dukung/i, NILAI = /^(sangat baik|baik|butuh perbaikan|kurang|sangat kurang)$/i;
+
+  /* Tabel dengan sel gabungan diluruskan menjadi baris dan kolom penuh. */
+  function tabelBukti() {
+    var ada = null;
+    Array.prototype.forEach.call(document.querySelectorAll('table'), function (t) {
+      if (ada) return;
+      var kisi = [], sisa = [];
+      Array.prototype.forEach.call(t.rows, function (tr, i) {
+        var brs = kisi[i] = kisi[i] || [], k = 0;
+        Array.prototype.forEach.call(tr.cells, function (c) {
+          while (brs[k]) k++;
+          var rs = c.rowSpan || (t.rows.length - i), cs = c.colSpan || 1;
+          for (var y = 0; y < rs && i + y < t.rows.length; y++) for (var x = 0; x < cs; x++) (kisi[i + y] = kisi[i + y] || [])[k + x] = c;
+          k += cs;
+        });
+      });
+      for (var i = 0; i < Math.min(4, kisi.length); i++) {
+        var kol = {};
+        for (var x = 0; x < kisi[i].length; x++) {
+          var s = kisi[i][x] ? teks(kisi[i][x]).toLowerCase() : '';
+          if (/^no\b/.test(s)) kol.no = x; else if (/pimpinan|diintervensi/.test(s)) kol.pimpinan = x;
+          else if (/^rencana hasil kerja/.test(s)) kol.rhk = x; else if (/^rencana aksi/.test(s)) kol.aksi = x;
+          else if (/^aspek/.test(s)) kol.aspek = x; else if (/^indikator/.test(s)) kol.indikator = x;
+          else if (/^target/.test(s)) kol.target = x; else if (/^bukti dukung/.test(s)) kol.bukti = x;
+          else if (/^realisasi/.test(s)) kol.realisasi = x;
+        }
+        if (kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
+      }
+    });
+    return ada;
+  }
+  /* Teks sel yang tampak, tanpa tulisan tombolnya (formulir tersembunyi bisa berada di dalam sel). */
+  function isiSel(c) {
+    if (!c) return '';
+    var b = semuaTombol(c).filter(function (b) { return /^(tambah|edit|hapus|info|ubah)$/i.test(nama(b)); });
+    return sambung(c, function (p) { return !p.getClientRects().length || b.some(function (x) { return x.contains(p); }); }).isi;
+  }
+  function bacaRhk() {
+    var t = tabelBukti(); if (!t) return null;
+    var k = t.kol, hasil = [], kini = null, bag = '';
+    for (var i = t.mulai; i < t.kisi.length; i++) {
+      var b = t.kisi[i]; if (!b || !b[k.rhk]) continue;
+      if (b[k.bukti] === b[k.rhk] || (k.aspek != null && b[k.aspek] === b[k.rhk]) || (k.indikator != null && b[k.indikator] === b[k.rhk])) { bag = teks(b[k.rhk]); continue; }
+      var sel = b[k.rhk], isi = rapi(isiSel(sel)); if (!isi) continue;
+      var no = k.no != null && b[k.no] ? teks(b[k.no]) : '';
+      if (!kini || (kini._sel !== sel && (kini.rhk !== isi || kini.no !== no))) {
+        var aksi = k.aksi != null ? isiSel(b[k.aksi]) : '', tg = [], re = /Target[\s\u0001]*:[\s\u0001]*([^\u0001]+)/gi, m;
+        while ((m = re.exec(aksi))) tg.push(rapi(m[1]));
+        kini = { _sel: sel, no: no, bagian: bag, rhk: isi, aksi: rapi(aksi.replace(/Target[\s\u0001]*:[\s\u0001]*[^\u0001]+/gi, ' ')).replace(/^- */, ''), adaAksi: k.aksi != null, target: tg, aspek: [] };
+        hasil.push(kini);
+      }
+      var bk = [], cb = b[k.bukti];
+      Array.prototype.forEach.call(cb.querySelectorAll('a'), function (a) {
+        var s = teks(a); if (!s || !tampak(a) || /^(tambah|edit|hapus|ubah|info)$/i.test(s)) return;
+        var h = a.getAttribute('href') || ''; bk.push({ nama: s, url: /^https?:/i.test(h) ? h : '' });
+      });
+      if (!bk.length) Array.prototype.forEach.call(cb.querySelectorAll('li'), function (l) { var s = rapi(isiSel(l)); if (s) bk.push({ nama: s, url: '' }); });
+      var r = rapi(isiSel(b[k.realisasi])).replace(/^-$/, ''), p = r.match(/^(.*?)\s*\bberdasarkan\b\s*(.*)$/i);
+      kini.aspek.push({ aspek: k.aspek != null ? teks(b[k.aspek]) : '', target: k.target != null ? teks(b[k.target]) : '', bukti: bk, realisasi: p ? p[1] : r, sumber: p ? p[2] : '', _baris: b });
+    }
+    return { rhk: hasil, kol: k };
+  }
+
+  /* Formulir yang sedang terbuka, dikenali dari judulnya. */
+  function formulir() {
+    var h = null;
+    Array.prototype.forEach.call(document.querySelectorAll('h1,h2,h3,h4,h5,h6,div,span,p,strong'), function (e) {
+      if (h || e.children.length > 1) return;
+      var s = teks(e), m = s.match(/^(Tambah|Edit|Ubah) (Bukti Dukung|Realisasi)$/i);
+      if (!m || !tampak(e) || e.closest('button,a')) return;
+      for (var p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+        var kolom = Array.prototype.filter.call(p.querySelectorAll('input,textarea'), function (i) { return tampak(i) && (i.tagName === 'TEXTAREA' || /^(text|url|search|number|)$/i.test(i.getAttribute('type') || '')); });
+        if (kolom.length) { h = { judul: s, jenis: /realisasi/i.test(m[2]) ? 'realisasi' : 'bukti', kolom: kolom, kotak: p }; return; }
+      }
+    });
+    return h;
+  }
+  /* Label kolom: tulisan terakhir sebelum kolom itu yang memuat kata kunci. */
+  function label(i, kotak) {
+    var l = i.id && document.querySelector('label[for="' + i.id.replace(/["\\]/g, '\\$&') + '"]');
+    if (l) return teks(l);
+    var h = '';
+    sambung(kotak).simpul.forEach(function (s) {
+      if ((s.n.compareDocumentPosition(i) & 4) && /nama|link|tautan|realisasi|sumber/i.test(s.n.nodeValue) && !/^(tambah|edit|ubah) /i.test(s.n.nodeValue.trim())) h = s.n.nodeValue.trim();
+    });
+    return h || i.getAttribute('placeholder') || i.name || '';
+  }
+  function pilihKolom(f) {
+    var o = {};
+    f.kolom.forEach(function (i) {
+      var s = label(i, f.kotak);
+      if (f.jenis === 'bukti') { if (/link|tautan|url/i.test(s)) o.url = o.url || i; else if (/nama/i.test(s)) o.nama = o.nama || i; }
+      else { if (/sumber/i.test(s)) o.sumber = o.sumber || i; else if (/realisasi/i.test(s)) o.realisasi = o.realisasi || i; }
+    });
+    return o;
+  }
+  function tulis(i, v) {
+    var pr = i.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    i.focus(); Object.getOwnPropertyDescriptor(pr, 'value').set.call(i, v);
+    ['input', 'keyup', 'change', 'blur'].forEach(function (n) { i.dispatchEvent(new Event(n, { bubbles: true })); });
+    return i.value === v;
+  }
+  function klik(b) {
+    if (!b) return 'tidak ada';
+    if (!IZIN.test(nama(b))) return 'dilarang';
+    b.scrollIntoView({ block: 'center' }); b.click(); return 'ok';
+  }
+  function menuSkp() {
+    return semuaTombol().filter(function (b) { return /^skp$/i.test(nama(b)); })[0];
+  }
+  function cariAspek(no, rhk, aspek) {
+    var d = bacaRhk(); if (!d) return null;
+    var r = d.rhk.filter(function (x) { return x.rhk === rhk && x.no === no; })[0]; if (!r) return null;
+    var a = r.aspek.filter(function (x) { return x.aspek === aspek; })[0];
+    return a && { bukti: a._baris[d.kol.bukti], realisasi: a._baris[d.kol.realisasi], isi: a };
+  }
+  function pengumuman() {
+    var h = '';
+    Array.prototype.forEach.call(document.querySelectorAll('div,p,section'), function (e) {
+      if (h) return; var s = teks(e); if (/^pemberitahuan/i.test(s) && s.length < 700 && s.length > 30 && tampak(e)) h = s;
+    });
+    return h;
+  }
+
+  return {
+    baca: function () {
+      var h = { jenis: 'LUAR', sibuk: document.readyState !== 'complete', skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '' };
+      if (Array.prototype.some.call(document.querySelectorAll('input[type=password]'), tampak)) { h.jenis = 'MASUK'; return h; }
+      var t = semuaTombol().map(nama), ada = function (re) { return t.some(function (s) { return re.test(s); }); };
+      var d = bacaRhk();
+      if (d) h.jenis = 'BUKTI';
+      else if (ada(/^tambah periode penilaian$/i) || ada(BUKTI)) h.jenis = 'PENILAIAN';
+      else if (ada(/^deta?il skp$/i) || (menuSkp() && ada(/^tambah periode skp$/i))) h.jenis = 'DAFTAR';
+      else if (menuSkp()) h.jenis = 'LAIN';
+      if (h.jenis === 'LUAR') return h;
+      h.pengumuman = pengumuman();
+      var r = bagian(!!d), f = formulir();
+      if (h.jenis === 'DAFTAR') r.forEach(function (x) {
+        if (!punya(x, /^penilaian$/i)) return;
+        var m = rapi(x.isi).match(/\bStatus\s+(.+?)\s+Keterangan/i); h.skp.push({ a: x.a, z: x.z, status: m ? m[1] : '' });
+      });
+      if (h.jenis === 'PENILAIAN') r.forEach(function (x) {
+        if (!punya(x, BUKTI)) { if (x.garis && !h.skp.length) h.skp.push({ a: x.a, z: x.z, status: '' }); return; }
+        var m = new RegExp('Batas' + S + '*:?' + S + '*' + TGL + S + '+(\\d{4})', 'i').exec(x.isi), n = '';
+        x.isi.split(P).forEach(function (s) { if (!n && NILAI.test(s.trim())) n = s.trim(); });
+        h.periode.push({ a: x.a, z: x.z, batas: m ? iso(m[1], m[2], m[3]) : '', nilai: n });
+      });
+      if (d) {
+        h.rhk = d.rhk.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aksi: x.aksi, adaAksi: x.adaAksi, target: x.target, aspek: x.aspek.map(function (a) { return { aspek: a.aspek, target: a.target, bukti: a.bukti, realisasi: a.realisasi, sumber: a.sumber }; }) }; });
+        h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; });
+      }
+      if (f) h.form = { judul: f.judul, jenis: f.jenis };
+      return h;
+    },
+    menu: function () { return klik(menuSkp()); },
+    kembali: function () { return klik(semuaTombol().filter(function (b) { return /^kembali$/i.test(nama(b)) && tampak(b); })[0]); },
+    bukaSkp: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, /^penilaian$/i); })[0]; return x ? klik(punya(x, /^penilaian$/i)) : 'tidak ada'; },
+    bukaPeriode: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, BUKTI); })[0]; return x ? klik(punya(x, BUKTI)) : 'tidak ada'; },
+    /* Buka formulir satu aspek. ganti = ubah bukti yang sudah ada, bukan menambah. */
+    bukaForm: function (no, rhk, aspek, jenis, ganti) {
+      if (formulir()) return 'formulir lain terbuka';
+      var s = cariAspek(no, rhk, aspek); if (!s) return 'tidak ada';
+      if (jenis === 'bukti' && !ganti && s.isi.bukti.length) return 'sudah ada';
+      var re = jenis === 'bukti' && !ganti ? /^tambah$/i : jenis === 'bukti' ? /^edit$/i : /^(edit|tambah)$/i;
+      return klik(semuaTombol(s[jenis]).filter(function (b) { return tampak(b) && re.test(nama(b)); })[0]);
+    },
+    /* Isi formulir yang terbuka. Tombol OK sengaja tidak disentuh. */
+    isi: function (jenis, v) {
+      var f = formulir(); if (!f) return 'belum terbuka'; if (f.jenis !== jenis) return 'formulir lain terbuka';
+      var k = pilihKolom(f), n = jenis === 'bukti' ? ['nama', 'url'] : ['realisasi', 'sumber'];
+      for (var i = 0; i < n.length; i++) if (!k[n[i]]) return 'kolom tidak dikenal';
+      var ok = n.map(function (x) { return tulis(k[x], v[x]); });
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      f.kotak.scrollIntoView({ block: 'nearest' });
+      return ok.every(Boolean) ? 'ok' : 'tidak tertulis';
+    },
+    sorot: function (no, rhk, aspek, jenis) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-pg-sorot]'), function (e) { e.removeAttribute('data-pg-sorot'); });
+      if (!document.getElementById('__pgGaya')) { var g = document.createElement('style'); g.id = '__pgGaya'; g.textContent = '[data-pg-sorot]{outline:3px solid #1E6FB8!important;outline-offset:-3px;background:#EAF4FC!important}'; document.head.appendChild(g); }
+      var s = cariAspek(no, rhk, aspek); if (!s) return 'tidak ada';
+      s[jenis].setAttribute('data-pg-sorot', ''); s[jenis].scrollIntoView({ block: 'center', inline: 'center' }); return 'ok';
+    },
+    sorotTambahPeriode: function () {
+      var b = semuaTombol().filter(function (b) { return /^tambah periode penilaian$/i.test(nama(b)); })[0]; if (!b) return 'tidak ada';
+      b.style.outline = '4px solid #1E6FB8'; b.style.outlineOffset = '4px'; b.scrollIntoView({ block: 'center' }); return 'ok';
+    }
+  };
+})();

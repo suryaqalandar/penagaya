@@ -2256,6 +2256,7 @@ fun MainScreen(
     var showPenaAiScreen by rememberSaveable { mutableStateOf(false) }
     var showPusakaScreen by rememberSaveable { mutableStateOf(false) }
     var showAsnDigitalScreen by rememberSaveable { mutableStateOf(false) }
+    var showSkpScreen by rememberSaveable { mutableStateOf(false) }
     var showSsoKemenagScreen by rememberSaveable { mutableStateOf(false) }
     // Teks dibagikan dari aplikasi lain (Gemini/Chrome/WhatsApp) → buka editor catatan baru
     val sharedNoteText by viewModel.sharedNoteText.collectAsState()
@@ -3772,6 +3773,8 @@ fun MainScreen(
                         showCalendarDialog = true 
                         showSheet = false
                     })
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkpBaris(isDarkTheme) { showSkpScreen = true; showSheet = false }
                     
                     Spacer(modifier = Modifier.height(14.dp))
                     
@@ -4652,13 +4655,10 @@ fun MainScreen(
         )
     } } }
     Isolated { if (showAsnDigitalScreen) { LayarPortal(isDarkTheme) {
-        AsnDigitalWebScreen(
-            isDarkTheme = isDarkTheme,
-            onNavigateBack = { 
-                showAsnDigitalScreen = false 
-                showSheet = true
-            }
-        )
+        SkpDanPortal(isDarkTheme, dariPortal = true) { showAsnDigitalScreen = false; showSheet = true }
+    } } }
+    Isolated { if (showSkpScreen) { LayarPortal(isDarkTheme) {
+        SkpDanPortal(isDarkTheme, dariPortal = false) { showSkpScreen = false; showSheet = true }
     } } }
     Isolated { if (showSsoKemenagScreen) { LayarPortal(isDarkTheme) {
         SsoKemenagWebScreen(

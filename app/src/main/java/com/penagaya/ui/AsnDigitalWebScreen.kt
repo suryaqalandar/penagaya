@@ -157,7 +157,8 @@ private const val ASN_DESKTOP_USER_AGENT =
 @Composable
 fun AsnDigitalWebScreen(
     isDarkTheme: Boolean,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    skp: SkpKendali? = null
 ) {
     // Warna aksen portal ini juga dipakai oleh dialog dan lembar bersama (PortalDialogs)
     androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides PortalAccents.Asn) {
@@ -424,6 +425,10 @@ fun AsnDigitalWebScreen(
                                                         PortalSnack.show("Tautan berhasil disalin")
                                                     })
                 }
+                if (skp != null) PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.ListAlt, "Periksa dan isi SKP", isDarkTheme, onClick = {
+                                        showMenu = false
+                                        skp.lembar = true
+                                    })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
                                         showMenu = false
                                         try {
@@ -724,6 +729,9 @@ if (hasError || !isOnline) {
                 isDark = isDarkTheme, accent = PortalAccents.Asn, mengambang = "asn",
                 modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
+            // Halaman masuk: bilah di atas, supaya tombol "Isi akun tersimpan" tidak tertutup
+            if (skp != null && !skp.lembar) SkpPanel(skp, webView, isDarkTheme, Modifier.align(
+                if (skp.tampilan?.tahap == com.penagaya.util.SkpMesin.Tahap.MASUK) Alignment.TopCenter else if (lanskapPendek()) Alignment.BottomEnd else Alignment.BottomCenter))
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
         }
     }
