@@ -186,7 +186,7 @@ class SkpTest {
 
     private fun alurBuat(n: String, gelap: Boolean) {
         pasang(gelap); rule.onNodeWithText("Tahunan (final)").assertExists(); rule.onNodeWithText("Buat").performScrollTo().performClick(); gambar("skp_buat_${n}_1_tw4")
-        rule.onNodeWithText("Buat Triwulan 4").assertExists(); rule.onNodeWithText("4 formulir: periodenya, lalu 3 rencana aksi", substring = true).assertExists()
+        rule.onAllNodesWithText("Buat Triwulan 4").assertCountEquals(2); rule.onNodeWithText("4 formulir: periodenya, lalu 3 rencana aksi", substring = true).assertExists()
         rule.onAllNodesWithContentDescription("Kurangi target")[0].performScrollTo().performClick(); rule.onNodeWithText("12").assertExists(); rule.onAllNodesWithText("Lewati")[1].performScrollTo().performClick()
         rule.onNodeWithText("3 formulir: periodenya, lalu 2 rencana aksi", substring = true).assertExists(); rule.onAllNodesWithText("Ubah tulisan")[0].performScrollTo().performClick(); gambar("skp_buat_${n}_2_ubah")
         rule.onNode(hasText("Buat Triwulan 4") and hasClickAction()).performClick(); rule.waitForIdle()
