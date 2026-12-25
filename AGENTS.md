@@ -83,3 +83,6 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - RHK disebut dengan kata kuncinya (`Skp.sebutan`, mis. "RHK RKT/RKO"), bukan nomor; bunyi lengkapnya tetap ditampilkan di kartunya. Angka selisih selalu diberi kata "Kurang" atau "Lebih".
 - Periode yang dibuat pengguna sendiri di e-Kinerja dikenali saat daftar periodenya terbuka di portal (`SkpKendali.amati`): hanya membaca, tidak menyentuh halaman, dan tidak memindahkan pengguna.
 - Penulisan: judul, tombol, menu, dan istilah SKP memakai huruf besar di awal kata (Rencana Hasil Kerja, Rencana Aksi, Bukti Dukung, Tahunan (Final)); kalimat penjelasan ditulis seperti kalimat biasa.
+- Daftar RHK di halaman SKP (kekurangan target, isi triwulan, buat periode) memakai `KartuDaftar` + `BarisRhk`: judul kolom sekali di atas, satu RHK satu baris, keterangan hanya bila ada yang perlu diperhatikan, rincian muncul saat namanya diketuk. Jangan kembalikan kartu besar per RHK atau tulisan yang berulang di tiap baris.
+- Singkatan lazim penyuluh di sebutan RHK: Bimluh (Bimbingan/Penyuluhan) dan Monev (Monitoring/Evaluasi).
+- Saat formulir sudah terisi, penanda di header berbunyi "Tekan OK" dengan warna yang sama seperti bingkai tombol OK di halaman.

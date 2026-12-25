@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,7 +93,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
 
     /** Periode yang sedang disiapkan untuk dibuat (atau dilengkapi rencana aksinya). */
     var buatPilih by mutableStateOf<Pair<LocalDate, LocalDate>?>(null)
-    /** Perubahan pengguna pada usulan rencana aksi; null pada nilainya berarti RHK itu dilewati. */
+    /** Perubahan pengguna pada usulan rencana aksi. */
     val drafAksi = androidx.compose.runtime.mutableStateMapOf<Any, com.penagaya.util.SkpUsulAksi>()
 
     fun mulai(t: SkpTugas, hariIni: LocalDate = LocalDate.now()) {
@@ -122,7 +123,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         data = d; SkpSimpanan.simpan(app, d)
         PortalSnack.show("${baru.joinToString(" dan ") { it.nama }} sudah ada. Buka SKP di menu untuk melihat RHK yang belum lengkap")
     }
-    fun hapusData() { data = SkpSemua(); tahunPilih = null; periodePilih = null; rhkPilih = null; draf.clear(); SkpSimpanan.hapus(app) }
+    fun hapusData() { data = SkpSemua(); tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); SkpSimpanan.hapus(app) }
 }
 
 data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "") {
@@ -133,6 +134,12 @@ private suspend fun WebView.jalankan(js: String): String? = withTimeoutOrNull(5_
     suspendCancellableCoroutine { k -> evaluateJavascript(js) { if (k.isActive) k.resume(it) } }
 }
 
+/** Panggil fungsi skp.js. Pustakanya hanya dikirim bila halaman ini belum memilikinya. */
+private suspend fun WebView.skp(pustaka: String, js: String): String? {
+    val s = lepas(jalankan("window.__pgSkp?String($js):'__kosong'"))
+    return if (s == "__kosong") lepas(jalankan("$pustaka;String($js)")) else s
+}
+
 private fun bkn(v: WebView) = Uri.parse(v.url ?: "").host.orEmpty().let { it == "bkn.go.id" || it.endsWith(".bkn.go.id") }
 
 /** Jawaban evaluateJavascript berupa teks yang dibungkus JSON sekali lagi. */
@@ -141,15 +148,16 @@ private fun lepas(s: String?): String? = try { org.json.JSONTokener(s ?: "").nex
 /** Menjalankan tugas SKP di halaman e-Kinerja. Tidak menggambar apa pun; keadaannya tampak di [SkpIndikator]. */
 @Composable
 internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
-    val context = LocalContext.current
+    val context = LocalContext.current; val siklus = androidx.compose.ui.platform.LocalLifecycleOwner.current
     if (k.mesin == null && k.data.tahun.isNotEmpty() && web != null) LaunchedEffect(web) {
         // Tidak sedang bertugas: cukup mengamati daftar periode yang dibuka pengguna sendiri, tanpa menyentuh halamannya
         val pustaka = try { context.assets.open("skp/skp.js").bufferedReader().use { it.readText() } } catch (_: Exception) { return@LaunchedEffect }
         var lama: List<LocalDate>? = null
         while (true) {
             delay(2_000)
-            if (!bkn(web)) continue
-            val h = SkpHalaman.dari(lepas(web.jalankan("$pustaka;JSON.stringify(__pgSkp.baca())"))) ?: continue
+            // Aplikasi sedang tidak tampil: tidak perlu membaca apa pun
+            if (!siklus.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || !bkn(web)) continue
+            val h = SkpHalaman.dari(web.skp(pustaka, "JSON.stringify(__pgSkp.baca())")) ?: continue
             val kini = if (h.jenis == "PENILAIAN" && !h.sibuk && h.form == null) h.periode.map { it.awal } else null
             if (!kini.isNullOrEmpty() && kini == lama) k.amati(h)
             lama = kini
@@ -163,9 +171,9 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
             delay(400)
             val v = web ?: continue
             // Hanya halaman BKN yang dibaca; halaman lain dianggap belum sampai
-            val h = SkpHalaman.dari(if (bkn(v)) lepas(v.jalankan("$pustaka;JSON.stringify(__pgSkp.baca())")) else """{"jenis":"LUAR"}""")
+            val h = SkpHalaman.dari(if (bkn(v)) v.skp(pustaka, "JSON.stringify(__pgSkp.baca())") else """{"jenis":"LUAR"}""")
             if (h != null) when (val p = mesin.terima(h, System.currentTimeMillis())) {
-                is SkpPerintah.Js -> mesin.jawaban(p, lepas(v.jalankan("$pustaka;String(__pgSkp.${p.js})")) ?: "ok", System.currentTimeMillis())
+                is SkpPerintah.Js -> mesin.jawaban(p, v.skp(pustaka, "__pgSkp.${p.js}") ?: "ok", System.currentTimeMillis())
                 SkpPerintah.Mundur -> if (v.canGoBack()) v.goBack()
                 SkpPerintah.Tunggu -> {}
             }
@@ -211,10 +219,11 @@ internal fun SkpPenanda(
     t: SkpTampilan, tugas: SkpTugas, isDark: Boolean, buka: Boolean, onInfo: (Boolean) -> Unit,
     onBuka: () -> Unit, onLewati: () -> Unit, onJeda: () -> Unit, onUlang: () -> Unit, onTutup: () -> Unit
 ) {
+    val tekan = t.tahap == Tahap.TERISI // saatnya pengguna menekan OK: warnanya sama dengan bingkai tombol OK di halaman
     val perlu = t.gagal || (t.jeda && t.tahap == Tahap.SIAP)
-    val warna = if (perlu) (if (isDark) Color(0xFFF2B27C) else Color(0xFF9A4F0E)) else PortalAccents.Asn.onTile(isDark)
-    val latar = if (perlu) (if (isDark) Color(0xFF3D2A1B) else Color(0xFFFCEBDD)) else PortalAccents.Asn.tile(isDark)
-    val teks = if (tugas !is SkpTugas.Baca && t.tahap !in setOf(Tahap.MASUK, Tahap.JALAN, Tahap.GAGAL)) "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}" else if (tugas is SkpTugas.Baca && t.periode > 0 && t.tahap == Tahap.JALAN) "${t.terbaca}/${t.periode}" else "SKP"
+    val warna = if (tekan) Color(0xFF3A2204) else if (perlu) (if (isDark) Color(0xFFF2B27C) else Color(0xFF9A4F0E)) else PortalAccents.Asn.onTile(isDark)
+    val latar = if (tekan) Color(0xFFF2A33A) else if (perlu) (if (isDark) Color(0xFF3D2A1B) else Color(0xFFFCEBDD)) else PortalAccents.Asn.tile(isDark)
+    val teks = if (tekan) "Tekan OK" else if (tugas !is SkpTugas.Baca && t.tahap !in setOf(Tahap.MASUK, Tahap.JALAN, Tahap.GAGAL)) "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}" else if (tugas is SkpTugas.Baca && t.periode > 0 && t.tahap == Tahap.JALAN) "${t.terbaca}/${t.periode}" else "SKP"
     val besar = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { if (it > 1.25f) 1.25f / it else 1f }
     Box {
         Box(
@@ -224,6 +233,7 @@ internal fun SkpPenanda(
         ) {
             Row(Modifier.clip(CircleShape).background(latar).padding(horizontal = 11.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
+                    tekan -> Icon(Icons.Outlined.TouchApp, null, tint = warna, modifier = Modifier.size(18.dp))
                     t.gagal -> Icon(Icons.Outlined.ErrorOutline, null, tint = warna, modifier = Modifier.size(17.dp))
                     perlu -> Icon(Icons.Outlined.Pause, null, tint = warna, modifier = Modifier.size(17.dp))
                     t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN, Tahap.SIAP) -> CircularProgressIndicator(Modifier.size(14.dp), color = warna, strokeWidth = 2.dp)
@@ -267,7 +277,8 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
                     if (bawah.isNotBlank()) Text(bawah, color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
                 }
                 if (t.tahap in setOf(Tahap.JALAN, Tahap.MASUK)) Polos("Batal", onTutup)
-                if (t.tahap == Tahap.TERISI && !t.jeda && t.indeks + 1 < t.jumlah) Polos("Jeda", onJeda)
+                // Selalu ada jalan berhenti: jeda sesudah formulir ini, atau berhenti bila ini yang terakhir
+                if (t.tahap == Tahap.TERISI) { if (!t.jeda && t.indeks + 1 < t.jumlah) Polos("Jeda", onJeda) else Polos("Berhenti", onTutup) }
             }
             if (t.manual && t.kini != null && t.tahap == Tahap.SIAP) {
                 Spacer(Modifier.height(8.dp)); Salin(t.kini.satu, onDisalin); Salin(t.kini.dua, onDisalin)

@@ -68,12 +68,13 @@ object SkpPengingat {
         return tenggat.flatMap { z -> JARAK.map { z.minusDays(it) } }.filter { !it.isBefore(mulai) }.minOrNull()?.atTime(JAM)
     }
 
-    fun jadwalkan(c: Context) {
+    /** [s]: ringkasan yang baru disimpan, supaya berkasnya tidak perlu dibaca ulang. */
+    fun jadwalkan(c: Context, s: SkpSemua? = null) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = PendingIntent.getBroadcast(c, KODE, Intent(c, SkpPengingatReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         am.cancel(pi)
         if (!aktif(c)) return
-        val w = berikutnya(SkpSimpanan.baca(c), LocalDateTime.now()) ?: return
+        val w = berikutnya(s ?: SkpSimpanan.baca(c), LocalDateTime.now()) ?: return
         // Tidak perlu tepat menit: hemat baterai
         try { AlarmManagerCompat.setAndAllowWhileIdle(am, AlarmManager.RTC_WAKEUP, w.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi) }
         catch (e: Exception) { Logger.error("Gagal menjadwalkan pengingat SKP", e, "PenagayaApp-SKP") }

@@ -55,8 +55,8 @@ data class SkpKotak(val awal: LocalDate, val akhir: LocalDate, val periode: SkpP
     /** Tenggatnya: tanggal batas dari e-Kinerja, atau akhir periode bila belum dibuat. */
     val batas: LocalDate get() = periode?.batas ?: if (periode == null && !tahunan(awal, akhir)) akhir else LocalDate.MAX
 }
-/** Usulan satu rencana aksi untuk periode baru. [sisa]: hitungan target setahunnya, bila ada. */
-data class SkpUsulAksi(val rhk: SkpRhk, val urut: Int, val aksi: String, val target: String, val sisa: SkpSisaTarget?)
+/** Usulan satu rencana aksi untuk periode baru. [sisa]: hitungan target setahunnya, bila ada. [lewat]: pengguna memilih tidak membuatnya. */
+data class SkpUsulAksi(val rhk: SkpRhk, val urut: Int, val aksi: String, val target: String, val sisa: SkpSisaTarget?, val lewat: Boolean = false)
 data class SkpSisaTarget(val rhk: SkpRhk, val setahun: Double, val sudah: Double) { val sisa get() = setahun - sudah }
 /** [untuk]: satu-satunya periode yang belum punya target; null berarti semua sudah ada tetapi jumlahnya tidak pas. */
 data class SkpTargetSetahun(val untuk: SkpKotak?, val isi: List<SkpSisaTarget>)
@@ -153,7 +153,7 @@ object Skp {
 
     /** Langkah membuat periode: periodenya dulu, lalu rencana aksi tiap RHK. */
     fun langkahBuat(a: LocalDate, z: LocalDate, aksi: List<SkpUsulAksi>): List<SkpLangkah> =
-        listOf(SkpLangkah("", "", "", "periode", namaPeriode(a, z), "")) + aksi.filter { it.aksi.isNotBlank() && it.target.isNotBlank() }.map { SkpLangkah(it.rhk.no, it.rhk.rhk, "", "aksi", it.aksi.trim(), it.target.trim()) }
+        listOf(SkpLangkah("", "", "", "periode", namaPeriode(a, z), "")) + aksi.filter { !it.lewat && it.aksi.isNotBlank() && it.target.isNotBlank() }.map { SkpLangkah(it.rhk.no, it.rhk.rhk, "", "aksi", it.aksi.trim(), it.target.trim()) }
 
     /** Yang perlu dikerjakan, yang paling mendesak lebih dulu. Periode yang sudah dinilai di belakang, karena mungkin sudah terkunci. */
     fun pekerjaan(t: SkpTahun, hariIni: LocalDate): List<SkpKotak> = setahun(t, hariIni)
@@ -203,6 +203,9 @@ object Skp {
     // ---------- Sebutan RHK ----------
 
     private val SINGKATAN = listOf("rencana kerja tahunan" to "RKT", "rencana kerja operasional" to "RKO", "rencana kerja dan anggaran" to "RKA", "rencana kerja anggaran" to "RKA", "kantor urusan agama" to "KUA", "sasaran kinerja pegawai" to "SKP")
+    /** Pasangan kata yang lazim disingkat di kalangan penyuluh. */
+    private val LAZIM = listOf(Regex("\\b(?:bimbingan/penyuluhan|penyuluhan/bimbingan)\\b", RegexOption.IGNORE_CASE) to "Bimluh", Regex("\\b(?:monitoring/evaluasi|pemantauan/evaluasi)\\b", RegexOption.IGNORE_CASE) to "Monev")
+    private const val PANJANG = 26
     private val SAMBUNG = setOf("pada", "di", "ke", "bagi", "kepada", "untuk", "dalam", "melalui", "dengan", "yang", "oleh", "sesuai", "secara", "tentang", "terhadap", "dari", "berdasarkan", "sebagai", "guna", "terkait", "mengenai", "antar")
     private val PEMBUKA = Regex("ter\\p{L}+nya|terlaksana|tersusun|tercapai|meningkatnya|adanya|jumlah|persentase|me\\p{L}+kan|mendukung|menyusun|membuat|penyusunan|pelaksanaan|pembuatan|kegiatan")
     private val PENGISI = setOf("kegiatan", "pelaksanaan", "hasil", "suatu", "para", "berbagai", "setiap")
@@ -219,6 +222,7 @@ object Skp {
         }
         x = x.replace(Regex("\\([^)]*\\)"), " ").replace(Regex("[\"“”'‘’<>.:;]"), " ").replace(Regex("\\s*,\\s*(?:dan|atau|serta)?\\s*", RegexOption.IGNORE_CASE), "/")
             .replace(Regex("\\s+(?:dan/atau|dan|atau|serta|&)\\s+", RegexOption.IGNORE_CASE), "/").replace(Regex("\\s*/\\s*"), "/").trim(' ', '/')
+        LAZIM.forEach { (a, b) -> x = x.replace(a, b) }
         var kata = x.split(Regex("\\s+")).filter { it.isNotBlank() }
         while (kata.size > 1 && PEMBUKA.matches(kata[0].lowercase())) kata = kata.drop(1)
         val hasil = mutableListOf(mutableListOf<String>())
@@ -226,13 +230,22 @@ object Skp {
         return hasil.filter { it.isNotEmpty() }
     }
 
-    /** Berapa kata yang dipakai lebih dulu: singkatan cukup sendiri, selebihnya paling banyak tiga kata dan tidak lebih dari 31 huruf. */
+    /** Berapa kata yang dipakai lebih dulu: singkatan cukup sendiri, selebihnya paling banyak tiga kata dan muat satu baris. */
     private fun kataAwal(k: List<List<String>>): Int {
         val satu = k.firstOrNull() ?: return 0
         if (satu[0].split('/').all { it.length >= 2 && it.none(Char::isLowerCase) }) return 1
         val calon = if (satu.size == 1 && '/' !in satu[0]) satu + k.getOrNull(1).orEmpty().take(2) else satu
-        var n = 1; while (n < calon.size && n < 3 && calon.take(n + 1).joinToString(" ").length <= 31) n++
+        var n = 1; while (n < calon.size && n < 3 && calon.take(n + 1).joinToString(" ").length <= PANJANG) n++
         return n
+    }
+    /** Sambungkan kata pembeda selama masih pendek; "Keagamaan/Pembangunan" boleh menjadi "Keagamaan" saja. */
+    private fun sambungPendek(awal: String, tambah: List<String>): String {
+        var h = awal
+        tambah.forEachIndexed { i, x ->
+            val pilihan = listOf(x, x.substringBefore('/')).firstOrNull { "$h $it".length <= PANJANG } ?: if (i == 0) x.substringBefore('/') else return h
+            h += " $pilihan"; if (pilihan != x) return h
+        }
+        return h
     }
 
     /**
@@ -246,7 +259,7 @@ object Skp {
         val awal = nama.map { it.lowercase() }
         l.indices.forEach { i ->
             val mirip = l.indices.filter { it != i && awal[i].isNotBlank() && (awal[it] == awal[i] || awal[it].startsWith(awal[i] + " ")) }
-            if (mirip.isNotEmpty()) nama[i] = (listOf(nama[i]) + kata[i].flatten().drop(kataAwal(kata[i])).filter { x -> mirip.none { kata[it].flatten().any { y -> y.equals(x, true) } } }.take(2)).joinToString(" ")
+            if (mirip.isNotEmpty()) nama[i] = sambungPendek(nama[i], kata[i].flatten().drop(kataAwal(kata[i])).filter { x -> mirip.none { kata[it].flatten().any { y -> y.equals(x, true) } } }.take(2))
         }
         kembar().forEach { g -> g.forEach { i -> nama[i] += " (${l[i].no.trimEnd('.')})" } }
         return l.indices.associate { i -> l[i].kunci to nama[i].ifBlank { l[i].no.trimEnd('.') } }
@@ -453,6 +466,6 @@ internal fun <T> JSONArray.daftar(f: (JSONObject) -> T): List<T> = (0 until leng
 object SkpSimpanan {
     private fun berkas(c: Context) = java.io.File(c.noBackupFilesDir, "skp.json")
     fun baca(c: Context): SkpSemua = try { berkas(c).takeIf { it.exists() }?.readText()?.let(Skp::dariJson) ?: SkpSemua() } catch (_: Exception) { SkpSemua() }
-    fun simpan(c: Context, s: SkpSemua) { try { berkas(c).writeText(Skp.keJson(s)); SkpPengingat.jadwalkan(c) } catch (e: Exception) { Logger.error("Gagal menyimpan ringkasan SKP", e, "PenagayaApp-SKP") } }
-    fun hapus(c: Context) { berkas(c).delete(); SkpPengingat.jadwalkan(c) }
+    fun simpan(c: Context, s: SkpSemua) { try { berkas(c).writeText(Skp.keJson(s)); SkpPengingat.jadwalkan(c, s) } catch (e: Exception) { Logger.error("Gagal menyimpan ringkasan SKP", e, "PenagayaApp-SKP") } }
+    fun hapus(c: Context) { berkas(c).delete(); SkpPengingat.jadwalkan(c, SkpSemua()) }
 }

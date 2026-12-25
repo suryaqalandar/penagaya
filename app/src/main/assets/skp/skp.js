@@ -142,6 +142,8 @@ window.__pgSkp = window.__pgSkp || (function () {
     var h = null;
     Array.prototype.forEach.call(document.querySelectorAll('h1,h2,h3,h4,h5,h6,div,span,p,strong'), function (e) {
       if (h || e.children.length > 1) return;
+      // Saring murah dulu: menyusun teks lengkap tiap elemen terlalu berat untuk dibaca berulang
+      var c = e.textContent; if (c.length > 400 || !/^\s*(tambah|edit|ubah)/i.test(c)) return;
       var s = teks(e), m = s.match(/^(Tambah|Edit|Ubah) (Bukti Dukung|Realisasi|Rencana Aksi|Periode Penilaian)$/i);
       if (!m || !tampak(e) || e.closest('button,a')) return;
       for (var p = e.parentElement; p && p !== document.body; p = p.parentElement) {
@@ -211,7 +213,7 @@ window.__pgSkp = window.__pgSkp || (function () {
   function pengumuman() {
     var h = '';
     Array.prototype.forEach.call(document.querySelectorAll('div,p,section'), function (e) {
-      if (h) return; var s = teks(e); if (/^pemberitahuan/i.test(s) && s.length < 700 && s.length > 30 && tampak(e)) h = s;
+      if (h || !/^\s*pemberitahuan/i.test(e.textContent)) return; var s = teks(e); if (/^pemberitahuan/i.test(s) && s.length < 700 && s.length > 30 && tampak(e)) h = s;
     });
     return h;
   }
