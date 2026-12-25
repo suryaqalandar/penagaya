@@ -86,3 +86,4 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Daftar RHK di halaman SKP (kekurangan target, isi triwulan, buat periode) memakai `KartuDaftar` + `BarisRhk`: judul kolom sekali di atas, satu RHK satu baris, keterangan hanya bila ada yang perlu diperhatikan, rincian muncul saat namanya diketuk. Jangan kembalikan kartu besar per RHK atau tulisan yang berulang di tiap baris.
 - Singkatan lazim penyuluh di sebutan RHK: Bimluh (Bimbingan/Penyuluhan) dan Monev (Monitoring/Evaluasi).
 - Saat formulir sudah terisi, penanda di header berbunyi "Tekan OK" dengan warna yang sama seperti bingkai tombol OK di halaman.
+- RHK yang target setahunnya sudah tercapai di periode lain tidak ditagih dan tidak ditawarkan lagi (`Skp.cukup`), termasuk di pengingat. Yang sudah mulai diisi di periode itu tetap harus dilengkapi, dan periode tahunan tetap diisi. Pengguna selalu bisa mengikutkannya sendiri.

@@ -38,7 +38,8 @@ data class SkpTahun(val awal: LocalDate, val akhir: LocalDate, val periode: List
 data class SkpSemua(val tahun: List<SkpTahun> = emptyList(), val pengumuman: String = "", val ada: List<Pair<LocalDate, LocalDate>> = emptyList())
 
 /** Hasil pemeriksaan satu RHK. [kurang] harus dilengkapi; [periksa] hanya perlu dilihat. */
-data class SkpHasil(val rhk: SkpRhk, val kurang: List<String>, val periksa: List<String>)
+data class SkpHasil(val rhk: SkpRhk, val kurang: List<String>, val periksa: List<String>,
+    /** Target setahunnya sudah terpenuhi di periode lain, jadi tidak perlu diisi di periode ini. */ val cukup: Boolean = false)
 
 /** Isian satu RHK. [ganti]: aspek yang bukti lamanya memang diminta diganti pengguna. */
 data class SkpIsian(
@@ -55,8 +56,8 @@ data class SkpKotak(val awal: LocalDate, val akhir: LocalDate, val periode: SkpP
     /** Tenggatnya: tanggal batas dari e-Kinerja, atau akhir periode bila belum dibuat. */
     val batas: LocalDate get() = periode?.batas ?: if (periode == null && !tahunan(awal, akhir)) akhir else LocalDate.MAX
 }
-/** Usulan satu rencana aksi untuk periode baru. [sisa]: hitungan target setahunnya, bila ada. [lewat]: pengguna memilih tidak membuatnya. */
-data class SkpUsulAksi(val rhk: SkpRhk, val urut: Int, val aksi: String, val target: String, val sisa: SkpSisaTarget?, val lewat: Boolean = false)
+/** Usulan satu rencana aksi untuk periode baru. [sisa]: hitungan target setahunnya, bila ada. [lewat]: tidak dibuat. [cukup]: target setahunnya sudah habis dibagi atau dicapai. */
+data class SkpUsulAksi(val rhk: SkpRhk, val urut: Int, val aksi: String, val target: String, val sisa: SkpSisaTarget?, val lewat: Boolean = false, val cukup: Boolean = false)
 data class SkpSisaTarget(val rhk: SkpRhk, val setahun: Double, val sudah: Double) { val sisa get() = setahun - sudah }
 /** [untuk]: satu-satunya periode yang belum punya target; null berarti semua sudah ada tetapi jumlahnya tidak pas. */
 data class SkpTargetSetahun(val untuk: SkpKotak?, val isi: List<SkpSisaTarget>)
@@ -89,14 +90,14 @@ object Skp {
         while (!a.isAfter(t.akhir)) {
             val z = a.plusMonths(n).minusDays(1)
             if (!z.isBefore(t.awal)) {
-                val p = t.periode.firstOrNull { it.sama(a, z) }; val k = p?.let { x -> periksa(x).count { it.kurang.isNotEmpty() } } ?: 0
+                val p = t.periode.firstOrNull { it.sama(a, z) }; val k = p?.let { x -> periksa(x, t.periode).count { it.kurang.isNotEmpty() } } ?: 0
                 hasil += SkpKotak(a, z, p, k, if (p == null) (if (a.isAfter(hariIni)) SkpStatus.NANTI else SkpStatus.BELUM_ADA) else if (p.rhk == null) SkpStatus.BELUM_TERBACA else if (k > 0) SkpStatus.KURANG else SkpStatus.LENGKAP)
             }
             a = a.plusMonths(n)
         }
         // Periode di luar irama (bulan tunggal, tahunan) tetap ditampilkan
         val lain = t.periode.filter { p -> hasil.none { it.awal == p.awal && it.akhir == p.akhir } }.map { p ->
-            val k = periksa(p).count { it.kurang.isNotEmpty() }
+            val k = periksa(p, t.periode).count { it.kurang.isNotEmpty() }
             SkpKotak(p.awal, p.akhir, p, k, if (p.rhk == null) SkpStatus.BELUM_TERBACA else if (k > 0) SkpStatus.KURANG else SkpStatus.LENGKAP)
         }.sortedBy { it.tahunan }
         // Periode tahunan (final) penutup setahun. e-Kinerja hanya menerimanya pada SKP yang berakhir 31 Desember.
@@ -119,11 +120,34 @@ object Skp {
     fun targetPeriode(p: SkpPeriode, r: SkpRhk): Double? =
         if (!tahunan(p.awal, p.akhir)) jumlahTarget(r) else r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }?.target?.takeIf { "%" !in it }?.let(::angka)
 
-    /** Jumlah realisasi [aspek] dari semua triwulan (atau bulan) untuk periode tahunan. Null bila ada periode yang belum terisi angkanya. */
+    private fun setahunKuantitas(r: SkpRhk): Double? = r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }?.target?.takeIf { "%" !in it }?.let(::angka)?.takeIf { it > 0 }
+    private fun lainnya(semua: List<SkpPeriode>, a: LocalDate, z: LocalDate, r: SkpRhk) = semua.filter { !it.sama(a, z) && !tahunan(it.awal, it.akhir) }.mapNotNull { p -> p.rhk?.firstOrNull { it.kunci == r.kunci } }
+    /** Kuantitas yang sudah dicapai di periode selain [a]..[z] memenuhi target setahun. */
+    private fun tercapai(semua: List<SkpPeriode>, a: LocalDate, z: LocalDate, r: SkpRhk): Boolean {
+        val target = setahunKuantitas(r) ?: return false
+        return lainnya(semua, a, z, r).sumOf { x -> x.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }?.realisasi?.takeIf { "%" !in it }?.let(::angka) ?: 0.0 } >= target
+    }
+    /** Target rencana aksi di periode selain [a]..[z] sudah menghabiskan target setahun. */
+    private fun terbagi(semua: List<SkpPeriode>, a: LocalDate, z: LocalDate, r: SkpRhk): Boolean {
+        val target = setahunKuantitas(r) ?: return false
+        return lainnya(semua, a, z, r).sumOf { jumlahTarget(it) ?: 0.0 } >= target
+    }
+    /**
+     * RHK ini tidak perlu diisi lagi di [p]: target setahunnya sudah tercapai di periode lain (atau sudah habis dibagi, bila di
+     * sini memang tidak ada rencana aksinya). Yang sudah mulai diisi di [p] tetap harus dilengkapi, dan periode tahunan selalu diisi.
+     */
+    fun cukup(semua: List<SkpPeriode>, p: SkpPeriode, r: SkpRhk): Boolean =
+        !tahunan(p.awal, p.akhir) && r.aspek.all { it.bukti.isEmpty() && it.realisasi.isBlank() } &&
+            (tercapai(semua, p.awal, p.akhir, r) || (r.adaAksi && r.aksi.isBlank() && terbagi(semua, p.awal, p.akhir, r)))
+
+    /** Jumlah realisasi [aspek] dari semua triwulan (atau bulan) untuk periode tahunan. Null bila ada periode yang belum terisi angkanya; periode yang memang tidak perlu diisi dilewati. */
     fun jumlahSetahun(t: SkpTahun, r: SkpRhk, aspek: String): String? {
         val bagian = t.periode.filter { !tahunan(it.awal, it.akhir) }.sortedBy { it.awal }; if (bagian.isEmpty()) return null
         if (bagian.zipWithNext().any { (a, b) -> a.akhir.plusDays(1) != b.awal } || bagian.first().awal != maxOf(t.awal, LocalDate.of(t.akhir.year, 1, 1)) || bagian.last().akhir != t.akhir) return null
-        val nilai = bagian.map { p -> p.rhk?.firstOrNull { it.kunci == r.kunci }?.aspek?.firstOrNull { it.aspek.equals(aspek, true) }?.realisasi?.takeIf { it.isNotBlank() && "%" !in it } ?: return null }
+        val nilai = bagian.mapNotNull { p ->
+            val x = p.rhk?.firstOrNull { it.kunci == r.kunci } ?: return null
+            x.aspek.firstOrNull { it.aspek.equals(aspek, true) }?.realisasi?.takeIf { it.isNotBlank() && "%" !in it } ?: if (cukup(t.periode, p, x)) null else return null
+        }.ifEmpty { return null }
         val satuan = nilai.last().replace(Regex("^[\\d.,\\s]+"), "").trim()
         return "${rapi(nilai.sumOf { angka(it) ?: return null })} $satuan".trim()
     }
@@ -143,10 +167,12 @@ object Skp {
         return rhk.filter { ini == null || it.daftarAksi.isEmpty() && it.aksi.isBlank() }.flatMap { r ->
             val lama = dulu.firstNotNullOfOrNull { p -> p.rhk?.firstOrNull { it.kunci == r.kunci }?.daftarAksi?.takeIf { it.isNotEmpty() } }.orEmpty().ifEmpty { listOf(SkpAksi(r.rhk, "")) }
             val s = sisa.firstOrNull { it.rhk.kunci == r.kunci }
+            // Targetnya sudah habis: tetap bisa diikutkan pengguna, tetapi tidak ditawarkan
+            val cukup = tercapai(t.periode, a, z, r) || terbagi(t.periode, a, z, r)
             lama.mapIndexed { i, x ->
                 // Sisa setahun hanya bisa dibagikan bila rencana aksinya satu
                 val target = if (s != null && lama.size == 1) (if (angka(x.target) == null) rapi(s.sisa) else x.target.replace(Regex("\\d+(?:[.,]\\d+)?"), rapi(s.sisa))) else x.target
-                SkpUsulAksi(r, i, x.aksi, target, s.takeIf { lama.size == 1 })
+                SkpUsulAksi(r, i, x.aksi, target, s.takeIf { lama.size == 1 }, lewat = cukup, cukup = cukup)
             }
         }
     }
@@ -167,13 +193,14 @@ object Skp {
     fun targetSetahun(t: SkpTahun, hariIni: LocalDate): SkpTargetSetahun? {
         val kotak = setahun(t, hariIni).filter { lama(it.awal, it.akhir) != 12 }
         if (t.awal.dayOfYear != 1 || kotak.any { it.status == SkpStatus.BELUM_TERBACA }) return null
-        fun target(p: SkpPeriode?, k: String) = p?.rhk?.firstOrNull { it.kunci == k }?.takeIf { it.target.size == 1 }?.let(::jumlahTarget)
+        fun target(p: SkpPeriode?, k: String) = p?.rhk?.firstOrNull { it.kunci == k }?.let { if (it.target.isEmpty() && it.aksi.isBlank()) 0.0 else if (it.target.size == 1) jumlahTarget(it) else null }
         val semua = kotak.flatMap { it.periode?.rhk.orEmpty() }.distinctBy { it.kunci }
-        val kosong = kotak.filter { q -> semua.none { target(q.periode, it.kunci) != null } }
+        val kosong = kotak.filter { q -> q.periode?.rhk.orEmpty().none { jumlahTarget(it) != null } }
         if (kosong.size > 1) return null
         val isi = semua.mapNotNull { r ->
             val tahun = r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }?.target?.takeIf { "%" !in it }?.let(::angka) ?: return@mapNotNull null
             val ada = kotak.filter { it !in kosong }.map { target(it.periode, r.kunci) ?: return@mapNotNull null }.sum()
+            if (ada < tahun && kosong.size < 2 && tercapai(t.periode, LocalDate.MIN, LocalDate.MIN, r)) return@mapNotNull null // sudah tercapai walau targetnya dibagi lebih kecil
             SkpSisaTarget(r, tahun, ada)
         }
         val hasil = if (kosong.size == 1) isi.filter { it.sisa > 0 } else isi.filter { it.sisa != 0.0 }
@@ -267,7 +294,7 @@ object Skp {
     fun sebutan(t: SkpTahun) = sebutan(t.periode.sortedBy { it.awal }.flatMap { it.rhk.orEmpty() })
 
     /** RHK yang masih harus dilengkapi di satu periode. */
-    fun rhkKurang(p: SkpPeriode?): List<SkpRhk> = p?.let(::periksa).orEmpty().filter { it.kurang.isNotEmpty() }.map { it.rhk }
+    fun rhkKurang(t: SkpTahun, p: SkpPeriode?): List<SkpRhk> = p?.let { periksa(it, t.periode) }.orEmpty().filter { it.kurang.isNotEmpty() }.map { it.rhk }
 
     fun sisaHari(z: LocalDate, hariIni: LocalDate): Long = ChronoUnit.DAYS.between(hariIni, z)
 
@@ -312,7 +339,7 @@ object Skp {
                 if (tautan.any { kodeTautan(it.second) in lama }) periksa += "Tautannya masih milik periode sebelumnya"
             }
         }
-        SkpHasil(r, kurang, periksa)
+        if (cukup(sebelum, p, r)) SkpHasil(r, emptyList(), listOf("Target setahun sudah terpenuhi"), cukup = true) else SkpHasil(r, kurang, periksa)
     }
 
     /** Jumlah target rencana aksi. Null bila tidak ada, atau berupa persentase (tidak dijumlahkan). */

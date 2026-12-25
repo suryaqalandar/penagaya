@@ -54,7 +54,7 @@ object SkpPengingat {
                 baris += when (q.status) {
                     SkpStatus.BELUM_ADA -> Pesan("SKP ${q.nama} belum dibuat", "${q.nama} berakhir ${kapan(n)}.")
                     SkpStatus.BELUM_TERBACA -> Pesan("Periksa SKP ${q.nama}", "Isi ${q.nama} belum dibaca Penagaya, batasnya ${kapan(n)}.")
-                    else -> Skp.rhkKurang(q.periode).mapNotNull { sebut[it.kunci] }.let { x -> Pesan("SKP ${q.nama} belum lengkap", "${q.kurang} RHK ${q.nama} belum lengkap (${Skp.gabung(if (x.size > 3) x.take(2) + "${x.size - 2} lainnya" else x)}), batasnya ${kapan(n)}.") }
+                    else -> Skp.rhkKurang(t, q.periode).mapNotNull { sebut[it.kunci] }.let { x -> Pesan("SKP ${q.nama} belum lengkap", "${q.kurang} RHK ${q.nama} belum lengkap (${Skp.gabung(if (x.size > 3) x.take(2) + "${x.size - 2} lainnya" else x)}), batasnya ${kapan(n)}.") }
                 }
             }
         }
