@@ -93,6 +93,10 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         _pasangan = (_pasangan + baru).mapNotNull { (a, b) -> b?.let { a to it } }.toMap(); com.penagaya.util.SkpCocok.simpan(app, _pasangan)
     }
     var cocok by mutableStateOf(false)
+    /** Periode yang sedang disiapkan untuk dibuat (atau dilengkapi rencana aksinya). */
+    var buatPilih by mutableStateOf<Pair<LocalDate, LocalDate>?>(null)
+    /** Perubahan pengguna pada usulan rencana aksi; null pada nilainya berarti RHK itu dilewati. */
+    val drafAksi = androidx.compose.runtime.mutableStateMapOf<Any, com.penagaya.util.SkpUsulAksi>()
     /** Judul dan isi daftar aktivitas yang sedang dilihat. */
     var lihat by mutableStateOf<Pair<String, List<com.penagaya.util.SkpAktivitas>>?>(null)
 
@@ -152,7 +156,6 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
                 tahapLama = mesin.tahap
                 // Petunjuk singkat yang hilang sendiri, hanya bila pengguna memang perlu bertindak
                 if (mesin.tahap == Tahap.MASUK && k.data.tahun.isEmpty()) PortalSnack.show("Masuk, lalu buka e-Kinerja. Ketuk tanda SKP di atas untuk petunjuk")
-                if (mesin.tahap == Tahap.ARAHKAN) PortalSnack.show(mesin.pesan)
             }
             if (mesin.tahap == Tahap.SELESAI) {
                 when (val t = mesin.tugas) {
@@ -160,7 +163,11 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
                         val n = mesin.tersimpan.size; val semua = mesin.langkah.size
                         PortalSnack.show(if (n == semua) "$n isian tersimpan di e-Kinerja" else "$n dari $semua isian tersimpan, sisanya dilewati")
                     }
-                    is SkpTugas.BuatPeriode -> { k.mulai(SkpTugas.Baca(t.tahunAwal)); break } // periodenya sudah ada: baca ulang
+                    is SkpTugas.BuatPeriode -> {
+                        // Baca ulang supaya periode barunya lengkap, lalu langsung tampilkan
+                        k.buatPilih = null; k.drafAksi.clear(); k.rhkPilih = null; k.periodePilih = t.awal to t.akhir
+                        PortalSnack.show("${com.penagaya.util.Skp.namaPeriode(t.awal, t.akhir)} sudah dibuat, dibaca ulang sebentar"); k.mulai(SkpTugas.Baca(t.tahunAwal)); break
+                    }
                     is SkpTugas.Baca -> {}
                 }
                 k.berhenti(); k.lembar = true; break
@@ -189,7 +196,7 @@ internal fun SkpPenanda(
     val perlu = t.gagal || (t.jeda && t.tahap == Tahap.SIAP)
     val warna = if (perlu) (if (isDark) Color(0xFFF2B27C) else Color(0xFF9A4F0E)) else PortalAccents.Asn.onTile(isDark)
     val latar = if (perlu) (if (isDark) Color(0xFF3D2A1B) else Color(0xFFFCEBDD)) else PortalAccents.Asn.tile(isDark)
-    val teks = if (tugas is SkpTugas.Isi && t.tahap !in setOf(Tahap.MASUK, Tahap.JALAN, Tahap.GAGAL)) "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}" else if (tugas is SkpTugas.Baca && t.periode > 0 && t.tahap == Tahap.JALAN) "${t.terbaca}/${t.periode}" else "SKP"
+    val teks = if (tugas !is SkpTugas.Baca && t.tahap !in setOf(Tahap.MASUK, Tahap.JALAN, Tahap.GAGAL)) "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}" else if (tugas is SkpTugas.Baca && t.periode > 0 && t.tahap == Tahap.JALAN) "${t.terbaca}/${t.periode}" else "SKP"
     val besar = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { if (it > 1.25f) 1.25f / it else 1f }
     Box {
         Box(
@@ -220,7 +227,7 @@ private val PUCAT = Color(0xFFB9D3E2)
 
 @Composable
 private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, onLewati: () -> Unit, onJeda: () -> Unit, onUlang: () -> Unit, onTutup: () -> Unit, onDisalin: () -> Unit) {
-    val isi = tugas is SkpTugas.Isi
+    val isi = tugas !is SkpTugas.Baca
     val judul: String; val bawah: String
     val langkahIni = listOfNotNull(t.kini?.no?.takeIf { it.isNotBlank() }?.let { "Rencana ${it.trimEnd('.')}" }, t.kini?.judul).joinToString(", ").replaceFirstChar { it.uppercase() }
     when (t.tahap) {
@@ -228,7 +235,6 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
         Tahap.JALAN -> { judul = t.pesan.ifBlank { "Sebentar" }; bawah = if (tugas is SkpTugas.Baca) "Hanya membaca, tidak mengubah apa pun" else "Tunggu halamannya terbuka" }
         Tahap.SELESAI -> { judul = "Selesai"; bawah = t.pesan }
         Tahap.GAGAL -> { judul = "Belum berhasil"; bawah = t.pesan }
-        Tahap.ARAHKAN -> { judul = "Buat periodenya"; bawah = t.pesan }
         Tahap.TERISI -> { judul = "Sudah terisi, tekan OK"; bawah = if (t.indeks + 1 >= t.jumlah) "Ini formulir terakhir" else if (t.jeda) "Sesudah ini berhenti dulu" else "Formulir berikutnya terbuka sendiri" }
         Tahap.MEMBUKA -> { judul = "Membuka formulir"; bawah = langkahIni }
         Tahap.MEMASTIKAN -> { judul = "Memastikan tersimpan"; bawah = langkahIni }
@@ -242,7 +248,7 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
                     Text(judul, fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                     if (bawah.isNotBlank()) Text(bawah, color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
                 }
-                if (t.tahap in setOf(Tahap.JALAN, Tahap.MASUK, Tahap.ARAHKAN)) Polos("Batal", onTutup)
+                if (t.tahap in setOf(Tahap.JALAN, Tahap.MASUK)) Polos("Batal", onTutup)
                 if (t.tahap == Tahap.TERISI && !t.jeda && t.indeks + 1 < t.jumlah) Polos("Jeda", onJeda)
             }
             if (t.manual && t.kini != null && t.tahap == Tahap.SIAP) {

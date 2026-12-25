@@ -88,7 +88,7 @@ class SkpTest {
         val a = Skp.isianAwal(c, p, r, true)
         assertEquals("", a.realisasi["Kuantitas"]); assertEquals("100%", a.realisasi["Kualitas"]); assertTrue(a.tautanLama)
         assertEquals("", Skp.isianAwal(c, p, r, false).url)
-        assertEquals("12 berkas", Skp.usulKuantitas(c, r))
+        assertEquals("12 berkas", Skp.usulKuantitas(c, p, r))
         assertEquals(5, Skp.langkah(r, a, a).size)
         assertEquals(6, Skp.langkah(r, a, a.copy(realisasi = a.realisasi + ("Kuantitas" to "11 berkas"))).size)
         val penuh = c.periode[0].rhk!![0]; val b = Skp.isianAwal(c, c.periode[0], penuh, true)
@@ -110,19 +110,19 @@ class SkpTest {
     @Test fun skripTidakMenyimpanSendiri() {
         val js = RuntimeEnvironment.getApplication().assets.open("skp/skp.js").bufferedReader().readText()
         val izin = Regex("IZIN = /(.+?)/i;").find(js)!!.groupValues[1]
-        listOf("ok", "simpan", "hapus", "kirim ke siasn", "ajukan keberatan", "hapus periode duplikat", "tambah periode penilaian", "submit").forEach { assertFalse(it, Regex(izin, RegexOption.IGNORE_CASE).containsMatchIn(it)) }
+        listOf("ok", "simpan", "hapus", "kirim ke siasn", "ajukan keberatan", "hapus periode duplikat", "tambah periode skp", "submit").forEach { assertFalse(it, Regex(izin, RegexOption.IGNORE_CASE).containsMatchIn(it)) }
         assertEquals("hanya klik() yang menekan tombol", 1, Regex("\\.click\\(").findAll(js).count())
         assertFalse(js.contains("submit()"))
     }
 
     @Test fun setahunDanPekerjaan() {
         val c = contoh()
-        assertEquals(listOf(SkpStatus.LENGKAP, SkpStatus.KURANG, SkpStatus.KURANG, SkpStatus.BELUM_ADA), Skp.setahun(c, hari).map { it.status })
+        assertEquals(listOf(SkpStatus.LENGKAP, SkpStatus.KURANG, SkpStatus.KURANG, SkpStatus.BELUM_ADA, SkpStatus.NANTI), Skp.setahun(c, hari).map { it.status })
         assertEquals("yang sudah dinilai paling belakang", listOf("Triwulan 3", "Triwulan 4", "Triwulan 2"), Skp.pekerjaan(c, hari).map { it.nama })
-        assertEquals(listOf("TW 1", "TW 2", "TW 3", "TW 4"), Skp.setahun(c, hari).map { Skp.namaPendek(it.awal, it.akhir) })
+        assertEquals(listOf("TW 1", "TW 2", "TW 3", "TW 4", "Tahunan"), Skp.setahun(c, hari).map { Skp.namaPendek(it.awal, it.akhir) })
         assertEquals(SkpStatus.NANTI, Skp.setahun(c, t("2026-09-30"))[3].status)
         val bulanan = c.copy(periode = listOf(SkpPeriode(t("2026-01-01"), t("2026-01-31"), null, "", null)))
-        assertEquals(12, Skp.setahun(bulanan, hari).size); assertEquals(SkpStatus.BELUM_TERBACA, Skp.setahun(bulanan, hari)[0].status)
+        assertEquals(13, Skp.setahun(bulanan, hari).size); assertEquals(SkpStatus.BELUM_TERBACA, Skp.setahun(bulanan, hari)[0].status)
     }
 
     @Test fun targetSetahun() {
@@ -138,13 +138,74 @@ class SkpTest {
 
     @Test fun yangDitungguDanCatatan() {
         val c = contoh(); val p = c.periode[2]; val r = p.rhk!![0]; val i = Skp.isianAwal(c, p, r, true)
-        assertEquals(listOf("jumlah"), Skp.menunggu(r, i)); assertEquals(listOf("tautan bukti", "jumlah"), Skp.menunggu(r, Skp.isianAwal(c, p, r, false)))
+        assertEquals(listOf("jumlah"), Skp.menunggu(p, r, i)); assertEquals(listOf("tautan bukti", "jumlah"), Skp.menunggu(p, r, Skp.isianAwal(c, p, r, false)))
         assertEquals("13 berkas", Skp.ubahAngka("12 berkas", 1)); assertEquals("0 berkas", Skp.ubahAngka("0 berkas", -1)); assertEquals("sesuai", Skp.ubahAngka("sesuai", 1))
         assertEquals("3 bulan", Skp.usul(c, p, r, r.aspek[2]))
         val catatan = p.copy(rhk = listOf(r.copy(aspek = r.aspek.map { it.copy(catatan = "Lengkapi bukti") })))
         assertEquals(listOf("Lengkapi bukti"), Skp.catatanAtasan(catatan).map { it.second })
         listOf("2026-01-10", "2026-05-05", "2026-12-25").forEach { h -> val d = Skp.contoh(t(h)).tahun[0]; assertTrue(h, Skp.pekerjaan(d, t(h)).any { it.status == SkpStatus.KURANG }) }
     }
+
+    // ---------- Membuat periode dan periode tahunan ----------
+
+    private fun tw4(k: String = "13 berkas") = SkpPeriode(t("2026-10-01"), t("2026-12-31"), t("2026-12-30"), "", listOf(rhk("1", a1, "13", k, "100%", "3 bulan"), rhk("2", a2, "1", "1 berkas", "100%", "3 bulan"), rhk("3", a3, "6", "6 berkas", "100%", "3 bulan")))
+    private fun lengkap() = contoh().let { c -> c.copy(periode = listOf(c.periode[0], c.periode[0].copy(awal = t("2026-04-01"), akhir = t("2026-06-30")), c.periode[0].copy(awal = t("2026-07-01"), akhir = t("2026-09-30"), nilai = ""), tw4())) }
+
+    @Test fun rencanaAksiPeriodeBaru() {
+        val u = Skp.usulAksi(contoh(), t("2026-10-01"), t("2026-12-31"), hari)
+        assertEquals("sisa target setahun", listOf("13", "46", "31"), u.map { it.target }); assertEquals("Menyusun contoh", u[0].aksi)
+        val l = Skp.langkahBuat(t("2026-10-01"), t("2026-12-31"), u); assertEquals(listOf("periode", "aksi", "aksi", "aksi"), l.map { it.jenis })
+        assertEquals(3, Skp.langkahBuat(t("2026-10-01"), t("2026-12-31"), u.map { if (it.rhk.no == "2") it.copy(aksi = "") else it }).size)
+        // Periodenya sudah ada dan sebagian rencana aksinya terisi: hanya yang kosong diusulkan
+        val c = contoh().let { it.copy(periode = it.periode + tw4().copy(rhk = listOf(rhk("1", a1, "13"), rhk("2", a2, "", aksi = false)))) }
+        assertEquals(listOf("2"), Skp.usulAksi(c, t("2026-10-01"), t("2026-12-31"), hari).map { it.rhk.no })
+        assertTrue("tahunan tidak punya usulan rencana aksi", Skp.usulAksi(contoh(), t("2026-01-01"), t("2026-12-31"), hari).isEmpty())
+    }
+
+    @Test fun pilihanPeriodeDikenali() {
+        fun cocok(a: String, z: String, s: String) = Regex(Skp.polaPeriode(t(a), t(z)), RegexOption.IGNORE_CASE).containsMatchIn(s)
+        assertTrue(cocok("2026-10-01", "2026-12-31", "Triwulan 4")); assertTrue(cocok("2026-10-01", "2026-12-31", "TRIWULAN IV")); assertFalse(cocok("2026-10-01", "2026-12-31", "Triwulan 1")); assertFalse(cocok("2026-01-01", "2026-03-31", "Triwulan II"))
+        assertTrue(cocok("2026-01-01", "2026-12-31", "Penilaian Akhir / Tahunan")); assertFalse(cocok("2026-01-01", "2026-12-31", "Triwulan 4")); assertTrue(cocok("2026-04-01", "2026-04-30", "April 2026"))
+    }
+
+    @Test fun periodeTahunan() {
+        assertEquals("TW 4 belum ada: jangan ditagih dulu", SkpStatus.NANTI, Skp.setahun(contoh(), hari).last().status)
+        assertEquals(SkpStatus.BELUM_ADA, Skp.setahun(lengkap(), hari).last().status); assertEquals(listOf("Periode Tahunan"), Skp.pekerjaan(lengkap(), hari).map { it.nama })
+        assertEquals("TW 4 ada tetapi belum lengkap di awal triwulan", SkpStatus.NANTI, Skp.setahun(lengkap().let { it.copy(periode = it.periode.dropLast(1) + tw4("")) }, t("2026-10-05")).last().status)
+        val th = SkpPeriode(t("2026-01-01"), t("2026-12-31"), null, "", listOf(rhk("1", a1, "", url = kosong, aksi = false), rhk("2", a2, "", url = kosong, aksi = false), rhk("3", a3, "", url = kosong, aksi = false)))
+        val c = lengkap().let { it.copy(periode = it.periode + th) }; val r = th.rhk!![0]
+        assertEquals("rencana aksi tidak wajib di periode tahunan", listOf("Bukti dukung dan realisasi belum diisi"), Skp.periksa(th)[0].kurang)
+        assertEquals("49 berkas", Skp.jumlahSetahun(c, r, "Kuantitas")); assertEquals(49.0, Skp.targetPeriode(th, r)!!, 0.0)
+        val i = Skp.isianAwal(c, th, r, true); assertEquals("", i.realisasi["Kuantitas"]); assertEquals("100%", i.realisasi["Kualitas"]); assertEquals("12 bulan", i.realisasi["Waktu"]); assertTrue(i.tautanLama)
+        assertEquals(listOf("jumlah"), Skp.menunggu(th, r, i))
+        assertNull("ada triwulan kosong: jangan dijumlahkan", Skp.jumlahSetahun(c.copy(periode = c.periode.map { if (it.awal == t("2026-10-01")) tw4("") else it }), r, "Kuantitas"))
+        assertNull("baru tiga triwulan", Skp.jumlahSetahun(contoh(), contoh().periode[0].rhk!![0], "Kuantitas"))
+        assertEquals("sebelum yang lain lengkap, tahunan di belakang", "Periode Tahunan", Skp.pekerjaan(c.copy(periode = c.periode.map { if (it.awal == t("2026-10-01")) tw4("9 berkas") else it }), hari).last().nama)
+        assertEquals(c, Skp.dariJson(Skp.keJson(SkpSemua(listOf(c)))).tahun[0])
+    }
+
+    private fun alurBuat(n: String, gelap: Boolean) {
+        pasang(gelap); rule.onNodeWithText("Tahunan (final)").assertExists(); rule.onNodeWithText("Buat").performScrollTo().performClick(); gambar("skp_buat_${n}_1_tw4")
+        rule.onNodeWithText("Buat Triwulan 4").assertExists(); rule.onNodeWithText("4 formulir: periodenya, lalu 3 rencana aksi", substring = true).assertExists()
+        rule.onAllNodesWithContentDescription("Kurangi target")[0].performScrollTo().performClick(); rule.onNodeWithText("12").assertExists(); rule.onAllNodesWithText("Lewati")[1].performScrollTo().performClick()
+        rule.onNodeWithText("3 formulir: periodenya, lalu 2 rencana aksi", substring = true).assertExists(); rule.onAllNodesWithText("Ubah tulisan")[0].performScrollTo().performClick(); gambar("skp_buat_${n}_2_ubah")
+        rule.onNode(hasText("Buat Triwulan 4") and hasClickAction()).performClick(); rule.waitForIdle()
+        val m = k.mesin!!.tugas as SkpTugas.BuatPeriode; assertEquals(listOf("" to "Triwulan 4", "1" to "Menyusun contoh", "3" to "Menyusun contoh"), m.langkah.map { it.no to it.satu }); assertEquals("12", m.langkah[1].dua)
+    }
+    @Test fun buatTerang() = alurBuat("terang", false)
+    @Test @Config(fontScale = 1.6f) fun buatHurufBesar() = alurBuat("huruf160", true)
+
+    private fun alurTahunan(n: String, gelap: Boolean) {
+        val th = SkpPeriode(t("2026-01-01"), t("2026-12-31"), t("2027-01-15"), "", listOf(rhk("1", a1, "", url = kosong, aksi = false), rhk("2", a2, "", url = kosong, aksi = false), rhk("3", a3, "", url = kosong, aksi = false)))
+        pasang(gelap, SkpSemua(listOf(lengkap().let { it.copy(periode = it.periode + th) }))); gambar("skp_tahunan_${n}_1_utama")
+        rule.onNodeWithText("Lengkapi Periode Tahunan").assertExists(); rule.onNodeWithText("Lengkapi sekarang").performClick(); gambar("skp_tahunan_${n}_2_periksa")
+        rule.onNodeWithText("49 jumlah triwulan").performScrollTo(); rule.onNodeWithText("Pakai jumlah triwulan untuk 3 rencana").performScrollTo().performClick(); gambar("skp_tahunan_${n}_3_siap")
+        rule.onNodeWithText("Isi 3 rencana sekaligus").performClick(); rule.waitForIdle(); assertEquals(18, k.tampilan!!.jumlah)
+        assertEquals(listOf("49 berkas", "100%", "12 bulan"), (k.mesin!!.tugas as SkpTugas.Isi).langkah.filter { it.no == "1" && it.jenis == "realisasi" }.map { it.satu })
+    }
+    @Test fun tahunanTerang() = alurTahunan("terang", false)
+    @Test fun tahunanGelap() = alurTahunan("gelap", true)
+    @Test fun buatTahunan() { pasang(false, SkpSemua(listOf(lengkap()))); rule.onNodeWithText("Buat sekarang").performClick(); gambar("skp_tahunan_buat"); rule.onNodeWithText("1 formulir. Anda tinggal menekan OK.").assertExists() }
 
     // ---------- Aktivitas dan pengingat ----------
 

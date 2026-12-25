@@ -79,3 +79,5 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Jumlah dari aktivitas (`util/SkpAktivitas.kt`) hanya menghitung aktivitas yang pasangannya sudah dipastikan pengguna; usulan kemiripan kata tidak pernah langsung dihitung. RHK tanpa pasangan tidak menampilkan angka nol.
 - Pencocokan dihitung di perangkat. Jangan mengirim teks SKP atau aktivitas ke penyedia AI tanpa persetujuan pemilik.
 - Pengingat (`util/SkpPengingat.kt`) memakai ringkasan terakhir di perangkat, bisa dimatikan di titik tiga, dan tidak membuka e-Kinerja sendiri.
+- Urutan setahun: empat triwulan, lalu periode tahunan (final). Yang tahunan baru ditagih sesudah semua triwulan ada; realisasinya diusulkan dari jumlah triwulan dan rencana aksinya tidak diwajibkan.
+- Membuat periode memakai satu mesin yang sama (`isiLangkah`): Penagaya membuka formulir dan memilihkan periodenya, pengguna menekan OK. Periode dan rencana aksi yang sudah ada dilewati supaya tidak dobel. Target usulan adalah sisa target setahun, bukan salinan triwulan lalu.

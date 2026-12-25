@@ -13,9 +13,13 @@ data class SkpAspek(val aspek: String, val target: String, val bukti: List<SkpBu
     val kosong get() = bukti.isEmpty() && realisasi.isBlank()
 }
 
+/** Satu rencana aksi beserta targetnya; satu RHK bisa punya beberapa. */
+data class SkpAksi(val aksi: String, val target: String)
+
 data class SkpRhk(
-    val no: String, val bagian: String, val rhk: String, val aksi: String, val adaAksi: Boolean, val target: List<String>, val aspek: List<SkpAspek>
+    val no: String, val bagian: String, val rhk: String, val aksi: String, val adaAksi: Boolean, val target: List<String>, val aspek: List<SkpAspek>, val rencana: List<SkpAksi> = emptyList()
 ) {
+    val daftarAksi get() = rencana.ifEmpty { if (aksi.isNotBlank() && target.size == 1) listOf(SkpAksi(aksi, target[0])) else emptyList() }
     /** RHK yang sama di periode lain dikenali dari tulisannya, bukan nomornya. */
     val kunci get() = rhk.lowercase().filter { it.isLetterOrDigit() }
 }
@@ -42,12 +46,17 @@ data class SkpIsian(
     val tautanLama: Boolean = false, val realisasiLama: Set<String> = emptySet()
 )
 
+fun tahunan(a: LocalDate, z: LocalDate) = Skp.lama(a, z) == 12
+
 enum class SkpStatus { LENGKAP, KURANG, BELUM_TERBACA, BELUM_ADA, NANTI }
 data class SkpKotak(val awal: LocalDate, val akhir: LocalDate, val periode: SkpPeriode?, val kurang: Int, val status: SkpStatus) {
+    val tahunan get() = tahunan(awal, akhir)
     val nama get() = Skp.namaPeriode(awal, akhir)
     /** Tenggatnya: tanggal batas dari e-Kinerja, atau akhir periode bila belum dibuat. */
-    val batas: LocalDate get() = periode?.batas ?: if (periode == null) akhir else LocalDate.MAX
+    val batas: LocalDate get() = periode?.batas ?: if (periode == null && !tahunan(awal, akhir)) akhir else LocalDate.MAX
 }
+/** Usulan satu rencana aksi untuk periode baru. [sisa]: hitungan target setahunnya, bila ada. */
+data class SkpUsulAksi(val rhk: SkpRhk, val urut: Int, val aksi: String, val target: String, val sisa: SkpSisaTarget?)
 data class SkpSisaTarget(val rhk: SkpRhk, val setahun: Double, val sudah: Double) { val sisa get() = setahun - sudah }
 /** [untuk]: satu-satunya periode yang belum punya target; null berarti semua sudah ada tetapi jumlahnya tidak pas. */
 data class SkpTargetSetahun(val untuk: SkpKotak?, val isi: List<SkpSisaTarget>)
@@ -65,14 +74,14 @@ object Skp {
         1 -> bulan(a)
         3 -> if (a.monthValue % 3 == 1) "Triwulan ${(a.monthValue + 2) / 3}" else "${bulan(a)} sampai ${bulan(z)}"
         6 -> if (a.monthValue % 6 == 1) "Semester ${(a.monthValue + 5) / 6}" else "${bulan(a)} sampai ${bulan(z)}"
-        12 -> "Tahunan"
+        12 -> "Periode Tahunan"
         else -> "${a.dayOfMonth} ${bulan(a)} sampai ${z.dayOfMonth} ${bulan(z)}"
     }
 
     private fun irama(t: SkpTahun) = t.periode.map { lama(it.awal, it.akhir) }.filter { it in setOf(1, 3, 6) }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: 3
 
     /** Nama pendek untuk kotak setahun: "TW 3", "Agu". */
-    fun namaPendek(a: LocalDate, z: LocalDate) = when (lama(a, z)) { 1 -> bulan(a).take(3); 3 -> "TW ${(a.monthValue + 2) / 3}"; 6 -> "Smt ${(a.monthValue + 5) / 6}"; else -> namaPeriode(a, z) }
+    fun namaPendek(a: LocalDate, z: LocalDate) = when (lama(a, z)) { 1 -> bulan(a).take(3); 3 -> "TW ${(a.monthValue + 2) / 3}"; 6 -> "Smt ${(a.monthValue + 5) / 6}"; 12 -> "Tahunan"; else -> namaPeriode(a, z) }
 
     /** Setahun dalam kotak-kotak, termasuk periode yang belum dibuat dan yang belum mulai. */
     fun setahun(t: SkpTahun, hariIni: LocalDate): List<SkpKotak> {
@@ -85,16 +94,70 @@ object Skp {
             }
             a = a.plusMonths(n)
         }
-        // Periode di luar irama (tahunan, bulan tunggal) tetap ditampilkan
-        return hasil + t.periode.filter { p -> hasil.none { it.awal == p.awal && it.akhir == p.akhir } }.map { p ->
+        // Periode di luar irama (bulan tunggal, tahunan) tetap ditampilkan
+        val lain = t.periode.filter { p -> hasil.none { it.awal == p.awal && it.akhir == p.akhir } }.map { p ->
             val k = periksa(p).count { it.kurang.isNotEmpty() }
             SkpKotak(p.awal, p.akhir, p, k, if (p.rhk == null) SkpStatus.BELUM_TERBACA else if (k > 0) SkpStatus.KURANG else SkpStatus.LENGKAP)
+        }.sortedBy { it.tahunan }
+        // Periode tahunan (final) penutup setahun. e-Kinerja hanya menerimanya pada SKP yang berakhir 31 Desember.
+        if (lain.any { it.tahunan } || t.akhir.monthValue != 12 || t.akhir.dayOfMonth != 31) return hasil + lain
+        val akhir = hasil.lastOrNull(); val lengkapAda = hasil.isNotEmpty() && hasil.all { it.periode != null }
+        // Baru ditagih sesudah semua triwulan ada, dan triwulan terakhir sudah lengkap atau tahunnya hampir habis
+        val waktunya = lengkapAda && (akhir!!.status == SkpStatus.LENGKAP || !hariIni.isBefore(t.akhir.minusDays(14)))
+        return hasil + lain + SkpKotak(LocalDate.of(t.akhir.year, 1, 1), t.akhir, null, 0, if (waktunya) SkpStatus.BELUM_ADA else SkpStatus.NANTI)
+    }
+
+    /** Tulisan pilihan periode di formulir Tambah Periode Penilaian, sebagai pola pencarian. */
+    fun polaPeriode(a: LocalDate, z: LocalDate): String = when (lama(a, z)) {
+        1 -> "^${bulan(a)}\\b"
+        3 -> ((a.monthValue + 2) / 3).let { "^(triwulan|tw)\\s*($it|${listOf("I", "II", "III", "IV")[it - 1]})\\b" }
+        6 -> ((a.monthValue + 5) / 6).let { "^semester\\s*($it|${listOf("I", "II")[it - 1]})\\b" }
+        else -> "\\b(tahunan|final|akhir)\\b"
+    }
+
+    /** Target Kuantitas satu periode. Periode tahunan memakai target setahun, bukan target rencana aksi. */
+    fun targetPeriode(p: SkpPeriode, r: SkpRhk): Double? =
+        if (!tahunan(p.awal, p.akhir)) jumlahTarget(r) else r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }?.target?.takeIf { "%" !in it }?.let(::angka)
+
+    /** Jumlah realisasi [aspek] dari semua triwulan (atau bulan) untuk periode tahunan. Null bila ada periode yang belum terisi angkanya. */
+    fun jumlahSetahun(t: SkpTahun, r: SkpRhk, aspek: String): String? {
+        val bagian = t.periode.filter { !tahunan(it.awal, it.akhir) }.sortedBy { it.awal }; if (bagian.isEmpty()) return null
+        if (bagian.zipWithNext().any { (a, b) -> a.akhir.plusDays(1) != b.awal } || bagian.first().awal != maxOf(t.awal, LocalDate.of(t.akhir.year, 1, 1)) || bagian.last().akhir != t.akhir) return null
+        val nilai = bagian.map { p -> p.rhk?.firstOrNull { it.kunci == r.kunci }?.aspek?.firstOrNull { it.aspek.equals(aspek, true) }?.realisasi?.takeIf { it.isNotBlank() && "%" !in it } ?: return null }
+        val satuan = nilai.last().replace(Regex("^[\\d.,\\s]+"), "").trim()
+        return "${rapi(nilai.sumOf { angka(it) ?: return null })} $satuan".trim()
+    }
+
+    // ---------- Membuat periode ----------
+
+    /**
+     * Rencana aksi yang diusulkan untuk periode baru: tulisannya dari periode terakhir, targetnya sisa target setahun bila bisa
+     * dihitung. RHK yang di periode itu sudah punya rencana aksi tidak diusulkan lagi.
+     */
+    fun usulAksi(t: SkpTahun, a: LocalDate, z: LocalDate, hariIni: LocalDate): List<SkpUsulAksi> {
+        if (tahunan(a, z)) return emptyList()
+        val ini = t.periode.firstOrNull { it.sama(a, z) }?.rhk
+        val dulu = t.periode.filter { it.akhir.isBefore(a) && !tahunan(it.awal, it.akhir) }.sortedByDescending { it.awal }
+        val rhk = ini ?: dulu.firstOrNull { !it.rhk.isNullOrEmpty() }?.rhk ?: return emptyList()
+        val sisa = targetSetahun(t, hariIni)?.takeIf { it.untuk?.awal == a && it.untuk.akhir == z }?.isi.orEmpty()
+        return rhk.filter { ini == null || it.daftarAksi.isEmpty() && it.aksi.isBlank() }.flatMap { r ->
+            val lama = dulu.firstNotNullOfOrNull { p -> p.rhk?.firstOrNull { it.kunci == r.kunci }?.daftarAksi?.takeIf { it.isNotEmpty() } }.orEmpty().ifEmpty { listOf(SkpAksi(r.rhk, "")) }
+            val s = sisa.firstOrNull { it.rhk.kunci == r.kunci }
+            lama.mapIndexed { i, x ->
+                // Sisa setahun hanya bisa dibagikan bila rencana aksinya satu
+                val target = if (s != null && lama.size == 1) (if (angka(x.target) == null) rapi(s.sisa) else x.target.replace(Regex("\\d+(?:[.,]\\d+)?"), rapi(s.sisa))) else x.target
+                SkpUsulAksi(r, i, x.aksi, target, s.takeIf { lama.size == 1 })
+            }
         }
     }
 
+    /** Langkah membuat periode: periodenya dulu, lalu rencana aksi tiap RHK. */
+    fun langkahBuat(a: LocalDate, z: LocalDate, aksi: List<SkpUsulAksi>): List<SkpLangkah> =
+        listOf(SkpLangkah("", "", "", "periode", namaPeriode(a, z), "")) + aksi.filter { it.aksi.isNotBlank() && it.target.isNotBlank() }.map { SkpLangkah(it.rhk.no, it.rhk.rhk, "", "aksi", it.aksi.trim(), it.target.trim()) }
+
     /** Yang perlu dikerjakan, yang paling mendesak lebih dulu. Periode yang sudah dinilai di belakang, karena mungkin sudah terkunci. */
     fun pekerjaan(t: SkpTahun, hariIni: LocalDate): List<SkpKotak> = setahun(t, hariIni).filter { it.status == SkpStatus.KURANG || it.status == SkpStatus.BELUM_ADA }
-        .sortedWith(compareBy({ !it.periode?.nilai.isNullOrBlank() }, { it.batas }, { it.status == SkpStatus.BELUM_ADA }, { it.awal }))
+        .sortedWith(compareBy({ !it.periode?.nilai.isNullOrBlank() }, { it.tahunan }, { it.batas }, { it.status == SkpStatus.BELUM_ADA }, { it.awal }))
 
     /**
      * Target triwulan dibandingkan target setahun, per RHK. Hanya untuk target berupa angka tunggal.
@@ -130,7 +193,7 @@ object Skp {
         while (!a.isAfter(t.akhir) && !a.isAfter(hariIni)) {
             val z = a.plusMonths(irama.toLong()).minusDays(1)
             // Mutasi di tengah tahun: periode sebelum SKP ini mulai bukan tanggungan SKP ini
-            if (!z.isBefore(t.awal) && t.periode.none { !it.awal.isAfter(z) && !it.akhir.isBefore(a) && lama(it.awal, it.akhir) != 12 }) hasil += a to z
+            if (!z.isBefore(t.awal) && t.periode.none { !it.awal.isAfter(z) && !it.akhir.isBefore(a) && !tahunan(it.awal, it.akhir) }) hasil += a to z
             a = a.plusMonths(irama.toLong())
         }
         return hasil
@@ -155,7 +218,8 @@ object Skp {
     /** Yang belum dan yang kurang pada tiap RHK di [p]. [sebelum]: periode sebelumnya, untuk mengenali tautan yang tertinggal. */
     fun periksa(p: SkpPeriode, sebelum: List<SkpPeriode> = emptyList(), folderTetap: Boolean = true): List<SkpHasil> = p.rhk.orEmpty().map { r ->
         val kurang = mutableListOf<String>(); val periksa = mutableListOf<String>()
-        if (r.adaAksi && r.aksi.isBlank()) kurang += "Rencana aksi belum diisi"
+        // Rencana aksi disusun per triwulan; periode tahunan hanya merangkumnya
+        if (r.adaAksi && r.aksi.isBlank() && !tahunan(p.awal, p.akhir)) kurang += "Rencana aksi belum diisi"
         val beraspek = r.aspek.size > 1
         if (r.aspek.isEmpty() || r.aspek.all { it.kosong }) kurang += "Bukti dukung dan realisasi belum diisi"
         else {
@@ -164,7 +228,7 @@ object Skp {
             val k = r.aspek.filter { it.realisasi.isBlank() }.map { it.aspek }
             if (k.isNotEmpty()) kurang += if (beraspek && k.size < r.aspek.size) "Realisasi ${gabung(k)} masih kosong" else "Realisasi masih kosong"
             val kuantitas = r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }
-            val ada = kuantitas?.realisasi?.let(::angka); val target = jumlahTarget(r)
+            val ada = kuantitas?.realisasi?.let(::angka); val target = targetPeriode(p, r)
             if (ada != null && target != null && ada < target) kurang += "Realisasi ${kuantitas.realisasi}, target ${rapi(target)}"
             val tautan = r.aspek.flatMap { a -> a.bukti.map { a.aspek to it.url } }.filter { it.second.isNotBlank() }
             if (tautan.any { !tautanWajar(it.second) }) periksa += "Ada tautan yang tidak lengkap"
@@ -172,7 +236,7 @@ object Skp {
                 val per = r.aspek.filter { a -> a.bukti.any { it.url.isNotBlank() } }.map { a -> a.bukti.map { kodeTautan(it.url) }.toSet() }
                 if (per.reduce { x, y -> x intersect y }.isEmpty()) periksa += "Tautan antaraspek tidak sama"
             }
-            if (!folderTetap) {
+            if (!folderTetap && !tahunan(p.awal, p.akhir)) {
                 val lama = sebelum.filter { it.akhir.isBefore(p.awal) }.mapNotNull { q -> q.rhk?.firstOrNull { it.kunci == r.kunci } }
                     .flatMap { it.aspek }.flatMap { it.bukti }.map { kodeTautan(it.url) }.toSet()
                 if (tautan.any { kodeTautan(it.second) in lama }) periksa += "Tautannya masih milik periode sebelumnya"
@@ -207,13 +271,15 @@ object Skp {
      * Kuantitas tidak pernah diisikan dari periode lain, karena itu capaian yang harus dinyatakan sendiri oleh pengguna.
      */
     fun isianAwal(t: SkpTahun?, p: SkpPeriode, r: SkpRhk, folderTetap: Boolean): SkpIsian {
-        val lama = t?.periode.orEmpty().filter { it.akhir.isBefore(p.awal) }.sortedByDescending { it.awal }.mapNotNull { q -> q.rhk?.firstOrNull { it.kunci == r.kunci } }
+        val lama = sebelum(t, p).mapNotNull { q -> q.rhk?.firstOrNull { it.kunci == r.kunci } }
         val punya = r.aspek.flatMap { it.bukti }.firstOrNull { it.url.isNotBlank() } ?: r.aspek.flatMap { it.bukti }.firstOrNull()
         val dulu = lama.flatMap { it.aspek }.flatMap { it.bukti }.firstOrNull { it.url.isNotBlank() }
         val dariLama = mutableSetOf<String>()
         val nilai = r.aspek.associate { a ->
             a.aspek to a.realisasi.ifBlank {
-                val x = if (a.aspek.equals("Kualitas", true) || a.aspek.equals("Waktu", true)) lama.firstNotNullOfOrNull { l -> l.aspek.firstOrNull { it.aspek == a.aspek }?.realisasi?.takeIf { it.isNotBlank() } } else null
+                val waktu = a.aspek.equals("Waktu", true)
+                // Waktu setahun adalah jumlah waktu tiap triwulan, bukan waktu triwulan terakhir
+                val x = if (waktu && tahunan(p.awal, p.akhir)) t?.let { jumlahSetahun(it, r, a.aspek) } else if (a.aspek.equals("Kualitas", true) || waktu) lama.firstNotNullOfOrNull { l -> l.aspek.firstOrNull { it.aspek == a.aspek }?.realisasi?.takeIf { it.isNotBlank() } } else null
                 if (x != null) dariLama += a.aspek
                 x.orEmpty()
             }
@@ -225,18 +291,22 @@ object Skp {
         )
     }
 
+    /** Periode pembanding, yang terbaru lebih dulu: triwulan sebelumnya, atau seluruh triwulan bila [p] periode tahunan. */
+    fun sebelum(t: SkpTahun?, p: SkpPeriode): List<SkpPeriode> =
+        t?.periode.orEmpty().filter { !tahunan(it.awal, it.akhir) && (tahunan(p.awal, p.akhir) || it.akhir.isBefore(p.awal)) }.sortedByDescending { it.awal }
+
     /** Usulan Kuantitas sesuai target, dengan satuan yang biasa dipakai ("12 berkas"). Hanya terisi bila pengguna mengetuknya. */
-    fun usulKuantitas(t: SkpTahun?, r: SkpRhk): String? {
-        val n = jumlahTarget(r) ?: return null
+    fun usulKuantitas(t: SkpTahun?, p: SkpPeriode, r: SkpRhk): String? {
+        val n = targetPeriode(p, r) ?: return null
         val satuan = (r.aspek + t?.periode.orEmpty().sortedByDescending { it.awal }.flatMap { it.rhk.orEmpty() }.filter { it.kunci == r.kunci }.flatMap { it.aspek })
             .filter { it.aspek.equals("Kuantitas", true) }.firstNotNullOfOrNull { a -> a.realisasi.replace(Regex("^[\\d.,\\s]+"), "").trim().takeIf { it.isNotBlank() } }
-            ?: r.target.first().replace(Regex("^[\\d.,\\s]+"), "").trim().ifBlank { "berkas" }
+            ?: r.target.firstOrNull().orEmpty().replace(Regex("^[\\d.,\\s]+"), "").trim().ifBlank { "berkas" }
         return "${rapi(n)} $satuan"
     }
 
     /** Usulan untuk aspek lain, juga hanya bila diketuk: Kualitas sesuai target setahun, Waktu sepanjang periodenya. */
     fun usul(t: SkpTahun?, p: SkpPeriode, r: SkpRhk, a: SkpAspek): String? = when {
-        a.aspek.equals("Kuantitas", true) -> usulKuantitas(t, r)
+        a.aspek.equals("Kuantitas", true) -> usulKuantitas(t, p, r)
         a.aspek.equals("Kualitas", true) -> a.target.takeIf { it.isNotBlank() }
         a.aspek.equals("Waktu", true) -> lama(p.awal, p.akhir).takeIf { it > 0 }?.let { "$it bulan" }
         else -> null
@@ -246,8 +316,8 @@ object Skp {
     fun ubahAngka(s: String, tambah: Int): String = Regex("\\d+").find(s)?.let { m -> s.replaceRange(m.range, ((m.value.toIntOrNull() ?: return s) + tambah).coerceAtLeast(0).toString()) } ?: s
 
     /** Yang masih ditunggu dari pengguna sebelum RHK ini bisa diisikan. Kosong berarti siap. */
-    fun menunggu(r: SkpRhk, i: SkpIsian): List<String> = buildList {
-        if (r.adaAksi && r.aksi.isBlank()) { add("rencana aksi"); return@buildList }
+    fun menunggu(p: SkpPeriode, r: SkpRhk, i: SkpIsian): List<String> = buildList {
+        if (r.adaAksi && r.aksi.isBlank() && !tahunan(p.awal, p.akhir)) { add("rencana aksi"); return@buildList }
         if (r.aspek.any { it.bukti.isEmpty() } && !tautanWajar(i.url)) add("tautan bukti")
         r.aspek.forEach { a -> if (i.realisasi[a.aspek].isNullOrBlank()) add(if (a.aspek.equals("Kuantitas", true)) "jumlah" else a.aspek.ifBlank { "realisasi" }) }
     }
@@ -291,11 +361,11 @@ object Skp {
             (o.optJSONArray("aspek") ?: JSONArray()).daftar { s ->
                 SkpAspek(s.optString("aspek"), s.optString("target"), (s.optJSONArray("bukti") ?: JSONArray()).daftar { b -> SkpBukti(b.optString("nama"), b.optString("url")) },
                     s.optString("realisasi"), s.optString("sumber"), s.optString("catatan"))
-            })
+            }, (o.optJSONArray("rencana") ?: JSONArray()).daftar { x -> SkpAksi(x.optString("aksi"), x.optString("target")) })
     }
 
     private fun rhkKe(l: List<SkpRhk>) = JSONArray(l.map { r ->
-        JSONObject().put("no", r.no).put("bagian", r.bagian).put("rhk", r.rhk).put("aksi", r.aksi).put("adaAksi", r.adaAksi).put("target", JSONArray(r.target))
+        JSONObject().put("no", r.no).put("bagian", r.bagian).put("rhk", r.rhk).put("aksi", r.aksi).put("adaAksi", r.adaAksi).put("target", JSONArray(r.target)).put("rencana", JSONArray(r.rencana.map { JSONObject().put("aksi", it.aksi).put("target", it.target) }))
             .put("aspek", JSONArray(r.aspek.map { a ->
                 JSONObject().put("aspek", a.aspek).put("target", a.target).put("realisasi", a.realisasi).put("sumber", a.sumber).put("catatan", a.catatan)
                     .put("bukti", JSONArray(a.bukti.map { JSONObject().put("nama", it.nama).put("url", it.url) }))

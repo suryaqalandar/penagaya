@@ -6,7 +6,7 @@
  */
 window.__pgSkp = window.__pgSkp || (function () {
   var P = '\u0001', BLN = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
-  var IZIN = /^(skp|penilaian|pengisian bukti dukung( dan lihat hasil)?|kembali|tambah|edit)$/i;
+  var IZIN = /^(skp|penilaian|pengisian bukti dukung( dan lihat hasil)?|kembali|tambah|edit|rencana aksi|tambah periode penilaian)$/i;
   var S = '[\\s\\u0001]', TGL = '(\\d{1,2})' + S + '+(' + BLN.join('|') + ')';
   var RENTANG = TGL + '(?:' + S + '+(\\d{4}))?' + S + '*(?:s' + S + '*/' + S + '*d|-|–)' + S + '*' + TGL + S + '+(\\d{4})';
 
@@ -54,8 +54,16 @@ window.__pgSkp = window.__pgSkp || (function () {
 
   var BUKTI = /^pengisian bukti dukung/i, NILAI = /^(sangat baik|baik|butuh perbaikan|kurang|sangat kurang)$/i;
 
-  /* Tabel dengan sel gabungan diluruskan menjadi baris dan kolom penuh. */
-  function tabelBukti() {
+  /* Butir rencana aksi: tulisannya sampai "Target : n". Satu RHK bisa punya beberapa. */
+  function butirAksi(isi) {
+    var h = [], re = /([\s\S]*?)Target[\s\u0001]*:[\s\u0001]*([^\u0001]+)/gi, m;
+    while ((m = re.exec(isi))) { var t = rapi(m[1]).replace(/^[-•]\s*/, ''); if (t) h.push({ aksi: t, target: rapi(m[2]) }); }
+    return h;
+  }
+  function kunci(s) { return (s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); }
+
+  /* Tabel dengan sel gabungan diluruskan menjadi baris dan kolom penuh. Tabel halaman Rencana Aksi tidak punya kolom bukti. */
+  function tabelBukti(untukAksi) {
     var ada = null;
     Array.prototype.forEach.call(document.querySelectorAll('table'), function (t) {
       if (ada) return;
@@ -79,7 +87,7 @@ window.__pgSkp = window.__pgSkp || (function () {
           else if (/^target/.test(s)) kol.target = x; else if (/^bukti dukung/.test(s)) kol.bukti = x;
           else if (/^realisasi/.test(s)) kol.realisasi = x; else if (/^(feedback|umpan balik|catatan)/.test(s)) kol.feedback = x;
         }
-        if (kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
+        if (untukAksi ? kol.rhk != null && kol.aksi != null && kol.bukti == null && kol.realisasi == null && kol.aspek == null : kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
       }
     });
     return ada;
@@ -101,7 +109,7 @@ window.__pgSkp = window.__pgSkp || (function () {
       if (!kini || (kini._sel !== sel && (kini.rhk !== isi || kini.no !== no))) {
         var aksi = k.aksi != null ? isiSel(b[k.aksi]) : '', tg = [], re = /Target[\s\u0001]*:[\s\u0001]*([^\u0001]+)/gi, m;
         while ((m = re.exec(aksi))) tg.push(rapi(m[1]));
-        kini = { _sel: sel, no: no, bagian: bag, rhk: isi, aksi: rapi(aksi.replace(/Target[\s\u0001]*:[\s\u0001]*[^\u0001]+/gi, ' ')).replace(/^- */, ''), adaAksi: k.aksi != null, target: tg, aspek: [] };
+        kini = { _sel: sel, no: no, bagian: bag, rhk: isi, aksi: rapi(aksi.replace(/Target[\s\u0001]*:[\s\u0001]*[^\u0001]+/gi, ' ')).replace(/^- */, ''), adaAksi: k.aksi != null, target: tg, rencana: butirAksi(aksi), aspek: [] };
         hasil.push(kini);
       }
       var bk = [], cb = b[k.bukti];
@@ -116,16 +124,34 @@ window.__pgSkp = window.__pgSkp || (function () {
     return { rhk: hasil, kol: k };
   }
 
+  /* Halaman Rencana Aksi: satu baris per RHK. Tulisan RHK berhenti sebelum rincian indikatornya. */
+  function bacaAksi() {
+    var t = tabelBukti(true); if (!t) return null;
+    var k = t.kol, h = [];
+    for (var i = t.mulai; i < t.kisi.length; i++) {
+      var b = t.kisi[i]; if (!b || !b[k.rhk] || b[k.aksi] === b[k.rhk]) continue;
+      var s = rapi(isiSel(b[k.rhk]).split(/Indikator[\s\u0001]*:/i)[0]).replace(/\s+(individu|tim kerja|bersama)$/i, ''); if (!s || h.some(function (x) { return x._sel === b[k.aksi]; })) continue;
+      h.push({ no: k.no != null && b[k.no] ? teks(b[k.no]) : '', rhk: s, rencana: butirAksi(isiSel(b[k.aksi])), _sel: b[k.aksi] });
+    }
+    return h;
+  }
+  function selAksi(rhk) { var c = kunci(rhk), x = (bacaAksi() || []).filter(function (x) { return kunci(x.rhk) === c; })[0]; return x && x._sel; }
+
   /* Formulir yang sedang terbuka, dikenali dari judulnya. */
   function formulir() {
     var h = null;
     Array.prototype.forEach.call(document.querySelectorAll('h1,h2,h3,h4,h5,h6,div,span,p,strong'), function (e) {
       if (h || e.children.length > 1) return;
-      var s = teks(e), m = s.match(/^(Tambah|Edit|Ubah) (Bukti Dukung|Realisasi)$/i);
+      var s = teks(e), m = s.match(/^(Tambah|Edit|Ubah) (Bukti Dukung|Realisasi|Rencana Aksi|Periode Penilaian)$/i);
       if (!m || !tampak(e) || e.closest('button,a')) return;
       for (var p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+        if (/periode/i.test(m[2])) {
+          var pl = Array.prototype.filter.call(p.querySelectorAll('select'), function (x) { return x.options.length > 0; });
+          if (pl.length) { h = { judul: s, jenis: 'periode', kolom: pl, kotak: p }; return; }
+          continue;
+        }
         var kolom = Array.prototype.filter.call(p.querySelectorAll('input,textarea'), function (i) { return tampak(i) && (i.tagName === 'TEXTAREA' || /^(text|url|search|number|)$/i.test(i.getAttribute('type') || '')); });
-        if (kolom.length) { h = { judul: s, jenis: /realisasi/i.test(m[2]) ? 'realisasi' : 'bukti', kolom: kolom, kotak: p }; return; }
+        if (kolom.length) { h = { judul: s, jenis: /realisasi/i.test(m[2]) ? 'realisasi' : /aksi/i.test(m[2]) ? 'aksi' : 'bukti', kolom: kolom, kotak: p }; return; }
       }
     });
     return h;
@@ -136,7 +162,7 @@ window.__pgSkp = window.__pgSkp || (function () {
     if (l) return teks(l);
     var h = '';
     sambung(kotak).simpul.forEach(function (s) {
-      if ((s.n.compareDocumentPosition(i) & 4) && /nama|link|tautan|realisasi|sumber/i.test(s.n.nodeValue) && !/^(tambah|edit|ubah) /i.test(s.n.nodeValue.trim())) h = s.n.nodeValue.trim();
+      if ((s.n.compareDocumentPosition(i) & 4) && /nama|link|tautan|realisasi|sumber|rencana aksi|target/i.test(s.n.nodeValue) && !/^(tambah|edit|ubah) /i.test(s.n.nodeValue.trim())) h = s.n.nodeValue.trim();
     });
     return h || i.getAttribute('placeholder') || i.name || '';
   }
@@ -145,6 +171,7 @@ window.__pgSkp = window.__pgSkp || (function () {
     f.kolom.forEach(function (i) {
       var s = label(i, f.kotak);
       if (f.jenis === 'bukti') { if (/link|tautan|url/i.test(s)) o.url = o.url || i; else if (/nama/i.test(s)) o.nama = o.nama || i; }
+      else if (f.jenis === 'aksi') { if (/target/i.test(s)) o.target = o.target || i; else if (/rencana|aksi/i.test(s)) o.aksi = o.aksi || i; }
       else { if (/sumber/i.test(s)) o.sumber = o.sumber || i; else if (/realisasi/i.test(s)) o.realisasi = o.realisasi || i; }
     });
     return o;
@@ -176,6 +203,11 @@ window.__pgSkp = window.__pgSkp || (function () {
     var a = r.aspek.filter(function (x) { return x.aspek === aspek; })[0];
     return a && { bukti: a._baris[d.kol.bukti], realisasi: a._baris[d.kol.realisasi], isi: a };
   }
+  function sorotSel(c) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-pg-sorot]'), function (e) { e.removeAttribute('data-pg-sorot'); });
+      if (!document.getElementById('__pgGaya')) { var g = document.createElement('style'); g.id = '__pgGaya'; g.textContent = '[data-pg-sorot]{outline:3px solid #1E6FB8!important;outline-offset:-3px;background:#EAF4FC!important}'; document.head.appendChild(g); }
+      c.setAttribute('data-pg-sorot', ''); c.scrollIntoView({ block: 'center', inline: 'center' });
+  }
   function pengumuman() {
     var h = '';
     Array.prototype.forEach.call(document.querySelectorAll('div,p,section'), function (e) {
@@ -189,14 +221,14 @@ window.__pgSkp = window.__pgSkp || (function () {
       var h = { jenis: 'LUAR', sibuk: document.readyState !== 'complete', skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '' };
       if (Array.prototype.some.call(document.querySelectorAll('input[type=password]'), tampak)) { h.jenis = 'MASUK'; return h; }
       var t = semuaTombol().map(nama), ada = function (re) { return t.some(function (s) { return re.test(s); }); };
-      var d = bacaRhk();
-      if (d) h.jenis = 'BUKTI';
+      var d = bacaRhk(), ak = d ? null : bacaAksi();
+      if (d) h.jenis = 'BUKTI'; else if (ak) h.jenis = 'AKSI';
       else if (ada(/^tambah periode penilaian$/i) || ada(BUKTI)) h.jenis = 'PENILAIAN';
       else if (ada(/^deta?il skp$/i) || (menuSkp() && ada(/^tambah periode skp$/i))) h.jenis = 'DAFTAR';
       else if (menuSkp()) h.jenis = 'LAIN';
       if (h.jenis === 'LUAR') return h;
       h.pengumuman = pengumuman();
-      var r = bagian(!!d), f = formulir();
+      var r = bagian(!!d || !!ak), f = formulir();
       if (h.jenis === 'DAFTAR') r.forEach(function (x) {
         if (!punya(x, /^penilaian$/i)) return;
         var m = rapi(x.isi).match(/\bStatus\s+(.+?)\s+Keterangan/i); h.skp.push({ a: x.a, z: x.z, status: m ? m[1] : '' });
@@ -208,9 +240,10 @@ window.__pgSkp = window.__pgSkp || (function () {
         h.periode.push({ a: x.a, z: x.z, batas: m ? iso(m[1], m[2], m[3]) : '', nilai: n });
       });
       if (d) {
-        h.rhk = d.rhk.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aksi: x.aksi, adaAksi: x.adaAksi, target: x.target, aspek: x.aspek.map(function (a) { return { aspek: a.aspek, target: a.target, bukti: a.bukti, realisasi: a.realisasi, sumber: a.sumber, catatan: a.catatan }; }) }; });
+        h.rhk = d.rhk.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aksi: x.aksi, adaAksi: x.adaAksi, target: x.target, rencana: x.rencana, aspek: x.aspek.map(function (a) { return { aspek: a.aspek, target: a.target, bukti: a.bukti, realisasi: a.realisasi, sumber: a.sumber, catatan: a.catatan }; }) }; });
         h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; });
       }
+      if (ak) { h.aksi = ak.map(function (x) { return { no: x.no, rhk: x.rhk, rencana: x.rencana }; }); h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; }); }
       if (f) h.form = { judul: f.judul, jenis: f.jenis };
       return h;
     },
@@ -218,6 +251,14 @@ window.__pgSkp = window.__pgSkp || (function () {
     kembali: function () { return klik(semuaTombol().filter(function (b) { return /^kembali$/i.test(nama(b)) && tampak(b); })[0]); },
     bukaSkp: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, /^penilaian$/i); })[0]; return x ? klik(punya(x, /^penilaian$/i)) : 'tidak ada'; },
     bukaPeriode: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, BUKTI); })[0]; return x ? klik(punya(x, BUKTI)) : 'tidak ada'; },
+    bukaAksi: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, BUKTI); })[0]; return x ? klik(punya(x, /^rencana aksi$/i)) : 'tidak ada'; },
+    /* Hanya membuka formulirnya; memilih lalu menyimpan tetap terlihat dan disetujui pengguna. */
+    formPeriode: function () { if (formulir()) return 'formulir lain terbuka'; return klik(semuaTombol().filter(function (b) { return tampak(b) && /^tambah periode penilaian$/i.test(nama(b)); })[0]); },
+    formAksi: function (rhk) {
+      if (formulir()) return 'formulir lain terbuka'; var c = selAksi(rhk); if (!c) return 'tidak ada';
+      return klik(semuaTombol(c).filter(function (b) { return tampak(b) && /^tambah$/i.test(nama(b)); })[0]);
+    },
+    sorotAksi: function (rhk) { var c = selAksi(rhk); if (!c) return 'tidak ada'; sorotSel(c); return 'ok'; },
     /* Buka formulir satu aspek. ganti = ubah bukti yang sudah ada, bukan menambah. */
     bukaForm: function (no, rhk, aspek, jenis, ganti) {
       if (formulir()) return 'formulir lain terbuka';
@@ -229,7 +270,18 @@ window.__pgSkp = window.__pgSkp || (function () {
     /* Isi formulir yang terbuka. Tombol OK sengaja tidak disentuh. */
     isi: function (jenis, v) {
       var f = formulir(); if (!f) return 'belum terbuka'; if (f.jenis !== jenis) return 'formulir lain terbuka';
-      var k = pilihKolom(f), n = jenis === 'bukti' ? ['nama', 'url'] : ['realisasi', 'sumber'];
+      if (jenis === 'periode') {
+        var cari = new RegExp(v.cari, 'i'), cocok = [], pl = f.kolom[0], bersih = function (o) { return rapi(o.textContent).replace(/^\[[^\]]*\]\s*/, ''); };
+        Array.prototype.forEach.call(pl.options, function (o) {
+          var th = rapi(o.textContent).match(/20\d\d/g), nm = bersih(o);
+          if (!o.disabled && cari.test(nm) && (!th || th.indexOf(String(v.tahun)) >= 0)) cocok.push({ o: o, n: nm.length });
+        });
+        if (!cocok.length) return 'pilihan tidak ada';
+        cocok.sort(function (a, b) { return a.n - b.n; }); pl.value = cocok[0].o.value; cocok[0].o.selected = true;
+        ['input', 'change'].forEach(function (n) { pl.dispatchEvent(new Event(n, { bubbles: true })); });
+        tandaiOk(f.kotak); return pl.selectedIndex >= 0 && cari.test(bersih(pl.options[pl.selectedIndex])) ? 'ok' : 'tidak tertulis';
+      }
+      var k = pilihKolom(f), n = jenis === 'bukti' ? ['nama', 'url'] : jenis === 'aksi' ? ['aksi', 'target'] : ['realisasi', 'sumber'];
       for (var i = 0; i < n.length; i++) if (!k[n[i]]) return 'kolom tidak dikenal';
       var ok = n.map(function (x) { return tulis(k[x], v[x]); });
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -237,10 +289,8 @@ window.__pgSkp = window.__pgSkp || (function () {
       return ok.every(Boolean) ? 'ok' : 'tidak tertulis';
     },
     sorot: function (no, rhk, aspek, jenis) {
-      Array.prototype.forEach.call(document.querySelectorAll('[data-pg-sorot]'), function (e) { e.removeAttribute('data-pg-sorot'); });
-      if (!document.getElementById('__pgGaya')) { var g = document.createElement('style'); g.id = '__pgGaya'; g.textContent = '[data-pg-sorot]{outline:3px solid #1E6FB8!important;outline-offset:-3px;background:#EAF4FC!important}'; document.head.appendChild(g); }
       var s = cariAspek(no, rhk, aspek); if (!s) return 'tidak ada';
-      s[jenis].setAttribute('data-pg-sorot', ''); s[jenis].scrollIntoView({ block: 'center', inline: 'center' }); return 'ok';
+      sorotSel(s[jenis]); return 'ok';
     },
     sorotTambahPeriode: function () {
       var b = semuaTombol().filter(function (b) { return /^tambah periode penilaian$/i.test(nama(b)); })[0]; if (!b) return 'tidak ada';
