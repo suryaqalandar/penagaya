@@ -687,10 +687,10 @@ private fun KartuMaju(k: SkpKendali, q: SkpKotak, m: List<SkpMaju>, aktivitas: L
             Kecil(if (n > 0) "Tersisa $n hari kerja" else "Tidak ada hari kerja tersisa", w, Modifier.padding(top = 2.dp), warna = w.kurang)
         }
         m.forEach { x ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Lihat aktivitasnya") {
+            Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Lihat aktivitasnya") {
                 val l = SkpCocok.milik(aktivitas, k.pasangan, x.rhk, q.awal, q.akhir)
                 if (l.isEmpty()) PortalSnack.show("Belum ada aktivitas yang tercatat") else k.lihat = "Rencana ${nomor(x.rhk)}, ${q.nama}" to l
-            }.padding(top = 12.dp)) {
+            }.padding(top = 10.dp, bottom = 5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Rencana ${nomor(x.rhk)}", color = w.teks, fontSize = 14.5.sp, modifier = Modifier.weight(1f)); Kecil("${x.ada} dari ${Skp.rapi(x.target)}", w)
                 }

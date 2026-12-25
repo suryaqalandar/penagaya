@@ -512,6 +512,8 @@ fun PortalSnackHost(isDark: Boolean, modifier: Modifier = Modifier) {
     val msg = PortalSnack.message
     val at = PortalSnack.stamp
     LaunchedEffect(at) {
+        // Pesan lama yang belum sempat tampil di layar sebelumnya tidak perlu muncul di sini
+        if (msg != null && System.nanoTime() - at > 6_000_000_000L) { PortalSnack.clear(at); return@LaunchedEffect }
         if (msg != null) { kotlinx.coroutines.delay(if (msg.length > 60) 3500 else 2200); PortalSnack.clear(at) }
     }
     AnimatedVisibility(

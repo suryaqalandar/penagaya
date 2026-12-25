@@ -212,6 +212,7 @@ class SkpTest {
         }
     }
     private lateinit var k: SkpKendali
+    @org.junit.Before fun bersih() { val c = PortalSnack::class.java.getDeclaredMethod("setMessage", String::class.java); c.isAccessible = true; c.invoke(PortalSnack, null as String?) }
     private fun pasang(gelap: Boolean, data: SkpSemua = SkpSemua(listOf(contoh().let { c -> c.copy(periode = c.periode.map { p -> p.copy(rhk = p.rhk!!.map { r -> if (r.no == "2" && p.nilai.isBlank()) r.copy(aspek = r.aspek.map { it.copy(catatan = "Lengkapi bukti dukungnya") }) else r }) }) }), "Pemberitahuan contoh. Pemeliharaan berkala setiap hari pukul 19.00 WIB.", listOf(t("2026-01-01") to t("2026-12-31"), t("2025-01-01") to t("2025-12-31")))) {
         RuntimeEnvironment.getApplication().getSharedPreferences("skp", 0).edit().clear().commit()
         k = SkpKendali(RuntimeEnvironment.getApplication(), data, false)
