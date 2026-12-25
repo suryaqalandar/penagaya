@@ -112,6 +112,8 @@ fun PortalHeader(
     accent: PortalAccent = PortalAccents.Default,
     /** Nama portal untuk tombol mengambang saat HP mendatar; null: selalu memakai header. */
     mengambang: String? = null,
+    /** Penanda kecil di sebelah tombol menu, misalnya kemajuan pengisian SKP. */
+    indikator: (@Composable () -> Unit)? = null,
     menu: @Composable () -> Unit
 ) {
     androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides accent) {
@@ -139,6 +141,7 @@ fun PortalHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }
             )
+            indikator?.invoke()
             Box {
                 IconButton(
                     onClick = onMenu,

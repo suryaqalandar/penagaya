@@ -67,11 +67,12 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## SKP e-Kinerja
 
-- Bagiannya: `assets/skp/skp.js` (pembaca dan pengisi halaman), `util/SkpMesin.kt` (penuntun, hitungan murni), `util/SkpData.kt` (penilai kelengkapan), `ui/SkpPanel.kt` (bilah di portal), `ui/SkpScreen.kt` (halaman SKP).
+- Bagiannya: `assets/skp/skp.js` (pembaca dan pengisi halaman), `util/SkpMesin.kt` (penuntun, hitungan murni), `util/SkpData.kt` (penilai kelengkapan), `ui/SkpPanel.kt` (penggerak dan penanda di header portal), `ui/SkpScreen.kt` (halaman SKP).
 - Tombol OK/Simpan SELALU ditekan pengguna sendiri. Jangan menambah tombol ke `IZIN` di skp.js selain untuk membuka halaman atau formulir; Hapus, Kirim ke SIASN, Ajukan Keberatan, dan Hapus Periode Duplikat tidak boleh pernah ditekan. `SkpTest.skripTidakMenyimpanSendiri` menjaganya.
 - Angka Kuantitas tidak boleh diisi sendiri dari periode lain atau dari target; hanya diusulkan, pengguna yang mengetuknya.
 - Halaman dikenali dari tulisannya, bukan alamat atau kelas CSS. Jam pemeliharaan dan tanggal batas dibaca dari halaman, jangan ditulis tetap di kode.
 - Realisasi terdiri dari dua kolom (Realisasi dan Sumber Data); kata "berdasarkan" ditambahkan e-Kinerja sendiri.
 - Formulir berikutnya boleh terbuka sendiri, tetapi hanya sesudah pengguna menekan OK dan isian sebelumnya terbukti tersimpan. Bila satu isian gagal atau formulir ditutup, pengisian harus berhenti (`jeda`).
+- Di portal, keadaan SKP hanya tampil sebagai penanda kecil di header (`SkpPenanda`); keterangannya muncul saat diketuk, dan terbuka sendiri hanya bila ada yang gagal. Jangan kembalikan bilah besar di atas halaman, karena menutupi tombol e-Kinerja.
 - Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di titik tiga.
 - Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.

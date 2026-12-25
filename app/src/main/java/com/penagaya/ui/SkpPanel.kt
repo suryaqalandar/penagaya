@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,7 +22,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +72,8 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var lembar by mutableStateOf(!dariPortal)
     var mesin by mutableStateOf<SkpMesin?>(null); private set
     var tampilan by mutableStateOf<SkpTampilan?>(null); private set
+    /** Keterangan di bawah penanda header sedang terbuka. */
+    var infoBuka by mutableStateOf(false)
 
     // Halaman SKP yang sedang dibuka: tahun, periode, lalu satu RHK
     var tahunPilih by mutableStateOf<LocalDate?>(null)
@@ -80,6 +86,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     val tampil get() = contoh ?: data
 
     fun mulai(t: SkpTugas, hariIni: LocalDate = LocalDate.now()) {
+        infoBuka = false
         if (contoh != null) { PortalSnack.show("Ini hanya contoh"); return }
         lateinit var m: SkpMesin
         m = SkpMesin(t, hariIni) { th, umum ->
@@ -89,12 +96,19 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         }
         mesin = m; segarkan(); portal = true; lembar = false
     }
-    fun berhenti() { mesin = null; tampilan = null }
-    fun segarkan() { tampilan = mesin?.let { SkpTampilan(it.tahap, it.pesan, it.indeks, it.langkah.size, it.kini, it.manual, it.tersimpan.size, it.jeda) } }
+    fun berhenti() { mesin = null; tampilan = null; infoBuka = false }
+    fun segarkan() {
+        val lama = tampilan
+ tampilan = mesin?.let { SkpTampilan(it.tahap, it.pesan, it.indeks, it.langkah.size, it.kini, it.manual, it.tersimpan.size, it.jeda, it.jumlahTerbaca, it.jumlahPeriode) }
+        // Keterangan terbuka sendiri hanya saat ada yang gagal; selebihnya cukup penanda kecil supaya halaman tidak tertutup
+        if (tampilan?.gagal != lama?.gagal) infoBuka = tampilan?.gagal == true
+    }
     fun hapusData() { data = SkpSemua(); tahunPilih = null; periodePilih = null; rhkPilih = null; draf.clear(); SkpSimpanan.hapus(app) }
 }
 
-data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false)
+data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0) {
+    val gagal get() = tahap == Tahap.GAGAL || (tahap == Tahap.SIAP && manual)
+}
 
 private suspend fun WebView.jalankan(js: String): String? = withTimeoutOrNull(5_000) {
     suspendCancellableCoroutine { k -> evaluateJavascript(js) { if (k.isActive) k.resume(it) } }
@@ -103,13 +117,14 @@ private suspend fun WebView.jalankan(js: String): String? = withTimeoutOrNull(5_
 /** Jawaban evaluateJavascript berupa teks yang dibungkus JSON sekali lagi. */
 private fun lepas(s: String?): String? = try { org.json.JSONTokener(s ?: "").nextValue() as? String } catch (_: Exception) { null }
 
-/** Bilah penuntun di atas halaman e-Kinerja. Menyimpan (OK) selalu ditekan pengguna sendiri. */
+/** Menjalankan tugas SKP di halaman e-Kinerja. Tidak menggambar apa pun; keadaannya tampak di [SkpIndikator]. */
 @Composable
-internal fun SkpPanel(k: SkpKendali, web: WebView?, isDark: Boolean, modifier: Modifier = Modifier) {
+internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
     val mesin = k.mesin ?: return
     val context = LocalContext.current
     LaunchedEffect(mesin, web) {
         val pustaka = try { context.assets.open("skp/skp.js").bufferedReader().use { it.readText() } } catch (_: Exception) { return@LaunchedEffect }
+        var tahapLama: Tahap? = null
         while (true) {
             delay(400)
             val v = web ?: continue
@@ -122,32 +137,85 @@ internal fun SkpPanel(k: SkpKendali, web: WebView?, isDark: Boolean, modifier: M
                 SkpPerintah.Tunggu -> {}
             }
             k.segarkan()
-            if (mesin.tahap == Tahap.SELESAI && mesin.tugas is SkpTugas.Baca) { k.berhenti(); k.lembar = true; break }
+            if (mesin.tahap != tahapLama) {
+                tahapLama = mesin.tahap
+                // Petunjuk singkat yang hilang sendiri, hanya bila pengguna memang perlu bertindak
+                if (mesin.tahap == Tahap.MASUK && k.data.tahun.isEmpty()) PortalSnack.show("Masuk, lalu buka e-Kinerja. Ketuk tanda SKP di atas untuk petunjuk")
+                if (mesin.tahap == Tahap.ARAHKAN) PortalSnack.show(mesin.pesan)
+            }
+            if (mesin.tahap == Tahap.SELESAI) {
+                when (val t = mesin.tugas) {
+                    is SkpTugas.Isi -> {
+                        val n = mesin.tersimpan.size; val semua = mesin.langkah.size
+                        PortalSnack.show(if (n == semua) "$n isian tersimpan di e-Kinerja" else "$n dari $semua isian tersimpan, sisanya dilewati")
+                    }
+                    is SkpTugas.BuatPeriode -> { k.mulai(SkpTugas.Baca(t.tahunAwal)); break } // periodenya sudah ada: baca ulang
+                    is SkpTugas.Baca -> {}
+                }
+                k.berhenti(); k.lembar = true; break
+            }
         }
     }
-    val t = k.tampilan ?: return
-    SkpBilah(
-        t, mesin.tugas,
-        onBuka = { mesin.buka(); k.segarkan() }, onLewati = { mesin.lewati(); k.segarkan() }, onJeda = { mesin.jeda(); k.segarkan() }, onUlang = { mesin.cobaLagi(); k.segarkan() },
-        onBacaUlang = { k.mulai(SkpTugas.Baca((mesin.tugas as? SkpTugas.BuatPeriode)?.tahunAwal)) },
-        onTutup = { k.berhenti(); k.lembar = true }, modifier = modifier
+}
+
+@Composable
+internal fun SkpIndikator(k: SkpKendali, isDark: Boolean) {
+    val mesin = k.mesin ?: return; val t = k.tampilan ?: return
+    SkpPenanda(
+        t, mesin.tugas, isDark, k.infoBuka, { k.infoBuka = it },
+        onBuka = { mesin.buka(); k.segarkan(); k.infoBuka = false }, onLewati = { mesin.lewati(); k.segarkan(); k.infoBuka = false },
+        onJeda = { mesin.jeda(); k.segarkan(); k.infoBuka = false }, onUlang = { mesin.cobaLagi(); k.segarkan(); k.infoBuka = false },
+        onTutup = { k.berhenti(); k.lembar = true }
     )
+}
+
+/** Penanda kecil di header portal. Diketuk: keterangan dan tombolnya muncul tepat di bawahnya. */
+@Composable
+internal fun SkpPenanda(
+    t: SkpTampilan, tugas: SkpTugas, isDark: Boolean, buka: Boolean, onInfo: (Boolean) -> Unit,
+    onBuka: () -> Unit, onLewati: () -> Unit, onJeda: () -> Unit, onUlang: () -> Unit, onTutup: () -> Unit
+) {
+    val perlu = t.gagal || (t.jeda && t.tahap == Tahap.SIAP)
+    val warna = if (perlu) (if (isDark) Color(0xFFF2B27C) else Color(0xFF9A4F0E)) else PortalAccents.Asn.onTile(isDark)
+    val latar = if (perlu) (if (isDark) Color(0xFF3D2A1B) else Color(0xFFFCEBDD)) else PortalAccents.Asn.tile(isDark)
+    val teks = if (tugas is SkpTugas.Isi && t.tahap !in setOf(Tahap.MASUK, Tahap.JALAN, Tahap.GAGAL)) "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}" else if (tugas is SkpTugas.Baca && t.periode > 0 && t.tahap == Tahap.JALAN) "${t.terbaca}/${t.periode}" else "SKP"
+    val besar = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { if (it > 1.25f) 1.25f / it else 1f }
+    Box {
+        Box(
+            Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { onInfo(!buka) }
+                .semantics { contentDescription = "Keterangan SKP, $teks" + if (perlu) ", perlu dilihat" else ""; liveRegion = LiveRegionMode.Polite },
+            contentAlignment = Alignment.Center
+        ) {
+            Row(Modifier.clip(CircleShape).background(latar).padding(horizontal = 11.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    t.gagal -> Icon(Icons.Outlined.ErrorOutline, null, tint = warna, modifier = Modifier.size(17.dp))
+                    perlu -> Icon(Icons.Outlined.Pause, null, tint = warna, modifier = Modifier.size(17.dp))
+                    t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN, Tahap.SIAP) -> CircularProgressIndicator(Modifier.size(14.dp), color = warna, strokeWidth = 2.dp)
+                    else -> Icon(Icons.Outlined.Info, null, tint = warna, modifier = Modifier.size(17.dp))
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(teks, color = warna, fontSize = (13.5f * besar).sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+        AnchoredDropdownMenu(
+            buka, { onInfo(false) }, Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24).coerceAtMost(360).dp),
+            containerColor = NAVY, shadowElevation = 12.dp, shape = RoundedCornerShape(20.dp)
+        ) { SkpKeterangan(t, tugas, onBuka, onLewati, onJeda, onUlang, onTutup) { onInfo(false) } }
+    }
 }
 
 private val NAVY = Color(0xFF12324A)
 private val PUCAT = Color(0xFFB9D3E2)
 
 @Composable
-internal fun SkpBilah(
-    t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, onLewati: () -> Unit, onJeda: () -> Unit, onUlang: () -> Unit, onBacaUlang: () -> Unit, onTutup: () -> Unit, modifier: Modifier = Modifier
-) {
+private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, onLewati: () -> Unit, onJeda: () -> Unit, onUlang: () -> Unit, onTutup: () -> Unit, onDisalin: () -> Unit) {
     val isi = tugas is SkpTugas.Isi
     val judul: String; val bawah: String
     val langkahIni = listOfNotNull(t.kini?.no?.takeIf { it.isNotBlank() }?.let { "Rencana ${it.trimEnd('.')}" }, t.kini?.judul).joinToString(", ").replaceFirstChar { it.uppercase() }
     when (t.tahap) {
-        Tahap.MASUK -> { judul = t.pesan; bawah = "Sesudah itu Penagaya membuka SKP sendiri" }
+        Tahap.MASUK -> { judul = t.pesan; bawah = "Sesudah e-Kinerja terbuka, Penagaya melanjutkan sendiri" }
         Tahap.JALAN -> { judul = t.pesan.ifBlank { "Sebentar" }; bawah = if (tugas is SkpTugas.Baca) "Hanya membaca, tidak mengubah apa pun" else "Tunggu halamannya terbuka" }
-        Tahap.SELESAI -> if (isi) { judul = if (t.tersimpan == t.jumlah) "Semua tersimpan" else "${t.tersimpan} dari ${t.jumlah} tersimpan"; bawah = if (t.tersimpan == t.jumlah) "${t.jumlah} isian sudah ada di e-Kinerja" else "Sisanya dilewati" } else { judul = t.pesan; bawah = "Baca ulang agar daftarnya ikut baru" }
+        Tahap.SELESAI -> { judul = "Selesai"; bawah = t.pesan }
         Tahap.GAGAL -> { judul = "Belum berhasil"; bawah = t.pesan }
         Tahap.ARAHKAN -> { judul = "Buat periodenya"; bawah = t.pesan }
         Tahap.TERISI -> { judul = "Sudah terisi, tekan OK"; bawah = if (t.indeks + 1 >= t.jumlah) "Ini formulir terakhir" else if (t.jeda) "Sesudah ini berhenti dulu" else "Formulir berikutnya terbuka sendiri" }
@@ -155,11 +223,8 @@ internal fun SkpBilah(
         Tahap.MEMASTIKAN -> { judul = "Memastikan tersimpan"; bawah = langkahIni }
         else -> { judul = if (t.manual) t.pesan else langkahIni; bawah = if (t.manual) langkahIni else if (t.jeda) "Dijeda. Ketuk Lanjutkan bila sudah siap" else "Bersiap membuka formulir" }
     }
-    Surface(
-        modifier.navigationBarsPadding().padding(12.dp).widthIn(max = 560.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(22.dp), color = NAVY, contentColor = Color.White, shadowElevation = 10.dp
-    ) {
-        Column(Modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
+        Column(Modifier.padding(start = 18.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN)) { CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF7CC4E4), strokeWidth = 2.dp); Spacer(Modifier.width(14.dp)) }
                 Column(Modifier.weight(1f)) {
@@ -170,12 +235,11 @@ internal fun SkpBilah(
                 if (t.tahap == Tahap.TERISI && !t.jeda && t.indeks + 1 < t.jumlah) Polos("Jeda", onJeda)
             }
             if (t.manual && t.kini != null && t.tahap == Tahap.SIAP) {
-                Spacer(Modifier.height(8.dp)); Salin(t.kini.satu); Salin(t.kini.dua)
+                Spacer(Modifier.height(8.dp)); Salin(t.kini.satu, onDisalin); Salin(t.kini.dua, onDisalin)
             }
             when (t.tahap) {
                 Tahap.SIAP -> if (t.jeda) Baris { if (t.manual) Polos("Lewati", onLewati) else Polos("Selesai", onTutup); Putih(if (t.manual) "Coba lagi" else "Lanjutkan", onBuka) }
                 Tahap.GAGAL -> Baris { Polos("Tutup", onTutup); Putih("Coba lagi", onUlang) }
-                Tahap.SELESAI -> Baris { if (isi) Putih("Kembali ke SKP", onTutup) else { Polos("Tutup", onTutup); Putih("Baca ulang", onBacaUlang) } }
                 else -> {}
             }
             // Kemajuan seluruh isian, juga saat berpindah antarformulir
@@ -213,14 +277,14 @@ private fun Putih(teks: String, onClick: () -> Unit) {
 
 /** Cadangan bila pengisian otomatis tidak berhasil. */
 @Composable
-private fun Salin(isi: String) {
+private fun Salin(isi: String, sesudah: () -> Unit) {
     if (isi.isBlank()) return
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(isi, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Polos("Salin") {
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("SKP", isi))
-            PortalSnack.show("Sudah disalin")
+            PortalSnack.show("Sudah disalin"); sesudah()
         }
     }
 }

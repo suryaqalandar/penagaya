@@ -140,7 +140,7 @@ internal fun SkpScreen(k: SkpKendali, isDark: Boolean, hariIni: LocalDate = reme
     BackHandler(onBack = mundur)
 
     Surface(Modifier.fillMaxSize(), color = w.latar, contentColor = w.teks) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().amanSamping(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box { Column(Modifier.fillMaxSize().statusBarsPadding().amanSamping(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = mundur, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Kembali", tint = w.teks, modifier = Modifier.size(24.dp)) }
                 Text(
@@ -170,6 +170,7 @@ internal fun SkpScreen(k: SkpKendali, isDark: Boolean, hariIni: LocalDate = reme
                 else if (rhk != null) BilahBawah(w) { TombolTimbul({ k.rhkPilih = null }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) } }
             }
         }
+        PortalSnackHost(isDark, Modifier.align(Alignment.BottomCenter)) }
     }
 
     if (dialog != null && tahun == null && dialog != SkpDialog.ISTILAH) dialog = null

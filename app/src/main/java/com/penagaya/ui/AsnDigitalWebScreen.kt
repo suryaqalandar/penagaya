@@ -399,7 +399,8 @@ fun AsnDigitalWebScreen(
             onDismissMenu = { showMenu = false },
             accent = PortalAccents.Asn,
             applyStatusBarInset = true,
-            mengambang = "asn"
+            mengambang = "asn",
+            indikator = if (skp?.mesin != null) { { SkpIndikator(skp, isDarkTheme) } } else null
         ) {
                 PortalMenuAccount(savedUsername, isDarkTheme, onClick = {
                                         showMenu = false
@@ -729,9 +730,11 @@ if (hasError || !isOnline) {
                 isDark = isDarkTheme, accent = PortalAccents.Asn, mengambang = "asn",
                 modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
-            // Halaman masuk: bilah di atas, supaya tombol "Isi akun tersimpan" tidak tertutup
-            if (skp != null && !skp.lembar) SkpPanel(skp, webView, isDarkTheme, Modifier.align(
-                if (skp.tampilan?.tahap == com.penagaya.util.SkpMesin.Tahap.MASUK) Alignment.TopCenter else if (lanskapPendek()) Alignment.BottomEnd else Alignment.BottomCenter))
+            if (skp != null && !skp.lembar) {
+                SkpPenggerak(skp, webView)
+                // HP mendatar tidak memakai header, jadi penandanya mengambang di pojok
+                if (tombolPortalMengambang("asn")) Box(Modifier.align(Alignment.TopEnd).padding(end = 6.dp)) { SkpIndikator(skp, isDarkTheme) }
+            }
             PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
         }
     }

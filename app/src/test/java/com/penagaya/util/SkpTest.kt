@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -200,15 +203,26 @@ class SkpTest {
         rule.onNodeWithText("Isi 2 rencana sekaligus").assertExists(); gambar("skp_beda_tautan")
     }
 
-    @Test fun bilahPenuntun() {
-        val l = SkpLangkah("1", a1, "Kuantitas", "bukti", "Rencana Kerja contoh pada kelompok sasaran", drive + "contohAbc")
-        val isi = SkpTugas.Isi(hari, hari, hari, hari, listOf(l))
-        rule.setContent { PenagayaTheme(darkTheme = false) { Column(Modifier.fillMaxSize().background(Color(0xFFE4EBF0)), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            @androidx.compose.runtime.Composable fun b(s: SkpMesin.Tahap, p: String, i: Int = 0, m: Boolean = false, tugas: SkpTugas = isi, n: Int = 0, j: Boolean = false) = SkpBilah(SkpTampilan(s, p, i, 10, l, m, n, j), tugas, {}, {}, {}, {}, {}, {})
-            b(SkpMesin.Tahap.MASUK, "Masuk dulu dengan akun Anda", tugas = SkpTugas.Baca())
-            b(SkpMesin.Tahap.TERISI, "", 1); b(SkpMesin.Tahap.MEMASTIKAN, "", 1); b(SkpMesin.Tahap.SIAP, "", 2, j = true); b(SkpMesin.Tahap.SIAP, "Belum tersimpan di e-Kinerja", 2, true, j = true)
-            b(SkpMesin.Tahap.SELESAI, "", 10, n = 10)
+    /** Penanda kecil di header: tidak menutupi halaman, keterangannya baru muncul saat diketuk. */
+    private fun penanda(gelap: Boolean, daftar: List<Pair<SkpTampilan, SkpTugas>>, buka: Int) {
+        rule.setContent { PenagayaTheme(darkTheme = gelap) { Column(Modifier.fillMaxSize().background(Color(0xFF2B5D8C))) {
+            daftar.forEachIndexed { i, (t, u) ->
+                var info by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(i == buka) }
+                PortalHeader("ASN Digital", gelap, false, 1f, false, {}, {}, {}, applyStatusBarInset = false, accent = PortalAccents.Asn, indikator = { SkpPenanda(t, u, gelap, info, { info = it }, {}, {}, {}, {}, {}) }) {}
+                androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
+            }
         } } }
-        gambar("skp_bilah")
     }
+    private val lk = SkpLangkah("1", a1, "Kuantitas", "bukti", "Rencana Kerja contoh pada kelompok sasaran", drive + "contohAbc")
+    private val isi10 = SkpTugas.Isi(hari, hari, hari, hari, listOf(lk))
+    private fun tp(s: SkpMesin.Tahap, p: String = "", i: Int = 0, m: Boolean = false, j: Boolean = false, n: Int = 10) = SkpTampilan(s, p, i, n, lk, m, 0, j, 1, 3)
+
+    @Test fun penandaHeader() {
+        penanda(false, listOf(tp(SkpMesin.Tahap.MASUK, "Buka layanan e-Kinerja seperti biasa") to SkpTugas.Baca(), tp(SkpMesin.Tahap.JALAN) to SkpTugas.Baca(), tp(SkpMesin.Tahap.TERISI, i = 1) to isi10,
+            tp(SkpMesin.Tahap.SIAP, i = 2, j = true) to isi10, tp(SkpMesin.Tahap.GAGAL, "x") to isi10), -1)
+        gambar("skp_penanda_1"); rule.onAllNodesWithText("Batal").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Keterangan SKP, SKP")[0].performClick(); rule.onNodeWithText("Batal").assertExists(); gambar("skp_penanda_2_masuk")
+    }
+    @Test fun penandaTerisi() { penanda(false, listOf(tp(SkpMesin.Tahap.TERISI, i = 1) to isi10), 0); rule.onNodeWithText("Jeda").assertExists(); gambar("skp_penanda_3_terisi") }
+    @Test @Config(fontScale = 1.6f) fun penandaGagal() { penanda(true, listOf(tp(SkpMesin.Tahap.SIAP, "Belum tersimpan di e-Kinerja", 2, true, true) to isi10), 0); rule.onNodeWithText("Coba lagi").assertExists(); gambar("skp_penanda_4_gagal") }
 }
