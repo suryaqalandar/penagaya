@@ -99,12 +99,13 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** Kunci ikon RHK: pilihan pengguna, atau dari kata di RHK-nya; null berarti inisial. */
     fun ikon(r: com.penagaya.util.SkpRhk): String? = when (val x = tampil.khas[r.kunci]?.ikon.orEmpty()) { "" -> com.penagaya.util.Skp.ikon(nama(r), r.rhk); INISIAL -> null; else -> x }
     fun urut(r: com.penagaya.util.SkpRhk): Int = urutan[r.kunci] ?: 0
-    /** Simpan nama dan ikon pilihan pengguna; keduanya kosong berarti kembali ke bawaan. Hanya di Penagaya, tidak dikirim ke e-Kinerja. */
+    /** Nama dan ikon pilihan pengguna; keduanya kosong berarti kembali ke bawaan. Hanya di Penagaya, tidak dikirim ke e-Kinerja. */
     fun aturKhas(r: com.penagaya.util.SkpRhk, x: com.penagaya.util.SkpKhas) {
         fun SkpSemua.dengan() = copy(khas = if (x == com.penagaya.util.SkpKhas()) khas - r.kunci else khas + (r.kunci to x))
-        if (contoh != null) { contoh = contoh?.dengan(); return }
-        data = data.dengan(); SkpSimpanan.simpan(app, data)
+        if (contoh != null) contoh = contoh?.dengan() else if (data.dengan() != data) { data = data.dengan(); khasBaru = true }
     }
+    private var khasBaru = false
+    fun simpanKhas() { if (khasBaru) { khasBaru = false; SkpSimpanan.simpan(app, data) } }
 
     /** Periode yang sedang disiapkan untuk dibuat (atau dilengkapi rencana aksinya). */
     var buatPilih by mutableStateOf<Pair<LocalDate, LocalDate>?>(null)
@@ -142,7 +143,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         data = d; SkpSimpanan.simpan(app, d)
         PortalSnack.show("${baru.joinToString(" dan ") { it.nama }} sudah ada. Buka SKP di menu untuk melihat RHK yang belum lengkap")
     }
-    fun hapusData() { data = SkpSemua(); tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); SkpSimpanan.hapus(app) }
+    fun hapusData() { data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); SkpSimpanan.hapus(app) }
 }
 
 data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "", val otomatis: Boolean = false) {

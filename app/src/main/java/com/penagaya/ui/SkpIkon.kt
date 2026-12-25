@@ -7,9 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -44,6 +43,8 @@ import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.penagaya.util.Skp
 import com.penagaya.util.SkpKhas
 import com.penagaya.util.SkpRhk
+import kotlinx.coroutines.delay
 
 /** Gambar dan nama tiap kunci ikon dari [Skp.ikon]. Susunannya juga susunan di pilihan ikon. */
 private val GAMBAR: Map<String, Pair<ImageVector, String>> = linkedMapOf(
@@ -116,31 +118,34 @@ internal fun KotakIkon(gambar: ImageVector?, warna: Color, gelap: Boolean, modif
 internal fun IkonRhk(k: SkpKendali, r: SkpRhk, gelap: Boolean, modifier: Modifier = Modifier) =
     KotakIkon(k.ikon(r)?.let { GAMBAR[it]?.first }, warnaRhk(k.urut(r), gelap), gelap, modifier, Skp.inisial(k.nama(r)))
 
-/** Ganti nama dan ikon satu RHK. Hanya tampilan di Penagaya. */
+/** Ganti nama dan ikon satu RHK, langsung terlihat. Hanya tampilan di Penagaya. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LembarKhas(k: SkpKendali, r: SkpRhk, isDark: Boolean, w: SkpWarna, onTutup: () -> Unit) {
-    val kini = k.tampil.khas[r.kunci] ?: SkpKhas()
-    var nama by remember { mutableStateOf(k.nama(r)) }; var ikon by remember { mutableStateOf(k.ikon(r) ?: INISIAL) }
+internal fun SuntingKhas(k: SkpKendali, r: SkpRhk, isDark: Boolean, w: SkpWarna, onTutup: () -> Unit) {
+    val kini = k.tampil.khas[r.kunci] ?: SkpKhas(); val ikon = k.ikon(r) ?: INISIAL
+    var nama by remember { mutableStateOf(k.nama(r)) }
     val warna = warnaRhk(k.urut(r), isDark)
-    fun simpan() {
-        val n = nama.trim(); val asal = k.bawaan(r)
-        val x = SkpKhas(if (n == asal) "" else n, "")
-        k.aturKhas(r, if (ikon == (Skp.ikon(n.ifBlank { asal }, r.rhk) ?: INISIAL)) x else x.copy(ikon = ikon)); onTutup()
-    }
-    Lembar("Nama dan Ikon RHK", isDark, w, onTutup, tutup = "Batal", utama = "Simpan", utamaHapus = false, onUtama = ::simpan) {
-        Kecil("Hanya tampilan di Penagaya, isi SKP di e-Kinerja tidak berubah.", w, Modifier.padding(top = 8.dp, bottom = 14.dp))
-        Kolom(nama, { nama = it.replace("\n", " ").take(40) }, w, "Nama RHK", false, sebaris = true, uraian = "Nama RHK")
-        FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Ditulis ke perangkat setelah berhenti mengetik, atau saat halamannya ditutup
+    LaunchedEffect(kini) { delay(700); k.simpanKhas() }
+    DisposableEffect(Unit) { onDispose { k.simpanKhas() } }
+    Column(Modifier.fillMaxWidth()) {
+        Kolom(nama, { x ->
+            nama = x.replace("\n", " ").take(40)
+            k.aturKhas(r, kini.copy(nama = nama.trim().let { if (it == k.bawaan(r)) "" else it }))
+        }, w, k.bawaan(r), false, sebaris = true, uraian = "Nama RHK")
+        FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             @Composable fun pilihan(kunci: String, arti: String, isi: @Composable () -> Unit) {
                 val s = RoundedCornerShape(12.dp); val ya = ikon == kunci
-                Box(Modifier.size(44.dp).clip(s).background(if (ya) warna.copy(alpha = if (isDark) 0.22f else 0.13f) else Color.Transparent).border(if (ya) 1.6.dp else 1.dp, if (ya) warna else w.garis, s)
-                    .selectable(ya, role = Role.RadioButton) { ikon = kunci }.semantics { contentDescription = arti }, contentAlignment = Alignment.Center) { isi() }
+                Box(Modifier.size(44.dp).clip(s).background(if (ya) warna.copy(alpha = if (isDark) 0.2f else 0.13f) else Color.Transparent).border(if (ya) 1.6.dp else 1.dp, if (ya) warna else w.garis, s)
+                    .selectable(ya, role = Role.RadioButton) { k.aturKhas(r, kini.copy(ikon = if (kunci == (Skp.ikon(k.nama(r), r.rhk) ?: INISIAL)) "" else kunci)) }.semantics { contentDescription = arti }, contentAlignment = Alignment.Center) { isi() }
             }
             GAMBAR.forEach { (kunci, g) -> pilihan(kunci, "Ikon ${g.second}") { Icon(g.first, null, tint = if (ikon == kunci) warna else w.redup, modifier = Modifier.size(22.dp)) } }
-            pilihan(INISIAL, "Ikon Huruf") { Text(Skp.inisial(nama), color = if (ikon == INISIAL) warna else w.redup, fontSize = (14f / LocalDensity.current.fontScale.coerceAtLeast(1f)).sp, fontWeight = FontWeight.Medium, modifier = Modifier.clearAndSetSemantics {}) }
+            pilihan(INISIAL, "Ikon Huruf") { Text(Skp.inisial(k.nama(r)), color = if (ikon == INISIAL) warna else w.redup, fontSize = (14f / LocalDensity.current.fontScale.coerceAtLeast(1f)).sp, fontWeight = FontWeight.Medium, modifier = Modifier.clearAndSetSemantics {}) }
         }
-        if (kini != SkpKhas()) Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) { TeksKetuk("Kembalikan ke Bawaan", w) { k.aturKhas(r, SkpKhas()); onTutup() } }
-        else Spacer(Modifier.height(4.dp))
+        Kecil("Hanya tampilan di Penagaya, isi SKP di e-Kinerja tidak berubah.", w, Modifier.padding(top = 12.dp))
+        FlowRow(Modifier.fillMaxWidth().offset(x = 10.dp), horizontalArrangement = Arrangement.End) {
+            if (kini != SkpKhas()) TeksKetuk("Kembalikan ke Bawaan", w, w.redup) { k.aturKhas(r, SkpKhas()); nama = k.nama(r) }
+            TeksKetuk("Tutup", w, onClick = onTutup)
+        }
     }
 }

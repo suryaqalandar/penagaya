@@ -379,7 +379,7 @@ private fun PilihanOk(k: SkpKendali, isDark: Boolean, w: SkpWarna) {
 }
 
 @Composable
-internal fun Lembar(judul: String, isDark: Boolean, w: SkpWarna, onTutup: () -> Unit, tutup: String = "Tutup", utama: String? = null, onUtama: () -> Unit = {}, utamaHapus: Boolean = true, isi: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun Lembar(judul: String, isDark: Boolean, w: SkpWarna, onTutup: () -> Unit, tutup: String = "Tutup", utama: String? = null, onUtama: () -> Unit = {}, utamaHapus: Boolean = true, isi: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onTutup) {
         Surface(Modifier.widthIn(max = 460.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = w.kartu, contentColor = w.teks) {
             Column(Modifier.padding(20.dp)) {
@@ -894,11 +894,11 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
                 Text(r.rhk, color = w.teks, fontSize = 14.sp, lineHeight = 20.sp)
                 if (r.target.isNotEmpty()) Kecil("Target ${p.nama}: " + r.target.joinToString(" dan "), w, Modifier.padding(top = 6.dp))
                 hasil?.periksa?.forEach { Butir(it, w, w.titik) }
-                TeksKetuk("Ubah Nama dan Ikon", w, modifier = Modifier.offset(x = (-10).dp)) { khas = true }
+                if (khas) Spacer(Modifier.height(12.dp)) else TeksKetuk("Ubah Nama dan Ikon", w, modifier = Modifier.offset(x = (-10).dp)) { khas = true }
             }
         }
+        if (khas) SuntingKhas(k, r, isDark, w) { khas = false }
     }
-    if (khas) LembarKhas(k, r, isDark, w) { khas = false }
 
     JudulBagian("Realisasi", w)
     Kartu(w, dalam = PaddingValues(horizontal = 14.dp)) {

@@ -244,14 +244,14 @@ class SkpTest {
 
     @Test fun namaDanIkonBisaDiganti() {
         pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick()
-        val n = rule.onNodeWithContentDescription("Nama RHK"); n.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString("Rencana Kerja Saya")) }; rule.onNodeWithContentDescription("Ikon Surat").performScrollTo().performClick(); gambar("skp_khas_1_lembar"); rule.onNodeWithText("Simpan").performClick(); rule.waitForIdle()
-        val r = contoh().periode[0].rhk!![0]; assertEquals("Rencana Kerja Saya", k.nama(r)); assertEquals("surat", k.ikon(r)); rule.onNodeWithText("RHK Rencana Kerja Saya").assertExists(); gambar("skp_khas_2_hasil")
-        assertEquals("tetap ada sesudah disimpan", k.data, Skp.dariJson(Skp.keJson(k.data))); assertTrue("dipakai juga di pengingat", "Rencana Kerja Saya" in SkpPengingat.pesan(k.data, t("2026-12-27"))!!.isi)
-        assertEquals("tidak hilang saat dibaca ulang", k.data.khas, k.data.gabung(contoh(), "").khas); assertEquals(a1, k.data.tahun[0].periode[0].rhk!![0].rhk)
+        val n = rule.onNodeWithContentDescription("Nama RHK"); n.performTextClearance(); rule.waitForIdle(); val r = contoh().periode[0].rhk!![0]; assertEquals("dikosongkan: kembali ke bawaan", "RKT/RKO", k.nama(r))
+        n.performTextInput("Tugas Saya"); rule.waitForIdle(); assertEquals("ikon mengikuti kata di namanya, atau di tulisan lengkapnya", "rencana", k.ikon(r)); rule.onNodeWithText("RHK Tugas Saya").assertExists()
+        rule.onNodeWithContentDescription("Ikon Surat").performScrollTo().performClick(); rule.waitForIdle(); assertEquals("surat", k.ikon(r)); gambar("skp_khas_1_ubah"); rule.onNodeWithText("Tutup").performScrollTo().performClick(); rule.waitForIdle()
+        gambar("skp_khas_2_hasil"); assertEquals("tersimpan di perangkat", mapOf(r.kunci to SkpKhas("Tugas Saya", "surat")), SkpSimpanan.baca(RuntimeEnvironment.getApplication()).khas)
+        assertTrue("dipakai juga di pengingat", "Tugas Saya" in SkpPengingat.pesan(k.data, t("2026-12-27"))!!.isi); assertEquals("tidak hilang saat dibaca ulang", k.data.khas, k.data.gabung(contoh(), "").khas); assertEquals(a1, k.data.tahun[0].periode[0].rhk!![0].rhk)
         rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick(); rule.onNodeWithText("Kembalikan ke Bawaan").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals("RKT/RKO", k.nama(r)); assertEquals("rencana", k.ikon(r)); assertTrue(k.data.khas.isEmpty())
-        // Dibuka lalu disimpan tanpa perubahan: tidak ada yang dicatat
-        rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick(); rule.onNodeWithText("Simpan").performClick(); rule.waitForIdle(); assertTrue(k.data.khas.isEmpty())
+        rule.onNodeWithText("Tutup").performScrollTo().performClick(); rule.waitForIdle(); assertTrue(SkpSimpanan.baca(RuntimeEnvironment.getApplication()).khas.isEmpty())
     }
 
     /** Kartu, tombol, dan kendali tiap baris berada di garis yang sama. */
