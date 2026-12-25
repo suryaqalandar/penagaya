@@ -52,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -100,12 +99,13 @@ internal val KUNCI_GAMBAR get() = GAMBAR.keys
 
 /** Warna penanda RHK menurut urutannya; hanya membantu membedakan, tidak membawa arti baik atau buruk. */
 private val WARNA_RHK = listOf(0xFF1F6E8C, 0xFF8A5A12, 0xFF2F7D5B, 0xFF7A4B9A, 0xFF2C63B0, 0xFFA8443A, 0xFF0B7F86, 0xFF5A55B5, 0xFF96612B).map { Color(it) }
-internal fun warnaRhk(urut: Int, gelap: Boolean): Color = WARNA_RHK[urut.mod(WARNA_RHK.size)].let { if (gelap) lerp(it, Color.White, 0.5f) else it }
+private val WARNA_RHK_GELAP = listOf(0xFF74C0E0, 0xFFE6B566, 0xFF7FD3AB, 0xFFCDA2EA, 0xFF93B8F5, 0xFFF2A194, 0xFF6FD0D6, 0xFFB0ACF5, 0xFFE8B27C).map { Color(it) }
+internal fun warnaRhk(urut: Int, gelap: Boolean): Color = (if (gelap) WARNA_RHK_GELAP else WARNA_RHK).let { it[urut.mod(it.size)] }
 
 /** Kotak ikon di awal baris. [gambar] null: tampilkan [huruf]. */
 @Composable
 internal fun KotakIkon(gambar: ImageVector?, warna: Color, gelap: Boolean, modifier: Modifier = Modifier, huruf: String = "", ukuran: Dp = 30.dp) {
-    Box(modifier.size(ukuran).background(warna.copy(alpha = if (gelap) 0.18f else 0.11f), RoundedCornerShape(9.dp)).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    Box(modifier.size(ukuran).background(warna.copy(alpha = if (gelap) 0.16f else 0.11f), RoundedCornerShape(9.dp)).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         if (gambar != null) Icon(gambar, null, tint = warna, modifier = Modifier.size(20.dp))
         else (12.5f / LocalDensity.current.fontScale.coerceAtLeast(1f)).let { f -> Text(huruf, color = warna, fontSize = f.sp, lineHeight = (f * 1.2f).sp, fontWeight = FontWeight.Medium, maxLines = 1) }
     }

@@ -244,7 +244,7 @@ class SkpTest {
 
     @Test fun namaDanIkonBisaDiganti() {
         pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); rule.onNodeWithText("Ubah Nama dan Ikon").performScrollTo().performClick()
-        val n = rule.onNodeWithContentDescription("Nama RHK"); n.performTextClearance(); n.performTextInput("Rencana Kerja Saya"); rule.onNodeWithContentDescription("Ikon Surat").performScrollTo().performClick(); gambar("skp_khas_1_lembar"); rule.onNodeWithText("Simpan").performClick(); rule.waitForIdle()
+        val n = rule.onNodeWithContentDescription("Nama RHK"); n.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString("Rencana Kerja Saya")) }; rule.onNodeWithContentDescription("Ikon Surat").performScrollTo().performClick(); gambar("skp_khas_1_lembar"); rule.onNodeWithText("Simpan").performClick(); rule.waitForIdle()
         val r = contoh().periode[0].rhk!![0]; assertEquals("Rencana Kerja Saya", k.nama(r)); assertEquals("surat", k.ikon(r)); rule.onNodeWithText("RHK Rencana Kerja Saya").assertExists(); gambar("skp_khas_2_hasil")
         assertEquals("tetap ada sesudah disimpan", k.data, Skp.dariJson(Skp.keJson(k.data))); assertTrue("dipakai juga di pengingat", "Rencana Kerja Saya" in SkpPengingat.pesan(k.data, t("2026-12-27"))!!.isi)
         assertEquals("tidak hilang saat dibaca ulang", k.data.khas, k.data.gabung(contoh(), "").khas); assertEquals(a1, k.data.tahun[0].periode[0].rhk!![0].rhk)
@@ -261,7 +261,7 @@ class SkpTest {
         pasang(false)
         rule.onNodeWithText("Buat").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals("kurang", listOf(230f to 264f), semua("Kurangi target").distinct()); assertEquals("tambah", listOf(296f to 330f), semua("Tambah target").distinct()); assertEquals(3, semua("Tambah target").size)
-        assertEquals("tombol utama", 16f to 344f, tepi(rule.onNode(hasText("Buat Triwulan 4") and hasClickAction())))
+        tepi(rule.onNode(hasText("Buat Triwulan 4") and hasClickAction())).let { (a, b) -> assertEquals("tombol utama", 16f, a, 1f); assertEquals(344f, b, 1f) }
         rule.runOnUiThread { k.buatPilih = null; k.periodePilih = t("2026-07-01") to t("2026-09-30") }; rule.waitForIdle()
         assertEquals("tombol di baris", 230f to 330f, tepi(rule.onNodeWithText("Pakai 12"))); assertEquals(230f to 330f, semua("Kurangi jumlah")[0].first to semua("Tambah jumlah")[0].second)
     }

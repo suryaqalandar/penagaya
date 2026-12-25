@@ -151,8 +151,13 @@ internal fun SkpDanPortal(isDarkTheme: Boolean, dariPortal: Boolean, onKeluar: (
 /** Lembar kecil di atas halaman SKP. */
 private enum class SkpDialog { FOLDER, PENGUMUMAN, ISTILAH, CATATAN, PENGINGAT, HAPUS }
 
+/** Halaman SKP. Jarak hurufnya rapat supaya sebutan RHK muat satu baris di sebelah tombolnya. */
 @Composable
-internal fun SkpScreen(k: SkpKendali, isDark: Boolean, hariIni: LocalDate = remember { LocalDate.now() }, onKembali: () -> Unit) {
+internal fun SkpScreen(k: SkpKendali, isDark: Boolean, hariIni: LocalDate = remember { LocalDate.now() }, onKembali: () -> Unit) =
+    androidx.compose.material3.ProvideTextStyle(TextStyle(letterSpacing = 0.sp)) { IsiSkp(k, isDark, hariIni, onKembali) }
+
+@Composable
+private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali: () -> Unit) {
     val w = remember(isDark) { SkpWarna(isDark) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("skp", Context.MODE_PRIVATE) }
@@ -191,7 +196,7 @@ internal fun SkpScreen(k: SkpKendali, isDark: Boolean, hariIni: LocalDate = reme
             androidx.compose.runtime.key(k.periodePilih, k.rhkPilih, k.contoh != null, buat) {
                 Column(
                     Modifier.weight(1f).widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp).then(if (periode == null && buat == null) Modifier.navigationBarsPadding() else Modifier)
+                        .padding(start = 16.dp, end = 16.dp, top = if (k.contoh != null) 14.dp else 4.dp, bottom = 24.dp).then(if (periode == null && buat == null) Modifier.navigationBarsPadding() else Modifier)
                 ) {
                     when {
                         tahun == null -> SkpPembuka(k, isDark, w, hariIni) { dialog = SkpDialog.ISTILAH }
