@@ -394,7 +394,8 @@ class SkpTest {
     @Test fun isianPanjangTidakTerpotong() {
         pasang(false); rule.onNodeWithText("Pastikan berkasnya sudah ada di Drive. Ketuk nama RHK untuk mengubah tautannya.").assertDoesNotExist(); rule.onNodeWithText("Lengkapi Sekarang").performClick()
         rule.onNodeWithText("Ketuk nama RHK untuk mengubah tautannya.", substring = true).assertExists(); gambar("skp_petunjuk"); rule.onNodeWithText("RKT/RKO").performScrollTo().performClick()
-        fun kolom() = rule.onNodeWithContentDescription("Realisasi Kuantitas"); fun lebar() = kolom().getUnclippedBoundsInRoot().let { (it.right - it.left).value }
+        fun kolom() = rule.onNodeWithContentDescription("Realisasi Kuantitas")
+        fun lebar() = kolom().getUnclippedBoundsInRoot().let { (it.right - it.left).value }
         kolom().performScrollTo().performClick(); kolom().performTextInput("12"); rule.waitForIdle(); assertEquals(100f, lebar(), 1f)
         kolom().performTextInput(" Laporan Kegiatan"); rule.waitForIdle(); assertTrue("kolomnya turun dan melebar", lebar() > 250f); kolom().assertIsFocused(); gambar("skp_isian_panjang")
         rule.runOnUiThread { k.rhkPilih = null }; rule.waitForIdle(); rule.onAllNodesWithText("Ketuk nama RHK", substring = true).assertCountEquals(0)
