@@ -1863,7 +1863,7 @@ fun MainScreen(
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
-                                icon = Icons.Outlined.TaskAlt, accent = Color(0xFF1E5F80),
+                                icon = Icons.Outlined.TaskAlt, accent = Color(0xFF2F8FC4),
                                 title = "SKP e-Kinerja",
                                 description = "Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi langsung dari HP. Penagaya menyiapkan isiannya; Anda masuk sendiri dan menekan OK, atau menyalakan OK Otomatis.",
                                 isDarkTheme = isDarkTheme
