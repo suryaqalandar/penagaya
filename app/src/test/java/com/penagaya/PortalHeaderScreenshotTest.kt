@@ -62,7 +62,7 @@ class PortalHeaderScreenshotTest {
         Box(Modifier.fillMaxSize().background(if (d) Color(0xFF0A0F1D) else Color(0xFFF1F5F9))) {
             Column { PortalHeader("ASN Digital", d, false, 1f, true, {}, {}, {}, accent = com.penagaya.ui.PortalAccents.Asn) {
                 PortalMenuRow(Icons.Outlined.Computer, "Tampilan desktop", d, status = "Mati", onClick = {})
-                PortalMenuRow(Icons.Outlined.Password, "Buka Authenticator otomatis", d, status = "Aktif", statusOn = true, onClick = {})
+                PortalMenuRow(Icons.Outlined.Password, "Bantuan kode OTP", d, status = "Aktif", statusOn = true, onClick = {})
                 PortalMenuRow(Icons.Outlined.Shield, "Mode privat", d, status = "Aktif", statusOn = true, onClick = {})
             } }
             PortalFillAccountButton(true, d, Modifier.align(Alignment.BottomCenter), com.penagaya.ui.PortalAccents.Asn, teks = "Buka Authenticator", ikon = Icons.Outlined.OpenInNew) {}

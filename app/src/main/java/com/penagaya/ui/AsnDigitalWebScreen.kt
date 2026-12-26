@@ -523,7 +523,7 @@ fun AsnDigitalWebScreen(
                                         webView?.let { com.penagaya.util.WebTampilanLebar.atur(it, true, tabelPenuh) }
                                         PortalSnack.show(if (tabelPenuh) "Halaman dilebarkan agar tabel utuh" else "Lebar halaman kembali biasa")
                                     })
-                if (adaAuthenticator) PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Password, "Buka Authenticator otomatis", isDarkTheme, status = if (kodeOtomatis) "Aktif" else "Mati", statusOn = kodeOtomatis, onClick = {
+                if (adaAuthenticator) PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Password, "Bantuan kode OTP", isDarkTheme, status = if (kodeOtomatis) "Aktif" else "Mati", statusOn = kodeOtomatis, onClick = {
                                         showMenu = false
                                         kodeOtomatis = !kodeOtomatis
                                         tampilanPrefs.edit().putBoolean("buka_authenticator", kodeOtomatis).apply()
