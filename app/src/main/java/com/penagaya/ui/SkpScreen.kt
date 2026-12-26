@@ -1136,8 +1136,8 @@ private fun SkpBaru(k: SkpKendali, x: SkpKendali.Rancangan, isDark: Boolean, w: 
         Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             KotakIkon(Icons.Outlined.CalendarMonth, w.aksen, isDark)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                // Tanggalnya tidak dipisah baris
-                fun utuh(s: String) = s.replace(' ', '\u00A0')
+                // Angka dan nama bulannya tidak dipisah baris, selama ruangnya cukup
+                val rapat = !hurufBesar(); fun utuh(s: String) = if (rapat) s.replaceFirst(' ', '\u00A0') else s
                 Text("${utuh(if (x.awal.year == x.akhir.year) "${x.awal.dayOfMonth} ${Skp.bulan(x.awal)}" else Skp.tanggal(x.awal))} sampai ${utuh(Skp.tanggal(x.akhir))}", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
                 Text(if (penuh) "Setahun penuh" else "Tidak setahun penuh", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
             }
