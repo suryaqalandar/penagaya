@@ -142,6 +142,7 @@ dependencies {
     // Semua versi diatur di gradle/libs.versions.toml
 
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.browser) // memilih folder Drive di tab Chrome
     implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

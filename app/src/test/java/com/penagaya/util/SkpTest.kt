@@ -487,6 +487,84 @@ class SkpTest {
         rule.runOnUiThread { k.rhkPilih = "3" to a3 }; rule.waitForIdle(); rule.onNodeWithText("RHK Berikutnya").assertDoesNotExist()
     }
 
+    // ---------- Folder dari Drive ----------
+
+    @Test fun tautanDriveDibakukan() {
+        val f = drive + "1AbCdEfGhIj"
+        listOf("$f?usp=sharing", "$f?hl=ID", "https://drive.google.com/drive/u/0/folders/1AbCdEfGhIj", "https://drive.google.com/drive/mobile/folders/0Induk12345/1AbCdEfGhIj?sort=13", "https://drive.google.com/drive/mobile/u/1/folders/1AbCdEfGhIj#x").forEach { assertEquals(it, f, Skp.tautanDrive(it)) }
+        assertEquals("$f?resourcekey=0-abc", Skp.tautanDrive("$f?usp=sharing&resourcekey=0-abc"))
+        assertEquals("https://drive.google.com/file/d/1AbCdEfGhIj/view", Skp.tautanDrive("https://drive.google.com/file/d/1AbCdEfGhIj/view?usp=drivesdk")); assertEquals("https://docs.google.com/document/d/1AbCdEfGhIj/edit", Skp.tautanDrive("https://docs.google.com/document/u/0/d/1AbCdEfGhIj/edit?tab=t.0"))
+        listOf("https://drive.google.com/drive/my-drive", "https://drive.google.com/drive/mobile/home", "https://drive.google.com/", "https://accounts.google.com/signin", "https://contoh.go.id/folders/1AbCdEfGhIj", "", "drive").forEach { assertNull(it, Skp.tautanDrive(it)) }
+        val (h, _) = PilihDrive.periksa("$f?x=1", "Triwulan 4 - Google Drive", ""); assertEquals(PilihDrive.Hasil(f, "Triwulan 4"), h)
+        assertTrue("belum membuka folder", "Buka dulu" in PilihDrive.periksa("https://drive.google.com/drive/my-drive", "Drive Saya", "").second); assertTrue("Masuk dulu" in PilihDrive.periksa("https://accounts.google.com/x", "", "").second)
+        assertTrue("alamatnya belum berpindah dari folder pembuka", PilihDrive.periksa("$f?x=1", "", f).let { (a, p) -> a == null && "Folder Utama" in p })
+    }
+    /** Folder tiap triwulan: [b] untuk triwulan 1, 2, dan 3, sama di ketiga RHK kecuali RHK 1 yang selalu tetap. */
+    private fun berganti(vararg b: String) = contoh().let { c -> c.copy(periode = b.mapIndexed { i, x -> SkpPeriode(t("2026-0${i * 3 + 1}-01"), t("2026-0${i * 3 + 1}-01").plusMonths(3).minusDays(1), t("2026-12-30"), if (i < b.size - 1) "Baik" else "",
+        listOf(rhk("1", a1, "12", "12 berkas", "100%", "3 bulan"), rhk("2", a2, "1", "1 berkas", "100%", "3 bulan", List(3) { drive + x }), rhk("3", a3, "6", "6 berkas", "100%", "3 bulan", List(3) { drive + x }))) } + tw4().copy(rhk = listOf(a1 to "13", a2 to "1", a3 to "6").mapIndexed { i, (r, n) -> rhk("${i + 1}", r, n, url = kosong) })) }
+    @Test fun folderBergantiDikenaliTiapRhk() {
+        val c = berganti("folderSatu", "folderDua1", "folderTiga"); val p = c.periode.last(); assertEquals(listOf(false, true, true), p.rhk!!.map { Skp.folderBerganti(c, p, it) })
+        assertEquals("Triwulan 3" to drive + "folderTiga", Skp.folderTerakhir(c, p, p.rhk!![1])!!.let { it.first.nama to it.second }); assertEquals(listOf("3"), Skp.sefolder(c, p, p.rhk!![1]).map { it.no }); assertTrue(Skp.sefolder(c, p, p.rhk!![0]).isEmpty())
+        val sekali = berganti("folderSatu", "folderDua1", "folderDua1"); assertFalse("pindah folder sekali, lalu tetap", Skp.folderBerganti(sekali, sekali.periode.last(), sekali.periode.last().rhk!![1]))
+    }
+    @Test fun folderLamaTidakDipasangBilaBerganti() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("skp", 0).edit().clear().commit(); val c = berganti("folderSatu", "folderDua1", "folderTiga"); val p = c.periode.last()
+        pasang(false, SkpSemua(listOf(c))); rule.runOnUiThread { k.aturFolder(true, false); k.periodePilih = p.awal to p.akhir }; rule.waitForIdle()
+        rule.onAllNodesWithText("Pilih Folder").assertCountEquals(2); rule.onNodeWithText("Pakai 13").performClick(); rule.waitForIdle(); rule.onNodeWithText("Folder Anda berganti tiap triwulan, padahal pilihannya Sama Sepanjang Tahun.").assertExists(); gambar("skp_folder_1_berganti")
+        rule.onNodeWithText("Tetap Sama").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Pilih Folder").assertCountEquals(0); rule.onNodeWithText("Tetap Sama").assertDoesNotExist(); rule.onNodeWithText("13").assertExists()
+        assertEquals(drive + "folderTiga", k.isianAwal(c, p, p.rhk!![1]).url)
+        rule.runOnUiThread { k.aturFolder(false, false) }; rule.waitForIdle(); rule.onAllNodesWithText("Pilih Folder").assertCountEquals(3); assertEquals("jumlah yang sudah dipilih tidak hilang", "13 berkas", k.draf.values.single().realisasi["Kuantitas"]); assertEquals("", k.draf.values.single().url)
+    }
+    @Test fun pilihFolderDariDrive() {
+        val c = berganti("folderSatu", "folderDua1", "folderTiga"); val p = c.periode.last(); pasang(false, SkpSemua(listOf(c))); rule.runOnUiThread { k.aturFolder(false, false); k.periodePilih = p.awal to p.akhir }; rule.waitForIdle()
+        rule.onAllNodesWithText("Pilih Folder")[1].performClick(); rule.waitForIdle(); assertEquals(SkpKendali.Tujuan.Rhk(p.awal to p.akhir, "2", a2), k.tujuan)
+        assertEquals(PilihDrive.BERANDA, org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity.dataString)
+        // Peramban mengirim alamat halaman yang sedang terbuka
+        val balik = android.content.Intent(rule.activity, PilihDriveReceiver::class.java).setData(android.net.Uri.parse("https://drive.google.com/drive/mobile/folders/0Induk12345/1BaruContoh?sort=1")).putExtra(android.content.Intent.EXTRA_SUBJECT, "Triwulan 4 - Google Drive")
+        rule.runOnUiThread { PilihDrive.terima(rule.activity, balik) }; rule.waitForIdle(); assertNull(k.tujuan); assertNull(PilihDrive.hasil)
+        rule.onNodeWithText("Pakai Juga untuk RHK Lain?").assertExists(); gambar("skp_folder_2_juga"); rule.onNodeWithText("Pakai Juga").performClick(); rule.waitForIdle()
+        assertEquals(setOf(drive + "1BaruContoh"), k.draf.values.map { it.url }.toSet()); assertEquals(2, k.draf.size); rule.onAllNodesWithText("Pilih Folder").assertCountEquals(1)
+        rule.runOnUiThread { k.rhkPilih = "2" to a2 }; rule.waitForIdle(); rule.onNodeWithText("Triwulan 4").performScrollTo().assertExists(); rule.onNodeWithText("Ganti").assertExists(); gambar("skp_folder_3_terpasang")
+        rule.runOnUiThread { k.rhkPilih = "1" to a1 }; rule.waitForIdle(); rule.onNodeWithText("Pilih di Drive").performScrollTo().assertExists(); gambar("skp_folder_4_kosong"); rule.onNodeWithText("Pakai Folder Triwulan 3").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Buka").assertExists()
+    }
+    /** Cadangan: tautan yang disalin dari aplikasi Drive terpasang sendiri saat pengguna kembali; bila tidak ada, ditunjukkan caranya. */
+    @Test fun folderDariPapanKlip() {
+        val c = berganti("folderSatu", "folderDua1", "folderTiga"); val p = c.periode.last(); pasang(false, SkpSemua(listOf(c))); rule.runOnUiThread { k.aturFolder(false, false); k.periodePilih = p.awal to p.akhir }; rule.waitForIdle()
+        fun pergi(isi: () -> Unit) { rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); isi(); rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); rule.waitForIdle() }
+        rule.onAllNodesWithText("Pilih Folder")[0].performClick(); rule.waitForIdle(); pergi {}
+        rule.onNodeWithText("Belum Ada Folder yang Dipilih").assertExists(); gambar("skp_folder_5_cadangan"); rule.onNodeWithText("Buka Aplikasi Drive").performClick(); rule.waitForIdle(); assertNotNull(k.tujuan)
+        assertNull("yang disalin sebelumnya tidak dibaca", PilihDrive.papanKlip(rule.activity, Long.MAX_VALUE))
+        pergi { (rule.activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("x", "Lihat ${drive}1SalinContoh?usp=sharing").apply { description.javaClass.getMethod("setTimestamp", Long::class.java).invoke(description, System.currentTimeMillis() + 5_000) }) }
+        assertNull(k.tujuan); assertEquals(drive + "1SalinContoh", k.draf.values.single().url)
+    }
+    /** Bilah di halaman Drive hanya memakai tampilan yang diizinkan RemoteViews. */
+    @Test fun bilahDrive() {
+        val c = RuntimeEnvironment.getApplication(); val v = android.widget.RemoteViews(c.packageName, com.penagaya.R.layout.drive_bilah).apply { setTextViewText(com.penagaya.R.id.drive_untuk, "Buka folder untuk RHK Pelayanan Konsultasi") }.apply(c, android.widget.FrameLayout(c))
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(720, android.view.View.MeasureSpec.EXACTLY), 0); v.layout(0, 0, 720, v.measuredHeight); val b = Bitmap.createBitmap(720, v.measuredHeight, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(out, "skp_folder_6_bilah.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(v.measuredHeight in 120..200); assertTrue(v.findViewById<android.view.View>(com.penagaya.R.id.drive_pakai).let { it.measuredHeight >= 96 && it.right <= 720 })
+    }
+
+    // ---------- Menu kotak empat ----------
+
+    private fun menu(n: String, gelap: Boolean) {
+        pasang(gelap); fun buka(s: String) { rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText(s).performClick(); rule.waitForIdle() }
+        rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); listOf("1 Baru", "Belum Dibaca", "Sama", "Nyala").forEach { rule.onNodeWithText(it).assertExists() }; gambar("skp_menu_${n}_1"); rule.onNodeWithText("Pengingat SKP").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Berikutnya, 27 Desember 2026").assertExists(); gambar("skp_menu_${n}_2_pengingat"); rule.onNodeWithText("Ingatkan Batas SKP").performClick(); rule.waitForIdle(); assertFalse(SkpPengingat.aktif(rule.activity)); rule.onAllNodesWithText("Berikutnya", substring = true).assertCountEquals(0); rule.onNodeWithText("Ingatkan Batas SKP").performClick(); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
+        buka("Pengumuman e-Kinerja"); rule.onNodeWithText("Dibaca hari ini, 08.47, bisa sudah berubah.").assertExists(); gambar("skp_menu_${n}_3_pengumuman"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
+        buka("Folder Google Drive"); gambar("skp_menu_${n}_4_folder"); rule.onNodeWithText("Tutup").performScrollTo().performClick(); rule.waitForIdle()
+        buka("Arti Istilah"); gambar("skp_menu_${n}_5_istilah"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
+        buka("Hapus Ringkasan"); gambar("skp_menu_${n}_6_hapus"); rule.onNodeWithText("Batal").performClick(); rule.waitForIdle()
+        buka("Catatan Atasan"); gambar("skp_menu_${n}_7_catatan"); rule.onNodeWithText("Lengkapi bukti dukungnya").performClick(); rule.waitForIdle(); assertEquals("2" to a2, k.rhkPilih); assertEquals("Triwulan 3", contoh().periode.first { it.awal == k.periodePilih!!.first }.nama)
+    }
+    @Test fun menuTerang() = menu("terang", false)
+    @Test @Config(fontScale = 1.6f) fun menuHurufBesar() = menu("huruf160", true)
+    @Test fun folderUtama() {
+        pasang(false); rule.runOnUiThread { k.pilihFolder(rule.activity, SkpKendali.Tujuan.Utama); PilihDrive.hasil = PilihDrive.Hasil(drive + "1IndukContoh", "SKP 2026 Saya") }; rule.waitForIdle(); assertEquals(drive + "1IndukContoh", k.folderUtama)
+        rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText("Folder Google Drive").performClick(); rule.waitForIdle(); rule.onNodeWithText("SKP 2026 Saya").assertExists(); gambar("skp_folder_7_utama")
+        org.robolectric.Shadows.shadowOf(rule.activity).let { while (it.nextStartedActivity != null) Unit }; rule.runOnUiThread { k.pilihFolder(rule.activity, SkpKendali.Tujuan.Rhk(t("2026-07-01") to t("2026-09-30"), "1", a1)) }; assertEquals("dibuka dari Folder Utama", drive + "1IndukContoh", org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity.dataString)
+        rule.runOnUiThread { k.tujuan = null }; rule.onNodeWithText("Kosongkan").performClick(); rule.waitForIdle(); assertEquals("", k.folderUtama)
+    }
+
     // ---------- Laporan pengisian ----------
 
     private fun tugasIsi() = SkpTugas.Isi(t("2026-01-01"), t("2026-12-31"), t("2026-07-01"), t("2026-09-30"), listOf("1" to a1, "2" to a2, "3" to a3).flatMap { (n, x) -> listOf("Kuantitas", "Kualitas", "Waktu").flatMap { a -> listOf(SkpLangkah(n, x, a, "bukti", "Contoh", drive + "contohAbc"), SkpLangkah(n, x, a, "realisasi", "1", Skp.SUMBER)) } })
@@ -601,7 +679,7 @@ class SkpTest {
     @Test fun menuDanFolder() {
         pasang(false); rule.onNodeWithContentDescription("Menu SKP").performClick(); gambar("skp_menu"); rule.onAllNodesWithText("Perbarui").assertCountEquals(2); rule.onNodeWithText("Folder Google Drive").performClick(); gambar("skp_folder")
         rule.onNodeWithText("Baru Tiap Periode").performClick(); rule.onNodeWithText("Tutup").performClick(); rule.onNodeWithText("Lengkapi Sekarang").performScrollTo().performClick()
-        rule.onAllNodesWithText("Tautan Drive belum ada")[0].assertExists()
+        rule.onAllNodesWithText("Pilih Folder")[0].assertExists()
     }
     @Test fun rhkBedaTautan() {
         pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("1 RHK sudah lengkap").performScrollTo().performClick()

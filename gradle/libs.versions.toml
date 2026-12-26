@@ -1,5 +1,6 @@
 [versions]
 webkit = "1.18.0"
+browser = "1.8.0"
 swiperefreshlayout = "1.2.0"
 agp = "9.5.3"
 kotlin = "2.2.10"
@@ -24,6 +25,7 @@ espressoCore = "3.6.1"
 robolectric = "4.18.1"
 
 [libraries]
+androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
 androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
 androidx-swiperefreshlayout = { group = "androidx.swiperefreshlayout", name = "swiperefreshlayout", version.ref = "swiperefreshlayout" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

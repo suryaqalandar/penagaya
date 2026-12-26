@@ -211,6 +211,9 @@ fun PortalMenuRow(
     status: String? = null,
     statusOn: Boolean = false,
     destructive: Boolean = false,
+    /** Keadaan saat ini di ujung baris, mis. "Nyala" atau "1 Baru". [nilaiWarna] bila perlu dilihat. */
+    nilai: String = "",
+    nilaiWarna: Color? = null,
     onClick: () -> Unit
 ) {
     val color = if (destructive) Pc.danger(isDark) else Pc.text(isDark)
@@ -224,6 +227,7 @@ fun PortalMenuRow(
         Icon(icon, null, tint = if (destructive) color else Pc.sub(isDark), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
         Text(label, color = color, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (nilai.isNotBlank()) Text(nilai, color = nilaiWarna ?: Pc.sub(isDark), fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
         if (status != null) {
             // Saklar hanya penanda; ketukan diterima oleh seluruh baris
             val acc = LocalPortalAccent.current

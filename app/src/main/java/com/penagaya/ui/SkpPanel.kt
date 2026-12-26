@@ -113,6 +113,55 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var okOtomatis by mutableStateOf(app.getSharedPreferences("skp", Context.MODE_PRIVATE).getBoolean("okOtomatis", false)); private set
     fun aturOk(nyala: Boolean) { okOtomatis = nyala; app.getSharedPreferences("skp", Context.MODE_PRIVATE).edit().putBoolean("okOtomatis", nyala).apply() }
 
+    // ---------- Folder Google Drive ----------
+    private val setelan = app.getSharedPreferences("skp", Context.MODE_PRIVATE)
+    /** Kebiasaan folder: pilihan pengguna, atau null bila masih ditebak dari periode yang sudah ada. */
+    var folderPilihan by mutableStateOf(if (setelan.contains("folder_tetap")) setelan.getBoolean("folder_tetap", true) else null); private set
+    /** "Tetap Sama": folder terakhir dipakai lagi walau riwayatnya berganti, dan tidak ditanyakan lagi. */
+    var folderTegas by mutableStateOf(setelan.getBoolean("folder_tegas", false)); private set
+    /** Drive dibuka dari folder ini bila sudah ditentukan. */
+    var folderUtama by mutableStateOf(setelan.getString("folder_utama", "").orEmpty()); private set
+    fun folderTetap(t: com.penagaya.util.SkpTahun?) = folderPilihan ?: t?.let(com.penagaya.util.Skp::tebakFolderTetap) ?: true
+    /** Isian awal satu RHK. Folder lama tidak dipasang bila folder RHK itu biasa berganti, kecuali pengguna menegaskannya. */
+    fun isianAwal(t: com.penagaya.util.SkpTahun, p: com.penagaya.util.SkpPeriode, r: com.penagaya.util.SkpRhk) =
+        com.penagaya.util.Skp.isianAwal(t, p, r, folderTetap(t) && (folderTegas || !com.penagaya.util.Skp.folderBerganti(t, p, r)))
+    /** Mengganti kebiasaan folder. Jumlah dan isian lain yang sudah disiapkan tidak hilang; hanya tautan yang belum diubah pengguna yang menyesuaikan. */
+    fun aturFolder(tetap: Boolean, tegas: Boolean) {
+        val draf0 = draf.entries.mapNotNull { (kunci, i) ->
+            val x = kunci as? Triple<*, *, *> ?: return@mapNotNull null; val r = x.third as? com.penagaya.util.SkpRhk ?: return@mapNotNull null
+            tampil.tahun.firstNotNullOfOrNull { t -> t.periode.firstOrNull { it.awal == x.first && it.akhir == x.second && it.rhk?.contains(r) == true }?.let { t to it } }?.let { (t, p) -> Triple(kunci, i to isianAwal(t, p, r).url) { isianAwal(t, p, r).url } }
+        }
+        folderPilihan = tetap; folderTegas = tegas; setelan.edit().putBoolean("folder_tetap", tetap).putBoolean("folder_tegas", tegas).apply()
+        draf0.forEach { (kunci, x, baru) -> val (i, lama) = x; if (i.url == lama) draf[kunci] = i.copy(url = baru()) }
+    }
+    fun aturFolderUtama(url: String) { folderUtama = url; setelan.edit().putString("folder_utama", url).apply() }
+    /** Nama folder yang pernah dipilih lewat Drive, supaya yang terbaca bukan hanya alamatnya. */
+    private var namaFolder by mutableStateOf(try { org.json.JSONObject(setelan.getString("folder_nama", "{}")!!).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } } catch (_: Exception) { emptyMap() })
+    fun namaFolder(url: String) = if (url.isBlank()) "" else namaFolder[com.penagaya.util.Skp.kodeTautan(url)].orEmpty()
+    fun catatNama(h: com.penagaya.util.PilihDrive.Hasil) {
+        if (h.nama.isBlank()) return
+        namaFolder = (namaFolder + (com.penagaya.util.Skp.kodeTautan(h.url) to h.nama)).entries.toList().takeLast(80).associate { it.key to it.value }
+        setelan.edit().putString("folder_nama", org.json.JSONObject(namaFolder).toString()).apply()
+    }
+
+    /** Untuk apa folder yang sedang dipilih di Drive. */
+    sealed interface Tujuan {
+        data class Rhk(val periode: Pair<LocalDate, LocalDate>, val no: String, val rhk: String) : Tujuan
+        data object Utama : Tujuan
+    }
+    var tujuan by mutableStateOf<Tujuan?>(null)
+    /** Sejak kapan menunggu; tautan yang disalin sebelumnya tidak dibaca. */
+    var tujuanSejak = 0L; private set
+    fun pilihFolder(c: Context, t: Tujuan, aplikasi: Boolean = false) {
+        if (contoh != null) { PortalSnack.show("Ini hanya contoh"); return }
+        var a: Context? = c; while (a is android.content.ContextWrapper && a !is android.app.Activity) a = a.baseContext
+        val layar = a as? android.app.Activity ?: return
+        val mulai = if (t is Tujuan.Rhk && folderUtama.isNotBlank()) folderUtama else com.penagaya.util.PilihDrive.BERANDA
+        tujuan = t; tujuanSejak = System.currentTimeMillis()
+        if (aplikasi) com.penagaya.util.PilihDrive.bukaAplikasi(layar, mulai)
+        else com.penagaya.util.PilihDrive.buka(layar, mulai, if (t is Tujuan.Rhk) "Buka folder untuk ${sebut(rhkLangkah(t.no, t.rhk))}" else "Buka folder yang memuat semua folder SKP Anda")
+    }
+
     /**
      * RHK yang tombol isiannya tidak ada di e-Kinerja: awal dan akhir periode, lalu kunci RHK. Tidak diikutkan lagi sampai pengguna
      * mengetuk Coba Lagi atau SKP dibaca ulang.

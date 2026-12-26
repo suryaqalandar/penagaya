@@ -329,6 +329,34 @@ object Skp {
         return u.substringBefore('#').substringBefore('?').removeSuffix("/").removePrefix("https://").removePrefix("http://").lowercase()
     }
 
+    /** Tautan folder atau berkas Drive dalam bentuk baku. Null bila bukan keduanya, misalnya beranda Drive atau halaman masuk. */
+    fun tautanDrive(url: String): String? {
+        val (situs, sisa) = Regex("^https?://(drive|docs)\\.google\\.com/(.+)$", RegexOption.IGNORE_CASE).find(url.trim())?.destructured ?: return null
+        val jalur = sisa.substringBefore('#').substringBefore('?'); val kode = "[\\w-]{6,}"
+        val kunci = Regex("[?&]resourcekey=([\\w-]+)").find(url)?.let { "?resourcekey=${it.groupValues[1]}" }.orEmpty()
+        // Di HP, alamatnya bisa memuat jejak folder yang dilalui: yang terbuka adalah yang terakhir
+        Regex("(?:^|/)folders/([\\w/-]+)").find(jalur)?.let { return it.groupValues[1].split('/').lastOrNull { x -> Regex(kode).matches(x) }?.let { k -> "https://drive.google.com/drive/folders/$k$kunci" } }
+        Regex("^(file|document|spreadsheets|presentation|forms)/(?:u/\\d+/)?d/($kode)").find(jalur)?.let { m -> val (jenis, k) = m.destructured; return if (jenis == "file") "https://drive.google.com/file/d/$k/view$kunci" else "https://docs.google.com/$jenis/d/$k/edit" }
+        return if (situs.equals("drive", true)) Regex("[?&]id=($kode)").find(url)?.let { "https://drive.google.com/open?id=${it.groupValues[1]}" } else null
+    }
+
+    /** Tautan yang dipakai RHK ini di tiap periode sebelum [p], yang terbaru lebih dulu; periode tanpa tautan dilewati. */
+    private fun riwayatFolder(t: SkpTahun?, p: SkpPeriode, r: SkpRhk): List<Pair<SkpPeriode, List<String>>> = sebelum(t, p).mapNotNull { q ->
+        q.rhk?.firstOrNull { it.kunci == r.kunci }?.aspek?.flatMap { it.bukti }?.map { it.url }?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { q to it }
+    }
+    /** Dua periode terakhir memakai folder yang berbeda: folder lama jangan dipasang sendiri. */
+    fun folderBerganti(t: SkpTahun?, p: SkpPeriode, r: SkpRhk): Boolean = riwayatFolder(t, p, r).take(2).let { l ->
+        l.size == 2 && l.map { (_, u) -> u.map(::kodeTautan).toSet() }.let { (a, b) -> (a intersect b).isEmpty() }
+    }
+    /** Folder terakhir RHK ini, beserta periodenya. */
+    fun folderTerakhir(t: SkpTahun?, p: SkpPeriode, r: SkpRhk): Pair<SkpPeriode, String>? = riwayatFolder(t, p, r).firstOrNull()?.let { (q, u) -> q to u.first() }
+    /** RHK lain di [p] yang di periode terakhir memakai folder yang sama dengan [r]. */
+    fun sefolder(t: SkpTahun?, p: SkpPeriode, r: SkpRhk): List<SkpRhk> {
+        val (q, u) = riwayatFolder(t, p, r).firstOrNull() ?: return emptyList(); val kode = u.map(::kodeTautan).toSet()
+        val sama = q.rhk.orEmpty().filter { x -> x.kunci != r.kunci && x.aspek.any { a -> a.bukti.any { it.url.isNotBlank() && kodeTautan(it.url) in kode } } }.map { it.kunci }.toSet()
+        return p.rhk.orEmpty().filter { it.kunci in sama }
+    }
+
     fun tautanWajar(url: String) = Regex("^https?://[^\\s/]+\\.[^\\s/]+(/\\S*)?$", RegexOption.IGNORE_CASE).matches(url.trim())
 
     internal fun gabung(l: List<String>) = when (l.size) { 0 -> ""; 1 -> l[0]; 2 -> "${l[0]} dan ${l[1]}"; else -> l.dropLast(1).joinToString(", ") + ", dan " + l.last() }

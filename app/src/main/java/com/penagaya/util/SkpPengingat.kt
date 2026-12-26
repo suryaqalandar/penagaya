@@ -68,6 +68,13 @@ object SkpPengingat {
         return tenggat.flatMap { z -> JARAK.map { z.minusDays(it) } }.filter { !it.isBefore(mulai) }.minOrNull()?.atTime(JAM)
     }
 
+    /** Pengingat berikutnya yang memang ada isinya, untuk ditunjukkan ke pengguna. */
+    fun berikutnyaBerisi(s: SkpSemua, kini: LocalDateTime): Pair<LocalDate, Pesan>? {
+        var w = kini
+        repeat(40) { w = berikutnya(s, w) ?: return null; pesan(s, w.toLocalDate())?.let { return w.toLocalDate() to it } }
+        return null
+    }
+
     /** [s]: ringkasan yang baru disimpan, supaya berkasnya tidak perlu dibaca ulang. */
     fun jadwalkan(c: Context, s: SkpSemua? = null) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager

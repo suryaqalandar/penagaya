@@ -31,6 +31,12 @@
         <package android:name="ai.qwenlm.chat.android" />
         <package android:name="com.tongyi.intl" />
         <package android:name="com.aliyun.tongyi" />
+        <!-- Memilih folder Google Drive: tab peramban, atau aplikasi Drive -->
+        <package android:name="com.android.chrome" />
+        <package android:name="com.google.android.apps.docs" />
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <application
@@ -97,6 +103,10 @@
             android:exported="false" />
         <receiver
             android:name=".util.SkpPengingatReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
+            android:name=".util.PilihDriveReceiver"
             android:enabled="true"
             android:exported="false" />
         <receiver
