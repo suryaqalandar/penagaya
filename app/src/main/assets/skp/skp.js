@@ -7,7 +7,7 @@
  */
 window.__pgSkp = window.__pgSkp || (function () {
   var P = '\u0001', BLN = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
-  var IZIN = /^(skp|penilaian|pengisian bukti dukung( dan lihat hasil)?|kembali|tambah|edit|rencana aksi|tambah periode penilaian)$/i;
+  var IZIN = /^(skp|penilaian|pengisian bukti dukung( dan lihat hasil)?|kembali|tambah|edit|rencana aksi|tambah periode penilaian|tambah periode skp|deta?il skp|profil)$/i;
   var S = '[\\s\\u0001]', TGL = '(\\d{1,2})' + S + '+(' + BLN.join('|') + ')';
   var RENTANG = TGL + '(?:' + S + '+(\\d{4}))?' + S + '*(?:s' + S + '*/' + S + '*d|-|–)' + S + '*' + TGL + S + '+(\\d{4})';
 
@@ -122,7 +122,8 @@ window.__pgSkp = window.__pgSkp || (function () {
       });
       if (!bk.length) Array.prototype.forEach.call(cb.querySelectorAll('li'), function (l) { var s = rapi(isiSel(l)); if (s) bk.push({ nama: s, url: '' }); });
       var r = rapi(isiSel(b[k.realisasi])).replace(/^-$/, ''), p = r.match(/^(.*?)\s*\bberdasarkan\b\s*(.*)$/i);
-      kini.aspek.push({ aspek: k.aspek != null ? teks(b[k.aspek]) : '', target: k.target != null ? teks(b[k.target]) : '', bukti: bk, realisasi: p ? p[1] : r, sumber: p ? p[2] : '', catatan: k.feedback != null && b[k.feedback] ? rapi(isiSel(b[k.feedback])).replace(/^-$/, '') : '', tombol: (bk.length > 0 || bisaDiisi(cb)) && (!!r || bisaDiisi(b[k.realisasi])), _baris: b });
+      // Pendekatan kualitatif tidak punya aspek: indikator kedua dan seterusnya diberi nomor supaya tidak tertukar
+      kini.aspek.push({ aspek: (k.aspek != null ? teks(b[k.aspek]).replace(/^-$/, '') : '') || (kini.aspek.length ? 'Indikator ' + (kini.aspek.length + 1) : ''), target: (k.target != null ? teks(b[k.target]) : '') || (k.indikator != null && (k.aspek == null || !teks(b[k.aspek])) ? teks(b[k.indikator]) : ''), bukti: bk, realisasi: p ? p[1] : r, sumber: p ? p[2] : '', catatan: k.feedback != null && b[k.feedback] ? rapi(isiSel(b[k.feedback])).replace(/^-$/, '') : '', tombol: (bk.length > 0 || bisaDiisi(cb)) && (!!r || bisaDiisi(b[k.realisasi])), _baris: b });
     }
     return { rhk: hasil, kol: k };
   }
@@ -147,9 +148,14 @@ window.__pgSkp = window.__pgSkp || (function () {
       if (h || e.children.length > 1) return;
       // Saring murah dulu: menyusun teks lengkap tiap elemen terlalu berat untuk dibaca berulang
       var c = e.textContent; if (c.length > 400 || !/^\s*(tambah|edit|ubah)/i.test(c)) return;
-      var s = teks(e), m = s.match(/^(Tambah|Edit|Ubah) (Bukti Dukung|Realisasi|Rencana Aksi|Periode Penilaian)$/i);
+      var s = teks(e), m = s.match(/^(Tambah|Edit|Ubah) (Bukti Dukung|Realisasi|Rencana Aksi|Periode Penilaian|SKP)$/i);
       if (!m || !tampak(e) || e.closest('button,a')) return;
       for (var p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+        if (/^skp$/i.test(m[2])) {
+          var tg = Array.prototype.filter.call(p.querySelectorAll('input'), function (x) { return tampak(x) && /^(date|text|)$/i.test(x.getAttribute('type') || ''); }), pd = Array.prototype.filter.call(p.querySelectorAll('select'), function (x) { return Array.prototype.some.call(x.options, function (o) { return /^(kuantitatif|kualitatif)\b/i.test(rapi(o.textContent)); }); })[0];
+          if (tg.length >= 2 && /pendekatan/i.test(p.textContent) && /^tambah/i.test(m[1])) { h = { judul: s, jenis: 'skp', kolom: [tg[0], tg[1], pd || null], kotak: p }; return; }
+          continue;
+        }
         if (/periode/i.test(m[2])) {
           var pl = Array.prototype.filter.call(p.querySelectorAll('select'), function (x) { return x.options.length > 0; });
           if (pl.length) { h = { judul: s, jenis: 'periode', kolom: pl, kotak: p }; return; }
@@ -237,7 +243,7 @@ window.__pgSkp = window.__pgSkp || (function () {
 
   return {
     baca: function () {
-      var h = { jenis: 'LUAR', sibuk: document.readyState !== 'complete', skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '' };
+      var h = { jenis: 'LUAR', sibuk: document.readyState !== 'complete', skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '', induk: [] };
       if (Array.prototype.some.call(document.querySelectorAll('input[type=password]'), tampak)) { h.jenis = 'MASUK'; return h; }
       /* Halaman pendek yang isinya memang menyatakan sesi habis; pengumuman panjang tidak dihitung. */
       var bd = document.body ? rapi(document.body.innerText || '') : '';
@@ -252,8 +258,11 @@ window.__pgSkp = window.__pgSkp || (function () {
       h.pengumuman = pengumuman();
       var r = bagian(!!d || !!ak), f = formulir();
       if (h.jenis === 'DAFTAR') r.forEach(function (x) {
-        if (!punya(x, /^penilaian$/i)) return;
-        var m = rapi(x.isi).match(/\bStatus\s+(.+?)\s+Keterangan/i); h.skp.push({ a: x.a, z: x.z, status: m ? m[1] : '' });
+        var nl = !!punya(x, /^penilaian$/i); if (!nl && !punya(x, /^deta?il skp$/i)) return;
+        var m = rapi(x.isi).match(/\bStatus\s+(.+?)\s+Keterangan/i), pd = rapi(x.isi).match(/\b(Kuantitatif|Kualitatif)\b/i);
+        // SKP yang masih disusun ikut dicatat, walau belum bisa dinilai
+        h.induk.push({ a: x.a, z: x.z, status: m ? m[1] : '', pendekatan: pd ? pd[1] : '', nilai: nl });
+        if (nl) h.skp.push({ a: x.a, z: x.z, status: m ? m[1] : '' });
       });
       if (h.jenis === 'PENILAIAN') r.forEach(function (x) {
         if (!punya(x, BUKTI)) { if (x.garis && !h.skp.length) h.skp.push({ a: x.a, z: x.z, status: '' }); return; }
@@ -276,6 +285,11 @@ window.__pgSkp = window.__pgSkp || (function () {
     bukaAksi: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, BUKTI); })[0]; return x ? klik(punya(x, /^rencana aksi$/i)) : 'tidak ada'; },
     /* Hanya membuka formulirnya; memilih lalu menyimpan tetap terlihat dan disetujui pengguna. */
     formPeriode: function () { if (formulir()) return 'formulir lain terbuka'; return klik(semuaTombol().filter(function (b) { return tampak(b) && /^tambah periode penilaian$/i.test(nama(b)); })[0]); },
+    /* SKP tahun baru: hanya membuka formulirnya. */
+    formSkp: function () { if (formulir()) return 'formulir lain terbuka'; return klik(semuaTombol().filter(function (b) { return tampak(b) && /^tambah periode skp$/i.test(nama(b)); })[0]); },
+    sorotTambahSkp: function () { var b = semuaTombol().filter(function (b) { return /^tambah periode skp$/i.test(nama(b)); })[0]; if (!b) return 'tidak ada'; b.style.outline = '4px solid #1E6FB8'; b.style.outlineOffset = '4px'; b.scrollIntoView({ block: 'center' }); return 'ok'; },
+    bukaDetil: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, /^deta?il skp$/i); })[0]; return x ? klik(punya(x, /^deta?il skp$/i)) : 'tidak ada'; },
+    bukaProfil: function () { return klik(semuaTombol().filter(function (b) { return /^profil$/i.test(nama(b)); })[0]); },
     formAksi: function (rhk) {
       if (formulir()) return 'formulir lain terbuka'; var c = selAksi(rhk); if (!c) return 'tidak ada';
       return klikDi(c, /^tambah$/i);
@@ -292,6 +306,16 @@ window.__pgSkp = window.__pgSkp || (function () {
     /* Isi formulir yang terbuka. Tombol OK sengaja tidak disentuh di sini. */
     isi: function (jenis, v) {
       var f = formulir(); if (!f) return 'belum terbuka'; if (f.jenis !== jenis) return 'formulir lain terbuka';
+      if (jenis === 'skp') {
+        var c = new RegExp('^' + v.pendekatan + '\\b', 'i'), sl = f.kolom[2], op = sl && Array.prototype.filter.call(sl.options, function (o) { return !o.disabled && c.test(rapi(o.textContent)); })[0];
+        if (sl && !op) return 'pilihan tidak ada';
+        var tl = function (i, t) { return tulis(i, i.type === 'date' ? t : t.split('-').reverse().join('/')); }, w1 = tl(f.kolom[0], v.awal), w2 = tl(f.kolom[1], v.akhir);
+        // Daftar pilihan buatan sendiri tidak dipaksa: pengguna yang memilihnya
+        if (!sl) { tandaiOk(f.kotak); return w1 && w2 ? 'pilih sendiri' : 'tidak tertulis'; }
+        sl.value = op.value; op.selected = true; ['input', 'change'].forEach(function (n) { sl.dispatchEvent(new Event(n, { bubbles: true })); });
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        tandaiOk(f.kotak); return w1 && w2 && sl.options[sl.selectedIndex] === op ? 'ok' : 'tidak tertulis';
+      }
       if (jenis === 'periode') {
         var cari = new RegExp(v.cari, 'i'), cocok = [], pl = f.kolom[0], bersih = function (o) { return rapi(o.textContent).replace(/^\[[^\]]*\]\s*/, ''); };
         Array.prototype.forEach.call(pl.options, function (o) {

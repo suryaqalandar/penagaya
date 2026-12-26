@@ -41,6 +41,8 @@ object SkpPengingat {
     fun aktif(c: Context) = c.getSharedPreferences("skp", Context.MODE_PRIVATE).getBoolean("pengingat", true)
     fun atur(c: Context, nyala: Boolean) { c.getSharedPreferences("skp", Context.MODE_PRIVATE).edit().putBoolean("pengingat", nyala).apply(); jadwalkan(c) }
 
+    /** SKP tahun baru yang belum dibuat diingatkan beberapa kali di bulan Januari. */
+    private fun tanggalAwalTahun(y: Int) = listOf(2, 7, 14, 21, 28).map { LocalDate.of(y, 1, it) }
     private fun kapan(n: Long) = when (n) { 0L -> "hari ini"; 1L -> "besok"; else -> "$n hari lagi" }
 
     /** Isi pengingat pada [hari], atau null bila tidak ada yang perlu disampaikan hari itu. */
@@ -58,6 +60,7 @@ object SkpPengingat {
                 }
             }
         }
+        Skp.tahunKosong(s, hari)?.takeIf { hari in tanggalAwalTahun(it) }?.let { baris += Pesan("SKP $it belum dibuat", "SKP $it belum ada di daftar e-Kinerja saat terakhir dibaca Penagaya.") }
         return if (baris.isEmpty()) null else Pesan(baris.first().judul, baris.joinToString(" ") { it.isi })
     }
 
@@ -65,7 +68,8 @@ object SkpPengingat {
     fun berikutnya(s: SkpSemua, kini: LocalDateTime): LocalDateTime? {
         val mulai = if (kini.toLocalTime().isBefore(JAM)) kini.toLocalDate() else kini.toLocalDate().plusDays(1)
         val tenggat = s.tahun.flatMap { t -> Skp.setahun(t, t.akhir).flatMap { q -> listOfNotNull(q.akhir, q.periode?.batas) } }.distinct()
-        return tenggat.flatMap { z -> JARAK.map { z.minusDays(it) } }.filter { !it.isBefore(mulai) }.minOrNull()?.atTime(JAM)
+        val awalTahun = if (s.tahun.isEmpty()) emptyList() else listOf(mulai.year, mulai.year + 1).flatMap(::tanggalAwalTahun).filter { Skp.tahunKosong(s, it) != null }
+        return (tenggat.flatMap { z -> JARAK.map { z.minusDays(it) } } + awalTahun).filter { !it.isBefore(mulai) }.minOrNull()?.atTime(JAM)
     }
 
     /** Pengingat berikutnya yang memang ada isinya, untuk ditunjukkan ke pengguna. */
