@@ -75,6 +75,7 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Work
@@ -1852,13 +1853,19 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.EditNote, accent = Color(0xFF0D9488),
                                 title = "Aktivitas & Laporan Kinerja",
-                                description = "Catat, cari, dan saring aktivitas per bulan dengan template uraian kerja; ekspor laporan ke PDF (dengan pratinjau) dan Word lengkap dengan tanda tangan Pegawai dan Atasan.",
+                                description = "Catat, cari, dan saring aktivitas per bulan dengan template uraian kerja; ekspor laporan ke PDF (dengan pratinjau) dan Word, lengkap dengan tanda tangan Pegawai dan Atasan.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
                                 icon = Icons.Outlined.PictureAsPdf, accent = Color(0xFFDC2626),
                                 title = "Bukti Dukung & PDF",
-                                description = "Bukti dukung terisi otomatis dari profil (Nama, NIP, Jabatan, Golongan), dan pratinjau PDF.",
+                                description = "Bukti dukung terisi dari profil (Nama, NIP, Jabatan, Golongan), template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF.",
+                                isDarkTheme = isDarkTheme
+                            )
+                            InfoFeatureItem(
+                                icon = Icons.Outlined.TaskAlt, accent = Color(0xFF1E5F80),
+                                title = "SKP e-Kinerja",
+                                description = "Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi langsung dari HP. Penagaya menyiapkan isiannya; Anda masuk sendiri dan menekan OK, atau menyalakan OK Otomatis.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
@@ -1870,7 +1877,7 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.CalendarMonth, accent = Color(0xFF0284C7),
                                 title = "Kalender 3-in-1 & Pengingat",
-                                description = "Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, dengan hari libur nasional dan cuti bersama, pengingat kegiatan, serta pengingat jam presensi Pusaka.",
+                                description = "Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, dengan hari libur nasional dan cuti bersama, pengingat kegiatan, pengingat SKP, serta pengingat jam presensi Pusaka.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
@@ -1883,25 +1890,25 @@ fun MainScreen(
                                 image = R.drawable.ic_pena_ai_3d, accent = Color(0xFF027F75),
                                 title = "Pena AI",
                                 badge = "Tahap uji & pengembangan",
-                                description = "Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, bahtsul masail, dan artikel. Masih diuji dan dikembangkan; telaah kembali jawabannya sebelum dipakai.",
+                                description = "Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, bahtsul masail, dan artikel. Untuk saat ini dibuka terbatas bagi pengguna yang diizinkan Pengembang; telaah kembali jawabannya sebelum dipakai.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
                                 icon = Icons.Outlined.Language, accent = Color(0xFF4F46E5),
                                 title = "Portal Layanan",
-                                description = "Buka ASN Digital (BKN), SSO Kemenag, e-PA, Pusaka, dan Pi7 tanpa keluar aplikasi; foto dikompres otomatis saat diunggah.",
+                                description = "Buka ASN Digital (BKN), SSO Kemenag, e-PA, Pusaka, dan Pi7 tanpa keluar aplikasi; foto dikompres otomatis saat diunggah. Di halaman kode OTP ASN Digital, Google Authenticator dibukakan dan kode yang Anda salin langsung terisi.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
                                 icon = Icons.Outlined.SettingsBackupRestore, accent = Color(0xFF059669),
                                 title = "Backup & Restore",
-                                description = "Cadangkan dan pulihkan aktivitas, catatan, dan profil kapan pun dibutuhkan.",
+                                description = "Cadangkan dan pulihkan aktivitas, catatan, dan profil. Simpan berkasnya baik-baik, karena akun portal dan kunci API yang tersimpan ikut di dalamnya.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
                                 icon = Icons.Outlined.DarkMode, accent = Color(0xFF475569),
                                 title = "Ringan & Responsif",
-                                description = "Tema terang dan gelap, tata letak menyesuaikan ukuran layar dan huruf, serta hemat memori.",
+                                description = "Tema terang dan gelap; rapi di HP dan tablet, tegak maupun mendatar, serta di semua ukuran huruf; hemat memori.",
                                 isDarkTheme = isDarkTheme
                             )
 

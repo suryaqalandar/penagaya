@@ -5,7 +5,7 @@
 # Penagaya
 
 **Asisten kerja harian di HP untuk Penyuluh Agama dan ASN.**<br/>
-Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pena AI, dan buka portal dinas dari satu aplikasi.
+Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil foto bertanda GPS, dan buka portal dinas dari satu aplikasi.
 
 [![Rilis terbaru](https://img.shields.io/github/v/release/suryaqalandar/penagaya?label=Rilis&color=0f9d76)](https://github.com/suryaqalandar/penagaya/releases/latest)
 [![Build APK](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml/badge.svg)](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml)
@@ -25,9 +25,13 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pe
 
 <div align="center">
 
-| Beranda (Terang) | Beranda (Gelap) | Menu & Layanan | Kalender 3-in-1 | Pena AI |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/beranda_terang.webp" alt="Beranda mode terang" width="160" /> | <img src="docs/screenshots/beranda_gelap.webp" alt="Beranda mode gelap" width="160" /> | <img src="docs/screenshots/menu_utama.webp" alt="Menu dan layanan" width="160" /> | <img src="docs/screenshots/kalender.webp" alt="Kalender 3-in-1" width="160" /> | <img src="docs/screenshots/pena_ai.webp" alt="Pena AI" width="160" /> |
+| Beranda (Terang) | Beranda (Gelap) | Menu & Layanan | Aktivitas |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/beranda_terang.webp" alt="Beranda mode terang" width="180" /> | <img src="docs/screenshots/beranda_gelap.webp" alt="Beranda mode gelap" width="180" /> | <img src="docs/screenshots/menu_utama.webp" alt="Menu dan layanan" width="180" /> | <img src="docs/screenshots/aktivitas.webp" alt="Daftar aktivitas" width="180" /> |
+| **SKP e-Kinerja** | **Pengisian SKP** | **Kalender 3-in-1** | **Kamera GPS** |
+| <img src="docs/screenshots/skp.webp" alt="Ringkasan SKP setahun" width="180" /> | <img src="docs/screenshots/skp_isi.webp" alt="Menyiapkan isian SKP triwulan" width="180" /> | <img src="docs/screenshots/kalender.webp" alt="Kalender 3-in-1" width="180" /> | <img src="docs/screenshots/kamera_gps.webp" alt="Tiga gaya bingkai Kamera GPS" width="180" /> |
+
+<sub>Nama, angka, dan lokasi di gambar adalah data contoh.</sub>
 
 </div>
 
@@ -37,18 +41,32 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pe
 
 | | Fitur | Yang bisa dilakukan |
 | :---: | --- | --- |
-| 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** (dengan pratinjau) dan **Word** dengan tanda tangan Pegawai & Atasan. |
-| 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), lengkap dengan pratinjau PDF. |
+| 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** (dengan pratinjau) dan **Word** dengan tanda tangan Pegawai & Atasan (digambar di layar atau diambil dari foto). |
+| 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), dengan template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF. |
+| ✅ | **SKP e-Kinerja** | Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi beberapa RHK sekaligus dari HP. Juga membantu membuat periode triwulan, tahunan (final), dan SKP tahun baru, memilih folder Google Drive, serta mengingatkan sebelum batas waktu. Lihat [cara kerjanya](#cara-kerja-skp-e-kinerja). |
 | 📷 | **Kamera GPS** | Tiga gaya bingkai foto: **Minimal Glass** (bawaan), **Editorial Clean**, dan **Compact Pro**, berisi jam, tanggal dan hari, alamat lengkap, koordinat, catatan, dan mini-map. Gaya terakhir yang dipilih diingat. Panel GPS menampilkan sinyal, akurasi, arah kompas, ketinggian, tanggal Hijriah, dan koordinat DD/DMS. |
 | 📅 | **Kalender 3-in-1** | Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
 | 🗒️ | **Catatan** | Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude. |
-| ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail, dan artikel. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Mnemonic Router, Claude, OpenAI). |
-| 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive; iklan diblokir di situs rujukan. |
-| ⏰ | **Pengingat** | Pengingat kegiatan dari kalender dan pengingat jam presensi Pusaka (hanya mengingatkan; presensi tetap dilakukan sendiri). |
-| 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, dan profil dalam format JSON. |
-| 🌗 | **Ringan & Responsif** | Tema terang/gelap, tata letak menyesuaikan layar dan ukuran huruf, serta hemat memori. |
+| ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Untuk saat ini dibuka terbatas bagi pengguna yang diizinkan Pengembang. Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail, dan artikel. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Mnemonic Router, Claude, OpenAI). |
+| 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive; iklan diblokir di situs rujukan. Ada tampilan desktop yang memenuhi layar, tombol mengambang saat HP mendatar, dan bantuan kode OTP ASN Digital: Google Authenticator dibukakan, lalu kode yang Anda salin langsung terisi. |
+| ⏰ | **Pengingat** | Pengingat kegiatan dari kalender, batas waktu SKP, dan jam presensi Pusaka (hanya mengingatkan; presensi tetap dilakukan sendiri). |
+| 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, dan profil dalam format JSON. Simpan berkasnya baik-baik, karena akun portal dan kunci API yang tersimpan ikut di dalamnya. |
+| 🌗 | **Ringan & Responsif** | Tema terang/gelap; rapi di HP dan tablet, tegak maupun mendatar, serta di semua ukuran huruf; hemat memori. |
 
 > **Pena AI masih dalam tahap uji dan pengembangan.** Jawabannya diperiksa otomatis terhadap kitab, tetapi tetap perlu ditelaah sebelum dipakai, terutama untuk keputusan hukum. Untuk persoalan praktis, pastikan kepada kiai atau lembaga bahtsul masail setempat.
+
+---
+
+## Cara Kerja SKP e-Kinerja
+
+1. Buka **Menu lainnya → SKP e-Kinerja**, lalu masuk ke ASN Digital dengan akun Anda sendiri, termasuk kode OTP.
+2. Penagaya membaca semua periode dan menunjukkan RHK yang belum lengkap.
+3. Tentukan jumlah berkas dan folder Google Drive-nya.
+4. Penagaya membuka formulir e-Kinerja dan mengisinya; Anda memeriksa lalu menekan **OK**. Bila sakelar **OK Otomatis** dinyalakan, OK untuk isian yang sudah disiapkan ditekan oleh Penagaya.
+
+Yang tetap Anda lakukan sendiri: mengunggah berkas ke Google Drive, menekan OK saat membuat SKP atau periode baru, dan mengajukan SKP ke atasan. Ringkasan SKP hanya disimpan di perangkat dan tidak ikut di berkas backup.
+
+> Fitur ini masih baru. Periksa kembali isian Anda di e-Kinerja sesudah pengisian selesai.
 
 ---
 
@@ -81,6 +99,7 @@ Catat aktivitas, susun laporan & bukti dukung, ambil foto bertanda GPS, tanya Pe
 | Kamera & Lokasi | CameraX, ExifInterface, Play Services Location |
 | Ekspor Dokumen | iText PDF, Apache POI |
 | Jaringan | OkHttp |
+| Web | WebView (portal), Custom Tabs (memilih folder Google Drive) |
 | AI | Gemini, SandBase, Mnemonic Router, Claude, OpenAI (kunci API pengguna) |
 | Huruf | Inter (antarmuka), Source Serif 4 (bacaan), Amiri (Arab) |
 | Peta | Leaflet (lokal) |
@@ -111,9 +130,9 @@ app/src/main/
 ├── java/com/penagaya/
 │   ├── data/        # Room (entity, DAO), repository, DataStore
 │   ├── ui/          # Layar Compose, dialog, tema, WebView portal
-│   ├── util/        # Pena AI, ekspor PDF/Word, kamera GPS, kalender, notifikasi
+│   ├── util/        # Pena AI, SKP, ekspor PDF/Word, kamera GPS, kalender, notifikasi
 │   └── viewmodel/   # MainViewModel
-├── assets/          # Font Arab, Leaflet, data kalender & libur
+├── assets/          # Font Arab, Leaflet, data kalender & libur, skrip pembaca halaman SKP
 └── res/             # Ikon, huruf, string (EN/ID), tema
 docs/                # Ikon, tangkapan layar, data kalender NU & libur SKB, lisensi huruf
 ```

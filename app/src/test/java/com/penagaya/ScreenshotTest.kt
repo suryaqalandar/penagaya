@@ -371,7 +371,7 @@ class ScreenshotTest {
         val db = PenagayaDatabase.getDatabase(context)
         db.userProfileDao().upsertUserProfile(
             UserProfile(
-                name = "MUH RIKA SURYAWAN, S.H.",
+                name = "NAMA PEGAWAI, S.Ag.",
                 nip = "199001012020121001",
                 position = "Penyuluh Agama Islam Ahli Pertama",
                 rank = "Penata Muda",
