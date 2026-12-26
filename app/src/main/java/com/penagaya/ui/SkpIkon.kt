@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,11 +81,20 @@ internal fun KotakRhk(k: SkpKendali, r: SkpRhk, w: SkpWarna, dalam: PaddingValue
 
 /** Nomor RHK persis seperti di SKP, di atas warna pastel miliknya; sama di semua halaman dan semua periode. */
 @Composable
-internal fun NomorRhk(k: SkpKendali, r: SkpRhk, gelap: Boolean, modifier: Modifier = Modifier) {
-    val (_, latar, warna) = pastel(k, r, gelap)
-    val no = r.no.trim().trimEnd('.'); val f = (if (no.length > 2) 12f else 14.5f) / LocalDensity.current.fontScale.coerceAtLeast(1f)
-    Box(modifier.size(30.dp).background(latar, RoundedCornerShape(9.dp)).clearAndSetSemantics { if (no.isNotBlank()) contentDescription = "Nomor $no" }, contentAlignment = Alignment.Center) {
-        Text(no, color = warna, fontSize = f.sp, lineHeight = (f * 1.2f).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+internal fun NomorRhk(k: SkpKendali, r: SkpRhk, gelap: Boolean, siap: Boolean = false) = NomorPastel(r.no, k.warna(r), gelap, siap)
+
+/** [siap]: isiannya lengkap dan ikut diisikan; ditandai centang kecil di sudut, di luar angkanya. */
+@Composable
+internal fun NomorPastel(nomor: String, urut: Int, gelap: Boolean, siap: Boolean = false) {
+    val (kotak, latar, warna) = (if (gelap) PASTEL_GELAP else PASTEL).isi.let { it[urut.mod(it.size)] }
+    val no = nomor.trim().trimEnd('.'); val f = (if (no.length > 2) 12f else 14.5f) / LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Box(Modifier.size(30.dp).clearAndSetSemantics { contentDescription = listOfNotNull(if (no.isBlank()) null else "Nomor $no", if (siap) "siap diisi" else null).joinToString(", ") }) {
+        Box(Modifier.fillMaxSize().background(latar, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+            Text(no, color = warna, fontSize = f.sp, lineHeight = (f * 1.2f).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        }
+        if (siap) Box(Modifier.align(Alignment.BottomEnd).offset(x = 9.dp, y = 9.dp).requiredSize(18.dp).background(kotak, CircleShape).padding(2.dp).background(if (gelap) Color(0xFF6BD6AE) else Color(0xFF0B7A5B), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Check, null, tint = if (gelap) Color(0xFF0B2A20) else Color.White, modifier = Modifier.size(11.dp))
+        }
     }
 }
 

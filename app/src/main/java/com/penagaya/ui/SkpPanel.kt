@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.penagaya.util.SkpHalaman
+import com.penagaya.util.SkpLaporan
 import com.penagaya.util.SkpLangkah
 import com.penagaya.util.SkpMesin
 import com.penagaya.util.SkpMesin.Tahap
@@ -129,8 +130,11 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         tanpaTombol = tanpaTombol - kunci(t.langkah) + kunci(tanpa); dicoba = dicoba - kunci(tanpa)
     }
 
+    /** Hasil pengisian terakhir, tampil sekali di halaman SKP. */
+    var laporan by mutableStateOf<SkpLaporan?>(null)
+
     fun mulai(t: SkpTugas, hariIni: LocalDate = LocalDate.now()) {
-        infoBuka = false
+        infoBuka = false; laporan = null
         if (contoh != null) { PortalSnack.show("Ini hanya contoh"); return }
         lateinit var m: SkpMesin
         m = SkpMesin(t, hariIni, okOtomatis && t !is SkpTugas.Baca) { th, umum ->
@@ -143,17 +147,27 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     }
     /** Pengguna memilih masuk ulang; portal yang menghapus sesinya lalu membuka halaman masuk. Tugasnya dilanjutkan sesudah masuk. */
     var mintaMasuk by mutableStateOf(false)
+    /** Selesai, atau dihentikan pengguna: hasilnya dicatat dulu, lalu kembali ke halaman SKP. */
+    fun akhiri() {
+        mesin?.laporan()?.let { l ->
+            catatTombol(l.tugas.copy(langkah = l.tugas.langkah.filterIndexed { i, _ -> i in l.tersimpan || i in l.tanpaTombol }), l.tanpaTombol.map { l.tugas.langkah[it] })
+            laporan = l
+        }
+        berhenti()
+    }
     fun berhenti() { mesin = null; tampilan = null; infoBuka = false }
     fun segarkan() {
         val lama = tampilan
         tampilan = mesin?.let { m ->
-            val rhk = m.kini?.takeIf { it.rhk.isNotBlank() }?.let { sebut(com.penagaya.util.SkpRhk(it.no, "", it.rhk, "", false, emptyList(), emptyList())) }.orEmpty()
-            SkpTampilan(m.tahap, m.pesan, m.indeks, m.langkah.size, m.kini, m.manual, m.tersimpan.size, m.jeda, m.jumlahTerbaca, m.jumlahPeriode, rhk, m.akanMenekan, m.sesiHabis, m.terputus)
+            val rhk = m.kini?.takeIf { it.rhk.isNotBlank() }?.let { rhkLangkah(it.no, it.rhk) }
+            SkpTampilan(m.tahap, m.pesan, m.indeks, m.langkah.size, m.kini, m.manual, m.tersimpan.size, m.jeda, m.jumlahTerbaca, m.jumlahPeriode, rhk?.let(::nama).orEmpty(), m.akanMenekan, m.sesiHabis, m.terputus, rhk?.let(::warna) ?: 0)
         }
         // Keterangan terbuka sendiri hanya saat ada yang gagal; selebihnya cukup penanda kecil supaya halaman tidak tertutup
         fun perlu(t: SkpTampilan?) = t?.gagal == true || (t?.terputus == true && t.tahap == Tahap.MASUK)
         if (perlu(tampilan) != perlu(lama)) infoBuka = perlu(tampilan)
     }
+    /** RHK milik satu langkah, cukup untuk nama, nomor, dan warnanya. */
+    fun rhkLangkah(no: String, rhk: String) = com.penagaya.util.SkpRhk(no, "", rhk, "", false, emptyList(), emptyList())
     /** Daftar periode yang kebetulan terbuka di portal: periode yang baru dibuat langsung dikenali. */
     fun amati(h: SkpHalaman) {
         val (d, baru) = data.tambahPeriode(h.skp.firstOrNull(), h.periode); if (baru.isEmpty()) return
@@ -163,7 +177,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     fun hapusData() { data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); SkpSimpanan.hapus(app) }
 }
 
-data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "", val otomatis: Boolean = false, val sesiHabis: Boolean = false, val terputus: Boolean = false) {
+data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "", val otomatis: Boolean = false, val sesiHabis: Boolean = false, val terputus: Boolean = false, val warna: Int = 0) {
     val gagal get() = tahap == Tahap.GAGAL || (tahap == Tahap.SIAP && manual)
     /** Penagaya sedang bekerja sendiri: layar dijaga tetap menyala, karena pengisian berhenti saat layarnya mati. */
     val bekerja get() = when (tahap) { Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN -> true; Tahap.SIAP -> !jeda && !manual; Tahap.TERISI -> otomatis; else -> false }
@@ -228,13 +242,7 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
             }
             if (mesin.tahap == Tahap.SELESAI) {
                 when (val t = mesin.tugas) {
-                    is SkpTugas.Isi -> {
-                        val n = mesin.tersimpan.size; val semua = mesin.langkah.size
-                        val l = mesin.tanpaTombol.map { mesin.langkah[it] }
-                        k.catatTombol(t, l)
-                        val rhk = l.map { it.rhk }.distinct().size
-                        PortalSnack.show(if (n == semua) "$n isian tersimpan di e-Kinerja" else if (rhk > 0) "$n dari $semua isian tersimpan. $rhk RHK tidak punya tombol isian di e-Kinerja" else "$n dari $semua isian tersimpan, sisanya dilewati")
-                    }
+                    is SkpTugas.Isi -> {} // hasilnya ditampilkan di halaman SKP
                     is SkpTugas.BuatPeriode -> {
                         // Baca ulang supaya periode barunya lengkap, lalu langsung tampilkan
                         k.buatPilih = null; k.drafAksi.clear(); k.rhkPilih = null; k.periodePilih = t.awal to t.akhir
@@ -242,7 +250,7 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
                     }
                     is SkpTugas.Baca -> {}
                 }
-                k.berhenti(); k.lembar = true; break
+                k.akhiri(); k.lembar = true; break
             }
         }
     }
@@ -255,7 +263,7 @@ internal fun SkpIndikator(k: SkpKendali, isDark: Boolean) {
         t, mesin.tugas, isDark, k.infoBuka, { k.infoBuka = it },
         onBuka = { mesin.buka(); k.segarkan(); k.infoBuka = false }, onLewati = { mesin.lewati(); k.segarkan(); k.infoBuka = false },
         onJeda = { mesin.jeda(); k.segarkan(); k.infoBuka = false }, onUlang = { if (mesin.sesiHabis) k.mintaMasuk = true; mesin.cobaLagi(); k.segarkan(); k.infoBuka = false },
-        onTutup = { k.berhenti(); k.lembar = true }
+        onTutup = { k.akhiri(); k.lembar = true }
     )
 }
 
@@ -302,31 +310,41 @@ private val PUCAT = Color(0xFFB9D3E2)
 
 @Composable
 private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, onLewati: () -> Unit, onJeda: () -> Unit, onUlang: () -> Unit, onTutup: () -> Unit, onDisalin: () -> Unit) {
-    val isi = tugas !is SkpTugas.Baca
+    // Formulir satu RHK: nomor, warna, dan namanya di atas, karena itu yang perlu dicocokkan sebelum menekan OK
+    val formulir = t.tahap in setOf(Tahap.SIAP, Tahap.MEMBUKA, Tahap.TERISI, Tahap.MEMASTIKAN); val adaRhk = formulir && t.rhk.isNotBlank() && t.kini != null
     val judul: String; val bawah: String
-    val langkahIni = listOfNotNull(t.rhk.takeIf { it.isNotBlank() }, t.kini?.judul).joinToString(", ").replaceFirstChar { it.uppercase() }
+    /** Yang perlu dibaca pengguna: kegagalan, atau formulir yang diserahkan kepadanya. */
+    val penting = if (!formulir) "" else if (t.manual || (t.tahap == Tahap.TERISI && "sendiri" in t.pesan)) t.pesan else ""
+    val keadaan = when {
+        !formulir || penting.isNotBlank() -> ""
+        t.tahap == Tahap.MEMBUKA -> "Membuka formulir"
+        t.tahap == Tahap.MEMASTIKAN -> "Memastikan tersimpan"
+        t.tahap == Tahap.TERISI -> if (t.otomatis) "OK ditekan otomatis" else if (t.jumlah > 1 && t.indeks + 1 >= t.jumlah) "Formulir terakhir, tekan OK" else if (t.jeda) "Tekan OK, lalu berhenti dulu" else "Sudah terisi, tekan OK"
+        t.pesan.isNotBlank() -> t.pesan
+        t.jeda -> "Dijeda"
+        else -> "Bersiap membuka formulir"
+    }
     when (t.tahap) {
         Tahap.MASUK -> { judul = t.pesan; bawah = "Sesudah e-Kinerja terbuka, Penagaya melanjutkan sendiri" }
         Tahap.JALAN -> { judul = t.pesan.ifBlank { "Sebentar" }; bawah = if (tugas is SkpTugas.Baca) "Hanya membaca, tidak mengubah apa pun" else "Tunggu halamannya terbuka" }
         Tahap.SELESAI -> { judul = "Selesai"; bawah = t.pesan }
         Tahap.GAGAL -> { judul = "Belum berhasil"; bawah = t.pesan }
-        Tahap.TERISI -> { judul = if (t.otomatis) "Menekan OK" else "Sudah terisi, tekan OK"; bawah = if (t.otomatis) "OK Otomatis menyala. Ketuk Jeda untuk menekan sendiri" else if ("sendiri" in t.pesan) t.pesan else if (t.indeks + 1 >= t.jumlah) "Ini formulir terakhir" else if (t.jeda) "Sesudah ini berhenti dulu" else "Formulir berikutnya terbuka sendiri" }
-        Tahap.MEMBUKA -> { judul = "Membuka formulir"; bawah = langkahIni }
-        Tahap.MEMASTIKAN -> { judul = "Memastikan tersimpan"; bawah = langkahIni }
-        else -> { judul = if (t.manual) t.pesan else langkahIni; bawah = if (t.manual) langkahIni else if (t.jeda) "Dijeda. Ketuk Lanjutkan bila sudah siap" else "Bersiap membuka formulir" }
+        else -> { judul = if (adaRhk) t.rhk else t.kini?.judul.orEmpty().replaceFirstChar { it.uppercase() }; bawah = if (adaRhk) t.kini?.judul.orEmpty() else "" }
     }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
-        Column(Modifier.padding(start = 18.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN)) { CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF7CC4E4), strokeWidth = 2.dp); Spacer(Modifier.width(14.dp)) }
+                if (adaRhk) { NomorPastel(t.kini!!.no, t.warna, false); Spacer(Modifier.width(12.dp)) }
+                else if (t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN)) { CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF7CC4E4), strokeWidth = 2.dp); Spacer(Modifier.width(14.dp)) }
                 Column(Modifier.weight(1f)) {
                     Text(judul, fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
-                    if (bawah.isNotBlank()) Text(bawah, color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                    if (bawah.isNotBlank()) Text(bawah, color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = if (adaRhk) 0.dp else 2.dp))
                 }
                 if (t.tahap in setOf(Tahap.JALAN, Tahap.MASUK)) Polos("Batal", onTutup)
                 // Selalu ada jalan berhenti: jeda sesudah formulir ini, atau berhenti bila ini yang terakhir
                 if (t.tahap in setOf(Tahap.TERISI, Tahap.MEMBUKA, Tahap.MEMASTIKAN)) { if (!t.jeda && (t.otomatis || (t.tahap == Tahap.TERISI && t.indeks + 1 < t.jumlah))) Polos("Jeda", onJeda) else Polos("Berhenti", onTutup) }
             }
+            if (penting.isNotBlank()) Text(penting, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp, end = 6.dp))
             if (t.manual && t.kini != null && t.tahap == Tahap.SIAP) {
                 Spacer(Modifier.height(8.dp)); Salin(t.kini.satu, onDisalin); Salin(t.kini.dua, onDisalin)
             }
@@ -336,15 +354,16 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
                 else -> {}
             }
             // Kemajuan seluruh isian, juga saat berpindah antarformulir
-            if (isi && t.jumlah > 1 && t.tahap in setOf(Tahap.SIAP, Tahap.MEMBUKA, Tahap.TERISI, Tahap.MEMASTIKAN)) {
+            val maju = tugas !is SkpTugas.Baca && t.jumlah > 1 && formulir
+            if (maju) {
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.padding(end = 6.dp).fillMaxWidth().height(6.dp).background(Color(0xFF3B5F77), CircleShape)) {
                     Box(Modifier.fillMaxWidth(((t.indeks + 1f) / t.jumlah).coerceIn(0f, 1f)).height(6.dp).background(Color(0xFF7CC4E4), CircleShape))
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${t.indeks + 1} dari ${t.jumlah}", color = PUCAT, fontSize = 13.sp)
-                    if (t.tahap == Tahap.TERISI) Text(langkahIni, color = PUCAT, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
-                }
+            }
+            if (maju || keadaan.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(keadaan, color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).padding(end = 12.dp))
+                if (maju) Text("${t.indeks + 1} dari ${t.jumlah}", color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1)
             }
         }
     }

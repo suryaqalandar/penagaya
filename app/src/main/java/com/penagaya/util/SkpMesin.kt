@@ -112,6 +112,10 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         } else maju()
     }
 
+    /** Hasil pengisian sampai saat ini. Null bila bukan pengisian, atau berhenti sebelum ada yang tersimpan. */
+    fun laporan(): SkpLaporan? = (tugas as? SkpTugas.Isi)?.takeIf { tahap == Tahap.SELESAI || tersimpan.isNotEmpty() }
+        ?.let { SkpLaporan(it, tersimpan.toSet(), tanpaTombol.toSet(), indeks.coerceAtMost(langkah.size), if (tahap == Tahap.GAGAL) pesan else "") }
+
     private var okDitekan = false; private var okSendiri = false
     /** Formulir yang terbuka ini akan (atau sedang) disimpan Penagaya; bila tidak, pengguna yang menekan OK. */
     val akanMenekan get() = otomatis && !okSendiri && (okDitekan || !jeda) && kini?.jenis != "periode"
@@ -367,6 +371,31 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
             !ok -> { aksiPada = pada - 60_000; tunda = pada + 700 }
         }
     }
+}
+
+/**
+ * Hasil satu pengisian, ditampilkan sekali sesudah selesai atau dihentikan. [sampai]: langkah yang belum sempat dikerjakan mulai dari sini.
+ * [sebab]: keterangan kegagalan yang menghentikannya, bila ada.
+ */
+data class SkpLaporan(val tugas: SkpTugas.Isi, val tersimpan: Set<Int>, val tanpaTombol: Set<Int>, val sampai: Int, val sebab: String = "") {
+    /** Satu RHK yang belum terisi seluruhnya padahal sudah dilalui. */
+    data class Belum(val no: String, val rhk: String, val keterangan: String)
+    private val langkah get() = tugas.langkah
+    private val perRhk get() = langkah.indices.groupBy { langkah[it].no to langkah[it].rhk }
+    val jumlah get() = langkah.size
+    val berhenti get() = sampai < jumlah
+    val semua get() = tersimpan.size == jumlah
+    val jumlahRhk get() = perRhk.size
+    val rhkSelesai get() = perRhk.values.count { l -> l.all { it in tersimpan } }
+    /** Yang belum dicoba tidak disebut di sini; cukup dihitung, karena bisa dilanjutkan. */
+    val belum: List<Belum> get() = perRhk.mapNotNull { (r, l) ->
+        val lewat = l.filter { it < sampai && it !in tersimpan }.ifEmpty { return@mapNotNull null }
+        fun apa(x: List<Int>) = Skp.gabung(x.map { langkah[it].aspek.ifBlank { "Realisasi" } }.distinct())
+        val (tanpa, lain) = lewat.partition { it in tanpaTombol }
+        Belum(r.first, r.second, listOfNotNull(if (tanpa.isEmpty()) null else "${apa(tanpa)}, tombolnya tidak ada di e-Kinerja", if (lain.isEmpty()) null else "${apa(lain)}, dilewati").joinToString(". "))
+    }
+    /** Sisa pekerjaan bila dilanjutkan. Yang tersimpan, tidak punya tombol, atau dilewati pengguna tidak diulang. */
+    val sisa get() = tugas.copy(langkah = langkah.drop(sampai).filterIndexed { i, _ -> sampai + i !in tersimpan })
 }
 
 /**

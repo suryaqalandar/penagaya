@@ -436,6 +436,20 @@ object Skp {
     /** "12 berkas" menjadi "13 berkas" atau "11 berkas". */
     fun ubahAngka(s: String, tambah: Int): String = Regex("\\d+").find(s)?.let { m -> s.replaceRange(m.range, ((m.value.toIntOrNull() ?: return s) + tambah).coerceAtLeast(0).toString()) } ?: s
 
+    /** Angkanya diganti dengan yang diketik, satuannya tetap: "12 berkas" menjadi "46 berkas". Bukan angka: tidak berubah. */
+    fun gantiAngka(s: String, ketik: String): String {
+        val n = ketik.trim().takeIf { Regex("\\d+(?:[.,]\\d+)?").matches(it) }?.replace(Regex("^0+(?=\\d)"), "") ?: return s
+        return Regex("\\d+(?:[.,]\\d+)?").find(s)?.let { s.replaceRange(it.range, n) } ?: "$n $s".trim()
+    }
+
+    /** Kalimat di bawah tombol: RHK mana yang belum bisa diisikan, dan apa yang ditunggu. [l]: nama RHK beserta hasil [menunggu]. */
+    fun kalimatMenunggu(l: List<Pair<String, List<String>>>): String {
+        if (l.isEmpty()) return ""
+        val nama = if (l.size > 2) "${l[0].first} dan ${l.size - 1} lainnya" else gabung(l.map { it.first })
+        val apa = l.map { it.second }.distinct().singleOrNull()?.map { when (it) { "jumlah" -> "jumlahnya"; "tautan Bukti Dukung" -> "tautan Drive"; else -> it } }
+        return if (apa == null) "$nama belum siap diisi." else "$nama menunggu ${gabung(apa)}."
+    }
+
     /** Yang masih ditunggu dari pengguna sebelum RHK ini bisa diisikan. Kosong berarti siap. */
     fun menunggu(p: SkpPeriode, r: SkpRhk, i: SkpIsian): List<String> = buildList {
         if (r.adaAksi && r.aksi.isBlank() && !tahunan(p.awal, p.akhir)) { add("Rencana Aksi"); return@buildList }
