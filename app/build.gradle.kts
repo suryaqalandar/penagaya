@@ -1,3 +1,4 @@
+import java.time.Duration
 import com.android.build.api.dsl.ApplicationExtension
 import java.io.File
 
@@ -20,8 +21,8 @@ configure<ApplicationExtension> {
         applicationId = "com.penagaya"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "2.0.3"
+        versionCode = 6
+        versionName = "3.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -113,6 +114,9 @@ configure<ApplicationExtension> {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "3g"
+                // Tes yang macet dihentikan (bukan menggantung 40 menit) dan namanya terlihat di log
+                it.timeout.set(Duration.ofMinutes(12))
+                it.testLogging { events("started", "failed") }
             }
         }
     }
@@ -137,6 +141,9 @@ configure<ApplicationExtension> {
 dependencies {
     // Semua versi diatur di gradle/libs.versions.toml
 
+    implementation(libs.androidx.webkit)
+    implementation(libs.androidx.browser) // memilih folder Drive di tab Chrome
+    implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -175,6 +182,7 @@ dependencies {
     // Ekspor Word
 
     implementation(libs.gson)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(libs.androidx.datastore.preferences)
 
     // Tes unit + tangkapan layar (Robolectric + Compose test)

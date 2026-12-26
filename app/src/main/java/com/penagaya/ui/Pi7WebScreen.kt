@@ -112,6 +112,16 @@ import com.penagaya.util.WebDownloadHelper
 import android.provider.MediaStore
 import java.io.ByteArrayInputStream
 import java.util.Locale
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.DeleteOutline
 
 // URL Target Pi7 Image Tool
 private const val PI7_URL = "https://image.pi7.org/"
@@ -478,6 +488,8 @@ fun Pi7WebScreen(
     isDarkTheme: Boolean,
     onNavigateBack: () -> Unit
 ) {
+    // Warna aksen portal ini juga dipakai oleh dialog dan lembar bersama (PortalDialogs)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPortalAccent provides PortalAccents.Pi7) {
     val context = LocalContext.current
     val primaryColor = Color(0xFF4449A6) // Warna Brand Pi7 Image Tool
     val accentColor = Color(0xFF5C6BC0)
@@ -491,6 +503,8 @@ fun Pi7WebScreen(
     var blockedAdsCount by remember { mutableIntStateOf(0) }
     var showMenu by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
+    var webErrorCode by remember { mutableStateOf<Int?>(null) } // kode galat halaman utama
+    var webKey by remember { mutableStateOf(0) } // naik → WebView dibuat ulang (mesin web mati)
     var isOnline by remember { mutableStateOf(true) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pageTitle by remember { mutableStateOf("Pi7 Image Tool") }
@@ -574,7 +588,7 @@ fun Pi7WebScreen(
         if (!isRecentDuplicate) {
             lastDownloadUrl = url
             lastDownloadTime = now
-            Toast.makeText(context, "Mempersiapkan lokasi simpan...", Toast.LENGTH_SHORT).show()
+            PortalSnack.show("Mempersiapkan lokasi simpan...")
             Pi7Downloader.prepareDownload(
                 context = context,
                 url = url,
@@ -588,7 +602,7 @@ fun Pi7WebScreen(
                     saveFileLauncher.launch(prepared.fileName)
                 },
                 onError = { errorMsg ->
-                    Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
+                    PortalSnack.show(errorMsg)
                 }
             )
         }
@@ -617,14 +631,31 @@ fun Pi7WebScreen(
     // Tangani Tombol Kembali Fisik HP dengan Dialog Konfirmasi Keluar
     var showExitAppDialog by remember { mutableStateOf(false) }
 
+    var confirmClearCache by remember { mutableStateOf(false) }
+    if (confirmClearCache) {
+        PortalClearCacheDialog("Pi7", isDarkTheme, onConfirm = {
+            confirmClearCache = false
+            
+                                                showMenu = false
+                                                webView?.clearCache(true)
+                                                WebStorage.getInstance().deleteAllData()
+                                                CookieManager.getInstance().removeAllCookies(null)
+                                                CookieManager.getInstance().flush()
+                                                blockedAdsCount = 0
+                                                webView?.reload()
+                                                PortalSnack.show("Cache & data browser berhasil dibersihkan")
+                                            
+        }, onDismiss = { confirmClearCache = false })
+    }
+    // Kembali: mundur ke halaman web sebelumnya; di halaman pertama baru menawarkan keluar.
     BackHandler {
-        showExitAppDialog = true
+        if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true
     }
 
     if (showExitAppDialog) {
         ModernExitDialog(
             isDarkTheme = isDarkTheme,
-            webTitle = "Pi7 Image Tool",
+            webTitle = "Pi7",
             onDismiss = { showExitAppDialog = false },
             onConfirmExit = {
                 showExitAppDialog = false
@@ -661,615 +692,65 @@ fun Pi7WebScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // Header Top Bar Modern & Rapi
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shadowElevation = if (isDarkTheme) 4.dp else 2.dp
+            PortalHeader(
+                title = "Pi7",
+                isDark = isDarkTheme,
+                isLoading = isLoading,
+                progress = loadingProgress,
+                menuOpen = showMenu,
+                onBack = { if (webView?.canGoBack() == true) webView?.goBack() else showExitAppDialog = true },
+                onMenu = { showMenu = true },
+                onDismissMenu = { showMenu = false },
+                accent = PortalAccents.Pi7,
+            applyStatusBarInset = false
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(headerGradient)
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Tombol Kembali
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                                border = BorderStroke(0.8.dp, headerBorder),
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .bouncePress()
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        if (webView?.canGoBack() == true) {
-                                            webView?.goBack()
-                                        } else {
-                                            onNavigateBack()
-                                        }
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowBack,
-                                        contentDescription = "Kembali ke Beranda",
-                                        tint = headerText,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(10.dp))
-
-                            // Identitas: Pi7 Image + Badge RESIZER
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Badge Icon Pi7 Logo Asli
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color.White)
-                                        .border(0.8.dp, headerBorder, RoundedCornerShape(8.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.ic_pi7_logo),
-                                        contentDescription = "Pi7 Logo",
-                                        modifier = Modifier.size(30.dp),
-                                        contentScale = ContentScale.Fit
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(10.dp))
-
-                                Text(
-                                    text = "Pi7 Image",
-                                    color = headerText,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    letterSpacing = 0.3.sp
-                                )
-                                Spacer(modifier = Modifier.width(7.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(5.dp),
-                                    color = if (isDarkTheme) Color(0xFF4F46E5).copy(alpha = 0.25f) else Color(0xFFEEF2FF),
-                                    border = BorderStroke(0.6.dp, if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.6f) else Color(0xFFA5B4FC))
-                                ) {
-                                    Text(
-                                        text = "RESIZER",
-                                        color = if (isDarkTheme) Color(0xFFC7D2FE) else Color(0xFF4338CA),
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.8.sp,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-
-                            // Tombol Reload / Batal
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                                border = BorderStroke(0.8.dp, headerBorder),
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .bouncePress()
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        hasError = false
-                                        if (isLoading) {
-                                            webView?.stopLoading()
-                                            isLoading = false
-                                        } else {
+                    PortalQuickActions {
+                        PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Home, "Beranda", isDarkTheme, onClick = {
+                                                                        showMenu = false
+                                                                        webView?.loadUrl(PI7_URL)
+                                                                    })
+                        PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Refresh, "Muat ulang", isDarkTheme, onClick = {
+                                            showMenu = false
+                                            hasError = false
                                             webView?.reload()
-                                        }
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                                        contentDescription = if (isLoading) "Batal" else "Refresh",
-                                        tint = headerText,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(6.dp))
-
-                            // Tombol Menu Titik Tiga
-                            Box {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (showMenu) (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)) else (if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9)),
-                                    border = BorderStroke(0.8.dp, headerBorder),
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .bouncePress()
-                                        .clip(CircleShape)
-                                        .clickable { showMenu = true }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.MoreVert,
-                                            contentDescription = "Menu Opsi",
-                                            tint = headerText,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                }
-
-                                // Dropdown Menu Modern, Rapi, Terstruktur & Intuitif
-                                AnchoredDropdownMenu(
-                                    expanded = showMenu,
-                                    onDismissRequest = { showMenu = false },
-                                    shape = RoundedCornerShape(20.dp),
-                                    containerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFFFFFF),
-                                    tonalElevation = 8.dp,
-                                    shadowElevation = if (isDarkTheme) 20.dp else 12.dp,
-                                    border = BorderStroke(1.2.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.9f) else Color(0xFFE2E8F0)),
-                                    modifier = Modifier.width(315.dp)
-                                ) {
-                                    val itemTitleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                    val itemSubtitleColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                                    ) {
-                                        // Kartu Informasi Web & AdBlock Switch
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.85f) else Color(0xFFF8FAFC),
-                                            border = BorderStroke(0.8.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFE2E8F0))
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(12.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(34.dp)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(Color.White)
-                                                            .border(0.6.dp, headerBorder, RoundedCornerShape(8.dp)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Image(
-                                                            painter = painterResource(id = R.drawable.ic_pi7_logo),
-                                                            contentDescription = "Pi7 Logo",
-                                                            modifier = Modifier.size(28.dp),
-                                                            contentScale = ContentScale.Fit
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = "Pi7 Image Compressor",
-                                                            fontSize = 13.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = itemTitleColor
-                                                        )
-                                                        Text(
-                                                            text = "https://image.pi7.org",
-                                                            fontSize = 10.5.sp,
-                                                            color = itemSubtitleColor,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(0.6.dp)
-                                                        .background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
-                                                )
-                                                Spacer(modifier = Modifier.height(10.dp))
-
-                                                // Sakelar AdBlock Terintegrasi
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(28.dp)
-                                                            .clip(RoundedCornerShape(7.dp))
-                                                            .background(
-                                                                if (isAdBlockEnabled) {
-                                                                    if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.25f) else Color(0xFFE0F2FE)
-                                                                } else {
-                                                                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFF1F5F9)
-                                                                }
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Shield,
-                                                            contentDescription = null,
-                                                            tint = if (isAdBlockEnabled) {
-                                                                if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                                            } else {
-                                                                if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                            },
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(9.dp))
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = "AdBlocker Otomatis",
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = itemTitleColor
-                                                        )
-                                                        Text(
-                                                            text = if (isAdBlockEnabled) "$blockedAdsCount iklan berhasil disaring" else "Iklan diizinkan tampil",
-                                                            fontSize = 10.5.sp,
-                                                            color = if (isAdBlockEnabled) {
-                                                                if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-                                                            } else {
-                                                                itemSubtitleColor
-                                                            }
-                                                        )
-                                                    }
-                                                    Switch(
-                                                        checked = isAdBlockEnabled,
-                                                        onCheckedChange = {
-                                                            isAdBlockEnabled = it
-                                                            webView?.reload()
-                                                        },
-                                                        colors = SwitchDefaults.colors(
-                                                            checkedThumbColor = Color.White,
-                                                            checkedTrackColor = Color(0xFF0284C7),
-                                                            uncheckedThumbColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                            uncheckedTrackColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFCBD5E1)
-                                                        ),
-                                                        modifier = Modifier.height(24.dp)
-                                                    )
-                                                }
-
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(0.6.dp)
-                                                        .background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
-                                                )
-                                                Spacer(modifier = Modifier.height(10.dp))
-
-                                                // Sakelar Bahasa Indonesia (Default Bawaan Aktif)
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(28.dp)
-                                                            .clip(RoundedCornerShape(7.dp))
-                                                            .background(
-                                                                if (isTranslateToIndonesian) {
-                                                                    if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.25f) else Color(0xFFEEF2FF)
-                                                                } else {
-                                                                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFF1F5F9)
-                                                                }
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Language,
-                                                            contentDescription = null,
-                                                            tint = if (isTranslateToIndonesian) {
-                                                                if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4F46E5)
-                                                            } else {
-                                                                if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                            },
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(9.dp))
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = "Bahasa Indonesia",
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = itemTitleColor
-                                                        )
-                                                        Text(
-                                                            text = if (isTranslateToIndonesian) "Terjemahan aktif (Bawaan)" else "Tampilan bahasa Inggris asli",
-                                                            fontSize = 10.5.sp,
-                                                            color = if (isTranslateToIndonesian) {
-                                                                if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4F46E5)
-                                                            } else {
-                                                                itemSubtitleColor
-                                                            }
-                                                        )
-                                                    }
-                                                    Switch(
-                                                        checked = isTranslateToIndonesian,
-                                                        onCheckedChange = { enabled ->
-                                                            isTranslateToIndonesian = enabled
-                                                            prefs.edit().putBoolean("pref_pi7_translate_id", enabled).apply()
-                                                            if (enabled) {
-                                                                webView?.evaluateJavascript(INDONESIAN_TRANSLATION_SCRIPT, null)
-                                                            } else {
-                                                                webView?.reload()
-                                                            }
-                                                        },
-                                                        colors = SwitchDefaults.colors(
-                                                            checkedThumbColor = Color.White,
-                                                            checkedTrackColor = Color(0xFF6366F1),
-                                                            uncheckedThumbColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                            uncheckedTrackColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFCBD5E1)
-                                                        ),
-                                                        modifier = Modifier.height(24.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        // Divider Sekat Kelompok
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp)
-                                                .height(0.8.dp)
-                                                .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-
-                                        // Kategori 1: NAVIGASI & TAUTAN
-                                        Text(
-                                            text = "NAVIGASI & TAUTAN",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 0.8.sp,
-                                            color = Color(0xFF64748B),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-
-                                        // Item: Beranda Pi7 Tool
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column(verticalArrangement = Arrangement.Center) {
-                                                    Text(
-                                                        text = "Beranda Pi7 Tool",
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = itemTitleColor
-                                                    )
-                                                    Text(
-                                                        text = "Kembali ke beranda awal alat gambar",
-                                                        fontSize = 10.5.sp,
-                                                        color = itemSubtitleColor
-                                                    )
-                                                }
-                                            },
-                                            leadingIcon = {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(RoundedCornerShape(9.dp))
-                                                        .background(if (isDarkTheme) Color(0xFF0891B2).copy(alpha = 0.18f) else Color(0xFFECFEFF))
-                                                        .border(0.6.dp, if (isDarkTheme) Color(0xFF06B6D4).copy(alpha = 0.4f) else Color(0xFFA5F3FC), RoundedCornerShape(9.dp)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Home,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFF22D3EE) else Color(0xFF0891B2),
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                webView?.loadUrl(PI7_URL)
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-
-                                        // Item: Salin Tautan Halaman
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column(verticalArrangement = Arrangement.Center) {
-                                                    Text(
-                                                        text = "Salin Tautan Halaman",
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = itemTitleColor
-                                                    )
-                                                    Text(
-                                                        text = "Salin URL halaman saat ini ke papan klip",
-                                                        fontSize = 10.5.sp,
-                                                        color = itemSubtitleColor
-                                                    )
-                                                }
-                                            },
-                                            leadingIcon = {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(RoundedCornerShape(9.dp))
-                                                        .background(if (isDarkTheme) Color(0xFF7C3AED).copy(alpha = 0.18f) else Color(0xFFF5F3FF))
-                                                        .border(0.6.dp, if (isDarkTheme) Color(0xFFA78BFA).copy(alpha = 0.4f) else Color(0xFFDDD6FE), RoundedCornerShape(9.dp)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.ContentCopy,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFFA78BFA) else Color(0xFF7C3AED),
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                clipboard.setPrimaryClip(ClipData.newPlainText("URL Pi7", currentUrl))
-                                                Toast.makeText(context, "Tautan berhasil disalin", Toast.LENGTH_SHORT).show()
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-
-                                        // Item: Buka di Browser Luar
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column(verticalArrangement = Arrangement.Center) {
-                                                    Text(
-                                                        text = "Buka di Browser Luar",
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = itemTitleColor
-                                                    )
-                                                    Text(
-                                                        text = "Buka via Chrome atau peramban HP",
-                                                        fontSize = 10.5.sp,
-                                                        color = itemSubtitleColor
-                                                    )
-                                                }
-                                            },
-                                            leadingIcon = {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(RoundedCornerShape(9.dp))
-                                                        .background(if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.18f) else Color(0xFFF0F9FF))
-                                                        .border(0.6.dp, if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.4f) else Color(0xFFBAE6FD), RoundedCornerShape(9.dp)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.OpenInNew,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                try {
-                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))
-                                                    context.startActivity(intent)
-                                                } catch (e: Exception) {
-                                                    Toast.makeText(context, "Tidak dapat membuka browser", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-
-                                        // Divider Sekat Kelompok
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp)
-                                                .height(0.8.dp)
-                                                .background(if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0))
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-
-                                        // Kategori 2: PERAWATAN SISTEM
-                                        Text(
-                                            text = "PERAWATAN SISTEM",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 0.8.sp,
-                                            color = Color(0xFF64748B),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-
-                                        // Item: Bersihkan Cache & Data
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column(verticalArrangement = Arrangement.Center) {
-                                                    Text(
-                                                        text = "Bersihkan Cache & Data",
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = if (isDarkTheme) Color(0xFFFDA4AF) else Color(0xFFE11D48)
-                                                    )
-                                                    Text(
-                                                        text = "Kosongkan memori sementara & cookies",
-                                                        fontSize = 10.5.sp,
-                                                        color = itemSubtitleColor
-                                                    )
-                                                }
-                                            },
-                                            leadingIcon = {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(RoundedCornerShape(9.dp))
-                                                        .background(if (isDarkTheme) Color(0xFFE11D48).copy(alpha = 0.18f) else Color(0xFFFFF1F2))
-                                                        .border(0.6.dp, if (isDarkTheme) Color(0xFFFB7185).copy(alpha = 0.4f) else Color(0xFFFECDD3), RoundedCornerShape(9.dp)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.CleaningServices,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFFFB7185) else Color(0xFFE11D48),
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                webView?.clearCache(true)
-                                                WebStorage.getInstance().deleteAllData()
-                                                CookieManager.getInstance().removeAllCookies(null)
-                                                CookieManager.getInstance().flush()
-                                                blockedAdsCount = 0
-                                                webView?.reload()
-                                                Toast.makeText(context, "Cache & data browser berhasil dibersihkan", Toast.LENGTH_SHORT).show()
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Progress Bar Halus saat Memuat Halaman
-                        if (isLoading) {
-                            LinearProgressIndicator(
-                                progress = { loadingProgress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.5.dp),
-                                color = Color(0xFF6366F1),
-                                trackColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFE2E8F0)
-                            )
-                        }
+                                        })
+                        PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Link, "Salin tautan", isDarkTheme, onClick = {
+                                                                        showMenu = false
+                                                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                                        clipboard.setPrimaryClip(ClipData.newPlainText("URL Pi7", currentUrl))
+                                                                        PortalSnack.show("Tautan berhasil disalin")
+                                                                    })
                     }
-                }
+                    PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.OpenInBrowser, "Buka di browser", isDarkTheme, onClick = {
+                                                    showMenu = false
+                                                    try {
+                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))
+                                                        context.startActivity(intent)
+                                                    } catch (e: Exception) {
+                                                        PortalSnack.show("Tidak dapat membuka browser")
+                                                    }
+                                                })
+                    PortalMenuDivider(isDarkTheme)
+                    PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.DeleteOutline, "Hapus cache", isDarkTheme, destructive = true, onClick = {
+                        showMenu = false
+                        confirmClearCache = true
+                    })
             }
+            PortalOfflineStrip(visible = !isOnline && !hasError, isDark = isDarkTheme)
 
             // Konten Utama: WebView atau Layar Error
             Box(modifier = Modifier.fillMaxSize()) {
+                // Muat ulang otomatis begitu internet tersambung kembali
+                LaunchedEffect(isOnline) {
+                    if (isOnline && hasError) {
+                        kotlinx.coroutines.delay(1200)
+                        if (hasError) { hasError = false; webErrorCode = null; webView?.reload() }
+                    }
+                }
+                androidx.compose.runtime.key(webKey) {
                 AndroidView(
                     factory = { ctx ->
-                        WebView(ctx).apply {
+                        com.penagaya.util.WebReliability.wrapPull(WebView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -1355,7 +836,7 @@ fun Pi7WebScreen(
                                             Log.e("Pi7WebScreen", "Gagal membuka galeri", fallbackException)
                                             filePathCallbackRef[0]?.onReceiveValue(null)
                                             filePathCallbackRef[0] = null
-                                            Toast.makeText(ctx, "Gagal membuka galeri: ${fallbackException.message}", Toast.LENGTH_SHORT).show()
+                                            PortalSnack.show("Gagal membuka galeri: ${fallbackException.message}")
                                             return false
                                         }
                                     }
@@ -1373,6 +854,9 @@ fun Pi7WebScreen(
                                             startDownload(url, userAgent, contentDisposition, mimetype)
                                         }
                                         webViewClient = object : WebViewClient() {
+                                            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean =
+                                                com.penagaya.util.WebReliability.discard(view) // jangan ikut menutup aplikasi
+
                                             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                                                 val targetUrl = request.url.toString()
                                                 if (WebDownloadHelper.isDownloadableUrl(targetUrl) || targetUrl.startsWith("blob:") || targetUrl.startsWith("data:")) {
@@ -1393,6 +877,13 @@ fun Pi7WebScreen(
 
                             // WebViewClient dengan AdBlock Interception & CSS Injection
                             webViewClient = object : WebViewClient() {
+                                // Mesin web Android mati (mis. memori penuh): buang WebView ini, buat yang baru, aplikasi tidak tertutup
+                                override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                                    webView = null
+                                    webKey++
+                                    return com.penagaya.util.WebReliability.discard(view)
+                                }
+
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                     super.onPageStarted(view, url, favicon)
                                     isLoading = true
@@ -1426,6 +917,7 @@ fun Pi7WebScreen(
                                     super.onReceivedError(view, request, error)
                                     if (request?.isForMainFrame == true) {
                                         hasError = true
+                                        webErrorCode = error?.errorCode
                                         isLoading = false
                                     }
                                 }
@@ -1493,60 +985,25 @@ fun Pi7WebScreen(
 
                             loadUrl(PI7_URL)
                             webView = this
-                        }
+                        })
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+                }
 
                 // Layar Error jika gagal memuat
-                if (hasError || !isOnline) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(backgroundColor),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = Color(0xFFE53935),
-                                modifier = Modifier.size(56.dp)
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Gagal Memuat Halaman",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textColor
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Pastikan perangkat Anda terhubung ke internet untuk mengakses Pi7 Image Tool.",
-                                fontSize = 13.sp,
-                                color = subtitleColor,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(20.dp))
-                            Button(
-                                onClick = {
-                                    hasError = false
-                                    webView?.reload()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Coba Lagi")
-                            }
-                        }
-                    }
+if (hasError || !isOnline) {
+                    PortalErrorScreen(
+                        portalName = "Pi7",
+                        message = com.penagaya.util.WebReliability.errorMessage(webErrorCode, isOnline),
+                        isOffline = !isOnline,
+                        isDark = isDarkTheme,
+                        onRetry = { hasError = false; webErrorCode = null; webView?.reload() }
+                    )
                 }
+                PortalSnackHost(isDarkTheme, Modifier.align(Alignment.BottomCenter))
             }
         }
+    }
     }
 }

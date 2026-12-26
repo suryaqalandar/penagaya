@@ -18,6 +18,29 @@
     <uses-feature android:name="android.hardware.camera.any" />
 
 
+    <!-- Untuk menampilkan ikon aplikasi Gemini di pilihan Tanya AI -->
+    <queries>
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="com.deepseek.chat" />
+        <package android:name="ai.perplexity.app.android" />
+        <package android:name="ai.x.grok" />
+        <package android:name="com.moonshot.kimichat" />
+        <package android:name="com.facebook.stella" />
+        <package android:name="ai.qwenlm.chat.android" />
+        <package android:name="com.tongyi.intl" />
+        <package android:name="com.aliyun.tongyi" />
+        <!-- Kode OTP di halaman masuk ASN Digital -->
+        <package android:name="com.google.android.apps.authenticator2" />
+        <!-- Memilih folder Google Drive: tab peramban, atau aplikasi Drive -->
+        <package android:name="com.android.chrome" />
+        <package android:name="com.google.android.apps.docs" />
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".PenagayaApplication"
         android:allowBackup="true"
@@ -35,7 +58,7 @@
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.Penagaya"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:enableOnBackInvokedCallback="true">
@@ -78,6 +101,14 @@
             android:exported="false" />
         <receiver
             android:name=".util.PresensiReminderReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
+            android:name=".util.SkpPengingatReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
+            android:name=".util.PilihDriveReceiver"
             android:enabled="true"
             android:exported="false" />
         <receiver

@@ -516,7 +516,8 @@ object Pi7Downloader {
         )
 
         val notification = NotificationCompat.Builder(context, DOWNLOAD_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_penagaya)
+            .setColor(0xFF027F75.toInt())
             .setContentTitle("Unduhan Selesai")
             .setContentText(fileName)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$fileName\nBerkas telah berhasil disimpan di lokasi yang Anda pilih."))

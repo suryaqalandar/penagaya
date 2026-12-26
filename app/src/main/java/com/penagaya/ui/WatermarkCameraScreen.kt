@@ -1,5 +1,9 @@
 package com.penagaya.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.semantics.paneTitle
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -60,22 +64,29 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +108,7 @@ import com.penagaya.util.RtRw
 import com.penagaya.util.Logger
 import com.penagaya.util.PhotoCompressor
 import com.penagaya.util.WatermarkUtils
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -119,6 +131,25 @@ fun WatermarkCameraScreen(
 
     BackHandler(onBack = onNavigateBack)
 
+    // Kamera mengikuti arah HP: tegak atau lanskap. Di HP yang diputar, bilah status disembunyikan agar bingkai foto lebih besar.
+    val lanskap = lanskap()
+    SembunyikanBilahStatus(lanskapPendek())
+    var displayRotation by remember { mutableIntStateOf(Surface.ROTATION_0) }
+    val cameraView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(cameraView, lanskap) {
+        val dm = context.getSystemService(android.content.Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+        fun baca() { cameraView.display?.let { displayRotation = it.rotation } }
+        // Putaran 180° (lanskap kiri ke lanskap kanan) tidak mengubah ukuran layar, jadi didengar langsung dari layarnya
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) = baca()
+        }
+        baca()
+        dm?.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        onDispose { dm?.unregisterDisplayListener(listener) }
+    }
+
     // Permission States
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -133,9 +164,11 @@ fun WatermarkCameraScreen(
         )
     }
 
+    // Sudah pernah diminta: bila ditolak lagi tanpa dialog sistem, izin ditolak permanen (arahkan ke Pengaturan)
+    var cameraAsked by remember { mutableStateOf(false) }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-        onResult = { granted -> hasCameraPermission = granted }
+        onResult = { granted -> hasCameraPermission = granted; cameraAsked = true }
     )
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -144,7 +177,13 @@ fun WatermarkCameraScreen(
     )
 
     // Watermark & Style State
-    var selectedStyle by remember { mutableStateOf(GpsWatermarkStyle.TIMEMARK_CLASSIC) }
+    // Gaya bingkai terakhir yang dipilih diingat; bawaannya Minimal Glass
+    val cameraPrefs = remember { context.getSharedPreferences("kamera_gps", android.content.Context.MODE_PRIVATE) }
+    var selectedStyle by remember {
+        mutableStateOf(GpsWatermarkStyle.fromId(cameraPrefs.getString("gaya_bingkai", null)))
+    }
+    var showStyleSheet by remember { mutableStateOf(false) }
+    val watermarkTypeface = remember { com.penagaya.util.WatermarkFonts.get(context) }
     var customNote by remember { mutableStateOf("") }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showGpsDetailsDialog by remember { mutableStateOf(false) }
@@ -163,9 +202,13 @@ fun WatermarkCameraScreen(
     var flashMode by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
     var isCapturing by remember { mutableStateOf(false) }
     var lastThumbnail by remember { mutableStateOf<Bitmap?>(null) }
+    var lastPhotoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+    var shutterFlashKey by remember { mutableIntStateOf(0) }
 
     // GPS Engine Instance
     val gpsHelper = remember { GpsLocationHelper(context) }
+    androidx.compose.runtime.SideEffect { gpsHelper.displayRotation = displayRotation }
     val gps by gpsHelper.locationDetails.collectAsState()
     // RT/RW yang pernah dikoreksi di sekitar titik ini (radius 100 m) dipakai otomatis
     var rtRwStoreVersion by remember { mutableStateOf(0) }
@@ -268,6 +311,7 @@ fun WatermarkCameraScreen(
                                 val thumb = Bitmap.createScaledBitmap(watermarked, 128, 128, false)
                                 withContext(Dispatchers.Main) {
                                     lastThumbnail = thumb
+                                    lastPhotoUri = destUri
                                     Toast.makeText(context, "Foto tersimpan di Galeri!", Toast.LENGTH_SHORT).show()
                                     onImageCaptured(destUri)
                                 }
@@ -317,6 +361,20 @@ fun WatermarkCameraScreen(
 
             var camera by remember { mutableStateOf<Camera?>(null) }
 
+            // Latar kaca Minimal Glass: isi pratinjau kamera, dikecilkan lalu diburamkan beberapa kali per detik
+            val glassScene = remember { mutableStateOf<com.penagaya.util.GlassScene?>(null) }
+            LaunchedEffect(selectedStyle, lifecycleOwner) {
+                if (selectedStyle != GpsWatermarkStyle.MINIMAL_GLASS) { glassScene.value = null; return@LaunchedEffect }
+                lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                    val grabber = PreviewGrabber()
+                    while (true) {
+                        val frame = grabber.grab(previewView)
+                        if (frame != null) glassScene.value = withContext(Dispatchers.Default) { com.penagaya.util.WatermarkGlass.scene(frame) }
+                        delay(if (frame != null) 90L else 200L)
+                    }
+                }
+            }
+
             // Function to bind camera use cases with synchronized ViewPort for 100% WYSIWYG
             fun bindCamera(provider: ProcessCameraProvider) {
                 val resolutionSelector = ResolutionSelector.Builder()
@@ -339,7 +397,7 @@ fun WatermarkCameraScreen(
 
                 val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
                 val viewPort = previewView.viewPort ?: ViewPort.Builder(
-                    Rational(3, 4),
+                    if (lanskap) Rational(4, 3) else Rational(3, 4),
                     rotation
                 ).setScaleType(ViewPort.FIT).build()
 
@@ -349,6 +407,8 @@ fun WatermarkCameraScreen(
                     .addUseCase(imageCapture)
                     .build()
 
+                // HP diputar: kamera dipasang ulang untuk arah baru, zoom yang sedang dipakai dipertahankan
+                val zoomLama = camera?.takeIf { it.cameraInfo.lensFacing == lensFacing }?.cameraInfo?.zoomState?.value?.zoomRatio
                 try {
                     provider.unbindAll()
                     camera = provider.bindToLifecycle(
@@ -356,6 +416,7 @@ fun WatermarkCameraScreen(
                         cameraSelector,
                         useCaseGroup
                     )
+                    zoomLama?.let { camera?.cameraControl?.setZoomRatio(it) }
                 } catch (e: Exception) {
                     try {
                         provider.unbindAll()
@@ -393,283 +454,201 @@ fun WatermarkCameraScreen(
                 onDispose { orientationEventListener.disable() }
             }
 
-            LaunchedEffect(lensFacing) {
+            // Dipasang setelah bingkai foto terukur, dan lagi setiap arah layar berubah
+            var bidikMelebar by remember { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(lensFacing, displayRotation, bidikMelebar) {
+                if (bidikMelebar == null) return@LaunchedEffect
+                if (camera != null) delay(150) // ukuran dan arah berubah bergantian; cukup sekali pasang
                 val cameraProvider = withContext(Dispatchers.IO) { cameraProviderFuture.get() }
                 bindCamera(cameraProvider)
             }
 
-            val viewfinderBlur by animateDpAsState(
-                targetValue = if (showNoteDialog || showGpsDetailsDialog) 18.dp else 0.dp,
-                label = "viewfinderBlur"
-            )
+            // Keadaan GPS (izin, layanan lokasi HP, akurasi) dipakai kapsul GPS dan lembar Lokasi GPS
+            val locationManager = remember { context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager }
+            val locationOn = remember(currentTimeMillis / 3000L, hasLocationPermission) {
+                locationManager?.let { runCatching { androidx.core.location.LocationManagerCompat.isLocationEnabled(it) }.getOrDefault(true) } ?: true
+            }
+            val gpsQuality = GpsQuality.of(locationDetails, hasLocationPermission, locationOn)
 
-            // Animation for top GPS pulsing dot and action button glow
-            val uiPulseTransition = rememberInfiniteTransition(label = "uiPulse")
-            val gpsPulseScale by uiPulseTransition.animateFloat(
-                initialValue = 0.85f,
-                targetValue = 1.45f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1100),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "gpsPulseScale"
-            )
-            val gpsPulseAlpha by uiPulseTransition.animateFloat(
-                initialValue = 0.3f,
-                targetValue = 0.95f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1100),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "gpsPulseAlpha"
-            )
-            val pencilBounce by uiPulseTransition.animateFloat(
-                initialValue = -1.2f,
-                targetValue = 1.2f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1300),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "pencilBounce"
-            )
+            /** Ambil foto: isi watermark dibekukan saat tombol ditekan, lalu diproses di latar belakang. */
+            fun capture() {
+                if (isCapturing) return // cegah jepret ganda
+                isCapturing = true
+                isSaving = true
+                shutterFlashKey++
+                // Bekukan isi watermark saat tombol ditekan (sama dengan yang tampil di pratinjau)
+                val shotTimeMillis = System.currentTimeMillis()
+                val shotLocation = locationDetails
+                val shotNote = customNote
+                val tempFile = File.createTempFile("gps_cam_${System.currentTimeMillis()}", ".jpg", context.cacheDir)
+                val outputOptions = ImageCapture.OutputFileOptions.Builder(tempFile).build()
 
-            val configuration = LocalConfiguration.current
-            val isShortCameraScreen = configuration.screenHeightDp < 720
-            val isCompactCameraWidth = configuration.screenWidthDp < 360
-            val cameraElementSpacing = if (isShortCameraScreen) 6.dp else 10.dp
-            val shutterSize = if (isShortCameraScreen) 70.dp else 82.dp
-            val sideButtonSize = if (isShortCameraScreen) 46.dp else 54.dp
+                imageCapture.takePicture(
+                    outputOptions,
+                    ContextCompat.getMainExecutor(context),
+                    object : ImageCapture.OnImageSavedCallback {
+                        override fun onError(exc: ImageCaptureException) {
+                            Logger.error("Gagal mengambil foto", exc, "KameraGPS")
+                            isCapturing = false
+                            isSaving = false
+                            Toast.makeText(context, "Gagal mengambil foto: ${exc.localizedMessage}", Toast.LENGTH_SHORT).show()
+                        }
 
-            // Main Camera Screen Layout (Top Bar -> Viewfinder -> Bottom Controls)
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // 1. Top Control Bar (Positioned safely below status bar with proportional spacing)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(
-                            top = if (isShortCameraScreen) 6.dp else 12.dp,
-                            start = if (isCompactCameraWidth) 10.dp else 14.dp,
-                            end = if (isCompactCameraWidth) 10.dp else 14.dp,
-                            bottom = if (isShortCameraScreen) 6.dp else 10.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    // Back button (Frosted Glass Circular Button)
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .bouncePress()
-                            .shadow(8.dp, CircleShape, spotColor = Color.Black)
-                            .background(Color(0x990F172A), CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                            .clip(CircleShape)
-                            .clickable(onClick = onNavigateBack),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.ArrowBack,
-                            contentDescription = "Kembali",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    // GPS Status & Accuracy Pill (Glassmorphic Capsule with Pulsing GPS Indicator)
-                    val isCoarse = locationDetails.hasFix && locationDetails.accuracy > 20f
-                    val gpsAccentColor = when {
-                        !locationDetails.hasFix -> Color(0xFFF59E0B)
-                        isCoarse -> Color(0xFFF97316)
-                        else -> Color(0xFF10B981)
-                    }
-
-                    Surface(
-                        onClick = { showGpsDetailsDialog = true },
-                        shape = RoundedCornerShape(22.dp),
-                        color = Color.Transparent,
-                        border = BorderStroke(
-                            1.2.dp,
-                            Brush.horizontalGradient(
-                                listOf(
-                                    gpsAccentColor.copy(alpha = 0.9f),
-                                    Color(0xFF34D399).copy(alpha = 0.5f),
-                                    gpsAccentColor.copy(alpha = 0.9f)
-                                )
-                            )
-                        ),
-                        modifier = Modifier
-                            .height(38.dp)
-                            .bouncePress()
-                            .shadow(
-                                elevation = 8.dp,
-                                shape = RoundedCornerShape(22.dp),
-                                spotColor = gpsAccentColor.copy(alpha = 0.4f),
-                                ambientColor = Color.Black
-                            )
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xE60F172A),
-                                        Color(0xF0062E24),
-                                        Color(0xE60F172A)
-                                    )
-                                ),
-                                RoundedCornerShape(22.dp)
-                            )
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        ) {
-                            // Pulsing GPS Connectivity Indicator
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(14.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .scale(gpsPulseScale)
-                                        .background(
-                                            gpsAccentColor.copy(alpha = gpsPulseAlpha * 0.4f),
-                                            CircleShape
-                                        )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(gpsAccentColor, CircleShape)
-                                        .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(7.dp))
-                            Text(
-                                text = when {
-                                    !locationDetails.hasFix -> "Mencari GPS..."
-                                    isCoarse -> "⚠️ Akurasi Kasar (±${locationDetails.accuracy.toInt()}m)"
-                                    else -> {
-                                        val acc = if (locationDetails.accuracy > 0) "±${locationDetails.accuracy.toInt()}m" else "Terkunci"
-                                        if (locationDetails.headingDegrees > 0f) "GPS ($acc) • ${locationDetails.headingDegrees.toInt()}°" else "GPS ($acc)"
+                        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                            isCapturing = false
+                            scope.launch(Dispatchers.IO) {
+                                try {
+                                    // Baca dalam ukuran secukupnya (hemat RAM; foto akhir maks. 200 KB)
+                                    val bitmap = PhotoCompressor.decodeSampled(tempFile.absolutePath)
+                                    val exif = ExifInterface(tempFile.absolutePath)
+                                    val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
+                                    val matrix = Matrix()
+                                    when (orientation) {
+                                        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                                        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                                        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
                                     }
-                                },
-                                color = Color.White,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.2.sp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                Icons.Default.Info,
-                                contentDescription = null,
-                                tint = Color(0xFF6EE7B7),
-                                modifier = Modifier.size(13.5.dp)
-                            )
-                        }
-                    }
+                                    if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
+                                        matrix.postScale(-1f, 1f) // Mirror selfie
+                                    }
 
-                    // Action buttons (Flash, Import, Settings in Sleek Frosted Glass Circular Badges)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Flash Toggle
-                        val isFlashOn = flashMode == ImageCapture.FLASH_MODE_ON
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .bouncePress()
-                                .shadow(6.dp, CircleShape, spotColor = if (isFlashOn) Color(0xFFFBBF24) else Color.Black)
-                                .background(
-                                    if (isFlashOn) Color(0xCC78350F) else Color(0x990F172A),
-                                    CircleShape
-                                )
-                                .border(
-                                    1.dp,
-                                    if (isFlashOn) Color(0xFFFDE047) else Color.White.copy(alpha = 0.22f),
-                                    CircleShape
-                                )
-                                .clip(CircleShape)
-                                .clickable {
-                                    flashMode = if (flashMode == ImageCapture.FLASH_MODE_OFF) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-                                    imageCapture.flashMode = flashMode
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                if (isFlashOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                                contentDescription = "Flash",
-                                tint = if (isFlashOn) Color(0xFFFDE047) else Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                                    if (bitmap != null) {
+                                        val rotated = PhotoCompressor.scaleToLongEdge(
+                                            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                                        )
 
-                        // Import Photo
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .bouncePress()
-                                .shadow(6.dp, CircleShape, spotColor = Color.Black)
-                                .background(Color(0x990F172A), CircleShape)
-                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                .clip(CircleShape)
-                                .clickable {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.AddPhotoAlternate,
-                                contentDescription = "Import",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                                        val watermarked = WatermarkUtils.applyGpsWatermark(
+                                            context = context,
+                                            inputBitmap = rotated,
+                                            style = selectedStyle,
+                                            showDate = showDate,
+                                            showHijriDate = showHijriDate,
+                                            showTime = showTime,
+                                            showLocation = showLocation,
+                                            showMap = showMap,
+                                            locationDetails = shotLocation,
+                                            customNote = shotNote.takeIf { it.isNotBlank() },
+                                            showAltitude = showAltitude,
+                                            showAccuracy = showAccuracy,
+                                            timeMillis = shotTimeMillis
+                                        )
 
-                    }
-                }
+                                        val finalBitmap = watermarked
 
-                // 2. Center 3:4 Viewfinder Box (Camera Stream + Pinned Live Watermark)
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val availableW = maxWidth
-                    val availableH = maxHeight
-                    val maxWFromH = availableH * (3f / 4f)
-                    val vfWidth = if (availableW < maxWFromH) availableW else maxWFromH
-                    val vfHeight = vfWidth * (4f / 3f)
+                                        val filename = "KameraGPS_${System.currentTimeMillis()}.jpg"
+                                        val contentValues = ContentValues().apply {
+                                            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                                            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
+                                                put(MediaStore.Images.Media.IS_PENDING, 1)
+                                            }
+                                        }
+                                        val resolver = context.contentResolver
+                                        val destUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
+                                        if (destUri != null) {
+                                            resolver.openOutputStream(destUri)?.use { out ->
+                                                out.write(PhotoCompressor.encodeWithinLimit(finalBitmap))
+                                            }
 
-                    Box(
-                        modifier = Modifier
-                            .size(vfWidth, vfHeight)
-                            .clipToBounds()
-                    ) {
-                        AndroidView(
-                            factory = {
-                                previewView.apply {
-                                    post {
-                                        scope.launch {
+                                            // Injeksi Metadata EXIF standar industri (koordinat GPS, arah kompas, tanggal, agenda)
                                             try {
-                                                val provider = withContext(Dispatchers.IO) { cameraProviderFuture.get() }
-                                                bindCamera(provider)
-                                            } catch (e: Exception) {
-                                                // Ignored
+                                                resolver.openFileDescriptor(destUri, "rw")?.use { pfd ->
+                                                    val exifInterface = ExifInterface(pfd.fileDescriptor)
+                                                    if (locationDetails.latitude != 0.0 || locationDetails.longitude != 0.0) {
+                                                        val gpsLoc = Location("gps").apply {
+                                                            latitude = locationDetails.latitude
+                                                            longitude = locationDetails.longitude
+                                                            altitude = locationDetails.altitude
+                                                            accuracy = locationDetails.accuracy
+                                                            time = locationDetails.timestampMillis
+                                                        }
+                                                        exifInterface.setGpsInfo(gpsLoc)
+                                                    }
+
+                                                    val nowSdf = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US)
+                                                    val nowStr = nowSdf.format(Date())
+                                                    exifInterface.setAttribute(ExifInterface.TAG_DATETIME, nowStr)
+                                                    exifInterface.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, nowStr)
+                                                    exifInterface.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, nowStr)
+
+                                                    val noteText = customNote.ifBlank { "Dokumentasi Kegiatan Penyuluh Agama Kemenag" }
+                                                    exifInterface.setAttribute(ExifInterface.TAG_USER_COMMENT, noteText)
+                                                    exifInterface.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, noteText)
+                                                    exifInterface.setAttribute(ExifInterface.TAG_MAKE, "Penagaya")
+                                                    exifInterface.setAttribute(ExifInterface.TAG_MODEL, "Kamera GPS Terpadu")
+
+                                                    exifInterface.saveAttributes()
+                                                }
+                                            } catch (ex: Exception) {
+                                                Logger.warning("Gagal menyematkan EXIF: ${ex.message}", "KameraGPS")
+                                            }
+
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                contentValues.clear()
+                                                contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
+                                                resolver.update(destUri, contentValues, null, null)
+                                            }
+                                            val thumb = Bitmap.createScaledBitmap(finalBitmap, 128, 128, false)
+                                            withContext(Dispatchers.Main) {
+                                                lastThumbnail = thumb
+                                                lastPhotoUri = destUri
+                                                Toast.makeText(context, "Foto Kamera GPS Tersimpan!", Toast.LENGTH_SHORT).show()
+                                                onImageCaptured(destUri)
                                             }
                                         }
                                     }
+                                } catch (e: Exception) {
+                                    Logger.error("Failed to process captured image", e, "KameraGPS")
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(context, "Gagal memproses foto: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                    }
+                                } finally {
+                                    tempFile.delete()
+                                    withContext(Dispatchers.Main) { isSaving = false }
                                 }
-                            },
+                            }
+                        }
+                    }
+                )
+            }
+
+            val configuration = LocalConfiguration.current
+            val isShortCameraScreen = configuration.screenHeightDp < (if (lanskap) 480 else 720)
+            val isCompactCameraWidth = if (lanskap) configuration.fontScale > 1.1f && configuration.screenWidthDp - configuration.screenHeightDp * 4 / 3 < 320
+                else configuration.screenWidthDp < 360
+            val shutterSize = if (lanskap && configuration.screenHeightDp < 340) 56.dp else if (isShortCameraScreen) 68.dp else 76.dp
+
+            KameraTata(
+                lanskap = lanskap,
+                atas = {
+                    KameraBarAtas(
+                        lanskap = lanskap,
+                        quality = gpsQuality,
+                        details = locationDetails,
+                        flashMenyala = flashMode == ImageCapture.FLASH_MODE_ON,
+                        onGps = { showGpsDetailsDialog = true },
+                        onFlash = {
+                            flashMode = if (flashMode == ImageCapture.FLASH_MODE_OFF) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+                            imageCapture.flashMode = flashMode
+                        },
+                        onImpor = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    )
+                },
+                // Bingkai foto (3:4 tegak, 4:3 lanskap): gambar kamera + pratinjau watermark
+                bidik = {
+                    var focusPoint by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+                    var focusKey by remember { mutableIntStateOf(0) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .onSizeChanged { if (it.width > 0 && it.height > 0) bidikMelebar = it.width > it.height }
+                    ) {
+                        AndroidView(
+                            factory = { previewView },
                             modifier = Modifier
                                 .fillMaxSize()
-                                .blur(viewfinderBlur)
                                 .pointerInput(Unit) {
                                     detectTransformGestures { _, _, zoom, _ ->
                                         camera?.let { cam ->
@@ -684,6 +663,8 @@ fun WatermarkCameraScreen(
                                 }
                                 .pointerInput(Unit) {
                                     detectTapGestures { offset ->
+                                        focusPoint = offset
+                                        focusKey++
                                         camera?.let { cam ->
                                             val point = previewView.meteringPointFactory.createPoint(offset.x, offset.y)
                                             val action = FocusMeteringAction.Builder(point).build()
@@ -694,7 +675,7 @@ fun WatermarkCameraScreen(
                         )
 
                         // PRATINJAU WATERMARK: digambar dengan fungsi yang SAMA PERSIS dengan hasil jepretan
-                        // (WatermarkUtils.drawTimemark) di atas viewfinder 3:4, hanya beda skala.
+                        // (WatermarkUtils.drawTimemark) di atas bingkai foto, hanya beda skala.
                         val minuteKey = currentTimeMillis / 60_000L
                         val previewContent = remember(locationDetails, minuteKey, customNote, showMap, showDate, showTime, showLocation) {
                             WatermarkUtils.buildTimemarkContent(
@@ -707,1221 +688,218 @@ fun WatermarkCameraScreen(
                                 customNote = customNote
                             )
                         }
+                        var watermarkBounds by remember { mutableStateOf(android.graphics.RectF()) }
                         TimemarkWatermarkOverlay(
                             content = previewContent,
-                            modifier = Modifier.fillMaxSize()
+                            style = selectedStyle,
+                            typeface = watermarkTypeface,
+                            modifier = Modifier.fillMaxSize(),
+                            scene = { glassScene.value },
+                            onBounds = { if (it != watermarkBounds) watermarkBounds = it }
                         )
-                        // Area ketuk untuk mengisi catatan (bagian bawah viewfinder)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(0.38f)
-                                .align(Alignment.BottomCenter)
-                                .clickable { showNoteDialog = true }
-                        )
-                    }
-                }
-
-                // 3. Bottom Controls Overlay (Always positioned cleanly below the viewfinder)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(
-                            top = if (isShortCameraScreen) 6.dp else 10.dp,
-                            bottom = if (isShortCameraScreen) 8.dp else 16.dp,
-                            start = if (isCompactCameraWidth) 10.dp else 14.dp,
-                            end = if (isCompactCameraWidth) 10.dp else 14.dp
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(cameraElementSpacing)
-                ) {
-
-                // Quick Note Action Bar (Sleek, Clean & Crisp Capsule)
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val noteHasContent = customNote.isNotBlank()
-                    val pillShape = CircleShape
-
-                    Box(
-                        modifier = Modifier
-                            .bouncePress()
-                            .shadow(
-                                elevation = 8.dp,
-                                shape = pillShape,
-                                spotColor = if (noteHasContent) Color(0xFF10B981).copy(alpha = 0.5f) else Color.Black
-                            )
-                            .clip(pillShape)
-                            .background(
-                                if (noteHasContent) {
-                                    Brush.horizontalGradient(
-                                        listOf(Color(0xF0004D38), Color(0xF0065F46), Color(0xF0004D38))
-                                    )
-                                } else {
-                                    Brush.horizontalGradient(
-                                        listOf(Color(0xD90B1319), Color(0xE60A2A20), Color(0xD90B1319))
-                                    )
-                                }
-                            )
-                            .border(
-                                1.dp,
-                                if (noteHasContent) Color(0xFF34D399) else Color(0xFF10B981).copy(alpha = 0.7f),
-                                pillShape
-                            )
-                            .clickable { showNoteDialog = true }
-                            .padding(horizontal = 16.dp, vertical = 7.5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Edit,
-                                contentDescription = null,
-                                tint = if (noteHasContent) Color(0xFF34D399) else Color(0xFFFDE047),
-                                modifier = Modifier
-                                    .size(13.dp)
-                                    .offset(y = pencilBounce.dp)
-                            )
-                            Spacer(modifier = Modifier.width(7.dp))
-                            Text(
-                                text = if (noteHasContent) "Catatan: $customNote" else if (isCompactCameraWidth) "Tambah Catatan..." else "Tambah Catatan Kegiatan / Agenda...",
-                                color = Color.White,
-                                fontSize = if (isCompactCameraWidth) 11.sp else 11.5.sp,
-                                fontWeight = if (noteHasContent) FontWeight.SemiBold else FontWeight.Medium,
-                                letterSpacing = 0.2.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (noteHasContent) {
-                                Spacer(modifier = Modifier.width(6.dp))
+                        // Ketuk watermark untuk mengisi catatan; ketuk di luar watermark untuk memfokuskan kamera
+                        if (!watermarkBounds.isEmpty) {
+                            val density = LocalDensity.current
+                            with(density) {
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
-                                        .background(Color.White.copy(alpha = 0.2f), CircleShape)
-                                        .clickable { customNote = "" },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Hapus Catatan",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(10.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Dynamic Zoom Bar (Sleek Glassmorphic Floating Pills)
-                val zoomState by (camera?.cameraInfo?.zoomState ?: androidx.lifecycle.MutableLiveData(null)).observeAsState()
-                val minZoom = zoomState?.minZoomRatio ?: 1f
-                val maxZoom = zoomState?.maxZoomRatio ?: 1f
-                val currentZoom = zoomState?.zoomRatio ?: 1f
-                val potentialZooms = listOf(minZoom, 1f, 2f, 5f).filter { it in minZoom..maxZoom }.distinct().sorted()
-
-                if (potentialZooms.size > 1) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        potentialZooms.forEach { zLevel ->
-                            val isSelected = kotlin.math.abs(currentZoom - zLevel) < 0.1f
-                            val zoomShape = CircleShape
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .size(36.dp)
-                                    .then(
-                                        if (isSelected) {
-                                            Modifier
-                                                .shadow(6.dp, zoomShape, spotColor = Color(0xFF10B981))
-                                                .background(
-                                                    Brush.horizontalGradient(
-                                                        listOf(Color(0xFF006C50), Color(0xFF10B981))
-                                                    ),
-                                                    zoomShape
-                                                )
-                                                .border(1.2.dp, Color(0xFF6EE7B7), zoomShape)
-                                        } else {
-                                            Modifier
-                                                .background(Color(0x990F172A), zoomShape)
-                                                .border(1.dp, Color.White.copy(alpha = 0.2f), zoomShape)
-                                        }
-                                    )
-                                    .clip(zoomShape)
-                                    .clickable { camera?.cameraControl?.setZoomRatio(zLevel) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val label = if (zLevel % 1f == 0f) "${zLevel.toInt()}x" else "${String.format(Locale.US, "%.1f", zLevel)}x"
-                                Text(
-                                    label,
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold
+                                        .offset(watermarkBounds.left.toDp(), watermarkBounds.top.toDp())
+                                        .size(watermarkBounds.width().toDp(), watermarkBounds.height().toDp())
+                                        .clickable(
+                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                            indication = null
+                                        ) { showNoteDialog = true }
+                                        .semantics { contentDescription = "Watermark foto. Ketuk untuk mengubah catatan" }
                                 )
                             }
                         }
+                        // Lingkaran fokus di titik yang diketuk
+                        focusPoint?.let { p ->
+                            val ring = remember(focusKey) { androidx.compose.animation.core.Animatable(1.35f) }
+                            val ringAlpha = remember(focusKey) { androidx.compose.animation.core.Animatable(1f) }
+                            LaunchedEffect(focusKey) {
+                                ring.animateTo(1f, tween(220))
+                                delay(650)
+                                ringAlpha.animateTo(0f, tween(250))
+                                focusPoint = null
+                            }
+                            val density = LocalDensity.current
+                            val ringSize = 64.dp
+                            val half = with(density) { (ringSize / 2).toPx() }
+                            Box(
+                                modifier = Modifier
+                                    .offset { androidx.compose.ui.unit.IntOffset((p.x - half).toInt(), (p.y - half).toInt()) }
+                                    .size(ringSize)
+                                    .scale(ring.value)
+                                    .graphicsLayer { alpha = ringAlpha.value }
+                                    .border(1.5.dp, Color.White, CircleShape)
+                            )
+                        }
+                        // Kilatan singkat saat tombol jepret ditekan
+                        if (shutterFlashKey > 0) {
+                            val flash = remember(shutterFlashKey) { androidx.compose.animation.core.Animatable(0.55f) }
+                            LaunchedEffect(shutterFlashKey) { flash.animateTo(0f, tween(220)) }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = flash.value }
+                                    .background(Color.White)
+                            )
+                        }
                     }
-                }
-
-
-                // Bottom Controls (Gallery, Shutter Button, Switch Camera)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    // Gallery Button (Recent Photo Thumbnail / Soft Illuminated Circular Backing)
-                    Box(
-                        modifier = Modifier
-                            .size(sideButtonSize)
-                            .bouncePress()
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = CircleShape,
-                                spotColor = Color(0xFF10B981).copy(alpha = 0.35f),
-                                ambientColor = Color.Black
-                            )
-                            .background(Color(0x990F172A), CircleShape)
-                            .border(
-                                1.8.dp,
-                                Brush.sweepGradient(
-                                    listOf(
-                                        Color.White,
-                                        Color(0xFF10B981),
-                                        Color.White.copy(alpha = 0.4f),
-                                        Color.White
-                                    )
-                                ),
-                                CircleShape
-                            )
-                            .clip(CircleShape)
-                            .clickable {
+                },
+                kontrol = {
+                    // Zoom sesuai kemampuan lensa perangkat; ikut berubah saat dicubit
+                    val zoomState by (camera?.cameraInfo?.zoomState ?: androidx.lifecycle.MutableLiveData(null)).observeAsState()
+                    val minZoom = zoomState?.minZoomRatio ?: 1f
+                    val maxZoom = zoomState?.maxZoomRatio ?: 1f
+                    val currentZoom = zoomState?.zoomRatio ?: 1f
+                    val presets = listOf(minZoom, 1f, 2f, 5f).filter { it in minZoom..maxZoom }.distinct().sorted()
+                    KameraKontrol(
+                        lanskap = lanskap,
+                        pendek = isShortCameraScreen,
+                        gaya = if (isCompactCameraWidth) "Gaya" else selectedStyle.title,
+                        catatan = customNote,
+                        onGaya = { showStyleSheet = true },
+                        onCatatan = { showNoteDialog = true },
+                        zoom = { ZoomSegments(presets, currentZoom) { camera?.cameraControl?.setZoomRatio(it) } },
+                        galeri = {
+                            GalleryThumb(lastThumbnail, isSaving) {
+                                // Buka foto terakhir bila ada; bila belum ada, buka galeri
                                 val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                    type = "image/*"
-                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                    val uri = lastPhotoUri
+                                    if (uri != null) setDataAndType(uri, "image/jpeg") else type = "image/*"
+                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                                 }
                                 try {
                                     context.startActivity(intent)
                                 } catch (e: Exception) {
                                     Toast.makeText(context, "Tidak dapat membuka galeri", Toast.LENGTH_SHORT).show()
                                 }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (lastThumbnail != null) {
-                            Image(
-                                bitmap = lastThumbnail!!.asImageBitmap(),
-                                contentDescription = "Galeri",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(Icons.Filled.Image, contentDescription = "Galeri", tint = Color.White, modifier = Modifier.size(24.dp))
-                        }
-                    }
-
-                    // Shutter Button (Glowing White & Metallic Ring)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(shutterSize)
-                            .bouncePress(enabled = !isCapturing)
-                            .shadow(
-                                elevation = 16.dp,
-                                shape = CircleShape,
-                                spotColor = Color(0xFF10B981).copy(alpha = 0.45f),
-                                ambientColor = Color.White
-                            )
-                            .clickable(enabled = !isCapturing) {
-                                isCapturing = true
-                                // Bekukan isi watermark saat tombol ditekan (sama dengan yang tampil di pratinjau)
-                                val shotTimeMillis = System.currentTimeMillis()
-                                val shotLocation = locationDetails
-                                val shotNote = customNote
-                                val tempFile = File.createTempFile("gps_cam_${System.currentTimeMillis()}", ".jpg", context.cacheDir)
-                                val outputOptions = ImageCapture.OutputFileOptions.Builder(tempFile).build()
-
-                                imageCapture.takePicture(
-                                    outputOptions,
-                                    ContextCompat.getMainExecutor(context),
-                                    object : ImageCapture.OnImageSavedCallback {
-                                        override fun onError(exc: ImageCaptureException) {
-                                            Logger.error("Gagal mengambil foto", exc, "KameraGPS")
-                                            isCapturing = false
-                                            Toast.makeText(context, "Gagal mengambil foto: ${exc.localizedMessage}", Toast.LENGTH_SHORT).show()
-                                        }
-
-                                        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                                            isCapturing = false
-                                            scope.launch(Dispatchers.IO) {
-                                                try {
-                                                    // Baca dalam ukuran secukupnya (hemat RAM; foto akhir maks. 200 KB)
-                                                    val bitmap = PhotoCompressor.decodeSampled(tempFile.absolutePath)
-                                                    val exif = ExifInterface(tempFile.absolutePath)
-                                                    val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
-                                                    val matrix = Matrix()
-                                                    when (orientation) {
-                                                        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                                                        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                                                        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                                                    }
-                                                    if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
-                                                        matrix.postScale(-1f, 1f) // Mirror selfie
-                                                    }
-
-                                                    if (bitmap != null) {
-                                                        val rotated = PhotoCompressor.scaleToLongEdge(
-                                                            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-                                                        )
-
-                                                        val watermarked = WatermarkUtils.applyGpsWatermark(
-                                                            context = context,
-                                                            inputBitmap = rotated,
-                                                            style = selectedStyle,
-                                                            showDate = showDate,
-                                                            showHijriDate = showHijriDate,
-                                                            showTime = showTime,
-                                                            showLocation = showLocation,
-                                                            showMap = showMap,
-                                                            locationDetails = shotLocation,
-                                                            customNote = shotNote.takeIf { it.isNotBlank() },
-                                                            showAltitude = showAltitude,
-                                                            showAccuracy = showAccuracy,
-                                                            timeMillis = shotTimeMillis
-                                                        )
-
-                                                        val finalBitmap = watermarked
-
-                                                        val filename = "KameraGPS_${System.currentTimeMillis()}.jpg"
-                                                        val contentValues = ContentValues().apply {
-                                                            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-                                                            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
-                                                                put(MediaStore.Images.Media.IS_PENDING, 1)
-                                                            }
-                                                        }
-                                                        val resolver = context.contentResolver
-                                                        val destUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
-                                                        if (destUri != null) {
-                                                            resolver.openOutputStream(destUri)?.use { out ->
-                                                                out.write(PhotoCompressor.encodeWithinLimit(finalBitmap))
-                                                            }
-
-                                                            // Injeksi Metadata EXIF standar industri (koordinat GPS, arah kompas, tanggal, agenda)
-                                                            try {
-                                                                resolver.openFileDescriptor(destUri, "rw")?.use { pfd ->
-                                                                    val exifInterface = ExifInterface(pfd.fileDescriptor)
-                                                                    if (locationDetails.latitude != 0.0 || locationDetails.longitude != 0.0) {
-                                                                        val gpsLoc = Location("gps").apply {
-                                                                            latitude = locationDetails.latitude
-                                                                            longitude = locationDetails.longitude
-                                                                            altitude = locationDetails.altitude
-                                                                            accuracy = locationDetails.accuracy
-                                                                            time = locationDetails.timestampMillis
-                                                                        }
-                                                                        exifInterface.setGpsInfo(gpsLoc)
-                                                                    }
-
-                                                                    val nowSdf = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US)
-                                                                    val nowStr = nowSdf.format(Date())
-                                                                    exifInterface.setAttribute(ExifInterface.TAG_DATETIME, nowStr)
-                                                                    exifInterface.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, nowStr)
-                                                                    exifInterface.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, nowStr)
-
-                                                                    val noteText = customNote.ifBlank { "Dokumentasi Kegiatan Penyuluh Agama Kemenag" }
-                                                                    exifInterface.setAttribute(ExifInterface.TAG_USER_COMMENT, noteText)
-                                                                    exifInterface.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, noteText)
-                                                                    exifInterface.setAttribute(ExifInterface.TAG_MAKE, "Penagaya")
-                                                                    exifInterface.setAttribute(ExifInterface.TAG_MODEL, "Kamera GPS Terpadu")
-
-                                                                    exifInterface.saveAttributes()
-                                                                }
-                                                            } catch (ex: Exception) {
-                                                                Logger.warning("Gagal menyematkan EXIF: ${ex.message}", "KameraGPS")
-                                                            }
-
-                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                                contentValues.clear()
-                                                                contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
-                                                                resolver.update(destUri, contentValues, null, null)
-                                                            }
-                                                            val thumb = Bitmap.createScaledBitmap(finalBitmap, 128, 128, false)
-                                                            withContext(Dispatchers.Main) {
-                                                                lastThumbnail = thumb
-                                                                Toast.makeText(context, "Foto Kamera GPS Tersimpan!", Toast.LENGTH_SHORT).show()
-                                                                onImageCaptured(destUri)
-                                                            }
-                                                        }
-                                                    }
-                                                } catch (e: Exception) {
-                                                    Logger.error("Failed to process captured image", e, "KameraGPS")
-                                                    withContext(Dispatchers.Main) {
-                                                        Toast.makeText(context, "Gagal memproses foto: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                )
                             }
-                    ) {
-                        // Outer Metallic Gradient Ring
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Transparent, CircleShape)
-                                .border(
-                                    4.5.dp,
-                                    Brush.sweepGradient(
-                                        listOf(
-                                            Color(0xFFFFFFFF),
-                                            Color(0xFF94A3B8),
-                                            Color(0xFFFFFFFF),
-                                            Color(0xFF64748B),
-                                            Color(0xFFFFFFFF)
-                                        )
-                                    ),
-                                    CircleShape
-                                )
-                        )
-                        // Inner Glowing White Shutter Core
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .shadow(8.dp, CircleShape, spotColor = Color.White)
-                                .background(
-                                    if (isCapturing) Color.LightGray else Color.White,
-                                    CircleShape
-                                )
-                                .border(1.5.dp, Color(0xFFCBD5E1), CircleShape)
-                        )
-                    }
-
-                    // Switch Camera Lens Button (Soft Illuminated Circular Backing)
-                    Box(
-                        modifier = Modifier
-                            .size(sideButtonSize)
-                            .bouncePress()
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = CircleShape,
-                                spotColor = Color(0xFF10B981).copy(alpha = 0.35f),
-                                ambientColor = Color.Black
-                            )
-                            .background(Color(0x990F172A), CircleShape)
-                            .border(
-                                1.8.dp,
-                                Brush.sweepGradient(
-                                    listOf(
-                                        Color.White,
-                                        Color(0xFF10B981),
-                                        Color.White.copy(alpha = 0.4f),
-                                        Color.White
-                                    )
-                                ),
-                                CircleShape
-                            )
-                            .clip(CircleShape)
-                            .clickable {
+                        },
+                        rana = { ShutterButton(busy = isCapturing, size = shutterSize) { capture() } },
+                        gantiKamera = {
+                            SwitchCameraButton {
                                 lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Cameraswitch,
-                            contentDescription = "Putar Kamera",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
+                            }
+                        }
+                    )
                 }
-            }
+            )
+
+            if (showStyleSheet) {
+                val sheetContent = remember(locationDetails, currentTimeMillis / 60_000L, customNote, showMap, showDate, showTime, showLocation) {
+                    WatermarkUtils.buildTimemarkContent(
+                        locationDetails = locationDetails,
+                        timeMillis = currentTimeMillis,
+                        showDate = showDate,
+                        showTime = showTime,
+                        showLocation = showLocation,
+                        showMap = showMap,
+                        customNote = customNote
+                    )
+                }
+                WatermarkStyleSheet(
+                    selected = selectedStyle,
+                    content = sheetContent,
+                    typeface = watermarkTypeface,
+                    onSelect = {
+                        selectedStyle = it
+                        cameraPrefs.edit().putString("gaya_bingkai", it.id).apply()
+                        showStyleSheet = false
+                    },
+                    onDismiss = { showStyleSheet = false }
+                )
             }
 
-            // --- NOTE INPUT DIALOG (MODERN & INTUITIF - DRIBBBLE / BEHANCE REDESIGN) ---
             if (showNoteDialog) {
-                var tempNote by remember { mutableStateOf(customNote) }
-                var userTemplates by remember { mutableStateOf(GpsTemplateManager.getCustomTemplates(context)) }
-                Dialog(
-                    onDismissRequest = { showNoteDialog = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = false)
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth(0.92f)
-                            .wrapContentHeight()
-                            .shadow(
-                                elevation = 20.dp,
-                                shape = RoundedCornerShape(28.dp),
-                                spotColor = Color(0xFF006C50).copy(alpha = 0.25f),
-                                ambientColor = Color(0xFF006C50).copy(alpha = 0.12f)
-                            ),
-                        shape = RoundedCornerShape(28.dp),
-                        color = Color(0xFFFCFDFD),
-                        border = BorderStroke(1.2.dp, Color(0xFF10B981).copy(alpha = 0.35f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(22.dp)
-                        ) {
-                            // Header Icon & Title & Close Button
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                // Glowing circular gradient badge in mint/emerald
-                                Box(
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .shadow(
-                                            elevation = 8.dp,
-                                            shape = CircleShape,
-                                            spotColor = Color(0xFF10B981).copy(alpha = 0.45f)
-                                        )
-                                        .background(
-                                            brush = Brush.linearGradient(
-                                                listOf(Color(0xFFE6F4EA), Color(0xFFA7F3D0), Color(0xFF6EE7B7))
-                                            ),
-                                            shape = CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = Color(0xFF006C50),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "Catatan / Keterangan Kegiatan",
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF0F172A),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(18.dp))
-
-                            // Spacious Modern Text Input Field
-                            OutlinedTextField(
-                                value = tempNote,
-                                onValueChange = { tempNote = it },
-                                placeholder = {
-                                    Text(
-                                        "Penyuluhan Agama di Majelis Binaan Al-Falah, Penitikan Tanah Wakaf...",
-                                        fontSize = 12.5.sp,
-                                        color = Color(0xFF94A3B8),
-                                        lineHeight = 18.sp
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                minLines = 3,
-                                maxLines = 4,
-                                shape = RoundedCornerShape(18.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF006C50),
-                                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                                    cursorColor = Color(0xFF006C50),
-                                    focusedContainerColor = Color(0xFFF8FAFC),
-                                    unfocusedContainerColor = Color(0xFFF8FAFC)
-                                ),
-                                trailingIcon = {
-                                    if (tempNote.isNotBlank()) {
-                                        IconButton(onClick = { tempNote = "" }) {
-                                            Icon(
-                                                imageVector = Icons.Default.Clear,
-                                                contentDescription = "Hapus teks",
-                                                tint = Color(0xFF94A3B8),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            )
-
-                            // Helper text & Counter
-                            Spacer(modifier = Modifier.height(5.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Maksimal 3-4 baris ringkas",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF64748B),
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "${tempNote.length} karakter",
-                                    fontSize = 11.sp,
-                                    color = if (tempNote.length > 120) Color(0xFFDC2626) else Color(0xFF64748B),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-
-                            // Simpan ke Template Saya Button (jika teks diisi dan belum ada di template)
-                            if (tempNote.isNotBlank() && !userTemplates.contains(tempNote.trim())) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    TextButton(
-                                        onClick = {
-                                            val trimmed = tempNote.trim()
-                                            GpsTemplateManager.addCustomTemplate(context, trimmed)
-                                            userTemplates = GpsTemplateManager.getCustomTemplates(context)
-                                            Toast.makeText(context, "Disimpan ke Template Saya!", Toast.LENGTH_SHORT).show()
-                                        },
-                                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF006C50)),
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("+ Simpan ke Template Saya", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Template Kustom Tersimpan Pengguna (jika ada)
-                            if (userTemplates.isNotEmpty()) {
-                                Text(
-                                    "⭐ Template Saya:",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF006C50)
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    userTemplates.forEach { text ->
-                                        Surface(
-                                            shape = RoundedCornerShape(20.dp),
-                                            color = Color(0xFFECFDF5),
-                                            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.5f)),
-                                            modifier = Modifier.clickable {
-                                                tempNote = if (tempNote.isBlank()) text else "$tempNote, $text"
-                                            }
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Star,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFFD97706),
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(text, fontSize = 11.sp, color = Color(0xFF065F46), fontWeight = FontWeight.SemiBold)
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Icon(
-                                                    Icons.Default.Close,
-                                                    contentDescription = "Hapus",
-                                                    tint = Color(0xFFEF4444),
-                                                    modifier = Modifier
-                                                        .size(13.dp)
-                                                        .clickable {
-                                                            GpsTemplateManager.removeCustomTemplate(context, text)
-                                                            userTemplates = GpsTemplateManager.getCustomTemplates(context)
-                                                        }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
-
-                            // Interactive Recommendation Chips (Rekomendasi)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(3.5.dp, 12.dp)
-                                        .background(Color(0xFF006C50), RoundedCornerShape(2.dp))
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Rekomendasi:",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF006C50),
-                                    letterSpacing = 0.2.sp
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val suggestions = listOf(
-                                    "Penyuluhan Agama",
-                                    "Penitikan Tanah Wakaf",
-                                    "Bimbingan Perkawinan (Bimwin)",
-                                    "Penyuluhan Lintas Sektoral",
-                                    "Pengabdian Masyarakat",
-                                    "Bimbingan Kemasjidan",
-                                    "Konsultasi Masyarakat",
-                                    "Konsultasi BP4",
-                                    "Kunjungan Tokoh Agama"
-                                )
-                                suggestions.forEach { text ->
-                                    val isSelected = tempNote.contains(text)
-                                    Surface(
-                                        onClick = {
-                                            tempNote = if (tempNote.isBlank()) {
-                                                text
-                                            } else if (tempNote.contains(text)) {
-                                                tempNote
-                                            } else {
-                                                "$tempNote, $text"
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(20.dp),
-                                        color = if (isSelected) Color(0xFFECFDF5) else Color(0xFFF8FAFC),
-                                        border = BorderStroke(
-                                            1.1.dp,
-                                            if (isSelected) Color(0xFF10B981) else Color(0xFFE2E8F0)
-                                        ),
-                                        shadowElevation = if (isSelected) 1.dp else 0.dp
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                        ) {
-                                            if (isSelected) {
-                                                Icon(
-                                                    Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFF006C50),
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                            }
-                                            Text(
-                                                text = text,
-                                                fontSize = 11.5.sp,
-                                                color = if (isSelected) Color(0xFF006C50) else Color(0xFF334155),
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(22.dp))
-
-                            // Action buttons with modern pill styling
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (tempNote.isNotBlank() || customNote.isNotBlank()) {
-                                    TextButton(
-                                        onClick = {
-                                            tempNote = ""
-                                            customNote = ""
-                                            showNoteDialog = false
-                                        },
-                                        colors = ButtonDefaults.textButtonColors(
-                                            contentColor = Color(0xFFDC2626)
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 8.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.DeleteOutline,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Kosongkan", fontSize = 12.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                // Batal pill button
-                                Surface(
-                                    onClick = { showNoteDialog = false },
-                                    shape = CircleShape,
-                                    color = Color(0xFFF1F5F9),
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                    modifier = Modifier.height(44.dp)
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 20.dp)
-                                    ) {
-                                        Text(
-                                            "Batal",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF475569)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(10.dp))
-
-                                // Simpan pill button with rich glowing gradient
-                                Box(
-                                    modifier = Modifier
-                                        .height(44.dp)
-                                        .shadow(
-                                            elevation = 8.dp,
-                                            shape = CircleShape,
-                                            spotColor = Color(0xFF059669),
-                                            ambientColor = Color(0xFF006C50)
-                                        )
-                                        .background(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(Color(0xFF006C50), Color(0xFF059669), Color(0xFF10B981))
-                                            ),
-                                            shape = CircleShape
-                                        )
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            customNote = tempNote.trim()
-                                            showNoteDialog = false
-                                        }
-                                        .padding(horizontal = 22.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Simpan",
-                                            color = Color.White,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.3.sp
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                NoteSheet(
+                    initial = customNote,
+                    onSave = { customNote = it; showNoteDialog = false },
+                    onDismiss = { showNoteDialog = false }
+                )
             }
 
-            // --- GPS ACCURACY DETAILS DIALOG (DRIBBBLE / BEHANCE REDESIGN) ---
             if (showGpsDetailsDialog) {
-                Dialog(
-                    onDismissRequest = { showGpsDetailsDialog = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = false)
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth(0.92f)
-                            .wrapContentHeight()
-                            .shadow(
-                                elevation = 24.dp,
-                                shape = RoundedCornerShape(26.dp),
-                                spotColor = Color(0xFF006C50).copy(alpha = 0.35f),
-                                ambientColor = Color(0xFF006C50).copy(alpha = 0.15f)
-                            ),
-                        shape = RoundedCornerShape(26.dp),
-                        color = Color(0xFFFCFDFD),
-                        border = BorderStroke(
-                            1.2.dp,
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFF10B981).copy(alpha = 0.6f),
-                                    Color(0xFF006C50).copy(alpha = 0.25f),
-                                    Color(0xFF38BDF8).copy(alpha = 0.35f)
-                                )
-                            )
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(22.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            // Header Area: Glowing circular gradient badge in mint/emerald
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .shadow(
-                                        elevation = 10.dp,
-                                        shape = CircleShape,
-                                        spotColor = Color(0xFF10B981).copy(alpha = 0.45f)
-                                    )
-                                    .background(
-                                        brush = Brush.linearGradient(
-                                            listOf(Color(0xFFE6F4EA), Color(0xFFA7F3D0), Color(0xFF6EE7B7))
-                                        ),
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.LocationOn,
-                                    contentDescription = null,
-                                    tint = Color(0xFF006C50),
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Text(
-                                text = "Informasi Satelit & Lokasi GPS",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF0F172A),
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(3.dp))
-
-                            Text(
-                                text = "Telemetri presisi dokumentasi & presensi lapangan Indonesia",
-                                fontSize = 11.5.sp,
-                                color = Color(0xFF64748B),
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(18.dp))
-
-                            // Structured Data Layout (Separated Rounded Micro-Cards)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 380.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val isFix = locationDetails.hasFix
-                                val signalText = if (isFix) "Terkunci (Sangat Presisi)" else "Mencari Satelit..."
-                                val hijriText = WatermarkUtils.getHijriDate(System.currentTimeMillis())
-
-                                // Status Sinyal Hero Micro-Card
-                                GpsDetailMicroCard(
-                                    icon = Icons.Default.GpsFixed,
-                                    label = "Status Sinyal",
-                                    value = signalText,
-                                    valueColor = if (isFix) Color(0xFF059669) else Color(0xFFD97706),
-                                    isHighlighted = isFix
-                                )
-
-                                // Grid Row 1: Akurasi & Arah / Kompas
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    val accStr = if (locationDetails.accuracy > 0) "±${String.format(Locale.US, "%.1f", locationDetails.accuracy)} meter" else "-"
-                                    val compassStr = if (locationDetails.headingDegrees > 0f) "${locationDetails.headingDegrees.toInt()}° (${locationDetails.headingDirection})" else "-"
-
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.GpsFixed,
-                                        label = "Akurasi",
-                                        value = accStr,
-                                        valueColor = if (locationDetails.accuracy in 0.1f..15f) Color(0xFF059669) else Color(0xFF0F172A),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.Explore,
-                                        label = "Arah / Kompas",
-                                        value = compassStr,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-
-                                // Grid Row 2: Kalender Hijriah & Zona Waktu
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.CalendarMonth,
-                                        label = "Kalender Hijriah",
-                                        value = hijriText.ifEmpty { "-" },
-                                        valueColor = Color(0xFFB45309),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.Schedule,
-                                        label = "Zona Waktu",
-                                        value = locationDetails.timezone,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-
-                                // Grid Row 3: Ketinggian (Alt) & Koordinat DD
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    val altStr = if (locationDetails.altitude != 0.0) "${String.format(Locale.US, "%.1f", locationDetails.altitude)} mdpl" else "-"
-                                    val ddStr = locationDetails.ddCoordinates.ifEmpty { "${locationDetails.latitude}, ${locationDetails.longitude}" }
-
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.Terrain,
-                                        label = "Ketinggian (Alt)",
-                                        value = altStr,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.Place,
-                                        label = "Koordinat DD",
-                                        value = ddStr,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-
-                                // Koordinat DMS
-                                val dmsStr = locationDetails.dmsCoordinates.ifEmpty { "-" }
-                                if (dmsStr != "-") {
-                                    GpsDetailMicroCard(
-                                        icon = Icons.Default.LocationOn,
-                                        label = "Koordinat DMS",
-                                        value = dmsStr
-                                    )
-                                }
-
-                                if (isFix) {
-                                    key(gps.addressId) {
-                                        RtRwEditor(locationDetails, correction != null) { number ->
-                                            if (number == null) {
-                                                com.penagaya.util.RtRwStore.remove(context, gps.latitude, gps.longitude)
-                                            } else {
-                                                com.penagaya.util.RtRwStore.save(context, gps.latitude, gps.longitude, number)
-                                            }
-                                            rtRwStoreVersion++
-                                        }
-                                    }
-                                }
-
-                                // Alamat Lengkap
-                                val fullAddr = locationDetails.fullAddress.ifEmpty { "-" }
-                                GpsDetailMicroCard(
-                                    icon = Icons.Default.Home,
-                                    label = "Alamat Lengkap",
-                                    value = fullAddr
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            // Action Button: Modern pill-shaped button with rich emerald gradient
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .shadow(
-                                        elevation = 10.dp,
-                                        shape = CircleShape,
-                                        spotColor = Color(0xFF059669),
-                                        ambientColor = Color(0xFF006C50)
-                                    )
-                                    .background(
-                                        brush = Brush.horizontalGradient(
-                                            listOf(Color(0xFF006C50), Color(0xFF059669), Color(0xFF10B981))
-                                        ),
-                                        shape = CircleShape
-                                    )
-                                    .clip(CircleShape)
-                                    .clickable { showGpsDetailsDialog = false }
-                                    .padding(vertical = 13.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Tutup Informasi",
-                                        color = Color.White,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.3.sp
-                                    )
-                                }
-                            }
+                LocationSheet(
+                    details = locationDetails,
+                    quality = gpsQuality,
+                    rtRwSaved = correction != null,
+                    nowMillis = currentTimeMillis,
+                    onRtRw = { number ->
+                        if (number == null) com.penagaya.util.RtRwStore.remove(context, gps.latitude, gps.longitude)
+                        else com.penagaya.util.RtRwStore.save(context, gps.latitude, gps.longitude, number)
+                        rtRwStoreVersion++
+                    },
+                    onFixLocation = {
+                        if (!hasLocationPermission) locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        else runCatching {
+                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
-                    }
-                }
+                    },
+                    onDismiss = { showGpsDetailsDialog = false }
+                )
             }
 
 
         }
     } else {
-        // Permission Request Fallback
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.8f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier
-                    .width(320.dp)
-                    .padding(16.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.LocationOn,
-                        contentDescription = null,
-                        modifier = Modifier.size(54.dp),
-                        tint = MaterialTheme.colorScheme.primary
+        val activity = remember(context) {
+            var c: android.content.Context? = context
+            while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+            c as? android.app.Activity
+        }
+        CameraPermissionScreen(
+            permanentlyDenied = cameraAsked && activity != null &&
+                !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA),
+            onRequest = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+            onOpenSettings = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Izin Kamera & Lokasi Diperlukan",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Fitur Kamera GPS memerlukan izin kamera dan akses lokasi presisi tinggi untuk menyematkan koordinat, peta, dan stempel waktu akurat.",
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Berikan Izin")
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TextButton(onClick = onNavigateBack, modifier = Modifier.fillMaxWidth()) {
-                        Text("Kembali")
-                    }
                 }
-            }
-        }
+            },
+            onBack = onNavigateBack
+        )
     }
 }
 
 
 
-@Composable
-private fun GpsDetailMicroCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String,
-    valueColor: Color = Color(0xFF0F172A),
-    isHighlighted: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (isHighlighted) Color(0xFFECFDF5) else Color(0xFFF8FAFC),
-        border = BorderStroke(
-            1.dp,
-            if (isHighlighted) Color(0xFF6EE7B7) else Color(0xFFE2E8F0)
-        ),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .background(
-                        if (isHighlighted) Color(0xFFD1FAE5) else Color(0xFFF1F5F9),
-                        RoundedCornerShape(8.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isHighlighted) Color(0xFF059669) else Color(0xFF64748B),
-                    modifier = Modifier.size(16.dp)
-                )
+/**
+ * Salinan kecil isi pratinjau kamera, untuk latar kaca watermark. Dibaca langsung dalam ukuran kecil dari TextureView milik
+ * PreviewView (PreviewView.getBitmap menyalin ukuran penuh dan terlalu berat bila berulang), lalu diletakkan seperti
+ * tampilannya di layar. Dipanggil dari thread utama.
+ */
+private class PreviewGrabber {
+    private var raw: Bitmap? = null
+
+    fun grab(view: PreviewView): Bitmap? = try {
+        val tv = (0 until view.childCount).firstNotNullOfOrNull { view.getChildAt(it) as? android.view.TextureView }
+        if (tv == null || !tv.isAvailable || tv.width <= 0 || tv.height <= 0 || view.width <= 0 || view.height <= 0) null else {
+            val k = 240f / minOf(tv.width, tv.height)
+            val rw = (tv.width * k).toInt().coerceAtLeast(1); val rh = (tv.height * k).toInt().coerceAtLeast(1)
+            val small = raw?.takeIf { it.width == rw && it.height == rh } ?: Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888).also { raw = it }
+            tv.getBitmap(small)
+            val s = 240f / minOf(view.width, view.height)
+            val out = Bitmap.createBitmap((view.width * s).toInt(), (view.height * s).toInt(), Bitmap.Config.ARGB_8888)
+            // Urutan yang sama dengan tampilan: koreksi arah layar, lalu skala dan letak TextureView di dalam PreviewView
+            val m = android.graphics.Matrix().apply {
+                setScale(tv.width.toFloat() / rw, tv.height.toFloat() / rh)
+                postConcat(tv.getTransform(null))
+                postConcat(tv.matrix)
+                postTranslate(tv.left.toFloat(), tv.top.toFloat())
+                postScale(s, s)
             }
-            Spacer(modifier = Modifier.width(9.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = label,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF64748B),
-                    letterSpacing = 0.2.sp
-                )
-                Spacer(modifier = Modifier.height(1.5.dp))
-                Text(
-                    text = value,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = valueColor,
-                    softWrap = true
-                )
-            }
+            android.graphics.Canvas(out).drawBitmap(small, m, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            out
         }
+    } catch (e: Exception) {
+        null // Kaca memakai latar terakhir, atau panel gelap polos
     }
-}
-
-@Composable
-private fun LiveMapThumbnail(
-    mapBitmap: Bitmap?,
-    lat: Double,
-    lon: Double,
-    headingDegrees: Float = 0f,
-    modifier: Modifier = Modifier
-) {
-    val bitmap = remember(mapBitmap, lat, lon, headingDegrees) {
-        mapBitmap ?: GpsMapHelper.createProceduralMap(lat, lon, 256, headingDegrees)
-    }
-
-    Image(
-        bitmap = bitmap.asImageBitmap(),
-        contentDescription = "Peta Lokasi Satelit",
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-    )
 }
 
 /**
@@ -1932,131 +910,156 @@ private fun LiveMapThumbnail(
 @Composable
 internal fun TimemarkWatermarkOverlay(
     content: WatermarkUtils.TimemarkContent,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    style: GpsWatermarkStyle = GpsWatermarkStyle.DEFAULT,
+    typeface: android.graphics.Typeface? = null,
+    scene: () -> com.penagaya.util.GlassScene? = { null },
+    onBounds: (android.graphics.RectF) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val tf = typeface ?: remember { com.penagaya.util.WatermarkFonts.get(context) }
     Canvas(modifier = modifier) {
-        WatermarkUtils.drawTimemark(
+        val bounds = WatermarkUtils.drawTimemark(
             canvas = drawContext.canvas.nativeCanvas,
             width = size.width.toInt(),
             height = size.height.toInt(),
-            content = content
+            content = content,
+            style = style,
+            typeface = tf,
+            scene = scene()
         )
+        onBounds(bounds)
     }
 }
 
+/**
+ * Lembar pilihan gaya bingkai. Tiap kartu menampilkan contoh nyata yang digambar dengan mesin yang sama
+ * dengan pratinjau dan foto, memakai isi watermark saat ini.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RtRwEditor(details: GpsLocationDetails, corrected: Boolean, onChange: (String?) -> Unit) {
-    var editing by remember { mutableStateOf(false) }
-    var rt by remember { mutableStateOf("") }
-    var rw by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-
-    fun fill(number: String) {
-        rt = number.split("/").firstOrNull { it.startsWith("RT ") }?.removePrefix("RT ").orEmpty()
-        rw = number.split("/").firstOrNull { it.startsWith("RW ") }?.removePrefix("RW ").orEmpty()
+private fun WatermarkStyleSheet(
+    selected: GpsWatermarkStyle,
+    content: WatermarkUtils.TimemarkContent,
+    typeface: android.graphics.Typeface,
+    onSelect: (GpsWatermarkStyle) -> Unit,
+    onDismiss: () -> Unit
+) {
+    // Tanpa posisi setengah terbuka dan tanpa efek tarik-lentur di dalam lembar: saat lembar penuh diturunkan pelan,
+    // isi yang bisa digulir tidak lagi bergantian dengan gerak lembar (penyebab lembar memantul).
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF0F1A1C),
+        contentColor = Color.White,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.3f)) }
+    ) {
+        // Tinggi lembar tetap setengah layar. Daftar gaya digulir di dalamnya; gulirannya tidak diteruskan ke lembar,
+        // jadi lembar hanya bergerak lewat pegangan di atas (tarik ke bawah untuk menutup) atau ketuk di luar.
+        val keepInside = androidx.compose.runtime.remember {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPostScroll(
+                    consumed: androidx.compose.ui.geometry.Offset,
+                    available: androidx.compose.ui.geometry.Offset,
+                    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+                ) = available
+                override suspend fun onPostFling(
+                    consumed: androidx.compose.ui.unit.Velocity,
+                    available: androidx.compose.ui.unit.Velocity
+                ) = available
+            }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollFactory provides null) {
+            WatermarkStylePicker(
+                selected = selected,
+                content = content,
+                typeface = typeface,
+                onSelect = onSelect,
+                modifier = Modifier
+                    .fillMaxHeight(if (lanskapPendek()) 0.9f else 0.5f)
+                    .navigationBarsPadding()
+                    .nestedScroll(keepInside)
+                    .verticalScroll(rememberScrollState())
+            )
+        }
     }
+}
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        GpsDetailMicroCard(
-            icon = Icons.Default.LocationCity,
-            label = if (corrected) "RT / RW · Tersimpan" else "RT / RW · Otomatis",
-            value = details.rtRw.ifBlank { "Belum tersedia" }
-        )
-        if (!editing) {
-            Row {
-                TextButton(onClick = {
-                    fill(details.rtRw)
-                    status = ""
-                    editing = true
-                }) { Text("Cari atau ubah RT/RW") }
-                if (corrected) {
-                    TextButton(onClick = { onChange(null) }) { Text("Hapus simpanan") }
+/** Isi lembar pilihan gaya (dipisah agar bisa diuji tangkapan layar). */
+@Composable
+internal fun WatermarkStylePicker(
+    selected: GpsWatermarkStyle,
+    content: WatermarkUtils.TimemarkContent,
+    typeface: android.graphics.Typeface,
+    onSelect: (GpsWatermarkStyle) -> Unit,
+    modifier: Modifier = Modifier
+) {
+        val sample = remember { com.penagaya.util.WatermarkGlass.sample() }
+        val sampleScene = remember { com.penagaya.util.WatermarkGlass.scene(sample) }
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
+                .semantics { paneTitle = "Gaya bingkai foto" },
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GpsWatermarkStyle.values().forEach { style ->
+                val isSelected = style == selected
+                val shape = RoundedCornerShape(16.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(Color.White.copy(alpha = if (isSelected) 0.07f else 0.03f))
+                        .border(
+                            if (isSelected) 1.5.dp else 1.dp,
+                            if (isSelected) Color(0xFF2DD4BF) else Color.White.copy(alpha = 0.10f),
+                            shape
+                        )
+                        .clickable { onSelect(style) }
+                        .semantics { contentDescription = "${style.title}. ${style.subtitle}" }
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Contoh: bagian bawah bingkai 3:4 di atas latar contoh yang sama untuk ketiga gaya
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(2.05f)
+                            .clip(RoundedCornerShape(10.dp))
+                    ) {
+                        val fullH = size.width * 4f / 3f
+                        val native = drawContext.canvas.nativeCanvas
+                        native.save()
+                        native.translate(0f, size.height - fullH)
+                        native.drawBitmap(sample, null, android.graphics.RectF(0f, 0f, size.width, fullH), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                        WatermarkUtils.drawTimemark(native, size.width.toInt(), fullH.toInt(), content, style, typeface, sampleScene)
+                        native.restore()
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(style.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                if (style == GpsWatermarkStyle.DEFAULT) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "Bawaan",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF5EEAD4),
+                                        modifier = Modifier
+                                            .background(Color(0x332DD4BF), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Text(style.subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.62f))
+                        }
+                        if (isSelected) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = "Dipilih", tint = Color(0xFF2DD4BF), modifier = Modifier.size(22.dp))
+                        }
+                    }
                 }
             }
         }
-    }
-    if (!editing) return
-
-    val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
-    val canSearch = details.accuracy > 0f && details.accuracy <= 20f
-    val valid = listOf(rt, rw).all { it.isEmpty() || it.any { ch -> ch in '1'..'9' } }
-    AlertDialog(
-        onDismissRequest = { editing = false },
-        title = { Text("RT dan RW") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("RT" to rt, "RW" to rw).forEach { (label, value) ->
-                        OutlinedTextField(
-                            value = value,
-                            onValueChange = { input ->
-                                if (input.matches(Regex("[0-9]{0,4}[a-zA-Z]?"))) {
-                                    if (label == "RT") rt = input else rw = input
-                                }
-                            },
-                            label = { Text(label) },
-                            singleLine = true,
-                            enabled = !busy,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Text(
-                    "Disimpan untuk lokasi ini dan dipakai otomatis setiap memotret dalam radius 100 m.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    "Cari di peta memakai koordinat untuk mencari alamat sekitar melalui Android dan Photon (© OpenStreetMap contributors).",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                TextButton(
-                    enabled = !busy && canSearch,
-                    onClick = {
-                        busy = true
-                        status = ""
-                        scope.launch {
-                            try {
-                                val result = withContext(Dispatchers.IO) {
-                                    RtRw.lookup(context, details.latitude, details.longitude)
-                                }
-                                val entered = RtRw.parse(listOf("RT $rt", "RW $rw"))
-                                val combined = RtRw.suggest(listOf(entered, result.number))
-                                if (!combined.conflict && result.number.isNotBlank()) fill(combined.number)
-                                status = when {
-                                    combined.conflict -> "Saran ${result.number} berbeda dari isian Anda. Periksa kembali."
-                                    result.conflict -> "Ada nomor berbeda dalam 30 m. Periksa dan isi manual."
-                                    result.number.isBlank() -> "RT/RW belum tercatat dalam 30 m. Isi manual."
-                                    else -> "Saran alamat sekitar: ${result.number}. Periksa sebelum menerapkan."
-                                }
-                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                throw e
-                            } catch (_: java.net.SocketTimeoutException) {
-                                status = "Pencarian terlalu lama. Coba lagi atau isi manual."
-                            } catch (_: java.net.UnknownHostException) {
-                                status = "Koneksi gagal. Periksa internet atau isi manual."
-                            } catch (_: Exception) {
-                                status = "Layanan alamat sedang bermasalah. Coba lagi atau isi manual."
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    }
-                ) { Text(if (busy) "Mencari…" else "Cari di peta") }
-                if (!canSearch) Text("Pencarian perlu akurasi GPS 20 m atau lebih baik.")
-                if (status.isNotEmpty()) Text(status)
-            }
-        },
-        confirmButton = {
-            Button(enabled = !busy && valid && (rt.isNotEmpty() || rw.isNotEmpty()), onClick = {
-                onChange(RtRw.parse(listOf("RT $rt", "RW $rw")))
-                editing = false
-            }) { Text("Terapkan") }
-        },
-        dismissButton = { TextButton(onClick = { editing = false }) { Text("Batal") } }
-    )
 }

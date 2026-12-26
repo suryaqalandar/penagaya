@@ -1,0 +1,115 @@
+# Aturan proyek Penagaya (untuk semua agen AI: Codex, Claude, dan lainnya)
+
+Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek.
+
+## Repositori dan cabang
+- Cabang kerja Pena AI: `feat/pena-ai`. Push langsung ke `main` diblokir; pemilik menggabungkan PR sendiri.
+- Ambil versi terbaru (`git pull`) sebelum mulai, karena lebih dari satu agen bekerja di proyek ini.
+- APK uji: `gh workflow run android-build.yml --ref <cabang> -f build_type=release-uji`.
+  JANGAN menjalankan `build_type=release` atau `both` dari cabang (merusak rilis).
+- Rilis versi baru hanya setelah pemilik setuju.
+
+## Larangan tetap
+- Jangan membuat kode presensi otomatis dalam bentuk apa pun. Pena AI tidak boleh mengaku bisa presensi.
+- Jangan pernah meminta atau menyimpan kata sandi pengguna.
+
+## Aturan isi keagamaan Pena AI
+- Wajib menyertakan teks Arab dalil dari sumber kredibel dan menukil qaul ulama (fikih, akidah, akhlak, tafsir), bukan hanya Al-Qur'an dan hadis.
+- Ayat tidak boleh dinisbatkan sebagai perkataan ulama.
+- Dilarang memakai Ibnu Taimiyyah, Ibnu Qayyim, al-Albani, Bin Baz, dan semua yang terafiliasi Wahabi (termasuk untuk derajat hadis).
+- Jangan pakai tanda ⚠️.
+
+## Prinsip alur jawaban (jangan dilanggar saat mengoptimalkan)
+- Jawaban TIDAK BOLEH diganti seluruhnya dengan penolakan hanya karena pemeriksaan gagal, lambat, atau tidak yakin.
+  Tampilkan jawabannya dan beri catatan yang jujur (lihat `RULING_NOTE`, `UNCHECKED_NOTE`, `SKIPPED_NOTE`).
+- Kutipan Arab yang tidak ditemukan di sumber dibuang. Kutipan yang BELUM SEMPAT dinilai dibiarkan; jangan dibuang.
+- Prosa penjelasan jangan disembunyikan; yang boleh ditahan hanya kutipan Arab, penanda nukilan, dan pengantarnya.
+- Setiap langkah pemeriksaan wajib punya batas waktu; jangan ada penantian tanpa batas (pernah membuat jawaban 15 menit).
+- Pengecualian di `PenaEvidence`: hadis dari Shahih al-Bukhari/Muslim dan klaim ijmak yang dinukil teks Arabnya tidak diberi keterangan "belum dapat dipastikan".
+- Uji mutu (Pena AI → Uji mutu) adalah ukuran utama. Perubahan yang menurunkan nilainya harus dibatalkan.
+- Jawaban Pendek dan Sedang memakai "berpikir singkat" (`quick`). Jangan dikembalikan ke berpikir penuh: Gemini tidak mengirim apa pun selama berpikir, sehingga jawaban dianggap macet dan gagal ("Server AI terlalu lama merespons").
+- Jawaban keagamaan, termasuk fikih, wajib memuat qaul ulama berteks Arab. Langkah `addMissingQaul` jangan dilewati untuk fikih, dan bila semua nukilan terbuang saat pemeriksaan, pakai versi sebelum pemeriksaan.
+- Teks prompt Pena AI ada di `PenaPrompt.kt`, disalin persis dari pemilik (`src/test/resources/prompt/PenaAi1.txt` dan `PenaAi2.txt`); `PenaPromptTest` menjaganya. Ubah hanya bila pemilik memberi teks baru.
+- Penilai nukilan (prompt pemilik) memilih "belum_pasti" bila ragu pada soal hukum. Nukilan "belum_pasti" TETAP DITAMPILKAN; yang dibuang hanya "melenceng" (dan contoh كقوله yang konteksnya tidak bisa dilengkapi). Jangan ubah kode sehingga "belum_pasti" ikut terbuang.
+
+## Kecepatan tanpa mengurangi pemeriksaan
+- Sesudah jawaban ditulis, pemeriksaan kata campuran, ayat tiap butir, klaim, dan ketepatan nukilan berjalan bersamaan pada teks yang sama; hasil ayat dipasang lewat `PenaNukilan.carryVerses`, kata campuran lewat pasangan baris. Jangan kembalikan menjadi antrean satu per satu.
+- Pencarian PISS-KTB dan situs pesantren dimulai bersamaan dengan perencanaan (`earlyOrSearch`); hasilnya dipakai hanya bila judulnya memuat seluruh kata inti pertanyaan.
+- Soal X1 (uji mutu, kategori Campuran) memilih empat tema acak dalam satu obrolan lalu kembali ke tema pertama; tiap giliran dinilai sendiri.
+- Jumlah qaul ulama adalah batas BAWAH, tidak pernah batas atas: Pendek 2, Sedang 3, Panjang 4, Detail 5 (`PenaPanjang.minQaul`, `PenaPrompt.nukilan`). Jangan menambah aturan yang membatasi jumlah nukilan atau mengurangi sumber demi kecepatan.
+- Awalan terjemah ("Meaning:", "Tegesipun:", …) diseragamkan menjadi "Artinya:" selama pemeriksaan (`PenaBahasa.unifyLabels`) dan dikembalikan oleh `localize` di akhir; pemeriksa cukup mengenali "Artinya:".
+- Qaul tambahan yang ditahan pemeriksa dicarikan gantinya sekali lagi. Pencocokan `insertChosen` jangan dilonggarkan lagi: pernah memasang terjemah milik kalimat lain.
+- Tanda "Flash lambat" hanya berlaku dalam satu panggilan; jangan dibuat lintas panggilan (semua jawaban akan turun ke Flash-Lite).
+- Jangan memasang rem jumlah permintaan ke situs kitab untuk pemakaian biasa (mengurangi sumber). Jeda hanya di uji mutu (`PenaUji.JEDA_SOAL`).
+
+## Gaya tombol
+- Tombol memakai `ui/TombolKaca.kt`, tiga tingkat: `tombolTimbul` (biru laut) hanya untuk tombol utama dan pilihan aktif, `tombolDatar` untuk tombol pendukung, dan ikon kecil di daftar tetap polos. Hapus massal/konfirmasi hapus memakai `hapus = true`. Jangan menulis gradasi tombol baru di layar.
+- Dipakai di Aktivitas, Catatan (daftar dan bilah atas editor), Info, Profil, Kalender, Bukti Dukung, dan dialognya. Beranda, menu, portal, Pena AI, dan Kamera GPS tidak memakai gaya ini.
+
+## Kamera GPS
+- Tiga gaya bingkai (`GpsWatermarkStyle`): Minimal Glass (bawaan), Editorial Clean, Compact Pro. Pilihan pengguna disimpan di preferensi `kamera_gps` / `gaya_bingkai`.
+- Panel Minimal Glass adalah kaca gelap (`WatermarkGlass`): isi foto diburamkan di balik panel. Pratinjau mengambil latarnya dari pratinjau kamera (`PreviewGrabber`), foto dari fotonya sendiri; keduanya lewat `WatermarkGlass.scene`.
+- Pratinjau dan hasil jepretan WAJIB digambar oleh `WatermarkUtils.drawTimemark` dengan isi dan gaya yang sama. Ukuran memakai satuan lebar/485 dari desain acuan; jangan pakai ukuran piksel tetap.
+- `CameraWatermarkMatchTest` membandingkan pratinjau dengan foto untuk ketiga gaya; perubahan yang membuatnya gagal harus diperbaiki, bukan dilonggarkan.
+
+## Tanda tangan
+
+- Foto diolah `util/OlahTandaTangan.kt` (hitungan murni, tanpa kelas Android) lewat `util/ImporTandaTangan.kt`. Latar dihitung setempat; jangan kembali ke satu ambang terang tetap.
+- Hasil selalu tinta hitam transparan, dipangkas pas, sisi terpanjang 1000 piksel. Di tema gelap hanya tampilannya yang diterangkan, berkasnya tetap hitam untuk PDF dan Word.
+- Perbandingan sisi tidak boleh diubah; ukuran di PDF memakai `MAKS_LEBAR_PT` dan `MAKS_TINGGI_PT`.
+- Foto kosong harus ditolak dengan pesan, dan tanda tangan lama tidak boleh ikut hilang.
+
+## Tampilan desktop di portal
+
+- ASN Digital, SSO, dan e-PA memakai `util/WebTampilanLebar.kt`. Skala dihitung dari lebar layar; jangan kembali ke `initial-scale` tetap, karena halaman jadi hanya separuh layar saat HP diputar.
+- "Tabel penuh" (ASN Digital) melebarkan halaman sampai tabel yang terpotong tampil utuh.
+- Saat HP mendatar, ASN Digital, SSO, dan e-PA memakai tombol mengambang (`ui/PortalMengambang.kt`) sebagai pengganti header. Pusaka dan Pi7 tetap berheader; jangan pasang di Pusaka karena bisa menutupi halaman presensi.
+
+## Kode OTP ASN Digital
+
+- Di halaman kode OTP, `util/KodeMasuk.kt` membuka Google Authenticator (diminta pemilik; bisa dimatikan di menu portal). Pengguna sendiri yang mengetuk kodenya; Penagaya memasang kode enam angka yang disalin sesudah halaman itu muncul, saat pengguna kembali.
+- Jangan membaca layar Authenticator (layanan aksesibilitas, tangkapan layar), menyimpan kunci rahasianya, membuat kodenya sendiri, menekan tombol masuk, atau menulis kodenya ke log.
+- Hanya di https bkn.go.id. Halaman mendaftarkan Authenticator, kode lewat email, dan reset kata sandi tidak membukanya. Dibuka otomatis sekali tiap kali masuk, supaya pesan kode salah sempat terbaca.
+
+## SKP e-Kinerja
+
+- Bagiannya: `assets/skp/skp.js` (pembaca dan pengisi halaman), `util/SkpMesin.kt` (penuntun, hitungan murni), `util/SkpData.kt` (penilai kelengkapan), `ui/SkpPanel.kt` (penggerak dan penanda di header portal), `ui/SkpScreen.kt` (halaman SKP).
+- Tombol OK/Simpan ditekan pengguna sendiri, kecuali ia menyalakan sakelar OK Otomatis (bawaannya mati, diminta pemilik). Satu-satunya jalan adalah `tekanOk` di skp.js: isi formulir harus persis yang disiapkan, tombol OK-nya tidak meragukan, sekali per formulir, hanya saat aplikasi tampil, dan tidak untuk membuat SKP atau periode. Kalau ragu, serahkan ke pengguna. Jangan menambah tombol ke `IZIN` di skp.js selain untuk membuka halaman atau formulir; Hapus, Ajukan SKP, Kirim ke SIASN, Ajukan Keberatan, dan Hapus Periode Duplikat tidak boleh pernah ditekan. `SkpTest.skripTidakMenyimpanSendiri` menjaganya.
+- Angka Kuantitas tidak boleh diisi sendiri dari periode lain atau dari target; hanya diusulkan, pengguna yang mengetuknya.
+- Halaman dikenali dari tulisannya, bukan alamat atau kelas CSS. Jam pemeliharaan dan tanggal batas dibaca dari halaman, jangan ditulis tetap di kode.
+- Realisasi terdiri dari dua kolom (Realisasi dan Sumber Data); kata "berdasarkan" ditambahkan e-Kinerja sendiri.
+- Formulir berikutnya boleh terbuka sendiri, tetapi hanya sesudah OK ditekan dan isian sebelumnya terbukti tersimpan. Bila satu isian gagal atau formulir ditutup, pengisian harus berhenti (`jeda`).
+- Bila sel di e-Kinerja tidak punya tombol Tambah/Edit, langkah itu dicari ulang beberapa detik lalu dilewati dan dilaporkan (`SkpMesin.tanpaTombol`), bukan menghentikan semua isian. Tiga RHK berturut-turut tanpa tombol berarti periodenya belum bisa diisi: berhenti. RHK itu tidak diikutkan lagi sampai pengguna mengetuk Coba Lagi atau SKP dibaca ulang (`SkpKendali.tanpaTombol`). Ketiadaan tombol juga dibaca saat SKP dibaca (`SkpAspek.tombol`).
+- Selama Penagaya bekerja sendiri (`SkpTampilan.bekerja`), layar dijaga tetap menyala; saat menunggu pengguna, tidak. Tombol yang disembunyikan halaman tidak boleh ditekan.
+- Sesi e-Kinerja bisa habis tanpa pemberitahuan. Portal mengenalinya dari halaman yang dilempar bolak-balik (`JejakHalaman`), mesin SKP dari tujuan yang terus dibuka tanpa kemajuan (`SkpMesin.sesiHabis`). Penagaya hanya menawarkan masuk ulang (`SesiPortal.hapus`, khusus bkn.go.id); jangan menghapus cookie portal lain, menekan tombol keluar, atau mengisi OTP selain kode yang disalin pengguna sendiri (lihat Kode OTP ASN Digital).
+- Di portal, keadaan SKP hanya tampil sebagai penanda kecil di header (`SkpPenanda`); keterangannya muncul saat diketuk, dan terbuka sendiri hanya bila ada yang gagal. Jangan kembalikan bilah besar di atas halaman, karena menutupi tombol e-Kinerja.
+- Keterangan penanda: nomor, warna, dan nama RHK di atas, lalu aspek dan jenis formulirnya; keadaannya ("Sudah terisi, tekan OK") di bawah garis kemajuan. Kegagalan atau formulir yang diserahkan ke pengguna ditulis utuh.
+- Sesudah pengisian selesai atau dihentikan, hasilnya ditampilkan sekali di halaman SKP (`SkpLaporan`, `LembarLaporan`): yang tersimpan, RHK yang terlewat beserta alasannya, dan Lanjutkan bila berhenti di tengah. Tidak ditampilkan bila belum ada yang tersimpan.
+- Folder Drive dipilih lewat `PilihDrive`: Drive dibuka di tab peramban dengan bilah "Pakai Folder Ini", dan peramban mengirim alamat halamannya. Cadangannya tautan yang disalin pengguna sesudah tombolnya diketuk. Penagaya tidak masuk ke akun Google dan tidak membaca isi Drive; jangan membuka Drive di WebView. Bila alamatnya masih folder pembuka, jangan dipasang.
+- Folder lama tidak dipasang sendiri bila dua periode terakhir RHK itu memakai folder berbeda (`Skp.folderBerganti`), kecuali pengguna memilih Tetap Sama (`SkpKendali.folderTegas`). Mengganti kebiasaan folder tidak boleh menghilangkan jumlah yang sudah disiapkan (`aturFolder`).
+- Susunan SKP mengikuti ruang (`ruang()`: lebar layar dibagi ukuran huruf), bukan ukuran huruf saja. `SkpTest.ukuran*` memeriksa sepuluh ukuran layar dan huruf: tidak boleh ada teks terpotong, kata terpenggal, atau tombol keluar layar.
+- Teks SKP: kalimat penjelasan diakhiri titik; judul, keterangan di baris, dan butir tidak.
+- Menu kotak empat: yang dibaca, lalu yang diatur, lalu Hapus; keadaannya ditulis di ujung baris. Catatan Atasan bisa diketuk menuju RHK-nya.
+- Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di menu kotak empat.
+- Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
+- Pencocokan aktivitas ke RHK dihapus atas permintaan pemilik; jangan ditambahkan lagi tanpa diminta. Jangan mengirim teks SKP ke penyedia AI tanpa persetujuan pemilik.
+- Pengingat (`util/SkpPengingat.kt`) memakai ringkasan terakhir di perangkat, bisa dimatikan di menu kotak empat, dan tidak membuka e-Kinerja sendiri.
+- Urutan setahun: empat triwulan, lalu periode tahunan (final). Yang tahunan baru ditagih sesudah semua triwulan ada; realisasinya diusulkan dari jumlah triwulan dan rencana aksinya tidak diwajibkan.
+- Membuat periode memakai satu mesin yang sama (`isiLangkah`): Penagaya membuka formulir dan memilihkan periodenya, pengguna menekan OK. Periode dan rencana aksi yang sudah ada dilewati supaya tidak dobel. Target usulan adalah sisa target setahun, bukan salinan triwulan lalu.
+- RHK disebut dengan kata kuncinya (`Skp.sebutan`, mis. "RHK RKT/RKO"), bukan nomor; bunyi lengkapnya tetap ditampilkan di kartunya. Angka selisih selalu diberi kata "Kurang" atau "Lebih".
+- Periode yang dibuat pengguna sendiri di e-Kinerja dikenali saat daftar periodenya terbuka di portal (`SkpKendali.amati`): hanya membaca, tidak menyentuh halaman, dan tidak memindahkan pengguna.
+- Penulisan: judul, tombol, menu, dan istilah SKP memakai huruf besar di awal kata (Rencana Hasil Kerja, Rencana Aksi, Bukti Dukung, Tahunan (Final)); kalimat penjelasan ditulis seperti kalimat biasa.
+- Daftar RHK di halaman SKP (kekurangan target, isi triwulan, buat periode) memakai `KartuDaftar` + `BarisRhk`: judul kolom sekali di atas, satu RHK satu baris, keterangan hanya bila ada yang perlu diperhatikan, rincian muncul saat namanya diketuk. Jangan kembalikan kartu besar per RHK atau tulisan yang berulang di tiap baris.
+- Tata letak halaman SKP: tepi kartu, tombol utama, dan sakelar 16dp dari layar; isi kartu 14dp; kendali di kanan baris selebar `lebarKanan()` untuk semua baris; judul kolom di atas kartu. Setahun ditampilkan sebagai satu jalur lingkaran TW 1 sampai Final (`JalurSetahun`), menjadi daftar pada huruf besar. `SkpTest.tepinyaLurus` menjaga kesejajarannya.
+- RHK tiap pegawai berbeda, jadi sebutannya tidak boleh ditulis tetap untuk satu jabatan. RHK tidak memakai ikon: di depannya nomor persis seperti di SKP (boleh tidak berurutan) dan seluruh kotaknya berwarna pastel yang berbeda tiap RHK (`NomorRhk`, `KotakRhk` di `ui/SkpIkon.kt`, `Skp.warna`). Warnanya sama di semua periode dan tidak membawa arti. Nama RHK bisa diganti pengguna di halaman RHK; tersimpan di `SkpSemua.khas`, tidak dikirim ke e-Kinerja.
+- Singkatan lazim penyuluh di sebutan RHK: Bimluh (Bimbingan/Penyuluhan) dan Monev (Monitoring/Evaluasi).
+- Kuantitas periode tahunan selalu jumlah realisasi triwulannya, tidak pernah diusulkan dari target setahun. Bila di bawah target, kekurangannya ditulis ("Kurang 27 dari 135"), tetapi tetap boleh diisi.
+- Angka di penghitung bisa diketuk lalu diketik; tombol kurang dan tambah tetap ada. Dikosongkan berarti angka semula.
+- RHK yang siap diisikan ditandai centang kecil di sudut nomornya, di luar angkanya; yang menunggu disebut namanya di bawah tombol (`Skp.kalimatMenunggu`).
+- Di halaman RHK, target yang ditulis adalah milik periodenya; "RHK Berikutnya" hanya menuju RHK yang belum lengkap dan bisa diisi.
+- Saat formulir sudah terisi, penanda di header berbunyi "OK 12/70" (urutan formulirnya) dengan warna yang sama seperti bingkai tombol OK di halaman.
+- RHK yang target setahunnya sudah tercapai di periode lain tidak ditagih dan tidak ditawarkan lagi (`Skp.cukup`), termasuk di pengingat. Yang sudah mulai diisi di periode itu tetap harus dilengkapi, dan periode tahunan tetap diisi. Pengguna selalu bisa mengikutkannya sendiri.
+- SKP tahun baru (`SkpTugas.BuatSkp`): Penagaya membuka "Tambah Periode SKP" dan mengisi tanggal serta Pendekatan, pengguna menekan OK. Rentang yang sudah ada di Daftar SKP, walau hanya sebagian, tidak dibuat lagi. Pendekatan hanya ditandai bila diketahui dari SKP sebelumnya; bila tidak, pengguna yang memilih.
+- Tahun berjalan yang belum punya SKP tampil sebagai halamannya sendiri dan diingatkan di bulan Januari; pekerjaan tahun lalu tetap ada di bawahnya. SKP tahun depan tidak ditawarkan sebelum tahunnya dimulai, karena e-Kinerja belum membukanya (`Skp.bisaBuat`).
+- SKP yang masih Draf atau Pengajuan (`SkpInduk`) menampilkan langkah penyiapannya, bukan tagihan triwulan. RHK tahun lalu hanya disalin satu per satu oleh pengguna; Ajukan SKP selalu ditekan pengguna di e-Kinerja.
+- Pendekatan kualitatif tidak punya Kuantitas: target dan realisasinya uraian, kolomnya boleh lebih dari satu baris, dan isinya tidak dikarang.

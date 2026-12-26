@@ -64,6 +64,19 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
+import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.filled.Layers
@@ -136,6 +149,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -270,6 +284,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import android.content.Context
+import androidx.core.graphics.drawable.toBitmap
 import android.content.Intent
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -286,6 +301,7 @@ import com.penagaya.util.ScreenSize
 import com.penagaya.util.ScreenHeight
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import com.penagaya.util.CalendarUtils
@@ -408,9 +424,20 @@ fun MainScreen(
     var penyuluhNip by remember(userProfile) { mutableStateOf(userProfile?.penyuluhNip ?: nip) }
     var jabatanPegawai by remember(userProfile) { mutableStateOf(userProfile?.jabatanPegawai ?: "") }
 
+    var showProfilePhotoSheet by remember { mutableStateOf(false) }
+    if (showProfilePhotoSheet) ProfilePhotoSheet(isDarkTheme) { showProfilePhotoSheet = false }
     var isUserProfileVisible by remember { mutableStateOf(false) }
     var showDialog by remember { mutableStateOf(false) }
     var showCalendarDialog by remember { mutableStateOf(false) }
+    // Beranda menampilkan fitur utama; daftar aktivitas dibuka dari kotak "Aktivitas Harian".
+    var showAktivitas by rememberSaveable { mutableStateOf(false) }
+    var homeRightH by remember { mutableIntStateOf(0) }
+    // Ukuran beranda diukur saat tampil, supaya kotak fitur mengisi sisa layar tanpa perlu digulir
+    // (di semua resolusi, DPI, dan ukuran huruf).
+    var homeListH by remember { mutableStateOf(0) }
+    var homeProfileH by remember { mutableStateOf(0) }
+    var homeCalendarH by remember { mutableStateOf(0) }
+    var homeMenuH by remember { mutableStateOf(0) }
     var selectedActivity by remember { mutableStateOf<Activity?>(null) }
     
     // PDF Preview State
@@ -426,7 +453,7 @@ fun MainScreen(
     var includePegawaiSignature by remember { mutableStateOf(sharedPreferences.getBoolean("include_pegawai_signature", false)) }
     var includeAtasanSignature by remember { mutableStateOf(sharedPreferences.getBoolean("include_atasan_signature", false)) }
     
-    if (signatureTarget != null) {
+    Isolated { if (signatureTarget != null) {
         val filename = if (signatureTarget == "atasan") "signature_atasan.png" else "signature_pegawai.png"
         SignatureDialog(
             context = context,
@@ -441,7 +468,6 @@ fun MainScreen(
                     includePegawaiSignature = true
                     sharedPreferences.edit().putBoolean("include_pegawai_signature", true).apply()
                 }
-                signatureTarget = null
                 Toast.makeText(context, "Tanda tangan disimpan", Toast.LENGTH_SHORT).show()
             },
             onDeleted = {
@@ -456,7 +482,7 @@ fun MainScreen(
                 Toast.makeText(context, "Tanda tangan dihapus", Toast.LENGTH_SHORT).show()
             }
         )
-    }
+    } }
     
     val scope = rememberCoroutineScope()
 
@@ -763,9 +789,11 @@ fun MainScreen(
                 } catch (_: Exception) { 0 }
 
                 // AI API Key
-                val aiApiKey = try {
-                    penagayaPrefs.getString("gemini_api_key", null) ?: ""
-                } catch (_: Exception) { "" }
+                // Kunci Pena AI tersimpan di DataStore (sebelumnya keliru dibaca dari SharedPreferences sehingga kosong)
+                val penaKeys = try {
+                    com.penagaya.data.AiPreferences.currentKeys(context)
+                } catch (_: Exception) { com.penagaya.util.PenaAi.Keys() }
+                val aiApiKey = penaKeys.gemini.orEmpty()
 
                 // Konversi data ke format yang konsisten untuk backup
                 val backupData = mapOf(
@@ -818,6 +846,12 @@ fun MainScreen(
                     "signatures" to signaturesMap,
                     "hijriOffset" to hijriOffset,
                     "aiApiKey" to aiApiKey,
+                    "claudeApiKey" to penaKeys.claude.orEmpty(),
+                    "openaiApiKey" to penaKeys.openai.orEmpty(),
+                    "sandbaseApiKey" to penaKeys.sandbase.orEmpty(),
+                    "mnemonicApiKey" to penaKeys.mnemonic.orEmpty(),
+                    "profilePhoto" to ProfilePhoto.exportBase64(context),
+                    "aiProviderOrder" to penaKeys.order.joinToString(",") { it.name },
                     // RT/RW Kamera GPS yang tersimpan per lokasi
                     "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" }
                 )
@@ -904,6 +938,23 @@ fun MainScreen(
     
     // Bottom Sheet Menu state
     var showSheet by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = showAktivitas) { showAktivitas = false }
+    LaunchedEffect(showAktivitas) { activityListState.scrollToItem(0) }
+    // Aktivitas baru langsung terlihat: gulir ke posisinya begitu ia masuk ke daftar.
+    // (Tanpa ini daftar tetap "menempel" pada kartu lama, sehingga kartu baru tersembunyi di atas.)
+    var knownActivityIds by remember { mutableStateOf<Set<Any>?>(null) }
+    LaunchedEffect(activities) {
+        val ids: Set<Any> = activities.map { it.id as Any }.toSet()
+        val before = knownActivityIds
+        knownActivityIds = ids
+        if (before == null || !showAktivitas) return@LaunchedEffect
+        val added = ids - before
+        if (added.size != 1) return@LaunchedEffect
+        val newId = added.first()
+        val ordered = if (sortNewestFirst) activities.sortedByDescending { it.date } else activities.sortedBy { it.date }
+        val index = ordered.indexOfFirst { it.id == newId }
+        if (index >= 0) activityListState.animateScrollToItem(index)
+    }
     // Tinggi panel Menu terakhir (px); panel Catatan memakai tinggi yang persis sama
     var menuSheetHeightPx by remember { mutableIntStateOf(0) }
     val defaultSheetFraction = when {
@@ -1035,8 +1086,8 @@ fun MainScreen(
     
     // Bukti Dukung states
     var showBuktiDukungDialog by remember { mutableStateOf(false) }
-    var buktiDukungImageUri by remember { mutableStateOf<Uri?>(null) }
-    var buktiDukungFormData by remember { mutableStateOf<Map<String, String>?>(null) }
+    // Isian Bukti Dukung disimpan di sini, bukan di dalam formulirnya, supaya tidak hilang saat pratinjau dibuka
+    val isianBuktiDukung = remember { IsianBuktiDukung() }
 
     // Launcher yang duplikat dihapus dari sini. Menggunakan yang sudah ada di bawah.
     
@@ -1160,7 +1211,7 @@ fun MainScreen(
     
     // Launcher untuk memilih gambar bukti dukung
     val buktiDukungImagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        buktiDukungImageUri = uri
+        if (uri != null) isianBuktiDukung.foto = uri // batal memilih: foto lama tetap
     }
     
     // Launcher untuk memilih PDF files (multiple)
@@ -1247,14 +1298,6 @@ fun MainScreen(
     val exportBuktiDukungLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         uri?.let {
             scope.launch(Dispatchers.IO) {
-                val profile = userProfile
-                val formData = buktiDukungFormData
-                if (profile == null || formData == null) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Profil belum lengkap atau data form kosong", Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
                 try {
                     Logger.info("Starting Bukti Dukung PDF export via launcher", "PenagayaApp-UI")
                     AppMonitor.trackButtonClick("MainScreen", "ExportBuktiDukungPDF")
@@ -1274,41 +1317,7 @@ fun MainScreen(
                                 }
                                 tempPdfFileForExport = null
                             } else {
-                                val atasanSignatureFile = if (includeAtasanSignature) java.io.File(context.filesDir, "signature_atasan.png") else null
-                                val pegawaiSignatureFile = if (includePegawaiSignature) java.io.File(context.filesDir, "signature_pegawai.png") else null
-                                BuktiDukungExporter.createBuktiDukungPdfToStream(
-                                    context = context,
-                                    title = formData["title"] ?: "",
-                                    subtitle = formData["subtitle"] ?: "",
-                                    nama = formData["nama"] ?: profile.name,
-                                    nip = formData["nip"] ?: profile.nip,
-                                    jenjangJabatan = formData["jenjangJabatan"] ?: profile.position,
-                                    pangkatGolongan = formData["pangkatGolongan"] ?: if (profile.rank.isEmpty() && profile.group.isEmpty()) {
-                                        "-"
-                                    } else if (profile.rank.isEmpty()) {
-                                        profile.group
-                                    } else if (profile.group.isEmpty()) {
-                                        profile.rank
-                                    } else {
-                                        "${profile.rank}/${profile.group}"
-                                    },
-                                    kelompokBinaan = formData["kelompokBinaan"] ?: "",
-                                    alamat = formData["alamat"] ?: "",
-                                    hariTanggal = formData["hariTanggal"] ?: "",
-                                    waktu = formData["waktu"] ?: "",
-                                    materi = formData["materi"] ?: "",
-                                    keterangan = formData["keterangan"] ?: "Dengan dokumentasi kegiatan, sebagaimana terlampir",
-                                    kepalaKuaName = profile.pejabatKuaName,
-                                    kepalaKuaNip = profile.pejabatKuaNip,
-                                    penyuluhName = profile.penyuluhName,
-                                    penyuluhNip = profile.penyuluhNip,
-                                    lokasi = profile.lokasi,
-                                    tanggal = formData["tanggal"]?.takeIf { it.isNotBlank() } ?: SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date()),
-                                    imageUri = buktiDukungImageUri,
-                                    atasanSignatureFile = atasanSignatureFile,
-                                    pegawaiSignatureFile = pegawaiSignatureFile,
-                                    outputStream = outputStream
-                                )
+                                BuktiDukungExporter.export(context, isianBuktiDukung.data(), userProfile, isianBuktiDukung.foto, includeAtasanSignature, includePegawaiSignature, outputStream)
                             }
                             
                             // Ensure data is written
@@ -1317,10 +1326,11 @@ fun MainScreen(
                             Logger.info("Bukti Dukung PDF export completed successfully", "PenagayaApp-UI")
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(context, "Ekspor Bukti Dukung PDF berhasil!", Toast.LENGTH_SHORT).show()
+                                // Sudah tersimpan: formulir ditutup dan dikosongkan untuk laporan berikutnya
+                                showBuktiDukungDialog = false
+                                isianBuktiDukung.reset()
+                                showSheet = true
                             }
-                            // Clear form data after successful export
-                            buktiDukungFormData = null
-                            buktiDukungImageUri = null
                         } finally {
                             try {
                                 outputStream.close()
@@ -1347,7 +1357,7 @@ fun MainScreen(
         }
     }
 
-    if (showFilterDatePicker) {
+    Isolated { if (showFilterDatePicker) {
         ModernDatePickerDialog(
             initialDateMillis = filterDatePickerState.selectedDateMillis ?: System.currentTimeMillis(),
             isDarkTheme = isDarkTheme,
@@ -1357,9 +1367,9 @@ fun MainScreen(
             },
             onDismissRequest = { showFilterDatePicker = false }
         )
-    }
+    } }
 
-    if (showPrintDatePicker) {
+    Isolated { if (showPrintDatePicker) {
         ModernDatePickerDialog(
             initialDateMillis = selectedPrintDateMillis,
             isDarkTheme = isDarkTheme,
@@ -1426,9 +1436,9 @@ fun MainScreen(
                 exportType = null
             }
         )
-    }
+    } }
 
-    if (showExportDialog) {
+    Isolated { if (showExportDialog) {
         val atasanFile = remember(showExportDialog) { java.io.File(context.filesDir, "signature_atasan.png") }
         val pegawaiFile = remember(showExportDialog) { java.io.File(context.filesDir, "signature_pegawai.png") }
         val hasAtasanSignature = atasanFile.exists()
@@ -1440,7 +1450,7 @@ fun MainScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(32.dp),
-                color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.94f) else Color(0xFFF1F5F9).copy(alpha = 0.95f),
+                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
                 border = BorderStroke(
                     1.5.dp,
                     if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.5f) else Color.White.copy(alpha = 0.85f)
@@ -1464,28 +1474,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
-                                .then(
-                                    if (hasAtasanSignature) {
-                                        Modifier.shadow(
-                                            elevation = 6.dp,
-                                            shape = RoundedCornerShape(50),
-                                            spotColor = Color(0xFF06B6D4).copy(alpha = 0.45f)
-                                        )
-                                    } else Modifier
-                                )
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (hasAtasanSignature) {
-                                        if (isDarkTheme) Color(0xFF0F172A) else Color.White
-                                    } else {
-                                        if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.35f) else Color(0xFFE2E8F0).copy(alpha = 0.5f)
-                                    }
-                                )
-                                .border(
-                                    width = if (hasAtasanSignature) 2.dp else 1.2.dp,
-                                    color = if (hasAtasanSignature) Color(0xFF2DD4BF) else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
-                                    shape = RoundedCornerShape(50)
-                                )
+                                .tombolDatar(PIL, isDarkTheme, ditandai = hasAtasanSignature)
                                 .clickable { signatureTarget = "atasan" },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1493,7 +1482,7 @@ fun MainScreen(
                                 text = "T.T. Atasan",
                                 fontSize = 13.sp,
                                 fontWeight = if (hasAtasanSignature) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
+                                color = WarnaTombol.teks(isDarkTheme)
                             )
                         }
 
@@ -1502,28 +1491,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
-                                .then(
-                                    if (hasPegawaiSignature) {
-                                        Modifier.shadow(
-                                            elevation = 6.dp,
-                                            shape = RoundedCornerShape(50),
-                                            spotColor = Color(0xFF06B6D4).copy(alpha = 0.45f)
-                                        )
-                                    } else Modifier
-                                )
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (hasPegawaiSignature) {
-                                        if (isDarkTheme) Color(0xFF0F172A) else Color.White
-                                    } else {
-                                        if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.35f) else Color(0xFFE2E8F0).copy(alpha = 0.5f)
-                                    }
-                                )
-                                .border(
-                                    width = if (hasPegawaiSignature) 2.dp else 1.2.dp,
-                                    color = if (hasPegawaiSignature) Color(0xFF2DD4BF) else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
-                                    shape = RoundedCornerShape(50)
-                                )
+                                .tombolDatar(PIL, isDarkTheme, ditandai = hasPegawaiSignature)
                                 .clickable { signatureTarget = "pegawai" },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1531,7 +1499,7 @@ fun MainScreen(
                                 text = "T.T. Pegawai",
                                 fontSize = 13.sp,
                                 fontWeight = if (hasPegawaiSignature) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
+                                color = WarnaTombol.teks(isDarkTheme)
                             )
                         }
                     }
@@ -1561,39 +1529,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .then(
-                                        if (includeAtasanSignature) {
-                                            Modifier.shadow(
-                                                elevation = 10.dp,
-                                                shape = CircleShape,
-                                                spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.6f) else Color(0xFF2563EB).copy(alpha = 0.5f)
-                                            )
-                                        } else Modifier
-                                    )
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (includeAtasanSignature) {
-                                            Brush.radialGradient(
-                                                if (isDarkTheme) {
-                                                    listOf(Color(0xFF818CF8), Color(0xFF4F46E5))
-                                                } else {
-                                                    listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
-                                                }
-                                            )
-                                        } else {
-                                            Brush.radialGradient(
-                                                listOf(
-                                                    if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                                                    if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFCBD5E1)
-                                                )
-                                            )
-                                        }
-                                    )
-                                    .border(
-                                        width = if (includeAtasanSignature) 1.5.dp else 1.2.dp,
-                                        color = if (includeAtasanSignature) (if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF60A5FA)) else (if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8)),
-                                        shape = CircleShape
-                                    ),
+                                    .then(if (includeAtasanSignature) Modifier.tombolTimbul(CircleShape, isDarkTheme) else Modifier.kotakCentang(isDarkTheme)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (includeAtasanSignature) {
@@ -1629,39 +1565,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .then(
-                                        if (includePegawaiSignature) {
-                                            Modifier.shadow(
-                                                elevation = 10.dp,
-                                                shape = CircleShape,
-                                                spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.6f) else Color(0xFF2563EB).copy(alpha = 0.5f)
-                                            )
-                                        } else Modifier
-                                    )
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (includePegawaiSignature) {
-                                            Brush.radialGradient(
-                                                if (isDarkTheme) {
-                                                    listOf(Color(0xFF818CF8), Color(0xFF4F46E5))
-                                                } else {
-                                                    listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
-                                                }
-                                            )
-                                        } else {
-                                            Brush.radialGradient(
-                                                listOf(
-                                                    if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                                                    if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFCBD5E1)
-                                                )
-                                            )
-                                        }
-                                    )
-                                    .border(
-                                        width = if (includePegawaiSignature) 1.5.dp else 1.2.dp,
-                                        color = if (includePegawaiSignature) (if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF60A5FA)) else (if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8)),
-                                        shape = CircleShape
-                                    ),
+                                    .then(if (includePegawaiSignature) Modifier.tombolTimbul(CircleShape, isDarkTheme) else Modifier.kotakCentang(isDarkTheme)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (includePegawaiSignature) {
@@ -1685,22 +1589,12 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    // Button 1: Ekspor ke PDF (Vibrant Blue Pill with Glowing Shadow)
+                    // Ekspor ke PDF
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
-                            .shadow(
-                                elevation = 16.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color(0xFF1D4ED8).copy(alpha = 0.65f)
-                            )
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xFF0284C7), Color(0xFF2563EB))
-                                )
-                            )
+                            .tombolTimbul(PIL, isDarkTheme)
                             .clickable {
                                 showExportDialog = false
                                 exportType = "PDF"
@@ -1721,6 +1615,7 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 "Ekspor ke PDF",
+                                style = teksTimbul(),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -1730,22 +1625,12 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Button 2: Ekspor ke Word (Vibrant Blue Pill with Glowing Shadow & Word badge)
+                    // Ekspor ke Word
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
-                            .shadow(
-                                elevation = 16.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color(0xFF2563EB).copy(alpha = 0.65f)
-                            )
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xFF0284C7), Color(0xFF1E40AF))
-                                )
-                            )
+                            .tombolTimbul(PIL, isDarkTheme)
                             .clickable {
                                 showExportDialog = false
                                 exportType = "WORD"
@@ -1766,7 +1651,7 @@ fun MainScreen(
                             ) {
                                 Text(
                                     text = "W",
-                                    color = Color(0xFF1D4ED8),
+                                    color = WarnaTombol.DALAM,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Black
                                 )
@@ -1774,6 +1659,7 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 "Ekspor ke Word",
+                                style = teksTimbul(),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -1783,29 +1669,29 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Batal text button at bottom right (coral red)
+                    // Batal
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
                         Text(
                             text = "Batal",
-                            color = Color(0xFFEF4444),
+                            color = WarnaTombol.hapus(isDarkTheme),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .tombolDatar(PIL, isDarkTheme)
                                 .clickable { showExportDialog = false }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 28.dp, vertical = 11.dp)
                         )
                     }
                 }
             }
         }
-    }
+    } }
 
     // Notification Permission Dialog - Pindahkan ke awal untuk memastikan muncul
-    if (showNotificationPermissionDialog) {
+    Isolated { if (showNotificationPermissionDialog) {
         AlertDialog(
             onDismissRequest = {
                 // Simpan bahwa dialog sudah ditampilkan meskipun user menutup tanpa memberikan izin
@@ -1874,24 +1760,26 @@ fun MainScreen(
                 }
             }
         )
-    }
+    } }
     
-    if (showInfoDialog) {
+    Isolated { if (showInfoDialog) {
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = Color(0xFF0D9488)
+        val primaryTeal = if (isDarkTheme) Color(0xFF2DB8A9) else Color(0xFF0D9488)
 
         AlertDialog(
             onDismissRequest = { 
                 showInfoDialog = false 
                 showSheet = true
             },
+            containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
             title = null,
             text = {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(490.dp)
+                        // Di lanskap layar lebih pendek dari 520 dp: sesuaikan agar dialog tidak terpotong
+                        .height((configuration.screenHeightDp * 0.62f).dp.coerceAtMost(520.dp))
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -1899,25 +1787,40 @@ fun MainScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         // HEADER
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(id = R.drawable.logo_penagaya),
+                            contentDescription = "Logo Penagaya",
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             "PENAGAYA",
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
+                            color = titleColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
+                        AutoSizeText(
                             "Platform Digital & Dokumentasi Kinerja",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.5.sp,
                             color = primaryTeal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        val appVersion = remember {
+                            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+                        }
+                        if (appVersion.isNotEmpty()) Text(
+                            "Versi $appVersion",
+                            fontSize = 11.sp,
+                            color = bodyColor,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
                         )
                         Spacer(modifier = Modifier.height(14.dp))
 
@@ -1939,60 +1842,73 @@ fun MainScreen(
                             )
 
                             Text(
-                                text = "✨ Fitur Unggulan Penagaya:",
-                                fontWeight = FontWeight.Bold,
+                                text = "Fitur Penagaya",
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
                                 color = titleColor,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
 
-                            // Item-item fitur unggulan Penagaya
+                            // Item-item fitur unggulan Penagaya (sesuai fitur yang ada sekarang)
                             InfoFeatureItem(
-                                icon = "📷",
-                                title = "Kamera GPS & Watermark Otomatis",
-                                description = "Pengambilan foto bukti dukung dengan watermark otomatis berisi koordinat GPS presisi.",
+                                icon = Icons.Outlined.EditNote, accent = Color(0xFF0D9488),
+                                title = "Aktivitas & Laporan Kinerja",
+                                description = "Catat, cari, dan saring aktivitas per bulan dengan template uraian kerja; ekspor laporan ke PDF (dengan pratinjau) dan Word, lengkap dengan tanda tangan Pegawai dan Atasan.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "📄",
-                                title = "Laporan Aktivitas & Ekspor Fleksibel",
-                                description = "Pencatatan kegiatan harian terstruktur dengan opsi ekspor dokumen ke format PDF (dilengkapi pratinjau interaktif) dan Word (.docx), serta integrasi tanda tangan digital.",
+                                icon = Icons.Outlined.PictureAsPdf, accent = Color(0xFFDC2626),
+                                title = "Bukti Dukung & PDF",
+                                description = "Bukti dukung terisi dari profil (Nama, NIP, Jabatan, Golongan), template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "🗓️",
-                                title = "Kalender 3-in-1 & Pengingat Agenda",
-                                description = "Penanggalan lengkap terpadu (Masehi, Hijriah standar Kemenag RI dengan koreksi offset hilal, dan Pasaran Jawa) disertai fitur pembuatan catatan pengingat kegiatan.",
+                                icon = Icons.Outlined.TaskAlt, accent = Color(0xFF2F8FC4),
+                                title = "SKP e-Kinerja",
+                                description = "Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi langsung dari HP. Penagaya menyiapkan isiannya; Anda masuk sendiri dan menekan OK, atau menyalakan OK Otomatis.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "🌐",
-                                title = "Integrasi Layanan & Portal Resmi",
-                                description = "Akses cepat dan terhubung langsung ke portal ASN Digital (BKN), SSO Kemenag, e-PA (Penyuluh Agama), Pusaka Kemenag Superapps, dan utilitas gambar Pi7.",
+                                icon = Icons.Outlined.PhotoCamera, accent = Color(0xFFDB2777),
+                                title = "Kamera GPS",
+                                description = "Tiga gaya bingkai foto (Minimal Glass, Editorial Clean, Compact Pro) berisi jam, tanggal dan hari, alamat, koordinat, catatan, dan mini-map. Panel GPS menampilkan akurasi, kompas, ketinggian, dan tanggal Hijriah.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "📝",
-                                title = "Catatan Kerja & Markdown Support",
-                                description = "Mencatat dan mengelola catatan penting dengan dukungan format Markdown, pewarnaan kartu dinamis, pengelolaan checklist, dan pencarian cepat.",
+                                icon = Icons.Outlined.CalendarMonth, accent = Color(0xFF0284C7),
+                                title = "Kalender 3-in-1 & Pengingat",
+                                description = "Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, dengan hari libur nasional dan cuti bersama, pengingat kegiatan, pengingat SKP, serta pengingat jam presensi Pusaka.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "🔒",
-                                title = "Pencadangan Data (Backup & Restore)",
-                                description = "Keamanan data terjamin dengan kemampuan pencadangan (backup) lokal dan pemulihan (restore) data instan kapan pun dibutuhkan.",
+                                icon = Icons.Outlined.StickyNote2, accent = Color(0xFFD97706),
+                                title = "Catatan & Tanya AI",
+                                description = "Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude.",
                                 isDarkTheme = isDarkTheme
                             )
-
                             InfoFeatureItem(
-                                icon = "⚡",
-                                title = "Desain Responsif & Mode Gelap",
-                                description = "Antarmuka ramah pengguna yang ringan dan adaptif untuk semua ukuran layar ponsel, dengan dukungan tema Terang dan Gelap yang nyaman di mata.",
+                                image = R.drawable.ic_pena_ai_3d, accent = Color(0xFF027F75),
+                                title = "Pena AI",
+                                badge = "Tahap uji & pengembangan",
+                                description = "Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, bahtsul masail, dan artikel. Untuk saat ini dibuka terbatas bagi pengguna yang diizinkan Pengembang; telaah kembali jawabannya sebelum dipakai.",
+                                isDarkTheme = isDarkTheme
+                            )
+                            InfoFeatureItem(
+                                icon = Icons.Outlined.Language, accent = Color(0xFF4F46E5),
+                                title = "Portal Layanan",
+                                description = "Buka ASN Digital (BKN), SSO Kemenag, e-PA, Pusaka, dan Pi7 tanpa keluar aplikasi; foto dikompres otomatis saat diunggah.",
+                                isDarkTheme = isDarkTheme
+                            )
+                            InfoFeatureItem(
+                                icon = Icons.Outlined.SettingsBackupRestore, accent = Color(0xFF059669),
+                                title = "Backup & Restore",
+                                description = "Cadangkan dan pulihkan aktivitas, catatan, dan profil.",
+                                isDarkTheme = isDarkTheme
+                            )
+                            InfoFeatureItem(
+                                icon = Icons.Outlined.DarkMode, accent = Color(0xFF475569),
+                                title = "Ringan & Responsif",
+                                description = "Tema terang dan gelap; rapi di HP dan tablet, tegak maupun mendatar, serta di semua ukuran huruf; hemat memori.",
                                 isDarkTheme = isDarkTheme
                             )
 
@@ -2083,31 +1999,30 @@ fun MainScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { 
-                        showInfoDialog = false 
-                        showSheet = true
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                    )
-                ) {
-                    Text("Tutup", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = checkUpdateManually,
-                    enabled = !isCheckingUpdate,
-                    colors = ButtonDefaults.textButtonColors(contentColor = primaryTeal)
-                ) {
-                    Text(if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan", fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val isi = PaddingValues(horizontal = 8.dp)
+                    TombolDatar(
+                        onClick = {
+                            showInfoDialog = false
+                            showSheet = true
+                        },
+                        gelap = isDarkTheme, modifier = Modifier.weight(1f).height(44.dp), isi = isi
+                    ) { AutoSizeText("Tutup", fontSize = cappedSp(14f, 1.15f), fontWeight = FontWeight.Medium) }
+                    TombolTimbul(
+                        onClick = checkUpdateManually,
+                        gelap = isDarkTheme, aktif = !isCheckingUpdate, modifier = Modifier.weight(1.5f).height(44.dp), isi = isi
+                    ) {
+                        AutoSizeText(
+                            if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan",
+                            style = teksTimbul(!isCheckingUpdate), fontSize = cappedSp(14f, 1.15f), fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         )
-    }
+    } }
 
-    if (showMonthPicker) {
+    Isolated { if (showMonthPicker) {
         val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
         val yearOptions = remember(thisYear) { (thisYear - 9..thisYear).toList().reversed() }
         var expandedYear by remember { mutableStateOf(false) }
@@ -2162,21 +2077,7 @@ fun MainScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(
-                                    elevation = 2.dp,
-                                    shape = RoundedCornerShape(16.dp),
-                                    spotColor = if (isDarkTheme) Color.Black else Color(0x12000000)
-                                )
-                                .background(
-                                    color = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0),
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .clip(RoundedCornerShape(16.dp))
+                                .tombolDatar(RoundedCornerShape(16.dp), isDarkTheme)
                                 .clickable { expandedYear = !expandedYear }
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
@@ -2285,51 +2186,16 @@ fun MainScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(44.dp)
-                                                .then(
-                                                    if (isSelected) {
-                                                        Modifier
-                                                            .shadow(
-                                                                elevation = 8.dp,
-                                                                shape = RoundedCornerShape(14.dp),
-                                                                spotColor = Color(0x660D9488)
-                                                            )
-                                                            .background(
-                                                                brush = Brush.horizontalGradient(
-                                                                    listOf(
-                                                                        Color(0xFF0D9488),
-                                                                        Color(0xFF0E7490),
-                                                                        Color(0xFF059669)
-                                                                    )
-                                                                ),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                            .border(
-                                                                width = 1.dp,
-                                                                color = Color.White.copy(alpha = 0.45f),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                    } else {
-                                                        Modifier
-                                                            .background(
-                                                                color = if (isDarkTheme) Color(0xFF283548) else Color(0xFFF1F5F9),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                            .border(
-                                                                width = 1.dp,
-                                                                color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                    }
-                                                )
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .then(if (isSelected) Modifier.tombolTimbul(RoundedCornerShape(14.dp), isDarkTheme) else Modifier.tombolDatar(RoundedCornerShape(14.dp), isDarkTheme))
                                                 .clickable { tempMonth = monthIdx },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = monthShort,
+                                                style = teksTimbul(isSelected),
                                                 fontSize = 14.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) Color.White else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)),
+                                                color = if (isSelected) Color.White else WarnaTombol.teks(isDarkTheme),
                                                 textAlign = TextAlign.Center
                                             )
                                         }
@@ -2351,16 +2217,7 @@ fun MainScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(46.dp)
-                                    .background(
-                                        color = if (isDarkTheme) Color(0xFF283548) else Color(0xFFF1F5F9),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFFCBD5E1),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .clip(RoundedCornerShape(50))
+                                    .tombolDatar(PIL, isDarkTheme)
                                     .clickable { showMonthPicker = false },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -2368,41 +2225,16 @@ fun MainScreen(
                                     text = "Batal",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                    color = WarnaTombol.teks(isDarkTheme)
                                 )
                             }
 
-                            // Terapkan (Primary Capsule with Rich Teal Gradient and Glowing Shadow)
+                            // Terapkan
                             Box(
                                 modifier = Modifier
                                     .weight(1.3f)
                                     .height(46.dp)
-                                    .shadow(
-                                        elevation = 8.dp,
-                                        shape = RoundedCornerShape(50),
-                                        spotColor = Color(0x660E7490)
-                                    )
-                                    .background(
-                                        brush = Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xFF0D9488),
-                                                Color(0xFF0E7490),
-                                                Color(0xFF1E3A8A)
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.45f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .clip(RoundedCornerShape(50))
+                                    .tombolTimbul(PIL, isDarkTheme)
                                     .clickable {
                                         viewModel.selectMonthYear(tempMonth, tempYear)
                                         showMonthPicker = false
@@ -2411,6 +2243,7 @@ fun MainScreen(
                             ) {
                                 Text(
                                     text = "Terapkan",
+                                    style = teksTimbul(),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -2422,13 +2255,15 @@ fun MainScreen(
                 }
             }
         }
-    }
+    } }
 
     var showCameraScreen by remember { mutableStateOf(false) }
     var showSimpenaisScreen by remember { mutableStateOf(false) }
     var showPi7Screen by remember { mutableStateOf(false) }
+    var showPenaAiScreen by rememberSaveable { mutableStateOf(false) }
     var showPusakaScreen by rememberSaveable { mutableStateOf(false) }
     var showAsnDigitalScreen by rememberSaveable { mutableStateOf(false) }
+    var showSkpScreen by rememberSaveable { mutableStateOf(false) }
     var showSsoKemenagScreen by rememberSaveable { mutableStateOf(false) }
     // Teks dibagikan dari aplikasi lain (Gemini/Chrome/WhatsApp) → buka editor catatan baru
     val sharedNoteText by viewModel.sharedNoteText.collectAsState()
@@ -2439,6 +2274,9 @@ fun MainScreen(
             showNoteDialog = true
             viewModel.onSharedTextConsumed()
         }
+    }
+    LaunchedEffect(com.penagaya.util.SkpPengingat.minta) {
+        if (com.penagaya.util.SkpPengingat.minta) { com.penagaya.util.SkpPengingat.minta = false; showSkpScreen = true; showSheet = false }
     }
     val navigateToPusaka by viewModel.navigateToPusaka.collectAsState()
     LaunchedEffect(navigateToPusaka) {
@@ -2493,120 +2331,8 @@ fun MainScreen(
             }
         )
     } else if (showBuktiDukungDialog) {
-        BuktiDukungDialog(
-            userProfile = userProfile,
-            isDarkTheme = isDarkTheme,
-            imageUri = buktiDukungImageUri,
-            onDismiss = { 
-                showBuktiDukungDialog = false
-                buktiDukungImageUri = null
-                buktiDukungFormData = null
-                showSheet = true  // Kembali ke bottom sheet
-            },
-            onImagePick = { buktiDukungImagePickerLauncher.launch("image/*") },
-            onExport = { formData ->
-                buktiDukungFormData = formData
-                // Gunakan tanggal dari formData, bukan tanggal ekspor
-                val tanggalFromForm = formData["tanggal"] ?: ""
-                val fileName = try {
-                    if (tanggalFromForm.isNotEmpty()) {
-                        // Parse tanggal dari format "dd MMMM yyyy" (contoh: "15 Januari 2024")
-                        var date: Date? = null
-                        // Coba dengan Locale default terlebih dahulu
-                        try {
-                            val inputFormat = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault())
-                            date = inputFormat.parse(tanggalFromForm)
-                        } catch (e: Exception) {
-                            // Fallback ke Locale Indonesia jika default gagal
-                            try {
-                                val inputFormat = SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID"))
-                                date = inputFormat.parse(tanggalFromForm)
-                            } catch (e2: Exception) {
-                                // Jika masih gagal, date tetap null
-                            }
-                        }
-                        if (date != null) {
-                            // Format ke "ddMMyyyy" untuk nama file (contoh: 11 November 2025 -> 11112025)
-                            val outputFormat = SimpleDateFormat("ddMMyyyy", Locale.getDefault())
-                            "Bukti_Dukung_${outputFormat.format(date)}.pdf"
-                        } else {
-                            // Fallback ke tanggal saat ini jika parsing gagal
-                            "Bukti_Dukung_${SimpleDateFormat("ddMMyyyy", Locale.getDefault()).format(Date())}.pdf"
-                        }
-                    } else {
-                        // Fallback ke tanggal saat ini jika tanggal kosong
-                        "Bukti_Dukung_${SimpleDateFormat("ddMMyyyy", Locale.getDefault()).format(Date())}.pdf"
-                    }
-                } catch (e: Exception) {
-                    // Fallback ke tanggal saat ini jika terjadi error
-                    "Bukti_Dukung_${SimpleDateFormat("ddMMyyyy", Locale.getDefault()).format(Date())}.pdf"
-                }
-                
-                // Generate temp file and show preview
-                scope.launch(Dispatchers.IO) {
-                    try {
-                        val tempFile = File.createTempFile("preview_bukti_dukung", ".pdf", context.cacheDir)
-                        val profile = viewModel.userProfile.value
-                        
-                        BuktiDukungExporter.createBuktiDukungPdfToStream(
-                            context = context,
-                            title = formData["title"] ?: "BUKTI DUKUNG (EVIDEN)",
-                            subtitle = formData["subtitle"] ?: "",
-                            nama = formData["nama"] ?: "",
-                            nip = formData["nip"] ?: "",
-                            jenjangJabatan = formData["jenjangJabatan"] ?: "",
-                            pangkatGolongan = formData["pangkatGolongan"] ?: "",
-                            kelompokBinaan = formData["kelompokBinaan"] ?: "",
-                            alamat = formData["alamat"] ?: "",
-                            hariTanggal = formData["hariTanggal"] ?: "",
-                            waktu = formData["waktu"] ?: "",
-                            materi = formData["materi"] ?: "",
-                            keterangan = formData["keterangan"] ?: "",
-                            kepalaKuaName = profile?.pejabatKuaName ?: "",
-                            kepalaKuaNip = profile?.pejabatKuaNip ?: "",
-                            penyuluhName = profile?.penyuluhName ?: "",
-                            penyuluhNip = profile?.penyuluhNip ?: "",
-                            lokasi = profile?.lokasi ?: "",
-                            tanggal = formData["tanggal"] ?: "",
-                            imageUri = buktiDukungImageUri,
-                            atasanSignatureFile = if (includeAtasanSignature) java.io.File(context.filesDir, "signature_atasan.png") else null,
-                            pegawaiSignatureFile = if (includePegawaiSignature) java.io.File(context.filesDir, "signature_pegawai.png") else null,
-                            outputStream = tempFile.outputStream()
-                        )
-                        
-                        withContext(Dispatchers.Main) {
-                            previewPdfFile = tempFile
-                            tempPdfFileForExport = tempFile
-                            onPreviewSave = {
-                                exportBuktiDukungLauncher.launch(fileName)
-                            }
-                            showPdfPreview = true
-                            showBuktiDukungDialog = false
-                            showSheet = true // Kembali ke bottom sheet (akan tertutup oleh preview sementara)
-                        }
-                    } catch (e: Exception) {
-                        Logger.error("Failed to generate bukti dukung preview", e, "PenagayaApp-UI")
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(context, "Gagal memuat preview: ${e.message}", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            },
-            context = context,
-            includeAtasanSignature = includeAtasanSignature,
-            includePegawaiSignature = includePegawaiSignature,
-            onIncludeAtasanSignatureChange = { 
-                includeAtasanSignature = it
-                sharedPreferences.edit().putBoolean("include_atasan_signature", it).apply()
-            },
-            onIncludePegawaiSignatureChange = { 
-                includePegawaiSignature = it
-                sharedPreferences.edit().putBoolean("include_pegawai_signature", it).apply()
-            },
-            onManageSignature = { target ->
-                signatureTarget = target
-            }
-        )
+        // Formulir Bukti Dukung digambar di lapisan atas (di bawah); beranda di belakangnya tidak perlu digambar
+        Box(Modifier.fillMaxSize().background(if (isDarkTheme) Color(0xFF0B1120) else Color(0xFFF4F7FA)))
     } else if (showCalendarDialog) {
         CalendarDialog(
             isDarkTheme = isDarkTheme,
@@ -2619,9 +2345,22 @@ fun MainScreen(
             activities = activities
         )
     } else {
+        // Ukuran beranda yang sebenarnya (layar penuh, layar terbagi, lipat, diputar)
+        val latarDensity = LocalDensity.current
+        var berandaPx by remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+            mutableStateOf(with(latarDensity) { androidx.compose.ui.unit.IntSize(configuration.screenWidthDp.dp.roundToPx(), configuration.screenHeightDp.dp.roundToPx()) })
+        }
+        val kubah = BatikLatar.arch(berandaPx.width.toFloat(), berandaPx.height.toFloat(), latarDensity.density)
+        // Lanskap yang pendek: layar tidak cukup tinggi untuk susunan tegak
+        val isShortLandscape = configuration.screenWidthDp > configuration.screenHeightDp && configuration.screenHeightDp < 680
+        // "pena • gaya" hanya tampil bila seluruh isi muat, jadi tidak pernah tertindih kartu
+        val tampilkanKaki by remember(isShortLandscape) {
+            androidx.compose.runtime.derivedStateOf { !isShortLandscape && !activityListState.canScrollForward && !activityListState.canScrollBackward }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onSizeChanged { berandaPx = it }
                 .pointerInput(isDeleteIconVisible, selectedActivityForOptions, selectedActivities) {
                     detectTapGestures {
                         focusManager.clearFocus()
@@ -2637,10 +2376,13 @@ fun MainScreen(
                     }
                 }
         ) {
-        BatikBackground(isDarkTheme = isDarkTheme, customWallpaperUri = customWallpaperUri, context = context)
+        BatikBackground(isDarkTheme = isDarkTheme, customWallpaperUri = customWallpaperUri, context = context, showFooter = tampilkanKaki)
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().padding(horizontal = jarakSampingSeimbang())
         ) {
+            // Tinggi judul paling sedikit sampai bawah garis kubah, jadi kartu pertama tidak menindih garis emas
+            val bawahKubah = with(latarDensity) { kubah.baseY.toDp() } + (BatikLatar.STROKE_DP / 2f).dp
+            Column(Modifier.fillMaxWidth().heightIn(min = if (customWallpaperUri == null) bawahKubah + 12.dp else 0.dp)) {
             // Responsive top spacing based on screen height
             val topSpacing = when (screenHeight) {
                 ScreenHeight.SHORT -> 24.dp
@@ -2674,6 +2416,11 @@ fun MainScreen(
                             ScreenHeight.TALL -> MaterialTheme.typography.headlineMedium
                         },
                         fontWeight = FontWeight.Bold,
+                        // Lanskap pendek: kubahnya kecil, jadi judul mengikuti lebar kubah agar tidak menyentuh garis emas
+                        fontSize = if (isShortLandscape && customWallpaperUri == null) with(latarDensity) {
+                            minOf(MaterialTheme.typography.headlineSmall.fontSize.toPx(), kubah.width * 0.068f).toSp()
+                        } else androidx.compose.ui.unit.TextUnit.Unspecified,
+                        maxLines = 1,
                         color = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF3F3A3C),
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
@@ -2694,24 +2441,23 @@ fun MainScreen(
                 ScreenHeight.SHORT -> 8.dp
                 ScreenHeight.TALL -> 12.dp
             }))
+            }
             
             // KONTEN SCROLLABLE: batasi lebar pada layar besar agar kartu tetap mudah dibaca.
-            LazyColumn(
-                state = activityListState,
-                modifier = Modifier
-                    .widthIn(max = 1000.dp)
-                    .fillMaxWidth()
-                    .align(Alignment.CenterHorizontally)
-                    .weight(1f)
-                    .padding(horizontal = responsivePadding.horizontal)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(when (screenHeight) {
-                    ScreenHeight.SHORT -> 6.dp
-                    ScreenHeight.TALL -> 8.dp
-                })
-            ) {
+            val listGap = when (screenHeight) {
+                ScreenHeight.SHORT -> 6.dp
+                ScreenHeight.TALL -> 8.dp
+            }
+            val listWidthMod = Modifier
+                .widthIn(max = LEBAR_ISI_BERANDA)
+                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = responsivePadding.horizontal)
+            // part 0 = beranda; part 1 = bagian atas halaman Aktivitas (diam, sampai kotak Daftar Aktivitas);
+            // part 2 = daftar kegiatan (satu-satunya bagian yang digulir).
+            val listContent: androidx.compose.foundation.lazy.LazyListScope.(Int) -> Unit = { part ->
                 // Tombol hapus massal jika mode seleksi aktif
-                if (isSelectionMode) {
+                if (isSelectionMode && part == 1) {
                     item(key = "delete_selected_button") {
                         Row(
                             modifier = Modifier
@@ -2719,7 +2465,7 @@ fun MainScreen(
                                 .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            Button(
+                            TombolTimbul(
                                 onClick = {
                                     // Hapus semua yang ditandai
                                     activities.filter { selectedActivities.contains(it.id) }
@@ -2727,15 +2473,8 @@ fun MainScreen(
                                     selectedActivities = setOf()
                                     backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
                                 },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
-                                ),
-                                elevation = ButtonDefaults.buttonElevation(
-                                    defaultElevation = 0.dp,
-                                    pressedElevation = 0.dp,
-                                    hoveredElevation = 0.dp
-                                )
+                                gelap = isDarkTheme, hapus = true,
+                                modifier = Modifier.height(46.dp), isi = PaddingValues(horizontal = 22.dp)
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "Hapus", modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -2744,7 +2483,8 @@ fun MainScreen(
                         }
                     }
                 }
-                item(key = "user_profile_section") {
+                if (part == 0 || part == 3) {
+                item(key = "user_profile_section") { Box(Modifier.onSizeChanged { homeProfileH = it.height }) {
                     val arrowRotation by animateFloatAsState(
                         targetValue = if (isUserProfileVisible) 180f else 0f,
                         animationSpec = spring(
@@ -2773,7 +2513,7 @@ fun MainScreen(
                         cursorColor = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF3B82F6)
                     )
                     val profileFieldShape = RoundedCornerShape(14.dp)
-                    val fieldTextStyle = TextStyle(
+                    val fieldTextStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                         color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B),
                         fontSize = 14.sp
                     )
@@ -2812,22 +2552,7 @@ fun MainScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .background(
-                                                if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.5f) else Color(0xFFEEF2FF),
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Person,
-                                            contentDescription = null,
-                                            tint = accentIconTint,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                    ProfileAvatar(name = name, isDark = isDarkTheme, size = 56.dp) { showProfilePhotoSheet = true }
                                     Column {
                                         Text(
                                             stringResource(R.string.user_profile),
@@ -2887,7 +2612,7 @@ fun MainScreen(
                                                         .fillMaxWidth()
                                                         .padding(horizontal = 14.dp, vertical = 12.dp)
                                                 ) {
-                                                    Button(
+                                                    TombolTimbul(
                                                         onClick = {
                                                             viewModel.saveUserProfile(
                                                                 name = name,
@@ -2907,61 +2632,17 @@ fun MainScreen(
                                                             isUserProfileVisible = false
                                                             backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
                                                         },
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(48.dp)
-                                                            .shadow(
-                                                                elevation = 8.dp,
-                                                                shape = RoundedCornerShape(50),
-                                                                spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.5f) else Color(0xFF2563EB).copy(alpha = 0.45f),
-                                                                ambientColor = if (isDarkTheme) Color(0xFF4F46E5).copy(alpha = 0.25f) else Color(0xFF1D4ED8).copy(alpha = 0.2f)
-                                                            ),
-                                                        shape = RoundedCornerShape(50),
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = Color.Transparent,
-                                                            contentColor = Color.White
-                                                        ),
-                                                        contentPadding = PaddingValues()
+                                                        gelap = isDarkTheme,
+                                                        modifier = Modifier.fillMaxWidth().height(48.dp)
                                                     ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .background(
-                                                                    Brush.horizontalGradient(
-                                                                        colors = if (isDarkTheme) listOf(
-                                                                            Color(0xFF4338CA),
-                                                                            Color(0xFF4F46E5),
-                                                                            Color(0xFF6366F1)
-                                                                        ) else listOf(
-                                                                            Color(0xFF1D4ED8),
-                                                                            Color(0xFF2563EB),
-                                                                            Color(0xFF3B82F6)
-                                                                        )
-                                                                    ),
-                                                                    shape = RoundedCornerShape(50)
-                                                                ),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Row(
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.Center
-                                                            ) {
-                                                                Icon(
-                                                                    Icons.Default.Save, 
-                                                                    contentDescription = null,
-                                                                    tint = Color.White,
-                                                                    modifier = Modifier.size(18.dp)
-                                                                )
-                                                                Spacer(Modifier.width(8.dp))
-                                                                Text(
-                                                                    stringResource(R.string.save_profile),
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    fontSize = 14.sp,
-                                                                    color = Color.White,
-                                                                    letterSpacing = 0.5.sp
-                                                                )
-                                                            }
-                                                        }
+                                                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text(
+                                                            stringResource(R.string.save_profile),
+                                                            style = teksTimbul(),
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontSize = 14.sp
+                                                        )
                                                     }
                                                 }
                                             }
@@ -3121,7 +2802,7 @@ fun MainScreen(
                                                 value = pejabatKuaJabatan,
                                                 onValueChange = { pejabatKuaJabatan = it },
                                                 label = { Text("Jabatan Atasan", fontWeight = FontWeight.Medium) },
-                                                placeholder = { Text("misal: Kepala KUA Kec. Trenggalek", color = Color.Gray.copy(alpha = 0.6f)) },
+                                                placeholder = { Text("misal: Kepala KUA Trenggalek", color = Color.Gray.copy(alpha = 0.6f)) },
                                                 leadingIcon = { Icon(Icons.Default.BusinessCenter, contentDescription = null, modifier = Modifier.size(20.dp)) },
                                                 historyFlow = FormHistoryPreferences.getPejabatKuaJabatanHistory(context),
                                                 onSaveHistory = { FormHistoryPreferences.savePejabatKuaJabatan(context, it) },
@@ -3195,8 +2876,53 @@ fun MainScreen(
                             }
                         }
                     }
+                } }
+                }
+                if (part == 0 || part == 3) {
+                    item(key = "home_calendar") {
+                        Column(Modifier.onSizeChanged { homeCalendarH = it.height }) {
+                            Spacer(Modifier.height(4.dp))
+                            CalendarInfoRow(isDarkTheme = isDarkTheme, horizontalPadding = 0.dp, onClick = { showCalendarDialog = true })
+                        }
+                    }
+                }
+                if (part == 0 || part == 4) {
+                    item(key = "home_features") {
+                        val density = LocalDensity.current
+                        val listGap = when (screenHeight) { ScreenHeight.SHORT -> 6.dp; ScreenHeight.TALL -> 8.dp }
+                        val homeTileSize = if (part == 4 && homeRightH > 0) with(density) {
+                            // Lanskap: kolom kanan hanya berisi kotak fitur dan bar menu
+                            val menuH = if (homeMenuH > 0) homeMenuH.toDp() else 122.dp
+                            (homeRightH.toDp() - menuH - listGap - 16.dp) / 2
+                        } else if (homeListH > 0 && homeProfileH > 0 && homeCalendarH > 0) with(density) {
+                            // Sisa tinggi untuk dua baris kotak: tinggi daftar dikurangi profil, kalender, bar menu,
+                            // jarak antar-item (3), jarak atas grid (6 dp) dan jarak antar-baris (8 dp).
+                            // Bar menu belum terukur bila masih di luar layar: pakai perkiraannya.
+                            val menuH = if (homeMenuH > 0) homeMenuH.toDp() else 122.dp
+                            (homeListH.toDp() - homeProfileH.toDp() - homeCalendarH.toDp() - menuH - listGap * 3 - 16.dp) / 2
+                        } else null
+                        Column {
+                            Spacer(Modifier.height(6.dp))
+                            BerandaFeatureGrid(
+                                isDarkTheme = isDarkTheme,
+                                tileSize = homeTileSize,
+                                onPenaAi = { showPenaAiScreen = true },
+                                onAktivitas = { showAktivitas = true },
+                                onEpa = { showSimpenaisScreen = true },
+                                onPusaka = { showPusakaScreen = true }
+                            )
+                        }
+                    }
+                    item(key = "home_menu") {
+                        Column(Modifier.onSizeChanged { homeMenuH = it.height }) {
+                            Spacer(Modifier.height(6.dp))
+                            BerandaMenuBar(isDarkTheme = isDarkTheme, onMenu = { showSheet = true }, onThemeToggle = onThemeToggle)
+                            Spacer(Modifier.height(if (part == 4) 8.dp else 46.dp))
+                        }
+                    }
                 }
 
+                if (part == 1) {
                 item {
                     val circleBtnSize = responsiveButtonSize.height
                     val circleIconSize = if (screenSize == ScreenSize.SMALL) 20.dp else 22.dp
@@ -3214,34 +2940,20 @@ fun MainScreen(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 1. Paling Kiri: Toggle mode terang/gelap (berbentuk lingkaran)
+                        // 1. Paling Kiri: kembali ke beranda (berbentuk lingkaran)
                         Box(
                             modifier = Modifier
                                 .size(circleBtnSize)
-                                .shadow(
-                                    elevation = if (isDarkTheme) 0.dp else 3.dp,
-                                    shape = CircleShape,
-                                    ambientColor = Color.Black.copy(alpha = 0.04f),
-                                    spotColor = Color.Black.copy(alpha = 0.08f)
-                                )
-                                .background(
-                                    if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                                    CircleShape
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFE2E8F0),
-                                    shape = CircleShape
-                                )
-                                .clip(CircleShape)
-                                .bounceClick { onThemeToggle() },
+                                .bouncePress()
+                                .tombolDatar(CircleShape, isDarkTheme)
+                                .clickable { showAktivitas = false },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                contentDescription = "Toggle Theme",
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Kembali ke beranda",
                                 modifier = Modifier.size(circleIconSize),
-                                tint = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
+                                tint = WarnaTombol.teks(isDarkTheme)
                             )
                         }
 
@@ -3251,30 +2963,16 @@ fun MainScreen(
                         Box(
                             modifier = Modifier
                                 .size(circleBtnSize)
-                                .shadow(
-                                    elevation = if (isDarkTheme) 0.dp else 3.dp,
-                                    shape = CircleShape,
-                                    ambientColor = Color.Black.copy(alpha = 0.04f),
-                                    spotColor = Color.Black.copy(alpha = 0.08f)
-                                )
-                                .background(
-                                    if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                                    CircleShape
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFE2E8F0),
-                                    shape = CircleShape
-                                )
-                                .clip(CircleShape)
-                                .bounceClick { showSheet = true },
+                                .bouncePress()
+                                .tombolDatar(CircleShape, isDarkTheme)
+                                .clickable { showSheet = true },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.GridView,
                                 contentDescription = "Layanan Lainnya",
                                 modifier = Modifier.size(circleIconSize),
-                                tint = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
+                                tint = WarnaTombol.teks(isDarkTheme)
                             )
                         }
 
@@ -3282,7 +2980,7 @@ fun MainScreen(
 
                         // Tombol Tambah Aktivitas kembali ke bentuk pil seperti sebelumnya.
                         val configuration = LocalConfiguration.current
-                        val exportButtonWidth = ((configuration.screenWidthDp.dp - (responsivePadding.horizontal * 2)) / 2) - 24.dp
+                        val exportButtonWidth = (((configuration.screenWidthDp.dp - (responsivePadding.horizontal * 2)) / 2) - 24.dp).coerceIn(120.dp, 420.dp)
 
                         val addActivityInteractionSource = remember { MutableInteractionSource() }
                         val isAddActivityPressed by addActivityInteractionSource.collectIsPressedAsState()
@@ -3314,31 +3012,7 @@ fun MainScreen(
                                     scaleX = addBtnScale.value
                                     scaleY = addBtnScale.value
                                 }
-                                .shadow(
-                                    elevation = if (isAddActivityPressed) 1.dp else 4.dp,
-                                    shape = RoundedCornerShape(50),
-                                    spotColor = Color(0x350E7490)
-                                )
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    brush = Brush.horizontalGradient(
-                                        listOf(
-                                            Color(0xFF0E7490),
-                                            Color(0xFF155E75),
-                                            Color(0xFF1E3A8A)
-                                        )
-                                    )
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    brush = Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.35f),
-                                            Color.Transparent
-                                        )
-                                    ),
-                                    shape = RoundedCornerShape(50)
-                                )
+                                .tombolTimbul(PIL, isDarkTheme)
                                 .clickable(
                                     interactionSource = addActivityInteractionSource,
                                     indication = LocalIndication.current
@@ -3434,16 +3108,11 @@ fun MainScreen(
                                     .weight(1f)
                                     .heightIn(min = responsiveButtonSize.height + (if (screenSize == ScreenSize.SMALL) 2.dp else 6.dp))
                                     .padding(top = 4.dp, bottom = 4.dp)
-                                    .shadow(
-                                        elevation = 3.dp,
-                                        shape = CircleShape,
-                                        spotColor = if (isDarkTheme) Color.Black.copy(alpha = 0.4f) else Color(0x12000000)
-                                    )
                                     .onFocusChanged { focusState -> isSearchFocused = focusState.isFocused },
                                 shape = CircleShape,
                                 singleLine = true,
                                 maxLines = 1,
-                                textStyle = TextStyle(
+                                textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, 
                                     color = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF1E293B),
                                     fontSize = if (screenSize == ScreenSize.SMALL) 12.sp else 13.5.sp
                                 ),
@@ -3452,47 +3121,34 @@ fun MainScreen(
                                     Icon(
                                         imageVector = Icons.Default.Search,
                                         contentDescription = "Cari",
-                                        tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF2B6787),
+                                        tint = WarnaTombol.teks(isDarkTheme),
                                         modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 18.dp else 20.dp)
                                     )
                                 },
                                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                    unfocusedBorderColor = if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0),
-                                    focusedBorderColor = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0E7490),
-                                    focusedContainerColor = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.95f),
-                                    unfocusedContainerColor = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.75f) else Color.White.copy(alpha = 0.88f)
+                                    unfocusedBorderColor = WarnaTombol.garis(isDarkTheme),
+                                    focusedBorderColor = WarnaTombol.aksen(isDarkTheme),
+                                    focusedContainerColor = WarnaTombol.datar(isDarkTheme),
+                                    unfocusedContainerColor = WarnaTombol.datar(isDarkTheme)
                                 )
                             )
 
                             Spacer(Modifier.width(if (screenSize == ScreenSize.SMALL) 6.dp else 10.dp))
 
-                            // Elevated Tactile Square Calendar Button with rounded corners
+                            // Saring menurut tanggal
                             val calBtnSize = if (screenSize == ScreenSize.SMALL) responsiveButtonSize.height else responsiveButtonSize.height + 4.dp
                             Box(
                                 modifier = Modifier
                                     .size(calBtnSize)
-                                    .shadow(
-                                        elevation = 4.dp,
-                                        shape = RoundedCornerShape(14.dp),
-                                        spotColor = if (isDarkTheme) Color.Black.copy(alpha = 0.45f) else Color(0x18000000)
-                                    )
-                                    .background(
-                                        color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .bounceClick { showFilterDatePicker = true },
+                                    .bouncePress()
+                                    .tombolDatar(RoundedCornerShape(14.dp), isDarkTheme)
+                                    .clickable { showFilterDatePicker = true },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DateRange,
                                     contentDescription = stringResource(R.string.filter_by_date),
-                                    tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF2B6787),
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 19.dp else 21.dp)
                                 )
                             }
@@ -3513,18 +3169,9 @@ fun MainScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 color = headerTextColor
                             )
-                                Button(
-                                    onClick = { viewModel.onFilterDateChanged(null) },
-                                    modifier = Modifier.bouncePress(),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787),
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ),
-                                    elevation = ButtonDefaults.buttonElevation(
-                                        defaultElevation = 0.dp,
-                                        pressedElevation = 0.dp,
-                                        hoveredElevation = 0.dp
-                                    )
+                                TombolDatar(
+                                    onClick = { viewModel.onFilterDateChanged(null) }, gelap = isDarkTheme,
+                                    modifier = Modifier.bouncePress().height(40.dp)
                                 ) {
                                         Icon(
                                             Icons.Default.Clear, 
@@ -3554,171 +3201,47 @@ fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selectedMonth != null && selectedYear != null) {
-                            Button(
-                                onClick = { viewModel.clearMonthYear() },
-                                modifier = Modifier
-                                    .bouncePress()
-                                    .height(responsiveButtonSize.height)
-                                    .weight(1f)
-                                    .padding(horizontal = 8.dp),
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(0.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.Transparent,
-                                    contentColor = Color.White
-                                ),
-                                elevation = ButtonDefaults.buttonElevation(
-                                    defaultElevation = 0.dp,
-                                    pressedElevation = 0.dp,
-                                    hoveredElevation = 0.dp
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(
-                                                    Color(0xFF246A8E),
-                                                    Color(0xFF2B789E),
-                                                    Color(0xFF1E5B7C)
-                                                )
-                                            ),
-                                            shape = RoundedCornerShape(50)
-                                        )
-                                        .border(
-                                            width = 1.dp,
-                                            brush = Brush.verticalGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.35f),
-                                                    Color.Transparent
-                                                )
-                                            ),
-                                            shape = RoundedCornerShape(50)
-                                        )
-                                        .padding(horizontal = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "Bulan ini",
-                                        fontSize = responsiveTextSize.small,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                        Button(
-                            onClick = { showMonthPicker = true },
-                            modifier = Modifier
-                                .bouncePress()
-                                .height(responsiveButtonSize.height)
-                                .weight(1f)
-                                .padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp),
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(0.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = Color.White
-                            ),
-                            elevation = ButtonDefaults.buttonElevation(
-                                defaultElevation = 0.dp,
-                                pressedElevation = 0.dp,
-                                hoveredElevation = 0.dp
-                            )
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        brush = Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xFF246A8E),
-                                                Color(0xFF2B789E),
-                                                Color(0xFF1E5B7C)
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.35f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center
+                            TombolDatar(
+                                onClick = { viewModel.clearMonthYear() }, gelap = isDarkTheme,
+                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).bouncePress().height(responsiveButtonSize.height),
+                                isi = PaddingValues(horizontal = 8.dp)
                             ) {
                                 Text(
-                                    "Pilih Bulan", 
+                                    "Bulan ini",
                                     fontSize = responsiveTextSize.small,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = Color.White
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        Button(
-                            onClick = { showExportDialog = true },
-                            modifier = Modifier
-                                .bouncePress()
-                                .height(responsiveButtonSize.height)
-                                .weight(1f)
-                                .padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp),
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(0.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = Color.White
-                            ),
-                            elevation = ButtonDefaults.buttonElevation(
-                                defaultElevation = 0.dp,
-                                pressedElevation = 0.dp,
-                                hoveredElevation = 0.dp
-                            )
+                        TombolTimbul(
+                            onClick = { showMonthPicker = true }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp).bouncePress().height(responsiveButtonSize.height),
+                            isi = PaddingValues(horizontal = 8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        brush = Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xFF246A8E),
-                                                Color(0xFF2B789E),
-                                                Color(0xFF1E5B7C)
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.35f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "Ekspor", 
-                                    fontSize = responsiveTextSize.small,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = Color.White
-                                )
-                            }
+                            Text(
+                                "Pilih Bulan",
+                                style = teksTimbul(),
+                                fontSize = responsiveTextSize.small,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TombolTimbul(
+                            onClick = { showExportDialog = true }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp).bouncePress().height(responsiveButtonSize.height),
+                            isi = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(
+                                "Ekspor",
+                                style = teksTimbul(),
+                                fontSize = responsiveTextSize.small,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -3747,7 +3270,7 @@ fun MainScreen(
                 item {
                     Spacer(modifier = Modifier.height(8.dp))
                 }
-                stickyHeader {
+                item(key = "daftar_aktivitas_header") {
                     Surface(
                         color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.92f) else Color(0xFFFBFBFD).copy(alpha = 0.92f),
                         shape = RoundedCornerShape(14.dp),
@@ -3816,6 +3339,8 @@ fun MainScreen(
                     }
                 }
 
+                }
+                if (part == 2) {
                 val displayActivities = if (sortNewestFirst) {
                     activities.sortedByDescending { it.date }
                 } else {
@@ -3977,8 +3502,7 @@ fun MainScreen(
                                                 Box(
                                                     modifier = Modifier
                                                         .size(22.dp)
-                                                        .clip(CircleShape)
-                                                        .bounceClick { menuExpanded = true },
+                                                        .bounceClick(shape = CircleShape) { menuExpanded = true },
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
@@ -4024,8 +3548,7 @@ fun MainScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .size(22.dp)
-                                                    .clip(CircleShape)
-                                                    .bounceClick {
+                                                    .bounceClick(shape = CircleShape) {
                                                         selectedActivity = activity
                                                         showDialog = true
                                                     },
@@ -4054,21 +3577,13 @@ fun MainScreen(
                                             .padding(horizontal = 16.dp, vertical = 8.dp),
                                         horizontalArrangement = Arrangement.SpaceEvenly
                                     ) {
-                                        Button(
+                                        TombolTimbul(
                                             onClick = {
                                                 selectedActivities = selectedActivities + activity.id
                                                 selectedActivityForOptions = null
                                             },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787),
-                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                            ),
-                                            elevation = ButtonDefaults.buttonElevation(
-                                                defaultElevation = 0.dp,
-                                                pressedElevation = 0.dp,
-                                                hoveredElevation = 0.dp
-                                            ),
-                                            modifier = Modifier.weight(1f).padding(end = 4.dp).bouncePress()
+                                            gelap = isDarkTheme, hapus = false,
+                                            modifier = Modifier.weight(1f).padding(end = 4.dp).bouncePress().height(42.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Check,
@@ -4081,22 +3596,14 @@ fun MainScreen(
                                                 fontSize = responsiveTextSize.small
                                             )
                                         }
-                                        Button(
+                                        TombolTimbul(
                                             onClick = {
                                                 viewModel.deleteActivity(activity)
                                                 selectedActivityForOptions = null
                                                 backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
                                             },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.error,
-                                                contentColor = MaterialTheme.colorScheme.onError
-                                            ),
-                                            elevation = ButtonDefaults.buttonElevation(
-                                                defaultElevation = 0.dp,
-                                                pressedElevation = 0.dp,
-                                                hoveredElevation = 0.dp
-                                            ),
-                                            modifier = Modifier.weight(1f).padding(start = 4.dp).bouncePress()
+                                            gelap = isDarkTheme, hapus = true,
+                                            modifier = Modifier.weight(1f).padding(start = 4.dp).bouncePress().height(42.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Delete,
@@ -4128,12 +3635,65 @@ fun MainScreen(
                         }
                     }
                 }
+                }
+            }
+            if (!showAktivitas && isShortLandscape) {
+                // Beranda dua kolom: profil dan kalender di kiri, kotak fitur dan menu di kanan
+                Row(
+                    Modifier.widthIn(max = LEBAR_ISI_BERANDA).fillMaxWidth().align(Alignment.CenterHorizontally)
+                        .padding(horizontal = responsivePadding.horizontal).weight(1f).navigationBarsPadding(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    LazyColumn(
+                        state = activityListState,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(listGap),
+                        contentPadding = PaddingValues(bottom = 12.dp)
+                    ) { listContent(3) }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxHeight().onSizeChanged { homeRightH = it.height },
+                        verticalArrangement = Arrangement.spacedBy(listGap)
+                    ) { listContent(4) }
+                }
+            } else if (showAktivitas && isShortLandscape) {
+                // Lanskap: seluruh halaman Aktivitas bergulir bersama agar daftar tetap terlihat
+                LazyColumn(
+                    state = activityListState,
+                    modifier = listWidthMod.weight(1f).navigationBarsPadding(),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(listGap)
+                ) { listContent(1); listContent(2) }
+            } else if (!showAktivitas) {
+                LazyColumn(
+                    state = activityListState,
+                    modifier = listWidthMod
+                        .weight(1f)
+                        .navigationBarsPadding()
+                        // Diukur sesudah bilah navigasi: hanya tinggi yang benar-benar bisa dipakai isi
+                        .onSizeChanged { homeListH = it.height },
+                    verticalArrangement = Arrangement.spacedBy(listGap)
+                ) { listContent(0) }
+            } else {
+                // Bagian atas diam di tempat; hanya daftar kegiatan yang bergulir di bawah kotak Daftar Aktivitas.
+                LazyColumn(
+                    userScrollEnabled = false,
+                    modifier = listWidthMod,
+                    verticalArrangement = Arrangement.spacedBy(listGap)
+                ) { listContent(1) }
+                LazyColumn(
+                    state = activityListState,
+                    modifier = listWidthMod
+                        .weight(1f)
+                        .navigationBarsPadding(),
+                    contentPadding = PaddingValues(top = listGap, bottom = 46.dp), // ruang "pena • gaya"
+                    verticalArrangement = Arrangement.spacedBy(listGap)
+                ) { listContent(2) }
             }
         }
     }
 
 
-    if (showSheet) {
+    Isolated { if (showSheet) {
         val isCompactScreen = configuration.screenHeightDp < 860 || configuration.screenWidthDp < 400
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         // Geser-tutup yang mengikuti jari (panel hanya digeser, tinggi tetap → tidak mantul)
@@ -4223,6 +3783,8 @@ fun MainScreen(
                         showCalendarDialog = true 
                         showSheet = false
                     })
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkpBaris(isDarkTheme) { showSkpScreen = true; showSheet = false }
                     
                     Spacer(modifier = Modifier.height(14.dp))
                     
@@ -4322,10 +3884,11 @@ fun MainScreen(
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
                             title = "SSO Kemenag",
-                            iconRes = R.drawable.logo_sso_kemenag,
+                            iconRes = if (isDarkTheme) R.drawable.logo_sso_kemenag_gelap else R.drawable.logo_sso_kemenag,
                             contentDescription = "SSO Kemenag",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            isWideLogo = true,
                             containerBg = if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.22f) else Color(0xFFE0F2FE),
                             containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
                             onClick = {
@@ -4336,13 +3899,13 @@ fun MainScreen(
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
                             title = "e-PA",
-                            iconRes = R.drawable.logo_epa,
+                            iconRes = if (isDarkTheme) R.drawable.ic_epa_gelap else R.drawable.ic_epa_terang,
                             contentDescription = "e-PA",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
                             isWideLogo = true,
-                            containerBg = if (isDarkTheme) Color(0xFF065F46).copy(alpha = 0.25f) else Color(0xFFECFDF5),
-                            containerBorder = if (isDarkTheme) Color(0xFF34D399).copy(alpha = 0.35f) else Color(0xFFA7F3D0),
+                            containerBg = if (isDarkTheme) Color(0xFF262E55) else Color(0xFFE7EBFB),
+                            containerBorder = if (isDarkTheme) Color(0xFF4B5899) else Color(0xFFCCD5F4),
                             onClick = {
                                 showSimpenaisScreen = true
                                 showSheet = false
@@ -4351,7 +3914,7 @@ fun MainScreen(
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
                             title = "Pusaka",
-                            iconRes = R.drawable.logo_pusaka,
+                            iconRes = R.drawable.logo_pusaka_simbol,
                             contentDescription = "Pusaka KEMENAG",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
@@ -4416,8 +3979,20 @@ fun MainScreen(
                                 showSheet = false
                             }
                         )
-                        // Empty slot to keep 4-column alignment
-                        Spacer(modifier = Modifier.weight(1f))
+                        ModernFeatureGridItem(
+                            modifier = Modifier.weight(1f),
+                            title = "Pena AI",
+                            iconRes = R.drawable.ic_pena_ai_3d,
+                            contentDescription = "Pena AI",
+                            isDarkTheme = isDarkTheme,
+                            isCompactScreen = isCompactScreen,
+                            containerBg = if (isDarkTheme) Color(0xFF134E4A).copy(alpha = 0.35f) else Color(0xFFF0FDFA),
+                            containerBorder = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF99F6E4),
+                            onClick = {
+                                showPenaAiScreen = true
+                                showSheet = false
+                            }
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(if (isCompactScreen) 14.dp else 18.dp))
@@ -4537,12 +4112,12 @@ fun MainScreen(
                 Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
         }
-    }
+    } }
     }
 
 
     // Notes Screen - Shows when notes icon is clicked
-    if (showNotesScreen) {
+    Isolated { if (showNotesScreen) {
         val notesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scope = rememberCoroutineScope()
         
@@ -4608,26 +4183,10 @@ fun MainScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 6.dp)
                     ) {
-                        // Translucent Circular Gradient Badge for Back Button
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .shadow(elevation = 3.dp, shape = CircleShape, spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.3f) else Color(0xFF4F46E5).copy(alpha = 0.2f))
-                                .background(
-                                    brush = Brush.radialGradient(
-                                        listOf(
-                                            if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.20f) else Color(0xFF4F46E5).copy(alpha = 0.10f),
-                                            if (isDarkTheme) Color(0xFF1E293B) else Color.White
-                                        )
-                                    ),
-                                    shape = CircleShape
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.35f) else Color(0xFF4F46E5).copy(alpha = 0.25f),
-                                    shape = CircleShape
-                                )
-                                .clip(CircleShape)
+                                .tombolDatar(CircleShape, isDarkTheme)
                                 .clickable {
                                     showNotesScreen = false
                                     showSheet = true
@@ -4638,14 +4197,13 @@ fun MainScreen(
                             Icon(
                                 Icons.Default.ArrowBack,
                                 contentDescription = "Kembali",
-                                tint = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF1E293B),
+                                tint = WarnaTombol.teks(isDarkTheme),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                     }
 
-                    // Prominent Tactile Pill Button: "+ Tambah Catatan Baru"
-                    Surface(
+                    TombolTimbul(
                         onClick = {
                             selectedNote = null
                             noteTitle = ""
@@ -4655,131 +4213,63 @@ fun MainScreen(
                             showNoteDialog = true
                             showNotesScreen = false
                         },
+                        gelap = isDarkTheme,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 12.dp)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(50),
-                        color = Color.Transparent,
-                        shadowElevation = 8.dp
+                            .height(52.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    brush = Brush.horizontalGradient(
-                                        if (isDarkTheme) {
-                                            listOf(
-                                                Color(0xFF4338CA),
-                                                Color(0xFF4F46E5),
-                                                Color(0xFF6366F1)
-                                            )
-                                        } else {
-                                            listOf(
-                                                Color(0xFF1E3A8A),
-                                                Color(0xFF2563EB),
-                                                Color(0xFF3B82F6)
-                                            )
-                                        }
-                                    )
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = Color.White.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(50)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .background(Color.White.copy(alpha = 0.22f), shape = CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Tambah Catatan Baru",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = Color.White,
-                                    letterSpacing = 0.3.sp
-                                )
-                            }
-                        }
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Tambah Catatan Baru",
+                            style = teksTimbul(),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
                     }
-                
+
                 // Notes List
                 if (notes.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Card(
+                    // Kartu langsung di atas lembar; tepinya sejajar dengan tombol "Tambah Catatan Baru"
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(2),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(horizontal = 12.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isDarkTheme) Color(0xFF2A2A2A) else Color(0xFFF5F5F5)
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                            .pointerInput(noteIdForDeleteIcon) {
+                                detectTapGestures(
+                                    onTap = {
+                                        noteIdForDeleteIcon = null
+                                    }
+                                )
+                            },
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalItemSpacing = 10.dp
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight()
-                                .padding(16.dp)
-                                .pointerInput(noteIdForDeleteIcon) {
-                                    detectTapGestures(
-                                        onTap = {
-                                            noteIdForDeleteIcon = null
-                                        }
-                                    )
-                                }
-                        ) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            LazyVerticalStaggeredGrid(
-                                columns = StaggeredGridCells.Fixed(2),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentPadding = PaddingValues(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalItemSpacing = 8.dp
-                            ) {
-                                items(notes) { note ->
-                                    NoteCard(
-                                        note = note,
-                                        isDarkTheme = isDarkTheme,
-                                        onEdit = {
-                                            selectedNote = note
-                                            noteTitle = note.title
-                                            noteContent = note.content
-                                            selectedIconName = note.iconName
-                                            selectedColor = note.color
-                                            showNoteDialog = true
-                                            showNotesScreen = false
-                                        },
-                                        onDelete = {
-                                            viewModel.deleteNote(note)
-                                            backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
-                                        },
-                                        showDeleteIcon = noteIdForDeleteIcon == note.id,
-                                        onShowDeleteIcon = { noteIdForDeleteIcon = note.id },
-                                        onHideDeleteIcon = { noteIdForDeleteIcon = null },
-                                        onFavorite = { viewModel.toggleNoteFavorite(note) }
-                                    )
-                                }
-                            }
+                        items(notes) { note ->
+                            NoteCard(
+                                note = note,
+                                isDarkTheme = isDarkTheme,
+                                onEdit = {
+                                    selectedNote = note
+                                    noteTitle = note.title
+                                    noteContent = note.content
+                                    selectedIconName = note.iconName
+                                    selectedColor = note.color
+                                    showNoteDialog = true
+                                    showNotesScreen = false
+                                },
+                                onDelete = {
+                                    viewModel.deleteNote(note)
+                                    backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) }
+                                },
+                                showDeleteIcon = noteIdForDeleteIcon == note.id,
+                                onShowDeleteIcon = { noteIdForDeleteIcon = note.id },
+                                onHideDeleteIcon = { noteIdForDeleteIcon = null },
+                                onFavorite = { viewModel.toggleNoteFavorite(note) }
+                            )
                         }
                     }
                 } else {
@@ -4947,11 +4437,11 @@ fun MainScreen(
                 Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
         }
-    }
+    } }
     }
     
     // Note Full Screen Interface
-    if (showNoteDialog) {
+    Isolated { if (showNoteDialog) {
         NoteFullScreenInterface(
             note = selectedNote,
             userProfile = userProfile,
@@ -4988,13 +4478,13 @@ fun MainScreen(
             onTextSizeChange = { noteTextSize = it },
             initialSharedText = pendingSharedNoteText
         )
-    }
+    } }
     
 
     
     // Error Dialog
     var mergeErrorMessage by remember { mutableStateOf<String?>(null) }
-    if (mergeErrorMessage != null) {
+    Isolated { if (mergeErrorMessage != null) {
         AlertDialog(
             onDismissRequest = { mergeErrorMessage = null },
             title = { Text("Gagal Menggabungkan PDF") },
@@ -5005,126 +4495,67 @@ fun MainScreen(
                 }
             }
         )
-    }
+    } }
     
     
-    if (showBuktiDukungDialog) {
-        BuktiDukungDialog(
+    Isolated { if (showBuktiDukungDialog) {
+        BuktiDukungForm(
+            isian = isianBuktiDukung,
             userProfile = userProfile,
             isDarkTheme = isDarkTheme,
-            imageUri = buktiDukungImageUri,
-            onDismiss = { showBuktiDukungDialog = false },
-            onImagePick = { buktiDukungImagePickerLauncher.launch("image/*") },
-            onExport = { formData ->
-                buktiDukungFormData = formData
-                
-                // Determine filename for later use
-                val tanggalFromForm = formData["tanggal"] ?: ""
-                val fileName = try {
-                    if (tanggalFromForm.isNotEmpty()) {
-                        // Parse tanggal dari format "dd MMMM yyyy" (contoh: "15 Januari 2024")
-                        var date: Date? = null
-                        // Coba dengan Locale default terlebih dahulu
-                        try {
-                            val inputFormat = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault())
-                            date = inputFormat.parse(tanggalFromForm)
-                        } catch (e: Exception) {
-                            // Fallback ke Locale Indonesia jika default gagal
-                            try {
-                                val inputFormat = SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID"))
-                                date = inputFormat.parse(tanggalFromForm)
-                            } catch (e2: Exception) {
-                                // Jika masih gagal, date tetap null
-                            }
-                        }
-                        if (date != null) {
-                            // Format ke "ddMMyyyy" untuk nama file (contoh: 11 November 2025 -> 11112025)
-                            val outputFormat = SimpleDateFormat("ddMMyyyy", Locale.getDefault())
-                            "Bukti_Dukung_${outputFormat.format(date)}.pdf"
-                        } else {
-                            // Fallback ke tanggal saat ini jika parsing gagal
-                            "Bukti_Dukung_${SimpleDateFormat("ddMMyyyy", Locale.getDefault()).format(Date())}.pdf"
-                        }
-                    } else {
-                        // Fallback ke tanggal saat ini jika tanggal kosong
-                        "Bukti_Dukung_${SimpleDateFormat("ddMMyyyy", Locale.getDefault()).format(Date())}.pdf"
-                    }
-                } catch (e: Exception) {
-                    // Fallback ke tanggal saat ini jika terjadi error
-                    "Bukti_Dukung_${SimpleDateFormat("ddMMyyyy", Locale.getDefault()).format(Date())}.pdf"
-                }
-                
-                // Generate temp file and show preview
+            ttdAtasanAda = remember(signatureTarget) { File(context.filesDir, "signature_atasan.png").exists() },
+            ttdPegawaiAda = remember(signatureTarget) { File(context.filesDir, "signature_pegawai.png").exists() },
+            pakaiTtdAtasan = includeAtasanSignature,
+            pakaiTtdPegawai = includePegawaiSignature,
+            onPakaiTtdAtasan = {
+                includeAtasanSignature = it
+                sharedPreferences.edit().putBoolean("include_atasan_signature", it).apply()
+            },
+            onPakaiTtdPegawai = {
+                includePegawaiSignature = it
+                sharedPreferences.edit().putBoolean("include_pegawai_signature", it).apply()
+            },
+            onAturTtd = { target -> signatureTarget = target },
+            onPilihFoto = { buktiDukungImagePickerLauncher.launch("image/*") },
+            onDismiss = {
+                showBuktiDukungDialog = false
+                isianBuktiDukung.reset()
+            },
+            onPratinjau = {
+                val data = isianBuktiDukung.data()
+                val foto = isianBuktiDukung.foto
+                val atasan = includeAtasanSignature
+                val pegawai = includePegawaiSignature
+                val fileName = isianBuktiDukung.namaBerkas()
+                isianBuktiDukung.memproses = true
                 scope.launch(Dispatchers.IO) {
                     try {
                         val tempFile = File.createTempFile("preview_bukti_dukung", ".pdf", context.cacheDir)
-                        val profile = viewModel.userProfile.value
-                        
-                        val atasanSignatureFile = if (includeAtasanSignature) java.io.File(context.filesDir, "signature_atasan.png") else null
-                        val pegawaiSignatureFile = if (includePegawaiSignature) java.io.File(context.filesDir, "signature_pegawai.png") else null
-
-                        BuktiDukungExporter.createBuktiDukungPdfToStream(
-                            context = context,
-                            title = formData["title"] ?: "BUKTI DUKUNG (EVIDEN)",
-                            subtitle = formData["subtitle"] ?: "",
-                            nama = formData["nama"] ?: "",
-                            nip = formData["nip"] ?: "",
-                            jenjangJabatan = formData["jenjangJabatan"] ?: "",
-                            pangkatGolongan = formData["pangkatGolongan"] ?: "",
-                            kelompokBinaan = formData["kelompokBinaan"] ?: "",
-                            alamat = formData["alamat"] ?: "",
-                            hariTanggal = formData["hariTanggal"] ?: "",
-                            waktu = formData["waktu"] ?: "",
-                            materi = formData["materi"] ?: "",
-                            keterangan = formData["keterangan"] ?: "",
-                            kepalaKuaName = profile?.pejabatKuaName ?: "",
-                            kepalaKuaNip = profile?.pejabatKuaNip ?: "",
-                            penyuluhName = profile?.penyuluhName ?: "",
-                            penyuluhNip = profile?.penyuluhNip ?: "",
-                            lokasi = profile?.lokasi ?: "",
-                            tanggal = formData["tanggal"] ?: "",
-                            imageUri = buktiDukungImageUri,
-                            atasanSignatureFile = atasanSignatureFile,
-                            pegawaiSignatureFile = pegawaiSignatureFile,
-                            outputStream = tempFile.outputStream()
-                        )
-                        
+                        tempFile.outputStream().use { out ->
+                            BuktiDukungExporter.export(context, data, viewModel.userProfile.value, foto, atasan, pegawai, out)
+                        }
                         withContext(Dispatchers.Main) {
                             previewPdfFile = tempFile
                             tempPdfFileForExport = tempFile
-                            onPreviewSave = {
-                                exportBuktiDukungLauncher.launch(fileName)
-                            }
+                            onPreviewSave = { exportBuktiDukungLauncher.launch(fileName) }
+                            // Formulir tetap terbuka di belakang pratinjau, jadi isiannya bisa langsung dibetulkan
                             showPdfPreview = true
-                            showBuktiDukungDialog = false
                         }
                     } catch (e: Exception) {
                         Logger.error("Failed to generate bukti dukung preview", e, "PenagayaApp-UI")
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(context, "Gagal memuat preview: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Gagal memuat pratinjau: ${e.message}", Toast.LENGTH_SHORT).show()
                         }
+                    } finally {
+                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { isianBuktiDukung.memproses = false }
                     }
                 }
-            },
-            context = context,
-            includeAtasanSignature = includeAtasanSignature,
-            includePegawaiSignature = includePegawaiSignature,
-            onIncludeAtasanSignatureChange = { 
-                includeAtasanSignature = it
-                sharedPreferences.edit().putBoolean("include_atasan_signature", it).apply()
-            },
-            onIncludePegawaiSignatureChange = { 
-                includePegawaiSignature = it
-                sharedPreferences.edit().putBoolean("include_pegawai_signature", it).apply()
-            },
-            onManageSignature = { target ->
-                signatureTarget = target
             }
         )
-    }
+    } }
 
     // PDF Merge Dialog
-    if (showPdfMergeDialog) {
+    Isolated { if (showPdfMergeDialog) {
         PdfMergeDialog(
             isDarkTheme = isDarkTheme,
             selectedPdfUris = selectedPdfUris,
@@ -5170,27 +4601,27 @@ fun MainScreen(
             },
             context = context
         )
-    }
+    } }
 
 
 
 
-    if (showPdfPreview && previewPdfFile != null) {
+    Isolated { if (showPdfPreview && previewPdfFile != null) {
         PdfPreviewDialog(
             pdfFile = previewPdfFile!!,
             isDarkTheme = isDarkTheme,
             onDismiss = {
                 showPdfPreview = false
-                showSheet = true
+                if (!showBuktiDukungDialog) showSheet = true
             },
             onSave = {
                 onPreviewSave()
                 showPdfPreview = false
-                showSheet = true
+                if (!showBuktiDukungDialog) showSheet = true
             }
         )
-    }
-    if (showSimpenaisScreen) {
+    } }
+    Isolated { if (showSimpenaisScreen) { LayarPortal(isDarkTheme) {
         SimpenaisWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5198,8 +4629,24 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showPi7Screen) {
+    } } }
+    Isolated { if (showPenaAiScreen) {
+        PenaAiScreen(
+            isDarkTheme = isDarkTheme,
+            onNavigateBack = {
+                showPenaAiScreen = false
+                showSheet = true
+            },
+            onSaveAsNote = { text ->
+                // Buka editor catatan baru berisi jawaban (judul & isi dipisah otomatis)
+                showPenaAiScreen = false
+                pendingSharedNoteText = text
+                selectedNote = null
+                showNoteDialog = true
+            }
+        )
+    } }
+    Isolated { if (showPi7Screen) { LayarPortal(isDarkTheme) {
         Pi7WebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5207,8 +4654,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showPusakaScreen) {
+    } } }
+    Isolated { if (showPusakaScreen) { LayarPortal(isDarkTheme) {
         PusakaWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5216,17 +4663,14 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showAsnDigitalScreen) {
-        AsnDigitalWebScreen(
-            isDarkTheme = isDarkTheme,
-            onNavigateBack = { 
-                showAsnDigitalScreen = false 
-                showSheet = true
-            }
-        )
-    }
-    if (showSsoKemenagScreen) {
+    } } }
+    Isolated { if (showAsnDigitalScreen) { LayarPortal(isDarkTheme) {
+        SkpDanPortal(isDarkTheme, dariPortal = true) { showAsnDigitalScreen = false; showSheet = true }
+    } } }
+    Isolated { if (showSkpScreen) { LayarPortal(isDarkTheme) {
+        SkpDanPortal(isDarkTheme, dariPortal = false) { showSkpScreen = false; showSheet = true }
+    } } }
+    Isolated { if (showSsoKemenagScreen) { LayarPortal(isDarkTheme) {
         SsoKemenagWebScreen(
             isDarkTheme = isDarkTheme,
             onNavigateBack = { 
@@ -5234,8 +4678,8 @@ fun MainScreen(
                 showSheet = true
             }
         )
-    }
-    if (showCameraScreen) {
+    } } }
+    Isolated { if (showCameraScreen) {
         WatermarkCameraScreen(
             onImageCaptured = { uri ->
                 // Stay on screen to allow multiple shots
@@ -5247,8 +4691,15 @@ fun MainScreen(
             },
             profileImageUri = profileImageUri
         )
-    }
+    } }
 }
+
+/**
+ * Bagian layar yang dibaca di dalam [content] dihitung ulang sendiri. Membuka panel layanan atau dialog tidak lagi
+ * menghitung ulang seluruh beranda (fungsi MainScreen sangat besar, sehingga di HP kelas menengah terasa lag).
+ */
+@Composable
+private fun Isolated(content: @Composable () -> Unit) = content()
 
 @Composable
 private fun ModernFeatureGridItem(
@@ -5273,6 +4724,7 @@ private fun ModernFeatureGridItem(
         Box(
             modifier = Modifier
                 .size(squircleSize)
+                .bouncePress()
                 .shadow(
                     elevation = if (isDarkTheme) 0.dp else 1.5.dp,
                     shape = squircleShape,
@@ -5286,7 +4738,7 @@ private fun ModernFeatureGridItem(
                     color = containerBorder,
                     shape = squircleShape
                 )
-                .bounceClick { onClick() },
+                .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {
             if (isWideLogo) {
@@ -5294,8 +4746,8 @@ private fun ModernFeatureGridItem(
                     painter = painterResource(id = iconRes),
                     contentDescription = contentDescription,
                     modifier = Modifier
-                        .height(if (isCompactScreen) 20.dp else 22.dp)
-                        .width(if (isCompactScreen) 44.dp else 48.dp),
+                        .height(if (isCompactScreen) 18.dp else 19.dp)
+                        .width(if (isCompactScreen) 36.dp else 38.dp),
                     contentScale = ContentScale.Fit
                 )
             } else {
@@ -5303,6 +4755,7 @@ private fun ModernFeatureGridItem(
                     painter = painterResource(id = iconRes),
                     contentDescription = contentDescription,
                     modifier = Modifier.size(if (isCompactScreen) 27.dp else 30.dp),
+                    colorFilter = null,
                     contentScale = ContentScale.Fit
                 )
             }
@@ -5317,13 +4770,14 @@ private fun ModernFeatureGridItem(
             fontWeight = FontWeight.SemiBold,
             color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF334155),
             textAlign = TextAlign.Center,
-            minScale = 0.55f
+            minScale = 0.55f,
+            annotated = if (title.contains("Pena AI")) penaAiText(title, isDarkTheme) else null
         )
     }
 }
 
 @Composable
-private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
+private fun CalendarInfoRow(isDarkTheme: Boolean, horizontalPadding: androidx.compose.ui.unit.Dp = 16.dp, onClick: () -> Unit) {
     val date = remember { com.penagaya.util.CalendarUtils.todayLocalDate() }
     val idLocale = remember { java.util.Locale("id", "ID") }
     val dayName = remember(date) { date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", idLocale)) }
@@ -5340,7 +4794,8 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = horizontalPadding)
+            .bouncePress()
             .shadow(
                 elevation = if (isDarkTheme) 0.dp else 2.dp,
                 shape = RoundedCornerShape(20.dp),
@@ -5348,7 +4803,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                 spotColor = Color.Black.copy(alpha = 0.06f)
             )
             .clip(RoundedCornerShape(20.dp))
-            .bounceClick { onClick() },
+            .clickable { onClick() },
         color = cardBg,
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, borderColor)
@@ -5359,10 +4814,12 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                 .padding(14.dp)
         ) {
             // Header bar
+            var lebarKartu by remember { mutableIntStateOf(0) }
+            val kartuSempit = with(LocalDensity.current) { if (lebarKartu > 0) lebarKartu.toDp().value / fontScale.coerceAtLeast(1f) < 285f else effectiveWidthDp() < 330f }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onSizeChanged { lebarKartu = it.width },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -5396,7 +4853,7 @@ private fun CalendarInfoRow(isDarkTheme: Boolean, onClick: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     AutoSizeText(
-                        text = if (effectiveWidthDp() < 330f) "Buka" else "Buka Kalender",
+                        text = if (kartuSempit) "Buka" else "Buka Kalender",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor
@@ -5532,48 +4989,66 @@ private fun CalendarInfoColumn(
 
 @Composable
 private fun InfoFeatureItem(
-    icon: String,
     title: String,
     description: String,
-    isDarkTheme: Boolean
+    isDarkTheme: Boolean,
+    accent: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    image: Int? = null,
+    badge: String? = null
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.6f) else Color(0xFFF8FAFC),
-        border = BorderStroke(
-            1.dp,
-            if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0)
-        ),
+        border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                border = BorderStroke(
-                    1.dp,
-                    if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1)
-                ),
-                modifier = Modifier.size(36.dp)
+            // Ikon vektor di kotak berwarna lembut: tajam di semua kerapatan layar, warnanya membedakan tiap fitur
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = if (isDarkTheme) 0.22f else 0.12f)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(text = icon, fontSize = 18.sp)
+                when {
+                    image != null -> androidx.compose.foundation.Image(
+                        painter = painterResource(id = image), contentDescription = null, modifier = Modifier.size(24.dp),
+                        colorFilter = null
+                    )
+                    icon != null -> Icon(icon, contentDescription = null, tint = if (isDarkTheme) accent.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.25f)) else accent, modifier = Modifier.size(21.dp))
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = title,
+                    text = penaAiText(title, isDarkTheme),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
                         color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
                     )
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                if (badge != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isDarkTheme) Color(0xFFB45309).copy(alpha = 0.25f) else Color(0xFFFEF3C7)
+                    ) {
+                        Text(
+                            badge,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isDarkTheme) Color(0xFFFCD34D) else Color(0xFF92400E),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall.copy(
@@ -5662,6 +5137,7 @@ private fun CalendarDialog(
             }
     ) {
     Scaffold(
+        modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
         containerColor = Color.Transparent,
         topBar = {
             Row(
@@ -5799,33 +5275,39 @@ private fun CalendarDialog(
 
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { showMonthYearPicker = false },
+                    containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
                     text = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             // Dropdown tahun
-                            ExposedDropdownMenuBox(
-                                expanded = expandedYear,
-                                onExpandedChange = { expandedYear = !expandedYear },
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                            ) {
-                                TextField(
-                                    value = tempYear.toString(),
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Tahun") },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedYear) },
-                                    modifier = Modifier.menuAnchor().fillMaxWidth(),
-                                    colors = ExposedDropdownMenuDefaults.textFieldColors(
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent
-                                    )
-                                )
-                                ExposedDropdownMenu(
+                            // (bukan ExposedDropdownMenuBox: di layar ini ia menghitung ulang tata letak tanpa henti)
+                            Box(modifier = Modifier.padding(bottom = 12.dp)) {
+                                TombolDatar(
+                                    onClick = { expandedYear = true },
+                                    gelap = isDarkTheme,
+                                    modifier = Modifier.width(216.dp).height(44.dp)
+                                ) {
+                                    Text("Tahun $tempYear", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Pilih tahun", modifier = Modifier.size(20.dp))
+                                }
+                                // Terbuka di sekitar tahun terpilih, bukan dari tahun terlama
+                                val barisPx = with(LocalDensity.current) { 48.dp.roundToPx() }
+                                val gulirTahun = rememberScrollState()
+                                LaunchedEffect(expandedYear) {
+                                    if (expandedYear) gulirTahun.scrollTo(((yearOptions.indexOf(tempYear) - 2).coerceAtLeast(0)) * barisPx)
+                                }
+                                DropdownMenu(
                                     expanded = expandedYear,
-                                    onDismissRequest = { expandedYear = false }
+                                    onDismissRequest = { expandedYear = false },
+                                    scrollState = gulirTahun,
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
+                                    modifier = Modifier.width(216.dp).heightIn(max = 320.dp)
                                 ) {
                                     yearOptions.forEach { yearVal ->
                                         DropdownMenuItem(
                                             text = { Text(yearVal.toString()) },
+                                            trailingIcon = if (yearVal == tempYear) ({ Icon(Icons.Default.Check, contentDescription = null, tint = WarnaTombol.aksen(isDarkTheme), modifier = Modifier.size(18.dp)) }) else null,
                                             onClick = {
                                                 tempYear = yearVal
                                                 expandedYear = false
@@ -5845,51 +5327,16 @@ private fun CalendarDialog(
                                             val monthIdx = row * 3 + col
                                             if (monthIdx < 12) {
                                                 val monthShort = java.text.DateFormatSymbols().shortMonths[monthIdx]
-                                                Button(
-                                                    onClick = { tempMonth = monthIdx },
-                                                    modifier = Modifier
-                                                        .padding(2.dp)
-                                                        .height(32.dp)
-                                                        .width(60.dp),
-                                                    colors = if (isDarkTheme)
-                                                        if (tempMonth == monthIdx)
-                                                            ButtonDefaults.buttonColors(
-                                                                containerColor = MaterialTheme.colorScheme.primary,
-                                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                                            )
-                                                        else
-                                                            ButtonDefaults.buttonColors(
-                                                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
-                                                    else
-                                                        if (tempMonth == monthIdx)
-                                                            ButtonDefaults.buttonColors(
-                                                                containerColor = Color(0xFF2B6787),
-                                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                                            )
-                                                        else
-                                                            ButtonDefaults.buttonColors(
-                                                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            ),
-                                                    elevation = ButtonDefaults.buttonElevation(
-                                                        defaultElevation = 0.dp,
-                                                        pressedElevation = 0.dp,
-                                                        hoveredElevation = 0.dp
-                                                    ),
-                                                    contentPadding = PaddingValues(vertical = 6.dp, horizontal = 0.dp)
-                                                ) {
-                                                    Text(
-                                                        monthShort,
-                                                        fontSize = 14.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        textAlign = TextAlign.Center
-                                                    )
+                                                val dipilih = tempMonth == monthIdx
+                                                val sel = Modifier.padding(3.dp).height(38.dp).width(68.dp)
+                                                val sudut = RoundedCornerShape(12.dp)
+                                                if (dipilih) TombolTimbul(onClick = { tempMonth = monthIdx }, gelap = isDarkTheme, modifier = sel, shape = sudut, isi = PaddingValues(0.dp)) {
+                                                    Text(monthShort, style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                                } else TombolDatar(onClick = { tempMonth = monthIdx }, gelap = isDarkTheme, modifier = sel, shape = sudut, isi = PaddingValues(0.dp)) {
+                                                    Text(monthShort, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                                                 }
                                             } else {
-                                                Spacer(modifier = Modifier.width(60.dp))
+                                                Spacer(modifier = Modifier.width(74.dp))
                                             }
                                         }
                                     }
@@ -5897,27 +5344,21 @@ private fun CalendarDialog(
                             }
                         }
                     },
+                    // Lebar baris tombol sama dengan pilihan tahun dan kisi bulan, jadi semuanya sejajar di tengah
                     confirmButton = {
-                        TextButton(
-                            onClick = {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            val sel = Modifier.width(103.dp).height(44.dp)
+                            val isi = PaddingValues(horizontal = 6.dp)
+                            TombolDatar(onClick = { showMonthYearPicker = false }, gelap = isDarkTheme, modifier = sel, isi = isi) {
+                                Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            TombolTimbul(onClick = {
                                 current = LocalDate.of(tempYear, tempMonth + 1, 1)
                                 showMonthYearPicker = false
-                            },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Text("Terapkan")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { showMonthYearPicker = false },
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            )
-                        ) {
-                            Text("Batal")
+                            }, gelap = isDarkTheme, modifier = sel, isi = isi) {
+                                Text("Terapkan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 )
@@ -6087,13 +5528,8 @@ private fun CalendarDialog(
                                                                     shape = RoundedCornerShape(14.dp)
                                                                 )
                                                         } else if (isRedDay) {
+                                                            // Tanpa bayangan: di atas latar transparan bayangannya tembus dan tampak seperti kotak putih
                                                             Modifier
-                                                                .shadow(
-                                                                    elevation = 2.dp,
-                                                                    shape = RoundedCornerShape(14.dp),
-                                                                    spotColor = Color(0xFFEF4444).copy(alpha = 0.25f),
-                                                                    ambientColor = Color.Transparent
-                                                                )
                                                                 .background(
                                                                     color = if (isDarkTheme) Color(0x22EF4444) else Color(0x14EF4444),
                                                                     shape = RoundedCornerShape(14.dp)
@@ -6452,7 +5888,7 @@ private fun CalendarDialog(
         val dialogBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = Color(0xFF0D9488)
+        val primaryTeal = WarnaTombol.aksen(isDarkTheme)
 
         Dialog(
             onDismissRequest = { showEditReminder = false },
@@ -6567,26 +6003,12 @@ private fun CalendarDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showEditReminder = false },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress(),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
-                            )
-                        ) {
-                            Text(
-                                "Batal",
-                                color = bodyColor,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        TombolDatar(
+                            onClick = { showEditReminder = false }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
+                        ) { Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 
-                        Button(
+                        TombolTimbul(
                             onClick = {
                                 editDate?.let { d ->
                                     editIndex?.let { i ->
@@ -6599,27 +6021,12 @@ private fun CalendarDialog(
                                 }
                                 showEditReminder = false
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = primaryTeal
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress()
+                            gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Simpan",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Simpan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -6632,7 +6039,7 @@ private fun CalendarDialog(
         val dialogBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = Color(0xFF0D9488)
+        val primaryTeal = WarnaTombol.aksen(isDarkTheme)
 
         Dialog(
             onDismissRequest = { showSettings = false },
@@ -6727,19 +6134,16 @@ private fun CalendarDialog(
                                 Box(
                                     modifier = Modifier
                                         .size(42.dp)
-                                        .background(
-                                            if (canMinus) primaryTeal else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                            CircleShape
-                                        )
-                                        .clip(CircleShape)
+                                        .tombolTimbul(CircleShape, isDarkTheme, aktif = canMinus)
                                         .clickable(enabled = canMinus) { tempOffset-- },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "–",
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (canMinus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8))
+                                    // Ikon, bukan huruf: letaknya tepat di tengah pada jenis huruf apa pun
+                                    Icon(
+                                        Icons.Rounded.Remove,
+                                        contentDescription = "Kurangi satu hari",
+                                        tint = if (canMinus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
 
@@ -6788,19 +6192,16 @@ private fun CalendarDialog(
                                 Box(
                                     modifier = Modifier
                                         .size(42.dp)
-                                        .background(
-                                            if (canPlus) primaryTeal else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
-                                            CircleShape
-                                        )
-                                        .clip(CircleShape)
+                                        .tombolTimbul(CircleShape, isDarkTheme, aktif = canPlus)
                                         .clickable(enabled = canPlus) { tempOffset++ },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "+",
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (canPlus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8))
+                                    // Ikon, bukan huruf: letaknya tepat di tengah pada jenis huruf apa pun
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = "Tambah satu hari",
+                                        tint = if (canPlus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
@@ -6844,52 +6245,23 @@ private fun CalendarDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showSettings = false },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress(),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
-                            )
-                        ) {
-                            Text(
-                                "Batal",
-                                color = bodyColor,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        TombolDatar(
+                            onClick = { showSettings = false }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
+                        ) { Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 
-                        Button(
+                        TombolTimbul(
                             onClick = {
                                 CalendarUtils.setHijriOffsetDays(tempOffset.toLong())
                                 scope.launch { CalendarPreferences.setHijriOffsetDays(context, tempOffset) }
                                 showSettings = false
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = primaryTeal
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress()
+                            gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Simpan",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Simpan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -6902,7 +6274,7 @@ private fun CalendarDialog(
         val dialogBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
         val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = Color(0xFF0D9488)
+        val primaryTeal = WarnaTombol.aksen(isDarkTheme)
 
         Dialog(
             onDismissRequest = { showAddNote = false },
@@ -7017,26 +6389,12 @@ private fun CalendarDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showAddNote = false },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress(),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
-                            )
-                        ) {
-                            Text(
-                                "Batal",
-                                color = bodyColor,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        TombolDatar(
+                            onClick = { showAddNote = false }, gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
+                        ) { Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 
-                        Button(
+                        TombolTimbul(
                             onClick = {
                                 val text = noteText.ifBlank { "Pengingat kegiatan" }
                                 val list = reminders.getOrPut(date) { mutableListOf() }
@@ -7044,27 +6402,12 @@ private fun CalendarDialog(
                                 onPersistReminders()
                                 showAddNote = false
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = primaryTeal
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .bouncePress()
+                            gelap = isDarkTheme,
+                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Simpan",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Simpan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -7242,6 +6585,7 @@ fun AddEditActivityDialog(
                 .graphicsLayer { alpha = screenAlpha }
         ) {
             Scaffold(
+                modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
                 containerColor = Color.Transparent,
             topBar = {
                 Box(
@@ -7258,8 +6602,8 @@ fun AddEditActivityDialog(
                     Surface(
                         onClick = { handleBackNavigation() },
                         shape = CircleShape,
-                        color = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                        shadowElevation = 3.dp,
+                        color = WarnaTombol.datar(isDarkTheme),
+                        border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
                         modifier = Modifier
                             .size(42.dp)
                             .align(Alignment.CenterStart)
@@ -7272,7 +6616,7 @@ fun AddEditActivityDialog(
                             Icon(
                                 Icons.Default.ArrowBack,
                                 contentDescription = "Kembali",
-                                tint = textColor,
+                                tint = WarnaTombol.teks(isDarkTheme),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -7280,10 +6624,15 @@ fun AddEditActivityDialog(
                 }
             }
         ) { innerPadding ->
+            // HP mendatar: formulir menghabiskan tinggi layar, jadi seluruh layar digulir agar template terjangkau
+            val tinggiLayar = LocalConfiguration.current.screenHeightDp
+            val layarPendek = tinggiLayar < 480
+            val gulirLayar = rememberScrollState()
             Column(
                 modifier = Modifier
                     .padding(innerPadding)
                     .fillMaxSize()
+                    .then(if (layarPendek) Modifier.verticalScroll(gulirLayar) else Modifier)
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.Top
             ) {
@@ -7318,7 +6667,7 @@ fun AddEditActivityDialog(
                         },
                         historyFlow = FormHistoryPreferences.getActivityNameHistory(context),
                         onSaveHistory = { FormHistoryPreferences.saveActivityName(context, it) },
-                        textStyle = TextStyle(color = textColor, fontSize = 15.sp),
+                        textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = 15.sp),
                         colors = fieldColors,
                         shape = inputShape,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -7358,7 +6707,7 @@ fun AddEditActivityDialog(
                         },
                         historyFlow = FormHistoryPreferences.getWorkDescriptionHistory(context),
                         onSaveHistory = { FormHistoryPreferences.saveWorkDescription(context, it) },
-                        textStyle = TextStyle(color = textColor, fontSize = 15.sp),
+                        textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = textColor, fontSize = 15.sp),
                         colors = fieldColors,
                         shape = inputShape,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
@@ -7380,24 +6729,9 @@ fun AddEditActivityDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Date Selector Pill Button
-                    Button(
-                        onClick = { showDatePicker = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .bouncePress()
-                            .shadow(
-                                elevation = 3.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color.Black.copy(alpha = 0.12f),
-                                ambientColor = Color.Black.copy(alpha = 0.06f)
-                            ),
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFF334E68),
-                            contentColor = Color.White
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp)
+                    TombolDatar(
+                        onClick = { showDatePicker = true }, gelap = isDarkTheme,
+                        modifier = Modifier.weight(1f).bouncePress().height(52.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -7406,7 +6740,7 @@ fun AddEditActivityDialog(
                             Icon(
                                 imageVector = Icons.Default.DateRange,
                                 contentDescription = "Pilih Tanggal",
-                                tint = Color.White.copy(alpha = 0.95f),
+                                tint = WarnaTombol.teks(isDarkTheme),
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -7414,95 +6748,37 @@ fun AddEditActivityDialog(
                                 text = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(selectedDate)),
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,
-                                color = Color.White
+                                color = WarnaTombol.teks(isDarkTheme)
                             )
                         }
                     }
 
-                    // Save Button with vibrant blue gradient and soft glowing shadow
-                    Button(
+                    // Simpan
+                    TombolTimbul(
                         onClick = {
                             if (isFormValid) {
                                 onSave(activityName, workDescription, selectedDate)
                                 onDismiss()
                             }
                         },
-                        enabled = isFormValid,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .bouncePress(enabled = isFormValid)
-                            .shadow(
-                                elevation = if (isFormValid) 10.dp else 0.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color(0xFF0072FF).copy(alpha = 0.45f),
-                                ambientColor = Color(0xFF00C6FF).copy(alpha = 0.25f)
-                            ),
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent
-                        ),
-                        contentPadding = PaddingValues()
+                        gelap = isDarkTheme, aktif = isFormValid,
+                        modifier = Modifier.weight(1f).bouncePress(enabled = isFormValid).height(52.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    if (isFormValid) {
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                Color(0xFF00C6FF),
-                                                Color(0xFF0072FF)
-                                            )
-                                        )
-                                    } else {
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
-                                                if (isDarkTheme) Color(0xFF1E293B) else Color(0xFF94A3B8)
-                                            )
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(50)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.save),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = if (isFormValid) Color.White else Color.White.copy(alpha = 0.7f),
-                                letterSpacing = 0.5.sp
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.save),
+                            style = teksTimbul(isFormValid),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
                     }
                 }
 
-                // ── PEMBATAS ANTARA ATAS DAN TEMPLATE (GARIS BIRU) ──
-                Spacer(modifier = Modifier.height(14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFCBD5E1),
-                                    if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.5f) else Color(0xFF0284C7).copy(alpha = 0.45f),
-                                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.8f) else Color(0xFFCBD5E1),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                // Jarak lega memisahkan formulir dari template; lebih lebar daripada jarak antarkolom, tanpa garis
+                Spacer(modifier = Modifier.height(39.dp))
 
                 // Section Template Harian (Area Template & Jadwal)
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = (if (layarPendek) Modifier.height((tinggiLayar - 72).coerceAtLeast(220).dp) else Modifier.weight(1f))
                         .fillMaxWidth()
                 ) {
                     ActivityWorkTemplateSection(
@@ -7633,7 +6909,7 @@ fun NoteCard(
                     val contentTextColor = if (isDarkTheme) Color.White.copy(alpha = 0.90f) else textColor.copy(alpha = 0.80f)
                     Text(
                         text = MarkdownUtils.parseMarkdown(note.content, contentTextColor),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.penagaya.ui.theme.AppFonts.reading),
                         color = contentTextColor,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
@@ -7724,6 +7000,12 @@ fun NoteFullScreenInterface(
     var clipboardAtAsk by rememberSaveable { mutableStateOf(0) }
     var aiClipCandidate by remember { mutableStateOf<String?>(null) }
     var aiUndo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // Aplikasi AI pilihan pengguna (tersimpan) dan permintaan yang menunggu pilihan pertama
+    var aiAppPackage by remember { mutableStateOf(com.penagaya.util.AiApps.current(context)?.id) }
+    var showAiAppPicker by remember { mutableStateOf(false) }
+    var pendingAiAsk by remember { mutableStateOf<Pair<String, NoteAiMode>?>(null) }
+    // Sumber yang dikirim ke Gemini, untuk mencocokkan kutipan Arab saat hasilnya ditempel kembali
+    var geminiSources by remember { mutableStateOf<com.penagaya.util.PenaAi.Prepared?>(null) }
     val readClipboard: () -> String? = {
         runCatching {
             val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -7738,8 +7020,80 @@ fun NoteFullScreenInterface(
         }.getOrNull()
     }
     var aiClipHtml by remember { mutableStateOf<String?>(null) }
-    val applyAiText: (String) -> Unit = { raw ->
-        val parsed = com.penagaya.util.AiTextParser.split(raw, aiClipHtml)
+    // Pena AI di editor catatan: kunci API, pratinjau tulisan yang sedang mengalir, galat
+    val penaKeysStored by com.penagaya.data.AiPreferences.getKeys(context).collectAsState(initial = null)
+    // Pena AI terkunci sampai diizinkan Pengembang: selama terkunci, kunci API dianggap tidak ada
+    val penaGateOpen by com.penagaya.util.PenaGate.unlocked(context)
+    val penaKeys = if (penaGateOpen) penaKeysStored else penaKeysStored?.let { com.penagaya.util.PenaAi.Keys() }
+    var showPenaLock by remember { mutableStateOf(false) }
+    var showPenaKeySetup by remember { mutableStateOf(false) }
+    var penaPreview by remember { mutableStateOf<String?>(null) }
+    var penaError by remember { mutableStateOf<String?>(null) }
+    var penaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var penaStage by remember { mutableStateOf<String?>(null) }
+    // Mesin Tanya AI di Catatan (diingat): "pena" bila kunci sudah ada, selain itu "gemini"
+    var aiEngine by remember {
+        mutableStateOf(
+            context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).getString("note_engine", null) ?: "auto"
+        )
+    }
+    LaunchedEffect(penaKeys) {
+        if (aiEngine == "auto" && penaKeys != null) aiEngine = if (penaKeys?.any == true) "pena" else "gemini"
+    }
+    // Pilih aplikasi AI yang terpasang; pilihan disimpan dan dipakai terus sampai diganti
+    if (showAiAppPicker) {
+        val apps = remember { com.penagaya.util.AiApps.all(context) }
+        val choose: (com.penagaya.util.AiApps.Ai) -> Unit = { ai ->
+            com.penagaya.util.AiApps.save(context, ai.id)
+            aiAppPackage = ai.id
+            showAiAppPicker = false
+            pendingAiAsk?.let { (input, mode) ->
+                awaitingAiResult = true
+                com.penagaya.util.AiHelper.askAiNote(context, input, mode, ai)
+            }
+            pendingAiAsk = null
+        }
+        AlertDialog(
+            onDismissRequest = { showAiAppPicker = false; pendingAiAsk = null },
+            title = {
+                Text("Pilih aplikasi AI", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            },
+            text = {
+                AiAppGrid(apps, aiAppPackage, isDarkTheme, Modifier.verticalScroll(rememberScrollState())) { choose(it) }
+            },
+            confirmButton = { TextButton(onClick = { showAiAppPicker = false; pendingAiAsk = null }) { Text("Batal") } }
+        )
+    }
+    if (showPenaLock) {
+        PenaLockDialog(
+            isDarkTheme = isDarkTheme,
+            onDismiss = { showPenaLock = false },
+            onUnlocked = {
+                showPenaLock = false
+                aiEngine = "pena"
+                context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).edit().putString("note_engine", "pena").apply()
+                // Sesudah dibuka, arahkan ke pengisian kunci API
+                showPenaKeySetup = true
+            }
+        )
+    }
+    if (showPenaKeySetup) PenaKeySetupPage(isDarkTheme = isDarkTheme, onClose = { showPenaKeySetup = false })
+    if (penaPreview != null || penaError != null) {
+        PenaWritingDialog(
+            isDarkTheme = isDarkTheme,
+            stage = penaStage,
+            preview = penaPreview.orEmpty(),
+            error = penaError,
+            onStop = { penaJob?.cancel(); penaPreview = null },
+            onClose = { penaError = null }
+        )
+    }
+    val applyAiText: (String) -> Unit = { original ->
+        // Prompt yang ikut tersalin bersama jawaban (mis. dari Perplexity) dibuang
+        val lastPrompt = com.penagaya.util.AiHelper.lastPrompt
+            ?: context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).getString("last_ai_prompt", null)
+        val raw = com.penagaya.util.AiApps.withoutPrompt(original, lastPrompt)
+        val parsed = com.penagaya.util.AiTextParser.split(raw, if (raw == original) aiClipHtml else null)
         aiClipHtml = null
         aiUndo = title to content.text
         if (parsed.title.isNotBlank()) title = parsed.title
@@ -7747,8 +7101,9 @@ fun NoteFullScreenInterface(
         content = TextFieldValue(body, selection = TextRange(0))
         aiClipCandidate = null
         awaitingAiResult = false
-        clipboardAtAsk = raw.hashCode()
+        clipboardAtAsk = original.hashCode()
     }
+    // Hasil Gemini ditempel apa adanya: artikel dari Gemini sudah jadi, tidak diperiksa atau diberi tanda
     // Kembali dari Gemini: tawarkan tempel bila papan klip berisi teks hasil AI yang baru
     val noteLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(noteLifecycleOwner) {
@@ -7757,7 +7112,8 @@ fun NoteFullScreenInterface(
                 // Android hanya mengizinkan membaca papan klip saat aplikasi sudah fokus
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                     val clip = readClipboard()
-                    if (com.penagaya.util.AiTextParser.looksLikeAiResult(clip) && clip.hashCode() != clipboardAtAsk) {
+                    val hash = clip?.hashCode() ?: 0
+                    if (com.penagaya.util.AiTextParser.looksLikeAiResult(clip) && hash != clipboardAtAsk && hash != com.penagaya.util.AiHelper.copiedPromptHash) {
                         aiClipCandidate = clip
                         aiClipHtml = readClipboardHtml()
                     }
@@ -7914,9 +7270,8 @@ fun NoteFullScreenInterface(
                         Surface(
                             onClick = { handleBackNavigation() },
                             shape = CircleShape,
-                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)),
+                            color = WarnaTombol.datar(isDarkTheme),
+                            border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(
@@ -7926,7 +7281,7 @@ fun NoteFullScreenInterface(
                                 Icon(
                                     Icons.Default.ArrowBack,
                                     contentDescription = "Kembali",
-                                    tint = if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -7936,44 +7291,56 @@ fun NoteFullScreenInterface(
 
                         var showAiMenu by remember { mutableStateOf(false) }
 
+                        // Layar sempit atau huruf besar: labelnya memendek agar tombol titik tiga tidak terjepit
+                        val lebarLayar = LocalConfiguration.current.screenWidthDp
+                        val skalaHuruf = LocalDensity.current.fontScale
+                        val teksAi: String? = when {
+                            lebarLayar >= 303 + 55 * skalaHuruf -> "Tanya AI"
+                            lebarLayar >= 295 + 14 * skalaHuruf -> "AI"
+                            else -> null
+                        }
+
                         // Tanya AI Button with DropdownMenu
                         Box {
                             Surface(
                                 onClick = { showAiMenu = true },
                                 shape = RoundedCornerShape(50),
-                                color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.92f),
-                                shadowElevation = 2.dp,
+                                color = WarnaTombol.datar(isDarkTheme),
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.35f) else Color(0xFF6366F1).copy(alpha = 0.25f)
+                                    WarnaTombol.TEBAL,
+                                    WarnaTombol.garis(isDarkTheme)
                                 ),
                                 modifier = Modifier.height(42.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = if (teksAi == "Tanya AI") 14.dp else 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
                                         Icons.Default.AutoAwesome,
                                         contentDescription = "Tanya AI",
-                                        tint = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF4F46E5),
+                                        tint = WarnaTombol.teks(isDarkTheme),
                                         modifier = Modifier.size(16.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Tanya AI",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF1E293B),
-                                        fontSize = 12.5.sp
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Icon(
-                                        Icons.Default.ArrowDropDown,
-                                        contentDescription = null,
-                                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(17.dp)
-                                    )
+                                    if (teksAi != null) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = teksAi,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = WarnaTombol.teks(isDarkTheme),
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Icon(
+                                            Icons.Default.ArrowDropDown,
+                                            contentDescription = null,
+                                            tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                 }
                             }
 
@@ -8014,10 +7381,132 @@ fun NoteFullScreenInterface(
                                         }
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                     } else {
-                                        clipboardAtAsk = readClipboard()?.hashCode() ?: 0
-                                        awaitingAiResult = true
-                                        aiClipCandidate = null
-                                        com.penagaya.util.AiHelper.askGeminiNote(context, inputPrompt, mode)
+                                        val key = penaKeys?.takeIf { it.any }
+                                        if (aiEngine == "pena" && !penaGateOpen) {
+                                            showPenaLock = true
+                                        } else if (aiEngine == "pena" && key == null) {
+                                            Toast.makeText(context, "Aktifkan Pena AI dulu: buka Pena AI di menu, lalu isi kunci API Gemini.", Toast.LENGTH_LONG).show()
+                                        } else if (aiEngine == "pena" && key != null) {
+                                            // Pena AI: langsung ditulis di sini, tanpa salin-tempel dari Gemini
+                                            penaPreview = ""
+                                            penaError = null
+                                            penaJob = coroutineScope.launch {
+                                                val sb = StringBuilder()
+                                                try {
+                                                    val P = com.penagaya.util.PenaAi
+                                                    // Dalil dari mushaf & kitab mu'tabar (kecuali Rapikan Teks)
+                                                    val H = com.penagaya.util.AiHelper
+                                                    val plain = com.penagaya.util.PenaAi.Prepared("", listOf(inputPrompt), emptyList(), emptyList(), targetQaul = 0, mode = P.guessMode(inputPrompt))
+                                                    val sources = if (mode == NoteAiMode.RAPIKAN_TEKS) plain
+                                                    else runCatching { P.prepare(context, key, inputPrompt, "", noteLength(mode)) { penaStage = it } }
+                                                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: plain
+                                                    val prepared = sources.copy(mode = H.noteMode(sources.mode, mode))
+                                                    // Satu perintah sistem sesuai jenis naskah (khutbah, kultum, artikel, …), bukan selalu artikel
+                                                    val system = P.systemFor(prepared)
+                                                    val prompt = H.noteTask(inputPrompt, mode) +
+                                                        (if (prepared.isEmpty) "" else "\n\n" + prepared.contextBlock)
+                                                    P.stream(context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)), system = system,
+                                                        onProvider = { pv -> penaStage = "Menulis naskah (${pv.label})…" })
+                                                        .collect { part -> sb.append(part); penaPreview = sb.toString() }
+                                                    if (sb.isNotBlank()) {
+                                                        val (checked, p2) = P.verifyAndRevise(
+                                                            context, key, listOf(com.penagaya.util.PenaAi.Message("user", prompt)), sb.toString(), prepared,
+                                                            onStage = { penaStage = it }, onText = { penaPreview = it }, system = system
+                                                        )
+                                                        val final = P.finalize(checked, p2 ?: prepared)
+                                                        P.loadVerses(context, final)
+                                                        applyAiText(com.penagaya.util.PenaAi.withoutSources(com.penagaya.util.PenaAiSources.expand(final))); penaPreview = null
+                                                    } else penaError = "Pena AI tidak memberi jawaban. Coba lagi."
+                                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                                    penaPreview = null
+                                                } catch (e: Exception) {
+                                                    penaError = com.penagaya.util.PenaAi.friendlyError(e)
+                                                } finally { penaJob = null; penaStage = null }
+                                            }
+                                        } else {
+                                            clipboardAtAsk = readClipboard()?.hashCode() ?: 0
+                                            aiClipCandidate = null
+                                            // Aplikasi AI: kirim ke aplikasi AI pilihan pengguna (tersimpan); pertama kali, pilih dulu
+                                            geminiSources = null
+                                            val app = com.penagaya.util.AiApps.current(context)
+                                            if (app == null) {
+                                                pendingAiAsk = inputPrompt to mode
+                                                showAiAppPicker = true
+                                            } else {
+                                                awaitingAiResult = true
+                                                com.penagaya.util.AiHelper.askAiNote(context, inputPrompt, mode, app)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Pilih mesin AI: Gemini (aplikasi Gemini, salin-tempel) atau Pena AI (langsung di sini)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).widthIn(min = 240.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf("gemini" to "Aplikasi AI", "pena" to "Pena AI").forEach { (id, label) ->
+                                        val penaLocked = id == "pena" && !penaGateOpen
+                                        // Selama Pena AI terkunci, pilihan yang berlaku adalah Gemini
+                                        val selected = if (id == "pena") aiEngine == "pena" && penaGateOpen
+                                            else aiEngine == id || aiEngine == "auto" || (aiEngine == "pena" && !penaGateOpen)
+                                        val accent = if (id == "pena") Color(0xFF06706C) else Color(0xFF4285F4)
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) accent.copy(alpha = if (isDarkTheme) 0.28f else 0.12f) else Color.Transparent,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                // Efek sentuh dipotong mengikuti sudut kartu agar tidak keluar kotak
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)), RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    if (penaLocked) {
+                                                        showAiMenu = false
+                                                        showPenaLock = true
+                                                    } else {
+                                                        aiEngine = id
+                                                        context.getSharedPreferences("pena_ai", Context.MODE_PRIVATE).edit().putString("note_engine", id).apply()
+                                                    }
+                                                }
+                                        ) {
+                                            // Ikon + label tepat di tengah kartu: jarak atas dan bawah sama
+                                            Box(Modifier.fillMaxWidth().height(78.dp), contentAlignment = Alignment.Center) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                if (id == "pena") PenaLogo(Modifier.size(30.dp), bright = isDarkTheme)
+                                                else AiAppIcon(com.penagaya.util.AiApps.byId(aiAppPackage), 30.dp, isDarkTheme)
+                                                Spacer(Modifier.height(6.dp))
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (penaLocked) {
+                                                        Icon(Icons.Default.Lock, contentDescription = "Terkunci", tint = penaRed(isDarkTheme), modifier = Modifier.size(12.dp))
+                                                        Spacer(Modifier.width(3.dp))
+                                                    }
+                                                    Text(penaAiText(label, isDarkTheme), fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) accent else (if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)),
+                                                        style = androidx.compose.material3.LocalTextStyle.current.copy(
+                                                            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                                            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                                                                androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                                                                androidx.compose.ui.text.style.LineHeightStyle.Trim.Both
+                                                            )
+                                                        ))
+                                                }
+                                            }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Aplikasi AI tersimpan dan tombol menggantinya
+                                if (!(aiEngine == "pena" && penaGateOpen)) {
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { showAiMenu = false; pendingAiAsk = null; showAiAppPicker = true }.padding(horizontal = 16.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            com.penagaya.util.AiApps.byId(aiAppPackage)?.let { ai -> "Aplikasi: " + ai.label + (if (com.penagaya.util.AiApps.isInstalled(context, ai)) "" else " (web)") } ?: "Aplikasi AI belum dipilih",
+                                            fontSize = 12.sp, color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569), modifier = Modifier.weight(1f)
+                                        )
+                                        Text("Ganti aplikasi AI", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF4285F4))
                                     }
                                 }
 
@@ -8296,9 +7785,8 @@ fun NoteFullScreenInterface(
                                 }
                             },
                             shape = CircleShape,
-                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)),
+                            color = WarnaTombol.datar(isDarkTheme),
+                            border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(
@@ -8308,7 +7796,7 @@ fun NoteFullScreenInterface(
                                 Icon(
                                     Icons.Default.Share,
                                     contentDescription = "Bagikan",
-                                    tint = if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -8324,9 +7812,8 @@ fun NoteFullScreenInterface(
                                 exportNoteLauncher.launch(fileName)
                             },
                             shape = CircleShape,
-                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)),
+                            color = WarnaTombol.datar(isDarkTheme),
+                            border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(
@@ -8336,7 +7823,7 @@ fun NoteFullScreenInterface(
                                 Icon(
                                     Icons.Default.SaveAlt,
                                     contentDescription = "Ekspor",
-                                    tint = if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    tint = WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -8348,11 +7835,10 @@ fun NoteFullScreenInterface(
                         Surface(
                             onClick = { showFormattingOptions = !showFormattingOptions },
                             shape = CircleShape,
-                            color = if (showFormattingOptions) MaterialTheme.colorScheme.primary else if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f),
-                            shadowElevation = if (showFormattingOptions) 4.dp else 2.dp,
+                            color = if (showFormattingOptions) Color(0xFF286480) else WarnaTombol.datar(isDarkTheme),
                             border = BorderStroke(
-                                1.dp,
-                                if (showFormattingOptions) MaterialTheme.colorScheme.primary else if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)
+                                WarnaTombol.TEBAL,
+                                if (showFormattingOptions) Color(0xFF286480) else WarnaTombol.garis(isDarkTheme)
                             ),
                             modifier = Modifier.size(42.dp)
                         ) {
@@ -8363,7 +7849,7 @@ fun NoteFullScreenInterface(
                                 Icon(
                                     Icons.Default.MoreVert,
                                     contentDescription = "Pengaturan Teks",
-                                    tint = if (showFormattingOptions) Color.White else if (isDarkTheme) Color.White else Color(0xFF1E293B),
+                                    tint = if (showFormattingOptions) Color.White else WarnaTombol.teks(isDarkTheme),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -8409,7 +7895,7 @@ fun NoteFullScreenInterface(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (aiClipCandidate != null) {
-                                    TextButton(onClick = { aiClipCandidate?.let(applyAiText) }) {
+                                    TextButton(onClick = { aiClipCandidate?.let { applyAiText(it) } }) {
                                         Text("Tempel", fontWeight = FontWeight.Bold)
                                     }
                                     IconButton(onClick = { aiClipCandidate = null; awaitingAiResult = false }, modifier = Modifier.size(36.dp)) {
@@ -8503,6 +7989,7 @@ fun NoteFullScreenInterface(
                             placeholder = {
                                 Text(
                                     "Judul",
+                                    fontFamily = com.penagaya.ui.theme.AppFonts.reading,
                                     color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = (textSize * 1.35f).sp,
@@ -8510,7 +7997,7 @@ fun NoteFullScreenInterface(
                                     maxLines = 3
                                 )
                             },
-                            textStyle = TextStyle(
+                            textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.reading,
                                 color = color,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = (textSize * 1.35f).sp,
@@ -8664,11 +8151,12 @@ fun NoteFullScreenInterface(
                             placeholder = {
                                 Text(
                                     "Mulai mengetik… atau tulis topik lalu ketuk Tanya AI",
+                                    fontFamily = com.penagaya.ui.theme.AppFonts.reading,
                                     color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
                                     fontSize = textSize.sp
                                 )
                             },
-                            textStyle = TextStyle(
+                            textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.reading,
                                 color = textColor,
                                 fontSize = textSize.sp,
                                 // Paragraf berisi teks Arab mendapat jarak baris sendiri (lihat ArabicText)
@@ -8968,1754 +8456,6 @@ fun NoteFullScreenInterface(
     }
 }
 
-private data class ActivityItemMeta(
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val color: Color
-)
-
-private fun getActivityTypeMeta(type: String): ActivityItemMeta {
-    return when (type) {
-        "Binaan Umum" -> ActivityItemMeta(Icons.Default.Layers, Color(0xFF0284C7))
-        "Binaan Khusus" -> ActivityItemMeta(Icons.Default.SupervisorAccount, Color(0xFFF59E0B))
-        "Pengabdian Masyarakat" -> ActivityItemMeta(Icons.Default.Star, Color(0xFFEAB308))
-        "Pelayanan Konseling" -> ActivityItemMeta(Icons.Default.Security, Color(0xFF10B981))
-        "Lintas Sektor" -> ActivityItemMeta(Icons.Default.Settings, Color(0xFFEC4899))
-        "Bimluh Berbasis IT" -> ActivityItemMeta(Icons.Default.Language, Color(0xFF6366F1))
-        "Bukti Dukung" -> ActivityItemMeta(Icons.Default.Assignment, Color(0xFF8B5CF6))
-        else -> ActivityItemMeta(Icons.Default.Edit, Color(0xFF64748B))
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun BuktiDukungDialog(
-    userProfile: UserProfile?,
-    isDarkTheme: Boolean,
-    imageUri: Uri?,
-    onDismiss: () -> Unit,
-    onImagePick: () -> Unit,
-    onExport: (Map<String, String>) -> Unit,
-    context: Context,
-    includeAtasanSignature: Boolean = false,
-    includePegawaiSignature: Boolean = false,
-    onIncludeAtasanSignatureChange: (Boolean) -> Unit = {},
-    onIncludePegawaiSignatureChange: (Boolean) -> Unit = {},
-    onManageSignature: (String) -> Unit = {}
-) {
-    val screenSize = ResponsiveUtils.getScreenSize()
-    val responsiveTextSize = ResponsiveUtils.getResponsiveTextSize()
-
-    val formOuterPadding = when (screenSize) {
-        ScreenSize.SMALL -> 10.dp
-        ScreenSize.MEDIUM -> 14.dp
-        else -> 16.dp
-    }
-    val formInnerPadding = when (screenSize) {
-        ScreenSize.SMALL -> 12.dp
-        ScreenSize.MEDIUM -> 16.dp
-        else -> 18.dp
-    }
-    val fieldLabelSize = when (screenSize) {
-        ScreenSize.SMALL -> 11.5.sp
-        ScreenSize.MEDIUM -> 12.sp
-        else -> 13.sp
-    }
-    val fieldTextSize = when (screenSize) {
-        ScreenSize.SMALL -> 13.sp
-        ScreenSize.MEDIUM -> 13.5.sp
-        else -> 14.5.sp
-    }
-    val buttonTextSize = when (screenSize) {
-        ScreenSize.SMALL -> 12.5.sp
-        ScreenSize.MEDIUM -> 13.sp
-        else -> 14.sp
-    }
-
-    // Title Options
-    val titleOptions = listOf(
-        Triple("Binaan Umum", "BIMBINGAN DAN PENYULUHAN KEAGAMAAN DAN PEMBANGUNAN KELOMPOK BINAAN UMUM", "Laporan Bimbingan atau Penyuluhan Tatap Muka Kepada Kelompok Binaan Umum"),
-        Triple("Binaan Khusus", "BIMBINGAN DAN PENYULUHAN KEAGAMAAN DAN PEMBANGUNAN KELOMPOK BINAAN KHUSUS", "Laporan Bimbingan atau Penyuluhan Tatap Muka Kepada Kelompok Binaan Khusus"),
-        Triple("Pengabdian Masyarakat", "PELAKSANAAN KEGIATAN PENGABDIAN MASYARAKAT DI BIDANG KEAGAMAAN DAN PEMBANGUNAN", "Laporan Pelaksanaan Kegiatan Pengabdian Masyarakat di Bidang Keagamaan dan Pembangunan"),
-        Triple("Pelayanan Konseling", "PELAKSANAAN KEGIATAN PELAYANAN KONSELING INFORMASI DAN DIALOG", "Laporan Pelaksanaan Kegiatan Pelayanan Konseling Informasi dan Dialog"),
-        Triple("Lintas Sektor", "PELAKSANAAN KEGIATAN LINTAS SEKTOR", "Laporan Pelaksanaan Kegiatan Lintas Sektor"),
-        Triple("Bimluh Berbasis IT", "BIMBINGAN DAN PENYULUHAN KEAGAMAAN DAN PEMBANGUNAN BERBASIS TEKNOLOGI INFORMASI", "Laporan Bimbingan atau Penyuluhan Berbasis Teknologi/Informasi/Media Sosial"),
-        Triple("Bukti Dukung", "BUKTI DUKUNG (EVIDEN)", ""),
-        Triple("Manual", "Manual", "")
-    )
-    
-    var selectedOption by remember { mutableStateOf(titleOptions[0]) }
-    var expanded by remember { mutableStateOf(false) }
-    var manualTitle by remember { mutableStateOf("") }
-    var manualSubtitle by remember { mutableStateOf("") }
-    
-    var nama by remember { mutableStateOf(userProfile?.name ?: "") }
-    var nip by remember { mutableStateOf(userProfile?.nip ?: "") }
-    var jenjangJabatan by remember { mutableStateOf(userProfile?.position ?: "") }
-    var pangkatGolongan by remember { 
-        mutableStateOf(
-            if (userProfile?.rank.isNullOrEmpty() && userProfile?.group.isNullOrEmpty()) {
-                ""
-            } else if (userProfile?.rank.isNullOrEmpty()) {
-                userProfile?.group ?: ""
-            } else if (userProfile?.group.isNullOrEmpty()) {
-                userProfile?.rank ?: ""
-            } else {
-                "${userProfile?.rank}/${userProfile?.group}"
-            }
-        )
-    }
-    var kelompokBinaan by remember { mutableStateOf("") }
-    var alamat by remember { mutableStateOf("") }
-    var hariTanggal by remember { mutableStateOf("") }
-    var waktu by remember { mutableStateOf("") }
-    var materi by remember { mutableStateOf("") }
-    var keterangan by remember { mutableStateOf("Dengan dokumentasi kegiatan, sebagaimana terlampir") }
-    var tanggal by remember { mutableStateOf(SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date())) }
-    
-    val templates by TemplatePreferences.getTemplates(context).collectAsState(initial = emptyList())
-    var showSaveTemplateDialog by remember { mutableStateOf(false) }
-    var showLoadTemplateDialog by remember { mutableStateOf(false) }
-    var newTemplateName by remember { mutableStateOf("") }
-    val coroutineScope = rememberCoroutineScope()
-    var selectedDateMillis by remember { mutableStateOf<Long?>(null) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    
-    
-    val textColor = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF3F3A3C)
-    val primaryColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
-    
-    val handleBackNavigation = {
-        onDismiss()
-    }
-    
-    androidx.activity.compose.BackHandler {
-        handleBackNavigation()
-    }
-    
-    val backgroundBrush = if (isDarkTheme) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF0F172A),
-                Color(0xFF0B1120),
-                Color(0xFF070B14)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFFFBFBFD),
-                Color(0xFFF4F6F9),
-                Color(0xFFEDF1F7)
-            )
-        )
-    }
-
-    val inputContainerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-    val inputBorderFocused = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-    val inputBorderUnfocused = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
-    val inputShape = RoundedCornerShape(16.dp)
-
-    val fieldColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = inputBorderFocused,
-        unfocusedBorderColor = inputBorderUnfocused,
-        focusedContainerColor = inputContainerColor,
-        unfocusedContainerColor = inputContainerColor,
-        disabledContainerColor = inputContainerColor,
-        errorContainerColor = inputContainerColor,
-        focusedLabelColor = inputBorderFocused,
-        unfocusedLabelColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-        focusedLeadingIconColor = inputBorderFocused,
-        unfocusedLeadingIconColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-        focusedTextColor = textColor,
-        unfocusedTextColor = textColor,
-        cursorColor = inputBorderFocused
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundBrush)
-    ) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            topBar = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = formOuterPadding, vertical = if (screenSize == ScreenSize.SMALL) 8.dp else 12.dp)
-                ) {
-                    // Back button circular surface
-                    Surface(
-                        onClick = { handleBackNavigation() },
-                        shape = CircleShape,
-                        color = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                        shadowElevation = 3.dp,
-                        modifier = Modifier
-                            .size(if (screenSize == ScreenSize.SMALL) 38.dp else 42.dp)
-                            .align(Alignment.CenterStart)
-                            .bouncePress()
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = textColor,
-                                modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 18.dp else 20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .padding(innerPadding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = formOuterPadding, vertical = if (screenSize == ScreenSize.SMALL) 8.dp else 12.dp),
-                verticalArrangement = Arrangement.Top
-            ) {
-                // Glassmorphic form container
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.88f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.6f) else Color.White
-                    ),
-                    shadowElevation = 0.dp
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(formInnerPadding),
-                        verticalArrangement = Arrangement.spacedBy(if (screenSize == ScreenSize.SMALL) 11.dp else 14.dp)
-                    ) {
-                        // Modern Motion Dropdown for Title Selection (Jenis Kegiatan)
-                        val chevronRotation by animateFloatAsState(
-                            targetValue = if (expanded) 180f else 0f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessLow
-                            ),
-                            label = "chevronRotation"
-                        )
-                        val currentMeta = getActivityTypeMeta(selectedOption.first)
-
-                        ExposedDropdownMenuBox(
-                            expanded = expanded,
-                            onExpandedChange = { expanded = !expanded },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedTextField(
-                                readOnly = true,
-                                value = selectedOption.first,
-                                onValueChange = { },
-                                label = { Text("Jenis Kegiatan", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (screenSize == ScreenSize.SMALL) 28.dp else 32.dp)
-                                            .background(
-                                                color = currentMeta.color.copy(alpha = if (isDarkTheme) 0.22f else 0.12f),
-                                                shape = RoundedCornerShape(9.dp)
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            currentMeta.icon,
-                                            contentDescription = null,
-                                            tint = currentMeta.color,
-                                            modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 16.dp else 18.dp)
-                                        )
-                                    }
-                                },
-                                trailingIcon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .background(
-                                                color = if (expanded) {
-                                                    if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.18f)
-                                                    else Color(0xFF0284C7).copy(alpha = 0.10f)
-                                                } else Color.Transparent,
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Default.KeyboardArrowDown,
-                                            contentDescription = if (expanded) "Tutup" else "Buka",
-                                            tint = if (expanded) {
-                                                if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                            } else (if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)),
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .rotate(chevronRotation)
-                                        )
-                                    }
-                                },
-                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                    unfocusedBorderColor = if (expanded) (if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)) else inputBorderUnfocused,
-                                    focusedContainerColor = inputContainerColor,
-                                    unfocusedContainerColor = inputContainerColor,
-                                    disabledContainerColor = inputContainerColor,
-                                    errorContainerColor = inputContainerColor,
-                                    focusedLabelColor = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                    unfocusedLabelColor = if (expanded) (if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)) else (if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)),
-                                    focusedLeadingIconColor = currentMeta.color,
-                                    unfocusedLeadingIconColor = currentMeta.color,
-                                    focusedTextColor = textColor,
-                                    unfocusedTextColor = textColor,
-                                    cursorColor = inputBorderFocused
-                                ),
-                                shape = inputShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .menuAnchor(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize, fontWeight = FontWeight.SemiBold)
-                            )
-
-                            // Clean Glassmorphic Dropdown Card with seamless rounded edges and matching width
-                            ExposedDropdownMenu(
-                                expanded = expanded,
-                                onDismissRequest = { expanded = false },
-                                shape = RoundedCornerShape(20.dp),
-                                containerColor = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.98f) else Color.White,
-                                shadowElevation = 10.dp,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color(0xFF38BDF8).copy(alpha = 0.55f),
-                                            Color(0xFF2DD4BF).copy(alpha = 0.35f),
-                                            if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0)
-                                        )
-                                    )
-                                ),
-                                modifier = Modifier.exposedDropdownSize(matchAnchorWidth = true)
-                            ) {
-                                titleOptions.forEach { option ->
-                                    val isSelected = selectedOption.first == option.first
-                                    val meta = getActivityTypeMeta(option.first)
-
-                                    Surface(
-                                        onClick = {
-                                            selectedOption = option
-                                            expanded = false
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (isSelected) {
-                                            if (isDarkTheme) Color(0xFF0EA5E9).copy(alpha = 0.20f)
-                                            else Color(0xFF0EA5E9).copy(alpha = 0.10f)
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                        border = if (isSelected) {
-                                            BorderStroke(
-                                                1.dp,
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        Color(0xFF0284C7).copy(alpha = 0.50f),
-                                                        Color(0xFF14B8A6).copy(alpha = 0.45f)
-                                                    )
-                                                )
-                                            )
-                                        } else null,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 4.dp, vertical = 3.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            // Micro-icon badge
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(34.dp)
-                                                    .background(
-                                                        color = meta.color.copy(alpha = if (isDarkTheme) 0.22f else 0.12f),
-                                                        shape = RoundedCornerShape(10.dp)
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    meta.icon,
-                                                    contentDescription = null,
-                                                    tint = meta.color,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
-                                            }
-
-                                            // Option Label
-                                            Text(
-                                                text = option.first,
-                                                fontSize = if (screenSize == ScreenSize.SMALL) 13.5.sp else 14.5.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) {
-                                                    if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                                } else textColor,
-                                                modifier = Modifier.weight(1f)
-                                            )
-
-                                            // Active Checkmark Indicator
-                                            if (isSelected) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(24.dp)
-                                                        .background(
-                                                            color = Color(0xFF14B8A6).copy(alpha = 0.18f),
-                                                            shape = CircleShape
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        Icons.Default.Check,
-                                                        contentDescription = "Terpilih",
-                                                        tint = if (isDarkTheme) Color(0xFF2DD4BF) else Color(0xFF0D9488),
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Ambient depth dimming for fields beneath dropdown
-                        val formFieldsAlpha by animateFloatAsState(
-                            targetValue = if (expanded) 0.42f else 1f,
-                            animationSpec = tween(durationMillis = 250),
-                            label = "formFieldsAlpha"
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                 .fillMaxWidth()
-                                 .alpha(formFieldsAlpha),
-                            verticalArrangement = Arrangement.spacedBy(if (screenSize == ScreenSize.SMALL) 11.dp else 14.dp)
-                        ) {
-                            if (selectedOption.first == "Manual") {
-                                // Judul Laporan
-                                OutlinedTextField(
-                                    value = manualTitle,
-                                    onValueChange = { manualTitle = it },
-                                    label = { Text("Judul Laporan", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Default.Edit,
-                                            contentDescription = null,
-                                            tint = inputBorderFocused,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                    colors = fieldColors,
-                                    shape = inputShape,
-                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false)
-                                )
-
-                                // Sub Judul Laporan
-                                OutlinedTextField(
-                                    value = manualSubtitle,
-                                    onValueChange = { manualSubtitle = it },
-                                    label = { Text("Sub Judul Laporan", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Default.Description,
-                                            contentDescription = null,
-                                            tint = inputBorderFocused,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                    colors = fieldColors,
-                                    shape = inputShape,
-                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false)
-                                )
-                            }
-
-                            // Nama Field with Person icon
-                            AutocompleteOutlinedTextField(
-                                value = nama,
-                                onValueChange = { nama = it },
-                                label = { Text("Nama", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Person,
-                                        contentDescription = null,
-                                        tint = inputBorderFocused,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                historyFlow = FormHistoryPreferences.getNameHistory(context),
-                                onSaveHistory = { FormHistoryPreferences.saveName(context, it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                colors = fieldColors,
-                                shape = inputShape,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
-                                isDarkTheme = isDarkTheme
-                            )
-
-                            // NIP Field with Badge icon
-                            AutocompleteOutlinedTextField(
-                                value = nip,
-                                onValueChange = { nip = it },
-                                label = { Text("NIP", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Badge,
-                                        contentDescription = null,
-                                        tint = inputBorderFocused,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                historyFlow = FormHistoryPreferences.getNipHistory(context),
-                                onSaveHistory = { FormHistoryPreferences.saveNip(context, it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                colors = fieldColors,
-                                shape = inputShape,
-                                keyboardOptions = KeyboardOptions(autoCorrect = false),
-                                isDarkTheme = isDarkTheme
-                            )
-
-                            // Jabatan Field with BusinessCenter/Work icon
-                            AutocompleteOutlinedTextField(
-                                value = jenjangJabatan,
-                                onValueChange = { jenjangJabatan = it },
-                                label = { Text("Jabatan", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.BusinessCenter,
-                                        contentDescription = null,
-                                        tint = inputBorderFocused,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                historyFlow = FormHistoryPreferences.getPositionHistory(context),
-                                onSaveHistory = { FormHistoryPreferences.savePosition(context, it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                colors = fieldColors,
-                                shape = inputShape,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
-                                isDarkTheme = isDarkTheme
-                            )
-
-                            // Pangkat/Golongan with Star icon
-                            OutlinedTextField(
-                                value = pangkatGolongan,
-                                onValueChange = { pangkatGolongan = it },
-                                label = { Text("Pangkat/Golongan", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = inputBorderFocused,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                colors = fieldColors,
-                                shape = inputShape,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false)
-                            )
-
-                            // Sleek & Tactile "Pilih Template Tersimpan" button
-                            if (templates.isNotEmpty()) {
-                                Surface(
-                                    onClick = { showLoadTemplateDialog = true },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .bouncePress(),
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.6f) else Color(0xFFF0F9FF),
-                                    border = BorderStroke(1.5.dp, Color(0xFF0284C7)),
-                                    shadowElevation = 0.dp
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(
-                                            horizontal = if (screenSize == ScreenSize.SMALL) 12.dp else 16.dp,
-                                            vertical = if (screenSize == ScreenSize.SMALL) 10.dp else 13.dp
-                                        ),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(Icons.Default.Menu, contentDescription = null, modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 17.dp else 19.dp), tint = Color(0xFF0284C7))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            "Pilih Template Tersimpan",
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = buttonTextSize,
-                                            color = Color(0xFF0284C7)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Sasaran/Binaan with SupervisorAccount icon
-                            AutocompleteOutlinedTextField(
-                                value = kelompokBinaan,
-                                onValueChange = { kelompokBinaan = it },
-                                label = { Text("Sasaran/Binaan", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.SupervisorAccount,
-                                        contentDescription = null,
-                                        tint = inputBorderFocused,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                historyFlow = FormHistoryPreferences.getKelompokBinaanHistory(context),
-                                onSaveHistory = { FormHistoryPreferences.saveKelompokBinaan(context, it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                colors = fieldColors,
-                                shape = inputShape,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
-                                isDarkTheme = isDarkTheme
-                            )
-
-                            // Alamat with LocationOn icon
-                            AutocompleteOutlinedTextField(
-                                value = alamat,
-                                onValueChange = { alamat = it },
-                                label = { Text("Alamat", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.LocationOn,
-                                        contentDescription = null,
-                                        tint = inputBorderFocused,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                historyFlow = FormHistoryPreferences.getAlamatHistory(context),
-                                onSaveHistory = { FormHistoryPreferences.saveAlamat(context, it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                colors = fieldColors,
-                                shape = inputShape,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
-                                isDarkTheme = isDarkTheme
-                            )
-
-                            // Date / Time inputs transformed into elegant side-by-side cards
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(if (screenSize == ScreenSize.SMALL) 8.dp else 10.dp)
-                            ) {
-                                // Tanggal Card
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(if (screenSize == ScreenSize.SMALL) 62.dp else 68.dp)
-                                        .clickable { showDatePicker = true },
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
-                                    ),
-                                    shadowElevation = 0.dp
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(
-                                                horizontal = if (screenSize == ScreenSize.SMALL) 8.dp else 10.dp,
-                                                vertical = if (screenSize == ScreenSize.SMALL) 8.dp else 10.dp
-                                            ),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(if (screenSize == ScreenSize.SMALL) 28.dp else 32.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.2f) else Color(0xFFE0F2FE)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Default.DateRange,
-                                                contentDescription = "Tanggal",
-                                                tint = Color(0xFF0284C7),
-                                                modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 15.dp else 17.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(if (screenSize == ScreenSize.SMALL) 6.dp else 8.dp))
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            if (hariTanggal.isNotBlank()) {
-                                                Text(
-                                                    text = "Tanggal",
-                                                    fontSize = if (screenSize == ScreenSize.SMALL) 10.sp else 10.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                )
-                                                Text(
-                                                    text = hariTanggal,
-                                                    fontSize = if (screenSize == ScreenSize.SMALL) 11.5.sp else 12.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = textColor,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = "Tanggal",
-                                                    fontSize = if (screenSize == ScreenSize.SMALL) 12.5.sp else 13.5.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Waktu Card
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(if (screenSize == ScreenSize.SMALL) 62.dp else 68.dp),
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
-                                    ),
-                                    shadowElevation = 0.dp
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(
-                                                horizontal = if (screenSize == ScreenSize.SMALL) 8.dp else 10.dp,
-                                                vertical = if (screenSize == ScreenSize.SMALL) 8.dp else 6.dp
-                                            ),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(if (screenSize == ScreenSize.SMALL) 28.dp else 32.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.2f) else Color(0xFFE0F2FE)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Schedule,
-                                                contentDescription = null,
-                                                tint = Color(0xFF0284C7),
-                                                modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 15.dp else 17.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(if (screenSize == ScreenSize.SMALL) 6.dp else 8.dp))
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            Text(
-                                                text = "Waktu",
-                                                fontSize = if (screenSize == ScreenSize.SMALL) 10.sp else 10.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            )
-                                            BasicTextField(
-                                                value = waktu,
-                                                onValueChange = { waktu = it },
-                                                singleLine = true,
-                                                maxLines = 1,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                textStyle = TextStyle(
-                                                    fontSize = if (screenSize == ScreenSize.SMALL) 11.5.sp else 12.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = textColor
-                                                ),
-                                                decorationBox = { innerTextField ->
-                                                    if (waktu.isEmpty()) {
-                                                        Text(
-                                                            "08.00 - 10.00",
-                                                            fontSize = if (screenSize == ScreenSize.SMALL) 11.sp else 11.5.sp,
-                                                            color = Color.Gray.copy(alpha = 0.5f),
-                                                            maxLines = 1,
-                                                            softWrap = false
-                                                        )
-                                                    }
-                                                    innerTextField()
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Materi/Tema with MenuBook icon
-                            AutocompleteOutlinedTextField(
-                                value = materi,
-                                onValueChange = { materi = it },
-                                label = { Text("Materi/Tema", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.MenuBook,
-                                        contentDescription = null,
-                                        tint = inputBorderFocused,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                historyFlow = FormHistoryPreferences.getMateriHistory(context),
-                                onSaveHistory = { FormHistoryPreferences.saveMateri(context, it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                colors = fieldColors,
-                                shape = inputShape,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
-                                isDarkTheme = isDarkTheme
-                            )
-
-                            // Keterangan with Info icon
-                            AutocompleteOutlinedTextField(
-                                value = keterangan,
-                                onValueChange = { keterangan = it },
-                                label = { Text("Keterangan", fontWeight = FontWeight.SemiBold, fontSize = fieldLabelSize) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Info,
-                                        contentDescription = null,
-                                        tint = inputBorderFocused,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                historyFlow = FormHistoryPreferences.getKeteranganHistory(context),
-                                onSaveHistory = { FormHistoryPreferences.saveKeterangan(context, it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(color = textColor, fontSize = fieldTextSize),
-                                colors = fieldColors,
-                                shape = inputShape,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
-                                isDarkTheme = isDarkTheme
-                            )
-
-                            // Sleek & Tactile "Simpan Isian Sebagai Template" button
-                            Surface(
-                                onClick = { showSaveTemplateDialog = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .bouncePress(),
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (isDarkTheme) Color(0xFF1E1B4B).copy(alpha = 0.4f) else Color(0xFFEEF2FF),
-                                border = BorderStroke(
-                                    1.5.dp,
-                                    if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.45f) else Color(0xFF4F46E5).copy(alpha = 0.35f)
-                                ),
-                                shadowElevation = 0.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(
-                                        horizontal = if (screenSize == ScreenSize.SMALL) 12.dp else 16.dp,
-                                        vertical = if (screenSize == ScreenSize.SMALL) 10.dp else 13.dp
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.Save,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 17.dp else 19.dp),
-                                        tint = if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4338CA)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        "Simpan Isian Sebagai Template",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = buttonTextSize,
-                                        color = if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF4338CA)
-                                    )
-                                }
-                            }
-
-                            // --- Sleek Tactile Signature UI ---
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(if (screenSize == ScreenSize.SMALL) 8.dp else 10.dp)
-                            ) {
-                                // T.T. Atasan
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(if (screenSize == ScreenSize.SMALL) 38.dp else 42.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFF8FAFC)
-                                        )
-                                        .border(
-                                            1.2.dp,
-                                            if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8),
-                                            RoundedCornerShape(50)
-                                        )
-                                        .clickable { onManageSignature("atasan") },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "T.T. Atasan",
-                                        fontSize = if (screenSize == ScreenSize.SMALL) 12.sp else 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-                                    )
-                                }
-
-                                // T.T. Pegawai
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(if (screenSize == ScreenSize.SMALL) 38.dp else 42.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFF8FAFC)
-                                        )
-                                        .border(
-                                            1.2.dp,
-                                            if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8),
-                                            RoundedCornerShape(50)
-                                        )
-                                        .clickable { onManageSignature("pegawai") },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "T.T. Pegawai",
-                                        fontSize = if (screenSize == ScreenSize.SMALL) 12.sp else 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-                                    )
-                                }
-                            }
-
-                            // Glowing Mint Checkbox Row
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Atasan Checkbox
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { onIncludeAtasanSignatureChange(!includeAtasanSignature) }
-                                        .padding(horizontal = if (screenSize == ScreenSize.SMALL) 6.dp else 8.dp, vertical = 6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (screenSize == ScreenSize.SMALL) 26.dp else 32.dp)
-                                            .then(
-                                                if (includeAtasanSignature) {
-                                                    Modifier.shadow(
-                                                        elevation = 8.dp,
-                                                        shape = CircleShape,
-                                                        spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.6f) else Color(0xFF2563EB).copy(alpha = 0.5f)
-                                                    )
-                                                } else Modifier
-                                            )
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (includeAtasanSignature) {
-                                                    Brush.radialGradient(
-                                                        if (isDarkTheme) {
-                                                            listOf(Color(0xFF818CF8), Color(0xFF4F46E5))
-                                                        } else {
-                                                            listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
-                                                        }
-                                                    )
-                                                } else {
-                                                    Brush.radialGradient(
-                                                        listOf(
-                                                            if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                                                            if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFCBD5E1)
-                                                        )
-                                                    )
-                                                }
-                                            )
-                                            .border(
-                                                width = if (includeAtasanSignature) 1.5.dp else 1.2.dp,
-                                                color = if (includeAtasanSignature) (if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF60A5FA)) else (if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8)),
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (includeAtasanSignature) {
-                                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 14.dp else 17.dp))
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(if (screenSize == ScreenSize.SMALL) 6.dp else 8.dp))
-                                    Text(
-                                        "Atasan",
-                                        fontSize = if (screenSize == ScreenSize.SMALL) 12.5.sp else 13.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-                                    )
-                                }
-
-                                // Pegawai Checkbox
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { onIncludePegawaiSignatureChange(!includePegawaiSignature) }
-                                        .padding(horizontal = if (screenSize == ScreenSize.SMALL) 6.dp else 8.dp, vertical = 6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (screenSize == ScreenSize.SMALL) 26.dp else 32.dp)
-                                            .then(
-                                                if (includePegawaiSignature) {
-                                                    Modifier.shadow(
-                                                        elevation = 8.dp,
-                                                        shape = CircleShape,
-                                                        spotColor = if (isDarkTheme) Color(0xFF6366F1).copy(alpha = 0.6f) else Color(0xFF2563EB).copy(alpha = 0.5f)
-                                                    )
-                                                } else Modifier
-                                            )
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (includePegawaiSignature) {
-                                                    Brush.radialGradient(
-                                                        if (isDarkTheme) {
-                                                            listOf(Color(0xFF818CF8), Color(0xFF4F46E5))
-                                                        } else {
-                                                            listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
-                                                        }
-                                                    )
-                                                } else {
-                                                    Brush.radialGradient(
-                                                        listOf(
-                                                            if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                                                            if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFCBD5E1)
-                                                        )
-                                                    )
-                                                }
-                                            )
-                                            .border(
-                                                width = if (includePegawaiSignature) 1.5.dp else 1.2.dp,
-                                                color = if (includePegawaiSignature) (if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF60A5FA)) else (if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8)),
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (includePegawaiSignature) {
-                                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 14.dp else 17.dp))
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(if (screenSize == ScreenSize.SMALL) 6.dp else 8.dp))
-                                    Text(
-                                        "Pegawai",
-                                        fontSize = if (screenSize == ScreenSize.SMALL) 12.5.sp else 13.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Vibrant pill-shaped buttons with rich gradients (Dark Navy for Foto, Cyan for Preview)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (screenSize == ScreenSize.SMALL) 10.dp else 14.dp)
-                ) {
-                    // Button Foto: Rich Dark Navy Gradient with soft drop shadow
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(if (screenSize == ScreenSize.SMALL) 48.dp else 54.dp)
-                            .bouncePress()
-                            .shadow(
-                                elevation = 12.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color(0xFF0F172A).copy(alpha = 0.55f)
-                            )
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF0F172A),
-                                        Color(0xFF1E293B),
-                                        Color(0xFF334E68)
-                                    )
-                                )
-                            )
-                            .clickable { onImagePick() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Camera,
-                                contentDescription = null,
-                                modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 18.dp else 20.dp),
-                                tint = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(if (screenSize == ScreenSize.SMALL) 6.dp else 10.dp))
-                            Text(
-                                "Foto",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = if (screenSize == ScreenSize.SMALL) 14.sp else 15.sp,
-                                color = Color.White
-                            )
-                        }
-                    }
-
-                    // Button Preview: Vibrant Cyan Gradient with glowing drop shadow
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(if (screenSize == ScreenSize.SMALL) 48.dp else 54.dp)
-                            .bouncePress()
-                            .shadow(
-                                elevation = 14.dp,
-                                shape = RoundedCornerShape(50),
-                                spotColor = Color(0xFF0072FF).copy(alpha = 0.6f)
-                            )
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF00C6FF),
-                                        Color(0xFF0072FF)
-                                    )
-                                )
-                            )
-                            .clickable {
-                                val finalHariTanggal = if (hariTanggal.isNotBlank()) {
-                                    hariTanggal
-                                } else {
-                                    val date = Date()
-                                    val calendar = java.util.Calendar.getInstance()
-                                    calendar.time = date
-                                    val dayNames = arrayOf("Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
-                                    dayNames[calendar.get(java.util.Calendar.DAY_OF_WEEK) - 1] + ", " + SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(date)
-                                }
-
-                                val finalTanggal = if (tanggal.isNotBlank()) {
-                                    tanggal
-                                } else {
-                                    SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date())
-                                }
-
-                                val formData = mapOf(
-                                    "nama" to nama,
-                                    "nip" to nip,
-                                    "jenjangJabatan" to jenjangJabatan,
-                                    "pangkatGolongan" to pangkatGolongan,
-                                    "kelompokBinaan" to kelompokBinaan,
-                                    "alamat" to alamat,
-                                    "hariTanggal" to finalHariTanggal,
-                                    "waktu" to waktu,
-                                    "materi" to materi,
-                                    "keterangan" to keterangan,
-                                    "tanggal" to finalTanggal,
-                                    "title" to if (selectedOption.first == "Manual") manualTitle else selectedOption.second,
-                                    "subtitle" to if (selectedOption.first == "Manual") manualSubtitle else selectedOption.third
-                                )
-
-                                onExport(formData)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                Icons.Default.PictureAsPdf,
-                                contentDescription = null,
-                                modifier = Modifier.size(if (screenSize == ScreenSize.SMALL) 18.dp else 20.dp),
-                                tint = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(if (screenSize == ScreenSize.SMALL) 6.dp else 10.dp))
-                            Text(
-                                "Preview",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = if (screenSize == ScreenSize.SMALL) 14.sp else 15.sp,
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-                
-                // Show selected image preview if available
-                imageUri?.let { uri ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    var bitmap by remember(uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
-                    var imageError by remember(uri) { mutableStateOf<String?>(null) }
-                    
-                    LaunchedEffect(uri) {
-                        try {
-                            val inputStream = context.contentResolver.openInputStream(uri)
-                            if (inputStream != null) {
-                                bitmap = BitmapFactory.decodeStream(inputStream)
-                                inputStream.close()
-                                imageError = null
-                            } else {
-                                imageError = "Tidak dapat membuka gambar"
-                            }
-                        } catch (e: Exception) {
-                            imageError = "Gagal memuat gambar: ${e.message}"
-                            bitmap = null
-                        }
-                    }
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(150.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                    ) {
-                        when {
-                            bitmap != null -> {
-                                bitmap?.let { bmp ->
-                                    Image(
-                                        bitmap = bmp.asImageBitmap(),
-                                        contentDescription = "Preview",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                            }
-                            imageError != null -> {
-                                Text(
-                                    imageError ?: "Gagal memuat gambar",
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(8.dp)
-                                )
-                            }
-                            else -> {
-                                Text(
-                                    "Memuat gambar...",
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                    modifier = Modifier.padding(8.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-                Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.ime))
-            }
-        }
-    }
-
-    if (showSaveTemplateDialog) {
-        Dialog(
-            onDismissRequest = { showSaveTemplateDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 440.dp)
-                    .shadow(16.dp, RoundedCornerShape(24.dp)),
-                shape = RoundedCornerShape(24.dp),
-                color = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                border = BorderStroke(
-                    1.dp,
-                    if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(22.dp)
-                ) {
-                    // Header dengan ikon soft
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .background(
-                                    color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else Color(0xFFE0F2F1),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF80CBC4).copy(alpha = 0.5f),
-                                    shape = RoundedCornerShape(14.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Save,
-                                contentDescription = null,
-                                tint = if (isDarkTheme) Color(0xFF5EEAD4) else Color(0xFF0F766E),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Simpan Template",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Simpan isian form ini agar bisa dipakai kembali",
-                                fontSize = 12.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    // Input nama template
-                    Text(
-                        text = "Nama Template",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155),
-                        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
-                    )
-                    OutlinedTextField(
-                        value = newTemplateName,
-                        onValueChange = { newTemplateName = it },
-                        placeholder = {
-                            Text(
-                                "Misal: Binaan Al-Falah",
-                                color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                fontSize = 13.5.sp
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = null,
-                                tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                modifier = Modifier.size(19.dp)
-                            )
-                        },
-                        trailingIcon = {
-                            if (newTemplateName.isNotEmpty()) {
-                                IconButton(onClick = { newTemplateName = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Hapus teks",
-                                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                            unfocusedBorderColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1),
-                            focusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
-                            unfocusedContainerColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
-                            focusedTextColor = textColor,
-                            unfocusedTextColor = textColor
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Ringkasan Data yang Tersimpan
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.7f) else Color(0xFFF1F5F9),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color(0xFFE2E8F0)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                modifier = Modifier.size(16.dp).padding(top = 1.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Menyimpan: Sasaran Binaan (${kelompokBinaan.ifBlank { "-" }}), Waktu (${waktu.ifBlank { "-" }}), & Materi (${materi.ifBlank { "-" }}).",
-                                fontSize = 11.5.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Tombol Aksi
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { showSaveTemplateDialog = false },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .bouncePress(),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
-                            ),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-                            )
-                        ) {
-                            Text("Batal", fontWeight = FontWeight.Medium)
-                        }
-
-                        Button(
-                            onClick = {
-                                if (newTemplateName.isNotBlank()) {
-                                    val template = BuktiDukungTemplate(
-                                        name = newTemplateName.trim(),
-                                        sasaranBinaan = kelompokBinaan,
-                                        alamat = alamat,
-                                        tanggal = "",
-                                        waktu = waktu,
-                                        materi = materi,
-                                        keterangan = keterangan
-                                    )
-                                    coroutineScope.launch {
-                                        TemplatePreferences.saveTemplate(context, template)
-                                        showSaveTemplateDialog = false
-                                        newTemplateName = ""
-                                        Toast.makeText(context, "Template berhasil disimpan", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                            enabled = newTemplateName.isNotBlank(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .bouncePress(enabled = newTemplateName.isNotBlank()),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787),
-                                contentColor = Color.White,
-                                disabledContainerColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                                disabledContentColor = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                            )
-                        ) {
-                            Text("Simpan", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showLoadTemplateDialog) {
-        Dialog(
-            onDismissRequest = { showLoadTemplateDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 440.dp)
-                    .shadow(16.dp, RoundedCornerShape(24.dp)),
-                shape = RoundedCornerShape(24.dp),
-                color = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
-                border = BorderStroke(
-                    1.dp,
-                    if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(22.dp)
-                ) {
-                    // Header dengan ikon soft dan tombol close
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .background(
-                                    color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else Color(0xFFE0F2F1),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF80CBC4).copy(alpha = 0.5f),
-                                    shape = RoundedCornerShape(14.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LibraryBooks,
-                                contentDescription = null,
-                                tint = if (isDarkTheme) Color(0xFF5EEAD4) else Color(0xFF0F766E),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Pilih Template",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (templates.isEmpty()) "Belum ada template tersimpan" else "${templates.size} template siap digunakan",
-                                fontSize = 12.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                            )
-                        }
-                        IconButton(
-                            onClick = { showLoadTemplateDialog = false },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Daftar Template atau Empty State
-                    if (templates.isEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 28.dp, horizontal = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(60.dp)
-                                    .background(
-                                        color = if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFF1F5F9),
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.LibraryBooks,
-                                    contentDescription = null,
-                                    tint = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8),
-                                    modifier = Modifier.size(30.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Text(
-                                text = "Belum Ada Template Tersimpan",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B),
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Isi form Bukti Dukung dan simpan sebagai template untuk mempercepat pengisian di masa mendatang.",
-                                fontSize = 12.sp,
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                textAlign = TextAlign.Center,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    } else {
-                        androidx.compose.foundation.lazy.LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 340.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(templates.size) { index ->
-                                val template = templates[index]
-                                Surface(
-                                    onClick = {
-                                        kelompokBinaan = template.sasaranBinaan
-                                        alamat = template.alamat
-                                        waktu = template.waktu
-                                        materi = template.materi
-                                        keterangan = template.keterangan
-                                        showLoadTemplateDialog = false
-                                        Toast.makeText(context, "Template '${template.name}' diterapkan", Toast.LENGTH_SHORT).show()
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.75f) else Color(0xFFF8FAFC),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .background(
-                                                color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else Color(0xFFE0F2F1),
-                                                shape = CircleShape
-                                            ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = "${index + 1}",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp,
-                                                color = if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF0F5143)
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.width(12.dp))
-
-                                        Column(
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = template.name,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp,
-                                                color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            val previewDetails = listOfNotNull(
-                                                template.sasaranBinaan.takeIf { it.isNotBlank() },
-                                                template.materi.takeIf { it.isNotBlank() }
-                                            ).joinToString(" • ")
-                                            if (previewDetails.isNotBlank()) {
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text(
-                                                    text = previewDetails,
-                                                    fontSize = 11.5.sp,
-                                                    color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.width(8.dp))
-
-                                        IconButton(
-                                            onClick = {
-                                                coroutineScope.launch {
-                                                    TemplatePreferences.deleteTemplate(context, template.id)
-                                                    Toast.makeText(context, "Template dihapus", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = "Hapus",
-                                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowForward,
-                                            contentDescription = "Terapkan",
-                                            tint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                                            modifier = Modifier
-                                                .padding(start = 4.dp)
-                                                .size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    Button(
-                        onClick = { showLoadTemplateDialog = false },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
-                            contentColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF1E293B)
-                        )
-                    ) {
-                        Text("Tutup", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-    }
-
-    if (showDatePicker) {
-        ModernDatePickerDialog(
-            initialDateMillis = selectedDateMillis ?: System.currentTimeMillis(),
-            isDarkTheme = isDarkTheme,
-            onDateSelected = { millis ->
-                selectedDateMillis = millis
-                val date = Date(millis)
-                val calendar = java.util.Calendar.getInstance()
-                calendar.time = date
-                val dayNames = arrayOf("Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
-                val dayName = dayNames[calendar.get(java.util.Calendar.DAY_OF_WEEK) - 1]
-                hariTanggal = "$dayName, ${SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(date)}"
-                tanggal = SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(date)
-                showDatePicker = false
-            },
-            onDismissRequest = { showDatePicker = false }
-        )
-    }
-}
-
 /**
  * Composable untuk OutlinedTextField dengan autocomplete berdasarkan history input
  * NOTE: Fitur auto-complete telah dinonaktifkan
@@ -10962,7 +8702,7 @@ fun PdfMergeDialog(
     )
 }
 @Composable
-fun BatikBackground(isDarkTheme: Boolean, customWallpaperUri: String?, context: Context) {
+fun BatikBackground(isDarkTheme: Boolean, customWallpaperUri: String?, context: Context, showFooter: Boolean = true) {
     if (customWallpaperUri != null) {
         // Decode di background thread, diperkecil ke ukuran layar, dan memakai salinan
         // yang sama dengan MainActivity (WallpaperLoader) agar tidak di-decode dua kali.
@@ -10987,17 +8727,8 @@ fun BatikBackground(isDarkTheme: Boolean, customWallpaperUri: String?, context: 
             return
         }
     }
-    val backgroundImage = if (isDarkTheme) {
-        R.drawable.background_main_dark
-    } else {
-        R.drawable.background_main_light
-    }
-    androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(id = backgroundImage),
-        contentDescription = null,
-        modifier = Modifier.fillMaxSize(),
-        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-    )
+    // Latar bawaan digambar kode (kubah utuh dan tajam di semua rasio, resolusi, dan kerapatan layar)
+    BatikLatarDrawn(isDarkTheme = isDarkTheme, showFooter = showFooter)
 }
 
 fun isBitmapDark(bitmap: android.graphics.Bitmap): Boolean {
@@ -11020,3 +8751,81 @@ fun isBitmapDark(bitmap: android.graphics.Bitmap): Boolean {
     return darkPixels > totalPixels / 2
 }
 
+/** Panjang naskah catatan menentukan jumlah minimal qaul ulama (Pena AI maupun sumber yang dikirim ke Gemini). */
+internal fun noteLength(mode: com.penagaya.util.NoteAiMode): com.penagaya.util.PenaPanjang = when (mode) {
+    com.penagaya.util.NoteAiMode.SEDANG -> com.penagaya.util.PenaPanjang.SEDANG
+    com.penagaya.util.NoteAiMode.PANJANG -> com.penagaya.util.PenaPanjang.PANJANG
+    else -> com.penagaya.util.PenaPanjang.PENDEK
+}
+
+/**
+ * Ikon aplikasi AI: ikon aplikasinya bila terpasang, ikon resmi situsnya (diunduh sekali lalu disimpan) bila belum,
+ * dan huruf awal namanya bila ikon belum tersedia.
+ */
+@Composable
+fun AiAppIcon(ai: com.penagaya.util.AiApps.Ai?, size: androidx.compose.ui.unit.Dp, isDarkTheme: Boolean) {
+    val context = LocalContext.current
+    var icon by remember(ai?.id) {
+        mutableStateOf(ai?.let { com.penagaya.util.AiApps.installedPackage(context, it) }?.let { pkg ->
+            runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+        })
+    }
+    LaunchedEffect(ai?.id) {
+        if (icon == null && ai != null) {
+            icon = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.penagaya.util.AiApps.loadWebIcon(context, ai) }?.asImageBitmap()
+        }
+    }
+    val bmp = icon
+    when {
+        bmp != null -> Image(bitmap = bmp, contentDescription = ai?.label, modifier = Modifier.size(size).clip(RoundedCornerShape(size / 4)))
+        ai == null -> Icon(Icons.Default.AutoAwesome, contentDescription = "Aplikasi AI", tint = Color(0xFF4285F4), modifier = Modifier.size(size))
+        else -> Box(
+            Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)),
+            contentAlignment = Alignment.Center
+        ) { Text(ai.label.take(1), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (isDarkTheme) Color.White else Color(0xFF334155)) }
+    }
+}
+
+/** Kisi pilihan aplikasi AI, dikelompokkan: yang terpasang di HP, lalu yang dibuka lewat web. */
+@Composable
+fun AiAppGrid(
+    apps: List<com.penagaya.util.AiApps.Choice>, selectedId: String?, isDarkTheme: Boolean,
+    modifier: Modifier = Modifier, onChoose: (com.penagaya.util.AiApps.Ai) -> Unit
+) {
+    val muted = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val accent = Color(0xFF4285F4)
+    Column(modifier) {
+        listOf("TERPASANG DI HP" to apps.filter { it.installed }, "LEWAT WEB" to apps.filter { !it.installed }).forEach { (header, group) ->
+            if (group.isEmpty()) return@forEach
+            Text(header, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = muted,
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp))
+            group.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { choice ->
+                        val selected = choice.ai.id == selectedId
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) accent.copy(alpha = if (isDarkTheme) 0.25f else 0.10f)
+                                else (if (isDarkTheme) Color(0xFF1E293B) else Color.White),
+                            border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) accent else (if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onChoose(choice.ai) }
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    AiAppIcon(choice.ai, 36.dp, isDarkTheme)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(choice.ai.label, fontSize = 12.5.sp, maxLines = 1,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) accent else (if (isDarkTheme) Color.White else Color(0xFF1E293B)))
+                                }
+                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Dipakai", tint = accent,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp))
+                            }
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}

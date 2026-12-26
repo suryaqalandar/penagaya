@@ -219,4 +219,87 @@ Sesungguhnya hanya orang-orang yang bersabarlah yang dicukupkan pahala mereka ta
         assertEquals(body, listOf("1", "2", "3", "4"), nums)
         assertTrue(body, body.contains("4. Balasan tanpa takaran"))
     }
+
+    @Test fun basaBasiPenutupDibuang() {
+        val raw = "Syukur Nikmat\n\nBersyukur adalah kunci kebahagiaan.\n\nSemoga Allah menjadikan kita hamba yang bersyukur.\n\n---\n\nSemoga naskah ini bermanfaat untuk kultum Anda!\nApakah Anda ingin saya menambahkan dalil hadis?"
+        val r = AiTextParser.split(raw)
+        assertEquals("Syukur Nikmat", r.title)
+        assertTrue(r.body.endsWith("Semoga Allah menjadikan kita hamba yang bersyukur."))
+        assertTrue(AiTextParser.isEpilogue("Mau saya buatkan versi yang lebih singkat?"))
+        assertTrue(AiTextParser.isEpilogue("Jika Anda ingin, saya bisa menyesuaikan gayanya."))
+        assertTrue(AiTextParser.isEpilogue("**Silakan beri tahu** bila ada yang perlu diubah."))
+        // Penutup naskah yang sah tidak ikut dibuang
+        listOf("Semoga Allah menjadikan kita hamba yang bersyukur.", "Apakah saya sudah menjadi hamba yang bersyukur?",
+            "Wallahu a'lam bish-shawab.", "Semoga bermanfaat, wassalamu alaikum warahmatullahi wabarakatuh.")
+            .forEach { assertFalse(it, AiTextParser.isEpilogue(it)) }
+    }
+
+
+    @Test fun judulPolosGeminiMasukKeJudul() {
+        val raw = "Keutamaan Bulan Rajab: Bulan Mulia Penuh Berkah\n\nRajab termasuk empat bulan haram yang dimuliakan Allah.\n\nPenutupnya, mari kita isi Rajab dengan amal saleh.\n\nSemoga naskah ini bermanfaat!"
+        val r = AiTextParser.split(raw)
+        assertEquals("Keutamaan Bulan Rajab: Bulan Mulia Penuh Berkah", r.title)
+        assertTrue(r.body.startsWith("Rajab termasuk"))
+    }
+
+    @Test fun aturanDalilMaksimal() {
+        val r = AiHelper.dalilRules.lowercase()
+        assertFalse(r.contains("no. 2588"))
+        assertFalse(r.contains("juz 16"))
+        assertTrue(r.contains("tanpa nomor hadis"))
+        assertTrue(r.contains("tanpa juz dan halaman"))
+        assertTrue(r.contains("dilarang keras mengarang"))
+        assertTrue(r.contains("almanhaj"))
+        assertTrue(r.contains("1-4 kalimat"))
+        assertEquals("ChatGPT", AiApps.label("com.openai.chatgpt"))
+    }
+
+    @Test fun promptYangIkutTersalinDibuang() {
+        val prompt = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\n\nTopik/Materi:\nKeutamaan puasa Senin Kamis"
+        val copied = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nTopik/Materi:\nKeutamaan puasa Senin Kamis\n\nPuasa Senin Kamis: Amal yang Diangkat\n\nRasulullah biasa berpuasa pada hari Senin dan Kamis."
+        val out = AiApps.withoutPrompt(copied, prompt)
+        assertFalse(out.contains("Bertindaklah"))
+        assertTrue(out.startsWith("Puasa Senin Kamis"))
+        assertTrue(out.contains("Rasulullah biasa berpuasa"))
+        assertEquals("Naskah tanpa prompt.", AiApps.withoutPrompt("Naskah tanpa prompt.", prompt))
+    }
+
+    @Test fun judulSamaDenganTopikTidakDibuang() {
+        val prompt = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\n\nTopik/Materi:\nKeutamaan puasa Senin Kamis"
+        val copied = "Keutamaan puasa Senin Kamis\n\nRasulullah biasa berpuasa pada hari Senin dan Kamis."
+        assertEquals(copied, AiApps.withoutPrompt(copied, prompt))
+    }
+
+    @Test fun topikPendekDiAkhirPromptIkutDibuang() {
+        val prompt = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nAturan nomor satu yang cukup panjang.\n\nTopik/Materi:\nPuasa"
+        val copied = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nAturan nomor satu yang cukup panjang.\nTopik/Materi:\nPuasa\n\nPuasa: Menahan Tubuh, Mendidik Jiwa\n\nPuasa adalah ibadah."
+        val r = AiTextParser.split(AiApps.withoutPrompt(copied, prompt))
+        assertEquals("Puasa: Menahan Tubuh, Mendidik Jiwa", r.title)
+        val sameTitle = "Bertindaklah sebagai penulis profesional, cendekiawan, dan penyuluh ahli.\nAturan nomor satu yang cukup panjang.\nTopik/Materi:\nPuasa\n\nPuasa\n\nPuasa adalah ibadah."
+        assertEquals("Puasa", AiTextParser.split(AiApps.withoutPrompt(sameTitle, prompt)).title)
+    }
+
+    @Test fun kutipanPerplexityDibuang() {
+        val raw = "Shalat Dhuha\n\nAllah berfirman dalam QS. Ad-Duha [93]: 5 (QS. Ad-Duha: 5)[3] tentang karunia.[1][2]\n\nJustru dengan shalat Dhuha, Allah melapangkan jalan.\n\nKutipan:\n[1] Keutamaan Sholat Dhuha, Kecukupan Rezeki hingga Dicintai Allah SWT\nhttps://www.liputan6.com/islami/read/6202427/keutamaan\n[2] Hadits Muslim No. 718 | Bab Disunnahkannya Shalat Dhuha - Hadits.id\nhttps://www.hadits.id/hadits/muslim/718\n[3] Surat Ad-Duha Ayat 5 - Qur'an Tafsir Perkata - QuranHadits.com"
+        val r = AiTextParser.split(raw)
+        assertEquals("Shalat Dhuha", r.title)
+        assertFalse(r.body.contains("Kutipan"))
+        assertFalse(r.body.contains("liputan6"))
+        assertFalse(r.body.contains("[1]"))
+        assertTrue(r.body.contains("Ad-Duha [93]: 5"))
+        assertTrue(r.body.trimEnd().endsWith("Allah melapangkan jalan."))
+    }
+
+    /** Prompt Catatan persis seperti berkas dari pemilik aplikasi; hanya topiknya yang diisi. */
+    @Test fun promptCatatanPersisSepertiBerkasnya() {
+        for ((mode, nama) in listOf(NoteAiMode.PENDEK to "Pendek", NoteAiMode.SEDANG to "Sedang", NoteAiMode.PANJANG to "Panjang")) {
+            val berkas = javaClass.getResourceAsStream("/prompt/$nama.txt")!!.readBytes().toString(Charsets.UTF_8).trimStart('\uFEFF').replace("\r\n", "\n").trim()
+            assertEquals(berkas, AiNotePrompts.of(mode, AiNotePrompts.TOPIK))
+            val terisi = AiNotePrompts.of(mode, "Keutamaan sedekah\ndi bulan Rajab")!!
+            assertEquals(berkas.replace(AiNotePrompts.TOPIK, "Keutamaan sedekah\ndi bulan Rajab"), terisi)
+            // Prompt yang ikut tersalin bersama jawaban tetap terbuang seluruhnya
+            assertEquals("Judul Naskah\n\nIsi naskah.", AiApps.withoutPrompt(terisi + "\n\nJudul Naskah\n\nIsi naskah.", terisi))
+        }
+        assertEquals(null, AiNotePrompts.of(NoteAiMode.RAPIKAN_TEKS, "x"))
+    }
 }

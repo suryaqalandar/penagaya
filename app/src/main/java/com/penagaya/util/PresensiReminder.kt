@@ -110,6 +110,7 @@ object PresensiReminder {
         createChannel(context)
         val open = Intent(context, MainActivity::class.java).apply {
             action = ShortcutHelper.ACTION_OPEN_PUSAKA
+            putExtra(PusakaLaunch.EXTRA_PAGE, PusakaLaunch.PAGE_PRESENCE)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val contentIntent = PendingIntent.getActivity(
@@ -117,7 +118,8 @@ object PresensiReminder {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_penagaya)
+            .setColor(0xFF027F75.toInt())
             .setContentTitle(kind.title)
             .setContentText(kind.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(kind.text))

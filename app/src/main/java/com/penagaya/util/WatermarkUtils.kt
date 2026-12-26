@@ -8,33 +8,53 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.location.Geocoder
 import android.location.Location
+import androidx.core.content.res.ResourcesCompat
+import com.penagaya.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Gaya bingkai foto Kamera GPS. Ketiganya digambar oleh satu mesin ([WatermarkUtils.drawTimemark]) yang dipakai
+ * bersama oleh pratinjau dan hasil jepretan, sehingga yang terlihat di layar sama dengan isi foto.
+ */
 enum class GpsWatermarkStyle(
     val id: String,
     val title: String,
-    val subtitle: String,
-    val iconEmoji: String
+    val subtitle: String
 ) {
-    TIMEMARK_PENAGAYA("timemark_penagaya", "Timemark Penagaya", "Format resmi Timemark Penagaya GPS", "📸"),
-    TIMEMARK_CLASSIC("timemark_classic", "Timemark Penagaya", "Format resmi Timemark Penagaya GPS", "📸"),
-    MODERN_CARD("modern_card", "Timemark Penagaya", "Format resmi Timemark Penagaya GPS", "📸"),
-    GPS_MAP_INSPECTOR("gps_map_inspector", "Timemark Penagaya", "Format resmi Timemark Penagaya GPS", "📸"),
-    OFFICIAL_BADGE("official_badge", "Timemark Penagaya", "Format resmi Timemark Penagaya GPS", "📸"),
-    MINIMAL_ELEGANT("minimal_elegant", "Timemark Penagaya", "Format resmi Timemark Penagaya GPS", "📸")
+    MINIMAL_GLASS("minimal_glass", "Minimal Glass", "Panel kaca gelap mengikuti warna foto"),
+    EDITORIAL_CLEAN("editorial_clean", "Editorial Clean", "Tanpa panel, teks langsung di atas foto"),
+    COMPACT_PRO("compact_pro", "Compact Pro", "Panel ringkas dengan tanda penagaya verified");
+
+    companion object {
+        val DEFAULT = MINIMAL_GLASS
+        fun fromId(id: String?): GpsWatermarkStyle = values().firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+/** Huruf watermark: Inter (sama dengan antarmuka). Dimuat sekali lalu dipakai pratinjau dan foto. */
+object WatermarkFonts {
+    @Volatile private var inter: Typeface? = null
+
+    fun get(context: Context): Typeface {
+        inter?.let { return it }
+        val tf = try {
+            ResourcesCompat.getFont(context.applicationContext, R.font.inter)
+        } catch (e: Exception) {
+            null
+        } ?: Typeface.SANS_SERIF
+        inter = tf
+        return tf
+    }
 }
 
 object WatermarkUtils {
 
-    /**
-     * Backward-compatible overload for legacy calls
-     */
+    /** Panggilan lama: bingkai dengan gaya bawaan. */
     fun applyWatermark(
         context: Context,
         inputBitmap: Bitmap,
@@ -50,7 +70,7 @@ object WatermarkUtils {
         return applyGpsWatermark(
             context = context,
             inputBitmap = inputBitmap,
-            style = GpsWatermarkStyle.TIMEMARK_CLASSIC,
+            style = GpsWatermarkStyle.DEFAULT,
             showDate = showDate,
             showTime = showTime,
             showLocation = showLocation,
@@ -70,32 +90,19 @@ object WatermarkUtils {
                     hasFix = true
                 )
             },
-            customNote = null,
-            showAltitude = true,
-            showAccuracy = true
+            customNote = null
         )
     }
 
-    /**
-     * Enhanced high-accuracy GPS Watermark engine with Live Maps & Clean Layouts
-     */
-    /**
-     * Format koordinat persis sesuai gaya Timemark GPS pada referensi (misal: 8.024895°S, 111.703068°E)
-     */
+    /** Koordinat bergaya Timemark, misalnya "Koordinat: 8.024943°S, 111.703148°E". */
     fun formatTimemarkCoordinates(lat: Double, lon: Double): String {
         if (lat == 0.0 && lon == 0.0) return "Koordinat: Mencari sinyal GPS..."
         val latDir = if (lat < 0) "S" else "N"
         val lonDir = if (lon < 0) "W" else "E"
-        val absLat = kotlin.math.abs(lat)
-        val absLon = kotlin.math.abs(lon)
-        return String.format(Locale.US, "Koordinat: %.6f°%s, %.6f°%s", absLat, latDir, absLon, lonDir)
+        return String.format(Locale.US, "Koordinat: %.6f°%s, %.6f°%s", kotlin.math.abs(lat), latDir, kotlin.math.abs(lon), lonDir)
     }
 
-    /**
-     * Enhanced high-accuracy GPS Watermark engine with Live Maps & Clean Layouts
-     * Mengikuti 100% gaya foto referensi pengguna (Timemark Penagaya).
-     */
-    /** Isi watermark Timemark Penagaya. Dipakai bersama oleh pratinjau kamera dan hasil jepretan. */
+    /** Isi watermark. Dipakai bersama oleh pratinjau kamera dan hasil jepretan. */
     data class TimemarkContent(
         val timeString: String?,
         val dateString: String?,
@@ -147,15 +154,10 @@ object WatermarkUtils {
         )
     }
 
-    /** Gambar watermark Timemark pada kanvas berukuran [width] x [height] (pratinjau maupun foto). */
-    fun drawTimemark(canvas: Canvas, width: Int, height: Int, content: TimemarkContent) {
-        drawPenagayaTimemarkWatermark(canvas, width, height, content)
-    }
-
     fun applyGpsWatermark(
         context: Context,
         inputBitmap: Bitmap,
-        style: GpsWatermarkStyle = GpsWatermarkStyle.TIMEMARK_PENAGAYA,
+        style: GpsWatermarkStyle = GpsWatermarkStyle.DEFAULT,
         showDate: Boolean = true,
         showHijriDate: Boolean = true,
         showTime: Boolean = true,
@@ -167,7 +169,7 @@ object WatermarkUtils {
         showAccuracy: Boolean = true,
         timeMillis: Long = System.currentTimeMillis()
     ): Bitmap {
-        // Warna foto dibiarkan asli (tanpa color grading) agar sama dengan yang terlihat di pratinjau
+        // Warna foto dibiarkan asli agar sama dengan yang terlihat di pratinjau
         val resultBitmap = inputBitmap.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(resultBitmap)
         val content = buildTimemarkContent(
@@ -179,191 +181,262 @@ object WatermarkUtils {
             showMap = showMap,
             customNote = customNote
         )
-        drawPenagayaTimemarkWatermark(canvas, resultBitmap.width, resultBitmap.height, content)
+        val scene = if (style == GpsWatermarkStyle.MINIMAL_GLASS) WatermarkGlass.scene(resultBitmap) else null
+        drawTimemark(canvas, resultBitmap.width, resultBitmap.height, content, style, WatermarkFonts.get(context), scene)
         return resultBitmap
     }
 
+    /** Warna aksen garis pemisah, garis tepi info, dan tanda verified. */
+    private val ACCENT = Color.rgb(8, 158, 164)
+
+    /** Tinggi peta mini terkecil (satuan u) agar tetap terbaca bila teksnya sangat sedikit. */
+    private const val MAP_MIN_HEIGHT = 96f
+
     /**
-     * Render watermark Timemark Penagaya. Semua ukuran (termasuk bayangan teks) proporsional terhadap
-     * lebar gambar, sehingga pratinjau di layar dan foto beresolusi penuh tampil identik.
-     * Elemen yang dimatikan benar-benar tidak digambar.
+     * Gambar watermark pada kanvas berukuran [width] x [height] (pratinjau maupun foto) dan kembalikan
+     * batas areanya. Semua ukuran memakai satuan u = lebar/485, diukur dari desain acuan, sehingga tampilan
+     * sama di semua resolusi. Elemen yang tidak ada (jam, tanggal, lokasi, catatan, peta) tidak digambar
+     * dan susunannya merapat. [scene] adalah latar kaca Minimal Glass: isi foto, atau pratinjau kamera saat ini.
      */
-    private fun drawPenagayaTimemarkWatermark(
+    fun drawTimemark(
         canvas: Canvas,
         width: Int,
         height: Int,
-        content: TimemarkContent
-    ) {
-        val W = width.toFloat()
+        content: TimemarkContent,
+        style: GpsWatermarkStyle = GpsWatermarkStyle.DEFAULT,
+        typeface: Typeface = Typeface.SANS_SERIF,
+        scene: GlassScene? = null
+    ): RectF {
+        // Foto lanskap: bingkai di kiri bawah selebar tinggi foto, jadi ukuran hurufnya sama seperti foto tegak
+        // dan bingkai tidak menutupi separuh gambar.
+        val W = minOf(width, height).toFloat()
         val H = height.toFloat()
-        val k = W / 1080f // skala bayangan teks relatif terhadap lebar 1080 px
+        val u = W / 485f
+        val glass = style == GpsWatermarkStyle.MINIMAL_GLASS
+        val compact = style == GpsWatermarkStyle.COMPACT_PRO
+        val hasPanel = style != GpsWatermarkStyle.EDITORIAL_CLEAN
 
-        val leftMargin = W * 0.045f
-        val rightMargin = W * 0.045f
-        val bottomMargin = H * 0.042f
-        val mapBottom = H - bottomMargin
-
-        // 1. Teks Verifikasi Vertikal di Tepi Kanan ("penagaya verified")
-        val vertPaint = Paint().apply {
-            color = Color.argb(195, 255, 255, 255)
-            textSize = W * 0.0155f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            isAntiAlias = true
+        // Tanpa panel, teks butuh bayangan lembut agar tetap terbaca di foto yang terang
+        fun paint(size: Float, weight: Int, color: Int = Color.WHITE) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            textSize = size
+            this.color = color
             linearTextSafe()
-            textAlign = Paint.Align.CENTER
-            setShadowLayer(2f * k, 1f * k, 1f * k, Color.argb(160, 0, 0, 0))
+            try { fontVariationSettings = "'wght' $weight" } catch (e: Exception) { }
+            if (!hasPanel) setShadowLayer(3.2f * u, 0f, 0.8f * u, Color.argb(150, 0, 0, 0))
+            else if (glass) setShadowLayer(2.6f * u, 0f, 0.4f * u, Color.argb(56, 0, 0, 0))
         }
-        val vertX = W - (rightMargin * 0.38f)
-        val vertY = mapBottom - (W * 0.17f)
-        canvas.save()
-        canvas.rotate(-90f, vertX, vertY)
-        canvas.drawText("penagaya verified", vertX, vertY, vertPaint)
-        canvas.restore()
-
-        // 2. Peta Mini di Pojok Kanan Bawah
-        val mapWidth = W * 0.285f
-        val mapHeight = mapWidth * 1.05f
-        val mapRight = W - rightMargin - (W * 0.038f)
-        val mapLeft = mapRight - mapWidth
-        val mapTop = mapBottom - mapHeight
-        val mapCornerRadius = W * 0.016f
-        val mapBitmap = content.mapBitmap
-        if (mapBitmap != null) {
-            val dst = RectF(mapLeft, mapTop, mapRight, mapBottom)
-            val mapPath = Path().apply { addRoundRect(dst, mapCornerRadius, mapCornerRadius, Path.Direction.CW) }
-            canvas.save()
-            canvas.clipPath(mapPath)
-            // Center-crop agar proporsi peta tidak gepeng
-            val srcAspect = mapBitmap.width.toFloat() / mapBitmap.height
-            val dstAspect = mapWidth / mapHeight
-            val src = if (srcAspect > dstAspect) {
-                val w = (mapBitmap.height * dstAspect).toInt()
-                val x = (mapBitmap.width - w) / 2
-                Rect(x, 0, x + w, mapBitmap.height)
-            } else {
-                val h = (mapBitmap.width / dstAspect).toInt()
-                val y = (mapBitmap.height - h) / 2
-                Rect(0, y, mapBitmap.width, y + h)
-            }
-            canvas.drawBitmap(mapBitmap, src, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-            canvas.restore()
-            val borderPaint = Paint().apply {
-                color = Color.WHITE
-                style = Paint.Style.STROKE
-                strokeWidth = W * 0.0038f
-                isAntiAlias = true
-            }
-            canvas.drawRoundRect(dst, mapCornerRadius, mapCornerRadius, borderPaint)
+        fun line(color: Int, stroke: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            this.style = Paint.Style.FILL
+            strokeWidth = stroke
+            if (!hasPanel) setShadowLayer(2.4f * u, 0f, 0.6f * u, Color.argb(130, 0, 0, 0))
         }
 
-        // 3. Kolom Konten di Sisi Kiri (disusun dari bawah ke atas)
-        val contentRight = if (mapBitmap != null) mapLeft - (W * 0.032f) else W - rightMargin - (W * 0.038f)
-        val contentLeft = leftMargin
-        val contentWidth = contentRight - contentLeft
-        var cursorBottom = mapBottom // batas bawah elemen berikutnya
+        // Di atas kaca yang mengikuti warna foto, garis aksen putih selalu serasi
+        val accent = if (glass) Color.argb(230, 255, 255, 255) else ACCENT
+        val timePaint = paint(if (compact) 25.5f * u else 43f * u, 600)
+        val datePaint = paint(15f * u, 500)
+        val addressPaint = paint(15f * u, 500)
+        val infoPaint = paint(14.6f * u, 500)
+        val verifiedPaint = paint(15f * u, 500)
+        fun cap(p: Paint) = p.textSize * 0.727f // tinggi huruf kapital dan angka Inter
 
-        // A. Kapsul Koordinat & Catatan
-        val infoLines = listOfNotNull(content.coordString, content.customNote?.let { "Catatan: $it" })
+        // Peta: posisinya sama di ketiga gaya. Ini ukuran terbesarnya; disesuaikan dengan tinggi teks di akhir.
+        val map = content.mapBitmap
+        val mapRect = RectF(W - 26f * u - 124f * u, H - 33.5f * u - 145f * u, W - 26f * u, H - 33.5f * u)
+        val panelInset = 14f * u
+        val left = when (style) {
+            GpsWatermarkStyle.EDITORIAL_CLEAN -> 29f * u
+            GpsWatermarkStyle.COMPACT_PRO -> 32f * u
+            GpsWatermarkStyle.MINIMAL_GLASS -> 33f * u
+        }
+        val textRight = when {
+            map != null -> mapRect.left - 20f * u
+            hasPanel -> W - panelInset - 18f * u
+            else -> W - 29f * u
+        }
+        val maxWidth = textRight - left
+
+        // Susun dari bawah ke atas; gambar setelah tinggi panel diketahui
+        val draws = mutableListOf<(Canvas) -> Unit>()
+        var top = Float.MAX_VALUE
+        // Garis dasar baris terbawah berikutnya (selisih kecil per gaya mengikuti desain acuan)
+        var cursor = mapRect.bottom + when (style) {
+            GpsWatermarkStyle.EDITORIAL_CLEAN -> 3f * u
+            GpsWatermarkStyle.MINIMAL_GLASS -> -2.5f * u
+            GpsWatermarkStyle.COMPACT_PRO -> 0f
+        }
+
+        if (compact) {
+            val verifiedBase = cursor + 2f * u
+            val dashY = verifiedBase - 3.5f * u
+            draws += { c ->
+                c.drawRect(left, dashY - 1f * u, left + 22f * u, dashY + 1f * u, line(ACCENT, 2f * u))
+                c.drawText("penagaya verified", left + 28f * u, verifiedBase, verifiedPaint)
+            }
+            val sepY = verifiedBase - 19.5f * u
+            draws += { c -> c.drawRect(left, sepY - 0.5f * u, textRight, sepY + 0.5f * u, line(Color.argb(46, 255, 255, 255), 1f * u)) }
+            top = minOf(top, verifiedBase - cap(verifiedPaint))
+            cursor = sepY - 12f * u
+        }
+
+        val infoPitch = if (compact) 19f * u else 18.5f * u
+        val addressPitch = if (compact) 19f * u else 20f * u
+        val infoToAddress = if (compact) 29.5f * u else 31f * u
+        val toTime = if (compact) 28f * u else 32f * u
+
+        // Koordinat & catatan dengan garis aksen di kiri
+        val infoTextX = left + 10.5f * u
+        val noteLines = content.customNote?.let { note ->
+            val wrapped = wrapText("Catatan: $note", infoPaint, textRight - infoTextX)
+            if (wrapped.size > 2) listOf(wrapped[0], ellipsize(wrapped.drop(1).joinToString(" "), infoPaint, textRight - infoTextX))
+            else wrapped
+        }.orEmpty()
+        val infoLines = listOfNotNull(content.coordString) + noteLines
         if (infoLines.isNotEmpty()) {
-            val infoFontSize = W * 0.024f
-            val infoLineSpacing = W * 0.008f
-            val infoPadX = W * 0.022f
-            val infoPadY = W * 0.016f
-            val infoHeight = (infoFontSize * infoLines.size) + (infoLineSpacing * (infoLines.size - 1)) + (infoPadY * 2f)
-            val infoTop = cursorBottom - infoHeight
-            val infoBgPaint = Paint().apply {
-                color = Color.argb(125, 15, 23, 42)
-                style = Paint.Style.FILL
-                isAntiAlias = true
-            }
-            val infoCornerR = W * 0.012f
-            canvas.drawRoundRect(RectF(contentLeft, infoTop, contentRight, cursorBottom), infoCornerR, infoCornerR, infoBgPaint)
-            val infoTextPaint = Paint().apply {
-                color = Color.WHITE
-                textSize = infoFontSize
-                isAntiAlias = true
-                linearTextSafe()
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-                setShadowLayer(3f * k, 1f * k, 1f * k, Color.argb(220, 0, 0, 0))
-            }
-            val maxTextWidth = contentWidth - infoPadX * 2f
-            infoLines.forEachIndexed { i, line ->
-                val fitted = ellipsize(line, infoTextPaint, maxTextWidth)
-                val baseline = infoTop + infoPadY + infoFontSize * (i + 1) + infoLineSpacing * i - infoFontSize * 0.15f
-                canvas.drawText(fitted, contentLeft + infoPadX, baseline, infoTextPaint)
-            }
-            cursorBottom = infoTop - (W * 0.018f)
-        }
-
-        // B. Alamat Lengkap (maks. 3 baris)
-        val addressFontSize = W * 0.028f
-        val addressLineHeight = W * 0.037f
-        val address = content.addressString
-        var timeBaseline = cursorBottom
-        if (!address.isNullOrBlank()) {
-            val addressPaint = Paint().apply {
-                color = Color.WHITE
-                textSize = addressFontSize
-                isAntiAlias = true
-                linearTextSafe()
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-                setShadowLayer(4f * k, 1.2f * k, 1.5f * k, Color.argb(230, 0, 0, 0))
-            }
-            val wrapped = wrapText(address, addressPaint, contentWidth)
-            val addressLines = if (wrapped.size > 3) {
-                wrapped.take(2) + ellipsize(wrapped.drop(2).joinToString(" "), addressPaint, contentWidth)
-            } else wrapped
-            val addressStartY = cursorBottom - (addressLines.size * addressLineHeight) + addressFontSize
-            addressLines.forEachIndexed { idx, line ->
-                canvas.drawText(line, contentLeft, addressStartY + (idx * addressLineHeight), addressPaint)
-            }
-            timeBaseline = addressStartY - addressFontSize - (W * 0.02f)
-        }
-
-        // C. Jam Besar + Garis Pemisah Emas + Tanggal & Hari
-        val timeString = content.timeString
-        val hasDate = !content.dateString.isNullOrBlank()
-        var dateX = contentLeft
-        if (!timeString.isNullOrBlank()) {
-            val timePaint = Paint().apply {
-                color = Color.WHITE
-                textSize = W * 0.088f
-                isAntiAlias = true
-                linearTextSafe()
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                setShadowLayer(6f * k, 1.5f * k, 2f * k, Color.argb(240, 0, 0, 0))
-            }
-            canvas.drawText(timeString, contentLeft, timeBaseline, timePaint)
-            dateX = contentLeft + timePaint.measureText(timeString) + (W * 0.016f)
-        }
-        if (hasDate) {
-            val dateBlockHeight = W * 0.065f
-            val dateBlockTop = timeBaseline - dateBlockHeight - (W * 0.005f)
-            if (!timeString.isNullOrBlank()) {
-                val dividerPaint = Paint().apply {
-                    color = Color.rgb(245, 158, 11) // Amber 500
-                    strokeWidth = W * 0.0038f
-                    style = Paint.Style.STROKE
-                    isAntiAlias = true
-                    setShadowLayer(3f * k, 1f * k, 1f * k, Color.argb(180, 0, 0, 0))
+            val textX = infoTextX
+            val firstBase = cursor - infoPitch * (infoLines.size - 1)
+            val lastBase = cursor
+            val barTop = firstBase - cap(infoPaint) - 1f * u
+            draws += { c ->
+                c.drawRect(left - 0.5f * u, barTop, left + 1.5f * u, lastBase, line(accent, 2f * u))
+                infoLines.forEachIndexed { i, text ->
+                    c.drawText(ellipsize(text, infoPaint, textRight - textX), textX, firstBase + infoPitch * i, infoPaint)
                 }
-                canvas.drawLine(dateX, dateBlockTop, dateX, timeBaseline - (W * 0.004f), dividerPaint)
-                dateX += W * 0.016f
             }
-            val dateFontSize = W * 0.027f
-            val datePaint = Paint().apply {
-                color = Color.WHITE
-                textSize = dateFontSize
-                isAntiAlias = true
-                linearTextSafe()
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                setShadowLayer(4f * k, 1.2f * k, 1.5f * k, Color.argb(230, 0, 0, 0))
+            top = minOf(top, barTop)
+            cursor = firstBase - infoToAddress
+        }
+
+        // Alamat lengkap (maks. 3 baris)
+        val address = content.addressString
+        if (!address.isNullOrBlank()) {
+            val wrapped = wrapText(address, addressPaint, maxWidth)
+            val lines = if (wrapped.size > 4) {
+                wrapped.take(3) + ellipsize(wrapped.drop(3).joinToString(" "), addressPaint, maxWidth)
+            } else wrapped
+            val firstBase = cursor - addressPitch * (lines.size - 1)
+            draws += { c -> lines.forEachIndexed { i, text -> c.drawText(text, left, firstBase + addressPitch * i, addressPaint) } }
+            top = minOf(top, firstBase - cap(addressPaint))
+            cursor = firstBase - toTime
+        }
+
+        // Jam besar, garis pemisah, tanggal dan hari
+        val time = content.timeString?.takeIf { it.isNotBlank() }
+        val date = content.dateString?.takeIf { it.isNotBlank() }
+        val day = content.dayString?.takeIf { it.isNotBlank() }
+        if (time != null || date != null) {
+            val timeBase = cursor
+            var dateX = left
+            if (time != null) {
+                val timeTop = timeBase - cap(timePaint)
+                val dividerX = left + timePaint.measureText(time) + (if (compact) 13f else 14.5f) * u
+                draws += { c -> c.drawText(time, left, timeBase, timePaint) }
+                if (date != null) {
+                    val dTop = timeTop - (if (compact) 0f else 2f) * u
+                    draws += { c -> c.drawRect(dividerX - 1f * u, dTop, dividerX + 1f * u, timeBase + 1f * u, line(accent, 2f * u)) }
+                    dateX = dividerX + 11f * u
+                    top = minOf(top, dTop)
+                }
+                top = minOf(top, timeTop)
             }
-            canvas.drawText(content.dateString!!, dateX, dateBlockTop + dateFontSize, datePaint)
-            content.dayString?.let {
-                canvas.drawText(it, dateX, dateBlockTop + (dateFontSize * 2f) + (W * 0.006f), datePaint)
+            // Baris tanggal sejajar bagian atas peta, jadi boleh lebih dekat ke peta. Bila tetap tidak muat
+            // (jam berangka lebar seperti 08:20), huruf tanggal dikecilkan sedikit sebelum dipotong.
+            val dateRight = if (map != null) mapRect.left - 8f * u else textRight
+            fun fitDate(vararg texts: String) {
+                val widest = texts.maxOf { datePaint.measureText(it) }
+                val room = dateRight - dateX
+                if (widest > room) datePaint.textSize = maxOf(datePaint.textSize * room / widest, 15f * u * 0.86f)
+            }
+            if (date != null) {
+                if (compact) fitDate(listOfNotNull(date, day).joinToString(" ")) else fitDate(*listOfNotNull(date, day).toTypedArray())
+                if (compact) {
+                    val text = listOfNotNull(date, day).joinToString(" ")
+                    val base = if (time != null) timeBase - (cap(timePaint) - cap(datePaint)) / 2f else timeBase
+                    draws += { c -> c.drawText(ellipsize(text, datePaint, dateRight - dateX), dateX, base, datePaint) }
+                    top = minOf(top, base - cap(datePaint))
+                } else {
+                    val dayBase = timeBase - 1f * u
+                    val dateBase = if (day != null) dayBase - 20f * u else dayBase
+                    draws += { c ->
+                        c.drawText(ellipsize(date, datePaint, dateRight - dateX), dateX, dateBase, datePaint)
+                        if (day != null) c.drawText(day, dateX, dayBase, datePaint)
+                    }
+                    top = minOf(top, dateBase - cap(datePaint))
+                }
             }
         }
+
+        if (map != null) {
+            // Teks lebih pendek daripada peta (mis. tanpa catatan): peta mengecil sampai sejajar bagian atas teks,
+            // supaya tidak ada ruang kosong di atas jam. Bentuknya dijaga mendekati persegi agar tulisan "Google" utuh.
+            if (top != Float.MAX_VALUE && top > mapRect.top) {
+                mapRect.top = minOf(top, mapRect.bottom - MAP_MIN_HEIGHT * u)
+                mapRect.left = maxOf(mapRect.left, mapRect.right - mapRect.height() * 1.04f)
+            }
+            top = minOf(top, mapRect.top)
+        }
+        if (top == Float.MAX_VALUE) return RectF()
+
+        // Panel latar
+        val bounds = if (hasPanel) {
+            RectF(panelInset, top - 16.5f * u, W - panelInset, H - 17f * u)
+        } else {
+            RectF(left - 4f * u, top - 4f * u, if (map != null) mapRect.right else textRight, H - 29f * u)
+        }
+        if (glass) {
+            WatermarkGlass.draw(canvas, bounds, width, height, u, scene)
+        } else if (hasPanel) {
+            val radius = 14f * u
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(163, 36, 36, 36) }
+            canvas.drawRoundRect(bounds, radius, radius, fill)
+            val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.style = Paint.Style.STROKE
+                strokeWidth = 1f * u
+                color = Color.argb(18, 255, 255, 255)
+            }
+            val half = border.strokeWidth / 2f
+            canvas.drawRoundRect(RectF(bounds.left + half, bounds.top + half, bounds.right - half, bounds.bottom - half), radius, radius, border)
+        }
+
+        if (map != null) drawMap(canvas, map, mapRect, u, hasPanel, (if (glass) WatermarkGlass.MAP_RADIUS else 8f) * u)
+        draws.forEach { it(canvas) }
+        return bounds
+    }
+
+    /** Peta mini: dipotong di tengah (tidak gepeng), sudut membulat, bingkai putih tipis. */
+    private fun drawMap(canvas: Canvas, map: Bitmap, dst: RectF, u: Float, hasPanel: Boolean, r: Float) {
+        if (!hasPanel) {
+            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(1, 0, 0, 0)
+                setShadowLayer(5f * u, 0f, 1.5f * u, Color.argb(120, 0, 0, 0))
+            }
+            canvas.drawRoundRect(dst, r, r, shadow)
+        }
+        val path = Path().apply { addRoundRect(dst, r, r, Path.Direction.CW) }
+        val srcAspect = map.width.toFloat() / map.height
+        val dstAspect = dst.width() / dst.height()
+        val src = if (srcAspect > dstAspect) {
+            val w = (map.height * dstAspect).toInt()
+            val x = (map.width - w) / 2
+            Rect(x, 0, x + w, map.height)
+        } else {
+            val h = (map.width / dstAspect).toInt()
+            val y = (map.height - h) / 2
+            Rect(0, y, map.width, y + h)
+        }
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.drawBitmap(map, src, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        canvas.restore()
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * u
+        }
+        val h = border.strokeWidth / 2f
+        canvas.drawRoundRect(RectF(dst.left + h, dst.top + h, dst.right - h, dst.bottom - h), r - h, r - h, border)
     }
 
     /**
@@ -382,1036 +455,6 @@ object WatermarkUtils {
         var end = text.length
         while (end > 0 && paint.measureText(text, 0, end) + paint.measureText("…") > maxWidth) end--
         return text.substring(0, end).trimEnd() + "…"
-    }
-
-    // --- STYLE 1: TIMEMARK CLASSIC (Rapi, Sejajar, Card Plate Emerald Mewah) ---
-    private fun drawTimemarkClassic(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        refSize: Float,
-        padding: Float,
-        mapBitmap: Bitmap?,
-        timeString: String?,
-        dateString: String?,
-        addressString: String?,
-        ddCoords: String?,
-        altString: String?,
-        accString: String?,
-        headingString: String? = null,
-        customNote: String?
-    ) {
-        val cardMargin = padding * 0.65f
-        val cardWidth = width - (cardMargin * 2f)
-        val cardLeft = cardMargin
-        val cardRight = cardLeft + cardWidth
-
-        val padX = refSize * 0.022f
-        val padY = refSize * 0.018f
-        val rowGap = refSize * 0.0075f
-
-        val fontTimeSize = refSize * 0.035f
-        val fontBadgeSize = refSize * 0.0125f
-        val fontDateSize = refSize * 0.0165f
-        val fontAddressSize = refSize * 0.0155f
-        val fontChipSize = refSize * 0.0135f
-        val fontNoteSize = refSize * 0.0135f
-        val fontFooterSize = refSize * 0.011f
-
-        val timePaint = Paint().apply {
-            color = Color.rgb(52, 211, 153) // Mint hero
-            this.textSize = fontTimeSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setShadowLayer(3f, 1f, 1f, Color.argb(160, 0, 0, 0))
-        }
-
-        val badgeTextPaint = Paint().apply {
-            color = Color.rgb(110, 231, 183)
-            this.textSize = fontBadgeSize
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            isAntiAlias = true
-        }
-
-        val datePaint = Paint().apply {
-            color = Color.rgb(241, 245, 249)
-            this.textSize = fontDateSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setShadowLayer(2f, 1f, 1f, Color.argb(160, 0, 0, 0))
-        }
-
-        val addrPaint = Paint().apply {
-            color = Color.rgb(255, 255, 255)
-            this.textSize = fontAddressSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            setShadowLayer(2f, 1f, 1f, Color.argb(160, 0, 0, 0))
-        }
-
-        val chipPaint = Paint().apply {
-            color = Color.rgb(203, 213, 225)
-            this.textSize = fontChipSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            setShadowLayer(2f, 1f, 1f, Color.argb(160, 0, 0, 0))
-        }
-
-        val noteTextPaint = Paint().apply {
-            color = Color.rgb(253, 224, 71) // Bright warm gold
-            this.textSize = fontNoteSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setShadowLayer(2f, 1f, 1f, Color.argb(160, 0, 0, 0))
-        }
-
-        val footerPaint = Paint().apply {
-            color = Color.argb(150, 148, 163, 184)
-            this.textSize = fontFooterSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-
-        val mapSize = if (mapBitmap != null) refSize * 0.165f else 0f
-        val mapX = cardLeft + padX
-        val textStartX = if (mapSize > 0f) mapX + mapSize + (padX * 1.0f) else mapX
-        val textAvailableW = cardRight - padX - textStartX
-
-        // Wrap lines
-        val badgeText = "● TERVERIFIKASI"
-        val bW = badgeTextPaint.measureText(badgeText) + (refSize * 0.020f)
-        val bH = fontBadgeSize * 1.85f
-        val headerRowH = if (timeString != null) kotlin.math.max(fontTimeSize, bH) else 0f
-
-        val wrappedDate = if (dateString != null) wrapText(dateString, datePaint, textAvailableW).take(1) else emptyList()
-        val dateRowH = if (wrappedDate.isNotEmpty()) fontDateSize * 1.25f else 0f
-
-        val wrappedAddr = if (addressString != null) wrapText("📍 $addressString", addrPaint, textAvailableW).take(2) else emptyList()
-        val addrRowH = wrappedAddr.size * (fontAddressSize * 1.28f)
-
-        val chips = listOfNotNull(
-            ddCoords?.let { "🎯 $it" },
-            altString?.let { "⛰️ $it" },
-            accString?.let { "📡 $it" },
-            headingString?.let { "🧭 $it" }
-        )
-        val teleLine = chips.joinToString("  •  ")
-        val wrappedTele = if (teleLine.isNotBlank()) wrapText(teleLine, chipPaint, textAvailableW).take(1) else emptyList()
-        val teleRowH = if (wrappedTele.isNotEmpty()) fontChipSize * 1.25f else 0f
-
-        val hasNote = !customNote.isNullOrBlank()
-        val notePillH = if (hasNote) fontNoteSize * 1.8f else 0f
-        val noteRowH = notePillH
-
-        val footerRowH = fontFooterSize * 1.2f
-
-        // Calculate exact total content height
-        var totalContentH = 0f
-        var activeRows = 0
-        if (headerRowH > 0f) { totalContentH += headerRowH; activeRows++ }
-        if (dateRowH > 0f) { totalContentH += (if (activeRows > 0) rowGap else 0f) + dateRowH; activeRows++ }
-        if (addrRowH > 0f) { totalContentH += (if (activeRows > 0) rowGap else 0f) + addrRowH; activeRows++ }
-        if (teleRowH > 0f) { totalContentH += (if (activeRows > 0) rowGap else 0f) + teleRowH; activeRows++ }
-        if (noteRowH > 0f) { totalContentH += (if (activeRows > 0) rowGap else 0f) + noteRowH; activeRows++ }
-        if (footerRowH > 0f) { totalContentH += (if (activeRows > 0) rowGap else 0f) + footerRowH; activeRows++ }
-
-        val cardHeight = kotlin.math.max(totalContentH + (padY * 2f), mapSize + (padY * 2f))
-        val cardTop = height - cardMargin - cardHeight
-        val cardBottom = cardTop + cardHeight
-
-        // Draw Soft Protective Gradient beneath card
-        drawProtectiveGradient(canvas, width, height, cardHeight + (padding * 2.0f))
-
-        // Draw Frosted Card Plate
-        val cardRect = RectF(cardLeft, cardTop, cardRight, cardBottom)
-        val cornerR = refSize * 0.018f
-        val bgPaint = Paint().apply {
-            color = Color.argb(228, 15, 23, 42) // Dark Slate 900
-            style = Paint.Style.FILL
-            isAntiAlias = true
-            setShadowLayer(refSize * 0.02f, 0f, refSize * 0.008f, Color.argb(180, 0, 0, 0))
-        }
-        val strokeW = refSize * 0.0018f
-        val borderPaint = Paint().apply {
-            color = Color.argb(60, 255, 255, 255) // Refined frosted border
-            style = Paint.Style.STROKE
-            strokeWidth = strokeW
-            isAntiAlias = true
-        }
-        canvas.drawRoundRect(cardRect, cornerR, cornerR, bgPaint)
-        val borderRect = RectF(cardLeft + (strokeW / 2f), cardTop + (strokeW / 2f), cardRight - (strokeW / 2f), cardBottom - (strokeW / 2f))
-        val borderR = kotlin.math.max(2f, cornerR - (strokeW / 2f))
-        canvas.drawRoundRect(borderRect, borderR, borderR, borderPaint)
-
-        // Draw Map Thumbnail on Left (Vertically Centered with frosted border)
-        if (mapBitmap != null && mapSize > 0f) {
-            val mapY = cardTop + ((cardHeight - mapSize) / 2f)
-            drawMapThumbnail(
-                canvas = canvas,
-                mapBitmap = mapBitmap,
-                left = mapX,
-                top = mapY,
-                size = mapSize,
-                cornerRadius = mapSize * 0.12f,
-                borderColor = Color.argb(80, 255, 255, 255)
-            )
-        }
-
-        // Draw Content Block on Right (Vertically Centered inside card)
-        var curY = cardTop + ((cardHeight - totalContentH) / 2f)
-
-        // 1. Header: Time & Verified Badge perfectly vertically centered on the same centerline
-        if (headerRowH > 0f && timeString != null) {
-            val rowCenterY = curY + (headerRowH / 2f)
-
-            // Draw Time
-            val timeFontMetrics = timePaint.fontMetrics
-            val timeBaseline = rowCenterY - (timeFontMetrics.ascent + timeFontMetrics.descent) / 2f
-            canvas.drawText(timeString, textStartX, timeBaseline, timePaint)
-
-            // Draw Verified Badge
-            val bX = cardRight - padX - bW
-            val bY = rowCenterY - (bH / 2f)
-            val bRect = RectF(bX, bY, bX + bW, bY + bH)
-            val pillBg = Paint().apply {
-                color = Color.argb(45, 16, 185, 129)
-                style = Paint.Style.FILL
-                isAntiAlias = true
-            }
-            val pillBorder = Paint().apply {
-                color = Color.argb(180, 16, 185, 129)
-                style = Paint.Style.STROKE
-                strokeWidth = refSize * 0.0016f
-                isAntiAlias = true
-            }
-            canvas.drawRoundRect(bRect, bH / 2f, bH / 2f, pillBg)
-            canvas.drawRoundRect(bRect, bH / 2f, bH / 2f, pillBorder)
-
-            val badgeFontMetrics = badgeTextPaint.fontMetrics
-            val badgeBaseline = rowCenterY - (badgeFontMetrics.ascent + badgeFontMetrics.descent) / 2f
-            val badgeX = bX + (bW - badgeTextPaint.measureText(badgeText)) / 2f
-            canvas.drawText(badgeText, badgeX, badgeBaseline, badgeTextPaint)
-
-            curY += headerRowH + rowGap
-        }
-
-        // 2. Date Row
-        for (line in wrappedDate) {
-            val dateBaseline = curY + fontDateSize * 0.88f
-            canvas.drawText(line, textStartX, dateBaseline, datePaint)
-            curY += fontDateSize * 1.25f
-        }
-        if (wrappedDate.isNotEmpty()) curY += rowGap
-
-        // 3. Address Lines
-        for (line in wrappedAddr) {
-            val addrBaseline = curY + fontAddressSize * 0.88f
-            canvas.drawText(line, textStartX, addrBaseline, addrPaint)
-            curY += fontAddressSize * 1.28f
-        }
-        if (wrappedAddr.isNotEmpty()) curY += rowGap
-
-        // 4. Telemetry Line (Coordinates, Elevation, Accuracy)
-        for (line in wrappedTele) {
-            val teleBaseline = curY + fontChipSize * 0.88f
-            canvas.drawText(line, textStartX, teleBaseline, chipPaint)
-            curY += fontChipSize * 1.25f
-        }
-        if (wrappedTele.isNotEmpty()) curY += rowGap
-
-        // 5. Kegiatan / Agenda Row (Sleek Pill Container)
-        if (hasNote && !customNote.isNullOrBlank()) {
-            val noteText = "📋 Kegiatan: $customNote"
-            val noteTextW = noteTextPaint.measureText(noteText)
-            val pillW = kotlin.math.min(noteTextW + (fontNoteSize * 1.6f), textAvailableW)
-            val pillRect = RectF(textStartX, curY, textStartX + pillW, curY + notePillH)
-            val noteBg = Paint().apply {
-                color = Color.argb(40, 245, 158, 11) // Warm amber glow
-                style = Paint.Style.FILL
-                isAntiAlias = true
-            }
-            val noteBorder = Paint().apply {
-                color = Color.argb(120, 245, 158, 11)
-                style = Paint.Style.STROKE
-                strokeWidth = refSize * 0.0015f
-                isAntiAlias = true
-            }
-            val pillR = notePillH * 0.35f
-            canvas.drawRoundRect(pillRect, pillR, pillR, noteBg)
-            canvas.drawRoundRect(pillRect, pillR, pillR, noteBorder)
-
-            val noteFontMetrics = noteTextPaint.fontMetrics
-            val noteBaseline = curY + (notePillH / 2f) - (noteFontMetrics.ascent + noteFontMetrics.descent) / 2f
-
-            canvas.save()
-            canvas.clipRect(pillRect)
-            canvas.drawText(noteText, textStartX + (fontNoteSize * 0.8f), noteBaseline, noteTextPaint)
-            canvas.restore()
-
-            curY += notePillH + rowGap
-        }
-
-        // 6. Subtle footer watermark inside card
-        val footerBaseline = curY + fontFooterSize * 0.88f
-        canvas.drawText("Penagaya GPS • Presensi & Dokumentasi Lapangan", textStartX, footerBaseline, footerPaint)
-    }
-
-    // --- STYLE 2: MODERN CARD (Frosted Glass Panel Bersih & Teratur) ---
-    private fun drawModernCard(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        refSize: Float,
-        padding: Float,
-        mapBitmap: Bitmap?,
-        timeString: String?,
-        dateString: String?,
-        addressString: String?,
-        ddCoords: String?,
-        altString: String?,
-        accString: String?,
-        headingString: String? = null,
-        customNote: String?
-    ) {
-        val cardMargin = padding * 0.7f
-        val cardWidth = width - (cardMargin * 2)
-
-        val fontHeaderSize = refSize * 0.0175f
-        val fontTimeSize = refSize * 0.034f
-        val fontTextSize = refSize * 0.0175f
-        val fontChipSize = refSize * 0.015f
-        val fontFooterSize = refSize * 0.0115f
-
-        val normalPaint = Paint().apply {
-            color = Color.rgb(248, 250, 252)
-            this.textSize = fontTextSize
-            isAntiAlias = true
-            typeface = Typeface.DEFAULT
-            setShadowLayer(2f, 1f, 1f, Color.argb(160, 0, 0, 0))
-        }
-
-        val datePaint = Paint().apply {
-            color = Color.rgb(226, 232, 240)
-            this.textSize = fontTextSize * 1.02f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-            setShadowLayer(2f, 1f, 1f, Color.argb(160, 0, 0, 0))
-        }
-
-        val notePaint = Paint().apply {
-            color = Color.rgb(254, 240, 138)
-            this.textSize = fontTextSize
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-            setShadowLayer(2f, 1f, 1f, Color.argb(160, 0, 0, 0))
-        }
-
-        val footerPaint = Paint().apply {
-            color = Color.argb(130, 148, 163, 184)
-            this.textSize = fontFooterSize
-            isAntiAlias = true
-            typeface = Typeface.DEFAULT
-        }
-
-        val mapSize = if (mapBitmap != null) refSize * 0.175f else 0f
-        val contentAvailableW = cardWidth - (padding * 1.5f) - (if (mapSize > 0) mapSize + (padding * 0.65f) else 0f)
-
-        val wrappedDate = if (dateString != null) wrapText(dateString, datePaint, contentAvailableW).take(1) else emptyList()
-        val wrappedAddr = if (addressString != null) wrapText("📍 $addressString", normalPaint, contentAvailableW).take(2) else emptyList()
-        val wrappedNote = if (!customNote.isNullOrBlank()) wrapText("🎯 Agenda: $customNote", notePaint, contentAvailableW).take(2) else emptyList()
-
-        val chips = listOfNotNull(
-            ddCoords?.let { "📌 $it" },
-            altString?.let { "⛰️ $it" },
-            accString?.let { "🎯 $it" },
-            headingString?.let { "🧭 $it" }
-        )
-
-        val chipPaint = Paint().apply {
-            color = Color.rgb(203, 213, 225)
-            this.textSize = fontChipSize
-            typeface = Typeface.DEFAULT
-            isAntiAlias = true
-        }
-        val chipBgPaint = Paint().apply {
-            color = Color.argb(140, 30, 41, 59)
-            isAntiAlias = true
-            style = Paint.Style.FILL
-        }
-
-        // Measure chip rows
-        var chipRowsCount = 0
-        if (chips.isNotEmpty()) {
-            chipRowsCount = 1
-            var testX = 0f
-            for (chip in chips) {
-                val textW = chipPaint.measureText(chip) + 16f
-                if (testX > 0 && testX + textW > contentAvailableW) {
-                    chipRowsCount++
-                    testX = textW + 10f
-                } else {
-                    testX += textW + 10f
-                }
-            }
-        }
-
-        val textLinesCount = (if (timeString != null) 1 else 0) + wrappedDate.size + wrappedAddr.size + wrappedNote.size
-        val baseCardH = (fontHeaderSize * 1.8f) + (textLinesCount * fontTextSize * 1.35f) + (chipRowsCount * fontChipSize * 2.0f) + (padding * 1.1f)
-        val cardHeight = kotlin.math.max(baseCardH, mapSize + (padding * 1.35f))
-
-        val cardLeft = cardMargin
-        val cardTop = height - cardMargin - cardHeight
-        val cardRight = cardLeft + cardWidth
-        val cardBottom = cardTop + cardHeight
-
-        // Protective Gradient
-        drawProtectiveGradient(canvas, width, height, cardHeight + (padding * 2.0f))
-
-        // Frosted Glass Card Background
-        val cardRect = RectF(cardLeft, cardTop, cardRight, cardBottom)
-        val bgPaint = Paint().apply {
-            color = Color.argb(215, 15, 23, 42) // Dark translucent slate
-            isAntiAlias = true
-            style = Paint.Style.FILL
-            setShadowLayer(refSize * 0.02f, 0f, refSize * 0.008f, Color.argb(180, 0, 0, 0))
-        }
-        val strokeW = refSize * 0.0022f
-        val borderPaint = Paint().apply {
-            color = Color.argb(60, 255, 255, 255) // Frosted stroke
-            style = Paint.Style.STROKE
-            strokeWidth = strokeW
-            isAntiAlias = true
-        }
-        val cornerR = refSize * 0.022f
-        canvas.drawRoundRect(cardRect, cornerR, cornerR, bgPaint)
-        val borderRect = RectF(cardLeft + (strokeW / 2f), cardTop + (strokeW / 2f), cardRight - (strokeW / 2f), cardBottom - (strokeW / 2f))
-        val borderR = kotlin.math.max(2f, cornerR - (strokeW / 2f))
-        canvas.drawRoundRect(borderRect, borderR, borderR, borderPaint)
-
-        // Draw Map on left inside card
-        var curX = cardLeft + (padding * 0.65f)
-        if (mapBitmap != null) {
-            val mapY = cardTop + ((cardHeight - mapSize) / 2f)
-            drawMapThumbnail(canvas, mapBitmap, curX, mapY, mapSize, cornerRadius = 14f, borderColor = Color.argb(180, 56, 189, 248))
-            curX += mapSize + (padding * 0.65f)
-        }
-
-        var curY = cardTop + (padding * 0.55f)
-
-        // Header Row: [📍 LOKASI GPS TERVERIFIKASI] and [TIME]
-        val badgePaint = Paint().apply {
-            color = Color.rgb(56, 189, 248)
-            this.textSize = fontHeaderSize
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-        }
-        canvas.drawText("📍 LOKASI GPS TERVERIFIKASI", curX, curY + fontHeaderSize, badgePaint)
-
-        if (timeString != null) {
-            val timePaint = Paint().apply {
-                color = Color.WHITE
-                this.textSize = fontTimeSize
-                typeface = Typeface.create("sans-serif-rounded", Typeface.BOLD)
-                isAntiAlias = true
-                textAlign = Paint.Align.RIGHT
-                setShadowLayer(3f, 1f, 1f, Color.argb(160, 0, 0, 0))
-            }
-            canvas.drawText(timeString, cardRight - (padding * 0.65f), curY + fontHeaderSize + 2f, timePaint)
-        }
-
-        curY += fontHeaderSize * 1.8f
-
-        // Date Lines
-        for (line in wrappedDate) {
-            canvas.drawText(line, curX, curY, datePaint)
-            curY += fontTextSize * 1.35f
-        }
-
-        // Address Lines
-        for (line in wrappedAddr) {
-            canvas.drawText(line, curX, curY, normalPaint)
-            curY += fontTextSize * 1.3f
-        }
-
-        // Custom Note (Wrapped)
-        for (line in wrappedNote) {
-            canvas.drawText(line, curX, curY, notePaint)
-            curY += fontTextSize * 1.35f
-        }
-
-        // Telemetry Chips (With auto multi-row wrapping)
-        if (chips.isNotEmpty()) {
-            var chipX = curX
-            var chipY = curY + (fontChipSize * 0.3f)
-            for (chip in chips) {
-                val textW = chipPaint.measureText(chip)
-                val fullChipW = textW + 18f
-                if (chipX > curX && chipX + fullChipW > cardRight - (padding * 0.5f)) {
-                    chipX = curX
-                    chipY += fontChipSize * 1.8f
-                }
-                val chipRect = RectF(chipX, chipY - fontChipSize - 5f, chipX + fullChipW, chipY + 5f)
-                canvas.drawRoundRect(chipRect, 8f, 8f, chipBgPaint)
-                canvas.drawText(chip, chipX + 9f, chipY, chipPaint)
-                chipX += fullChipW + 8f
-            }
-        }
-    }
-
-    // --- STYLE 3: GPS MAP INSPECTOR (Field Camera Modern Tactical HUD) ---
-    private fun drawGpsMapInspector(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        refSize: Float,
-        padding: Float,
-        mapBitmap: Bitmap?,
-        timeString: String?,
-        dateString: String?,
-        addressString: String?,
-        ddCoords: String?,
-        altString: String?,
-        accString: String?,
-        headingString: String? = null,
-        customNote: String?
-    ) {
-        val boxMargin = padding * 0.7f
-        val boxWidth = width - (boxMargin * 2)
-        val fontTextSize = refSize * 0.0175f
-        val fontHeaderSize = refSize * 0.019f
-        val fontFooterSize = refSize * 0.0115f
-
-        val normalPaint = Paint().apply {
-            color = Color.rgb(248, 250, 252)
-            this.textSize = fontTextSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-            setShadowLayer(2f, 1f, 1f, Color.BLACK)
-        }
-
-        val yellowPaint = Paint().apply {
-            color = Color.rgb(245, 158, 11) // Safety Amber
-            this.textSize = fontTextSize
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setShadowLayer(2f, 1f, 1f, Color.BLACK)
-        }
-
-        val rows = mutableListOf<Pair<String, String>>()
-        if (timeString != null || dateString != null) {
-            val dt = listOfNotNull(dateString, timeString).joinToString("  |  ")
-            rows.add(Pair("WAKTU    ", dt))
-        }
-        if (addressString != null) {
-            rows.add(Pair("LOKASI   ", addressString))
-        }
-        if (ddCoords != null) {
-            rows.add(Pair("KOORDINAT", "$ddCoords (WGS84)"))
-        }
-        val altAcc = listOfNotNull(
-            altString?.let { "ALT: $it" },
-            accString?.let { "ACC: $it" },
-            headingString?.let { "DIR: $it" }
-        ).joinToString(" | ")
-        if (altAcc.isNotEmpty()) {
-            rows.add(Pair("TELEMETRI", altAcc))
-        }
-        if (!customNote.isNullOrBlank()) {
-            rows.add(Pair("AGENDA   ", customNote))
-        }
-
-        val mapSize = if (mapBitmap != null) refSize * 0.175f else 0f
-        val lineHeight = fontTextSize * 1.35f
-        val maxLabelW = yellowPaint.measureText("KOORDINAT: ") + 4f
-        val textMaxW = boxWidth - (padding * 1.4f) - (if (mapSize > 0) mapSize + (padding * 0.65f) else 0f) - maxLabelW
-
-        var totalLines = 0
-        val wrappedRows = mutableListOf<Pair<String, List<String>>>()
-        for ((label, value) in rows) {
-            val wrapped = wrapText(value, normalPaint, textMaxW).take(3)
-            wrappedRows.add(Pair(label, wrapped))
-            totalLines += wrapped.size
-        }
-
-        val baseHeight = (totalLines * lineHeight) + (fontHeaderSize * 2.6f) + (padding * 0.8f)
-        val boxHeight = kotlin.math.max(baseHeight, mapSize + (padding * 1.35f))
-        val boxLeft = boxMargin
-        val boxTop = height - boxMargin - boxHeight
-        val boxRight = boxLeft + boxWidth
-        val boxBottom = boxTop + boxHeight
-
-        drawProtectiveGradient(canvas, width, height, boxHeight + (padding * 2.0f))
-
-        val bgPaint = Paint().apply {
-            color = Color.argb(230, 15, 20, 26) // Tactical slate carbon
-            style = Paint.Style.FILL
-            isAntiAlias = true
-            setShadowLayer(refSize * 0.02f, 0f, refSize * 0.008f, Color.argb(180, 0, 0, 0))
-        }
-        val cornerR = refSize * 0.018f
-        canvas.drawRoundRect(RectF(boxLeft, boxTop, boxRight, boxBottom), cornerR, cornerR, bgPaint)
-
-        val strokeW = refSize * 0.0018f
-        val borderPaint = Paint().apply {
-            color = Color.argb(70, 245, 158, 11) // Crisp tactical amber border
-            style = Paint.Style.STROKE
-            strokeWidth = strokeW
-            isAntiAlias = true
-        }
-        val borderRect = RectF(boxLeft + (strokeW / 2f), boxTop + (strokeW / 2f), boxRight - (strokeW / 2f), boxBottom - (strokeW / 2f))
-        val borderR = kotlin.math.max(2f, cornerR - (strokeW / 2f))
-        canvas.drawRoundRect(borderRect, borderR, borderR, borderPaint)
-
-        // Header text + status tag
-        val headerPaint = Paint().apply {
-            color = Color.rgb(245, 158, 11)
-            this.textSize = fontHeaderSize
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            isAntiAlias = true
-        }
-        canvas.drawText("⌖ SURVEY & INSPEKSI LAPANGAN", boxLeft + (padding * 0.65f), boxTop + fontHeaderSize + 8f, headerPaint)
-
-        val lockPaint = Paint().apply {
-            color = Color.rgb(52, 211, 153)
-            this.textSize = fontHeaderSize * 0.85f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            isAntiAlias = true
-            textAlign = Paint.Align.RIGHT
-        }
-        canvas.drawText("[GPS LOCK: ACTIVE]", boxRight - (padding * 0.65f), boxTop + fontHeaderSize + 8f, lockPaint)
-
-        // Divider line
-        val divPaint = Paint().apply {
-            color = Color.argb(60, 245, 158, 11)
-            style = Paint.Style.STROKE
-            strokeWidth = 1f
-            isAntiAlias = true
-        }
-        canvas.drawLine(boxLeft + (padding * 0.65f), boxTop + fontHeaderSize + 16f, boxRight - (padding * 0.65f), boxTop + fontHeaderSize + 16f, divPaint)
-
-        var startTextX = boxLeft + (padding * 0.65f)
-        val contentTopY = boxTop + fontHeaderSize + 28f
-
-        if (mapBitmap != null) {
-            val mapY = boxTop + ((boxHeight - mapSize) / 2f) + (fontHeaderSize * 0.3f)
-            drawMapThumbnail(canvas, mapBitmap, startTextX, mapY, mapSize, cornerRadius = 12f, borderColor = Color.rgb(245, 158, 11))
-            startTextX += mapSize + (padding * 0.65f)
-        }
-
-        var curY = contentTopY + fontTextSize
-        for ((label, lines) in wrappedRows) {
-            canvas.drawText("$label: ", startTextX, curY, yellowPaint)
-            val lineX = startTextX + maxLabelW
-            for (i in lines.indices) {
-                canvas.drawText(lines[i], lineX, curY, normalPaint)
-                curY += lineHeight
-            }
-        }
-    }
-
-    // --- STYLE 4: OFFICIAL BADGE (Stempel Kedinasan Resmi & Rapi) ---
-    private fun drawOfficialBadge(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        refSize: Float,
-        padding: Float,
-        mapBitmap: Bitmap?,
-        timeString: String?,
-        dateString: String?,
-        addressString: String?,
-        ddCoords: String?,
-        altString: String?,
-        accString: String?,
-        headingString: String? = null,
-        customNote: String?
-    ) {
-        val cardMargin = padding * 0.7f
-        val cardW = width - (cardMargin * 2)
-        val fontTitleSize = refSize * 0.020f
-        val fontTextSize = refSize * 0.0175f
-        val fontTimeSize = refSize * 0.030f
-        val fontFooterSize = refSize * 0.0115f
-
-        val normalPaint = Paint().apply {
-            color = Color.rgb(248, 250, 252)
-            this.textSize = fontTextSize
-            isAntiAlias = true
-            setShadowLayer(2f, 1f, 1f, Color.BLACK)
-        }
-
-        val goldText = Paint().apply {
-            color = Color.rgb(253, 224, 71)
-            this.textSize = fontTitleSize
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-            setShadowLayer(2f, 1f, 1f, Color.BLACK)
-        }
-
-        val mapSize = if (mapBitmap != null) refSize * 0.175f else 0f
-        val textMaxW = cardW - (padding * 1.5f) - (if (mapSize > 0) mapSize + (padding * 0.65f) else 0f)
-
-        val wrappedDate = if (dateString != null) wrapText("🗓️ $dateString", normalPaint, textMaxW).take(1) else emptyList()
-        val wrappedAddr = if (addressString != null) wrapText("📍 $addressString", normalPaint, textMaxW).take(2) else emptyList()
-        val geo = listOfNotNull(
-            ddCoords?.let { "🛰️ $it" },
-            altString?.let { "⛰️ $it" },
-            accString?.let { "Akurasi: $it" },
-            headingString?.let { "Arah: $it" }
-        ).joinToString("  •  ")
-        val wrappedGeo = if (geo.isNotEmpty()) wrapText(geo, normalPaint, textMaxW).take(1) else emptyList()
-        val wrappedNote = if (!customNote.isNullOrBlank()) wrapText("📋 KEGIATAN: $customNote", goldText, textMaxW).take(2) else emptyList()
-
-        val totalLines = wrappedDate.size + wrappedAddr.size + wrappedGeo.size + wrappedNote.size + 1
-        val lineHeight = fontTextSize * 1.35f
-        val cardHeight = kotlin.math.max(mapSize + (padding * 1.35f), (fontTitleSize * 2.2f) + (totalLines * lineHeight) + (padding * 0.9f))
-
-        val cardLeft = cardMargin
-        val cardTop = height - cardMargin - cardHeight
-        val cardRight = cardLeft + cardW
-        val cardBottom = cardTop + cardHeight
-
-        drawProtectiveGradient(canvas, width, height, cardHeight + (padding * 2.0f))
-
-        // Official Deep Forest Green container
-        val bgPaint = Paint().apply {
-            color = Color.argb(235, 6, 36, 20)
-            style = Paint.Style.FILL
-            isAntiAlias = true
-            setShadowLayer(refSize * 0.02f, 0f, refSize * 0.008f, Color.argb(180, 0, 0, 0))
-        }
-        val strokeW = refSize * 0.0025f
-        val goldBorder = Paint().apply {
-            color = Color.argb(180, 217, 119, 6) // Elegant brushed gold
-            style = Paint.Style.STROKE
-            strokeWidth = strokeW
-            isAntiAlias = true
-        }
-
-        val cornerR = refSize * 0.020f
-        val rectF = RectF(cardLeft, cardTop, cardRight, cardBottom)
-        canvas.drawRoundRect(rectF, cornerR, cornerR, bgPaint)
-        val borderRect = RectF(cardLeft + (strokeW / 2f), cardTop + (strokeW / 2f), cardRight - (strokeW / 2f), cardBottom - (strokeW / 2f))
-        val borderR = kotlin.math.max(2f, cornerR - (strokeW / 2f))
-        canvas.drawRoundRect(borderRect, borderR, borderR, goldBorder)
-
-        var curX = cardLeft + (padding * 0.65f)
-        val curY = cardTop + (padding * 0.55f)
-
-        if (mapBitmap != null) {
-            val mapY = cardTop + ((cardHeight - mapSize) / 2f)
-            drawMapThumbnail(canvas, mapBitmap, curX, mapY, mapSize, cornerRadius = 14f, borderColor = Color.rgb(234, 179, 8))
-            curX += mapSize + (padding * 0.65f)
-        }
-
-        canvas.drawText("DOKUMENTASI KEDINASAN RESMI", curX, curY + fontTitleSize, goldText)
-
-        val timePaint = Paint().apply {
-            color = Color.WHITE
-            this.textSize = fontTimeSize
-            typeface = Typeface.create("sans-serif-rounded", Typeface.BOLD)
-            isAntiAlias = true
-            textAlign = Paint.Align.RIGHT
-            setShadowLayer(2f, 1f, 1f, Color.BLACK)
-        }
-        if (timeString != null) {
-            canvas.drawText(timeString, cardRight - (padding * 0.65f), curY + fontTitleSize, timePaint)
-        }
-
-        // Gold divider line
-        val divPaint = Paint().apply {
-            color = Color.argb(50, 234, 179, 8)
-            style = Paint.Style.STROKE
-            strokeWidth = 1f
-            isAntiAlias = true
-        }
-        canvas.drawLine(curX, curY + fontTitleSize + 10f, cardRight - (padding * 0.65f), curY + fontTitleSize + 10f, divPaint)
-
-        var textY = curY + fontTitleSize + (fontTextSize * 1.5f)
-        for (line in wrappedDate) {
-            canvas.drawText(line, curX, textY, normalPaint)
-            textY += lineHeight
-        }
-        for (line in wrappedAddr) {
-            canvas.drawText(line, curX, textY, normalPaint)
-            textY += lineHeight
-        }
-        for (line in wrappedGeo) {
-            canvas.drawText(line, curX, textY, normalPaint)
-            textY += lineHeight
-        }
-        for (line in wrappedNote) {
-            canvas.drawText(line, curX, textY, goldText)
-            textY += lineHeight
-        }
-
-        val footerPaint = Paint().apply {
-            color = Color.argb(120, 253, 224, 71)
-            this.textSize = fontFooterSize
-            isAntiAlias = true
-            typeface = Typeface.DEFAULT
-        }
-        canvas.drawText("VERIFIKASI SISTEM ELEKTRONIK KEDINASAN • PENAGAYA", curX, textY + (fontFooterSize * 0.3f), footerPaint)
-    }
-
-    // --- STYLE 5: MINIMAL ELEGANT (Kapsul Pojok Bersih) ---
-    private fun drawMinimalElegant(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        refSize: Float,
-        padding: Float,
-        mapBitmap: Bitmap?,
-        timeString: String?,
-        dateString: String?,
-        addressString: String?,
-        ddCoords: String?,
-        altString: String?,
-        accString: String?,
-        headingString: String? = null,
-        customNote: String?
-    ) {
-        val fontTextSize = refSize * 0.0175f
-        val fontTimeSize = refSize * 0.034f
-        val fontBadgeSize = refSize * 0.013f
-
-        val timePaint = Paint().apply {
-            color = Color.WHITE
-            this.textSize = fontTimeSize
-            typeface = Typeface.create("sans-serif-rounded", Typeface.BOLD)
-            isAntiAlias = true
-            setShadowLayer(4f, 1f, 1f, Color.BLACK)
-        }
-
-        val datePaint = Paint().apply {
-            color = Color.rgb(226, 232, 240)
-            this.textSize = fontTextSize * 1.02f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-            setShadowLayer(3f, 1f, 1f, Color.BLACK)
-        }
-
-        val normalPaint = Paint().apply {
-            color = Color.rgb(248, 250, 252)
-            this.textSize = fontTextSize
-            isAntiAlias = true
-            setShadowLayer(3f, 1f, 1f, Color.BLACK)
-        }
-
-        val notePaint = Paint().apply {
-            color = Color.rgb(254, 240, 138)
-            this.textSize = fontTextSize
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAntiAlias = true
-            setShadowLayer(3f, 1f, 1f, Color.BLACK)
-        }
-
-        val mapSize = if (mapBitmap != null) refSize * 0.15f else 0f
-        val mapColW = if (mapSize > 0) mapSize + (padding * 0.6f) else 0f
-        val textMaxW = width - (padding * 2.2f) - mapColW
-
-        val wrappedDate = if (dateString != null) wrapText(dateString, datePaint, textMaxW).take(1) else emptyList()
-        val wrappedAddr = if (addressString != null) wrapText("📍 $addressString", normalPaint, textMaxW).take(2) else emptyList()
-        val line3 = listOfNotNull(
-            ddCoords,
-            altString,
-            accString,
-            headingString?.let { "🧭 $it" }
-        ).joinToString("  •  ")
-        val wrappedTele = if (line3.isNotEmpty()) wrapText(line3, normalPaint, textMaxW).take(1) else emptyList()
-        val wrappedNote = if (!customNote.isNullOrBlank()) wrapText("📝 $customNote", notePaint, textMaxW).take(2) else emptyList()
-
-        val totalLines = (if (timeString != null) 1 else 0) + wrappedDate.size + wrappedAddr.size + wrappedTele.size + wrappedNote.size
-        val lineHeight = fontTextSize * 1.35f
-        val contentH = (totalLines * lineHeight) + (if (timeString != null) fontTimeSize * 0.4f else 0f)
-        val blockH = kotlin.math.max(contentH, mapSize)
-
-        // Soft gradient at bottom
-        drawProtectiveGradient(canvas, width, height, blockH + (padding * 2.5f))
-
-        val startY = height - padding - blockH
-        var curX = padding
-
-        if (mapBitmap != null) {
-            val mapY = startY + ((blockH - mapSize) / 2f)
-            drawMapThumbnail(canvas, mapBitmap, curX, mapY, mapSize, cornerRadius = 12f, borderColor = Color.argb(160, 255, 255, 255))
-            curX += mapColW
-        }
-
-        var pillY = startY + fontTimeSize
-
-        if (timeString != null) {
-            canvas.drawText(timeString, curX, pillY, timePaint)
-
-            // Draw mini "● LIVE GPS" tag next to time
-            val tagText = "● LIVE GPS"
-            val tagP = Paint().apply {
-                this.textSize = fontBadgeSize
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                isAntiAlias = true
-            }
-            val tW = tagP.measureText(tagText) + 16f
-            val tH = fontBadgeSize * 1.6f
-            val tX = curX + timePaint.measureText(timeString) + 16f
-            val tY = pillY - fontTimeSize * 0.75f
-            val tagBg = Paint().apply {
-                color = Color.argb(140, 16, 185, 129)
-                style = Paint.Style.FILL
-                isAntiAlias = true
-            }
-            val tagTextP = Paint().apply {
-                color = Color.WHITE
-                this.textSize = fontBadgeSize
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                isAntiAlias = true
-            }
-            canvas.drawRoundRect(RectF(tX, tY, tX + tW, tY + tH), tH / 2f, tH / 2f, tagBg)
-            canvas.drawText(tagText, tX + 8f, tY + (fontBadgeSize * 1.15f), tagTextP)
-
-            pillY += fontTimeSize * 0.45f
-        }
-
-        for (line in wrappedDate) {
-            canvas.drawText(line, curX, pillY, datePaint)
-            pillY += lineHeight
-        }
-
-        for (line in wrappedAddr) {
-            canvas.drawText(line, curX, pillY, normalPaint)
-            pillY += lineHeight
-        }
-
-        for (line in wrappedTele) {
-            canvas.drawText(line, curX, pillY, normalPaint)
-            pillY += lineHeight
-        }
-
-        for (line in wrappedNote) {
-            canvas.drawText(line, curX, pillY, notePaint)
-            pillY += lineHeight
-        }
-    }
-
-    // --- SHARED DRAWING UTILITIES ---
-
-    private fun drawProtectiveGradient(canvas: Canvas, width: Int, height: Int, gradientHeight: Float) {
-        val shader = android.graphics.LinearGradient(
-            0f, height - gradientHeight,
-            0f, height.toFloat(),
-            intArrayOf(Color.TRANSPARENT, Color.argb(140, 0, 0, 0), Color.argb(210, 0, 0, 0)),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        val paint = Paint().apply {
-            this.shader = shader
-            isAntiAlias = true
-        }
-        canvas.drawRect(0f, height - gradientHeight, width.toFloat(), height.toFloat(), paint)
-    }
-
-    private fun drawMapThumbnail(
-        canvas: Canvas,
-        mapBitmap: Bitmap,
-        left: Float,
-        top: Float,
-        size: Float,
-        cornerRadius: Float = 14f,
-        borderColor: Int = Color.WHITE
-    ) {
-        val rect = RectF(left, top, left + size, top + size)
-
-        // Drop Shadow
-        val shadowPaint = Paint().apply {
-            color = Color.argb(160, 0, 0, 0)
-            style = Paint.Style.FILL
-            isAntiAlias = true
-            setShadowLayer(size * 0.08f, 0f, size * 0.03f, Color.argb(160, 0, 0, 0))
-        }
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, shadowPaint)
-
-        // Dark slate backing behind tile
-        val bgPaint = Paint().apply {
-            color = Color.rgb(15, 23, 42)
-            style = Paint.Style.FILL
-            isAntiAlias = true
-        }
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, bgPaint)
-
-        // Rounded clip for Map Tile
-        canvas.save()
-        val clipPath = Path().apply {
-            addRoundRect(rect, cornerRadius, cornerRadius, Path.Direction.CW)
-        }
-        canvas.clipPath(clipPath)
-        val srcRect = Rect(0, 0, mapBitmap.width, mapBitmap.height)
-        canvas.drawBitmap(mapBitmap, srcRect, rect, Paint(Paint.FILTER_BITMAP_FLAG))
-        canvas.restore()
-
-        // Outer crisp inset border (strictly framed within bounds)
-        val strokeW = size * 0.022f
-        val insetRect = RectF(left + (strokeW / 2f), top + (strokeW / 2f), left + size - (strokeW / 2f), top + size - (strokeW / 2f))
-        val insetR = kotlin.math.max(2f, cornerRadius - (strokeW / 2f))
-        val borderPaint = Paint().apply {
-            color = borderColor
-            style = Paint.Style.STROKE
-            strokeWidth = strokeW
-            isAntiAlias = true
-        }
-        canvas.drawRoundRect(insetRect, insetR, insetR, borderPaint)
-    }
-
-    private fun applyColorGrading(inputBitmap: Bitmap, canvas: Canvas, width: Int, height: Int) {
-        // Fast sparse luminance sampling without allocating large heap arrays
-        var totalLum = 0L
-        var pixelCount = 0
-        val stepX = kotlin.math.max(1, width / 40)
-        val stepY = kotlin.math.max(1, height / 40)
-        var y = 0
-        while (y < height) {
-            var x = 0
-            while (x < width) {
-                val color = inputBitmap.getPixel(x, y)
-                val r = (color shr 16) and 0xFF
-                val g = (color shr 8) and 0xFF
-                val b = color and 0xFF
-                val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b).toInt()
-                totalLum += lum
-                pixelCount++
-                x += stepX
-            }
-            y += stepY
-        }
-
-        val avgLum = if (pixelCount > 0) totalLum / pixelCount else 128
-        val colorMatrix = android.graphics.ColorMatrix()
-        // Natural gentle vibrance (preserves true camera colors)
-        colorMatrix.setSaturation(1.05f)
-
-        // Gentle contrast enhancement
-        val scale = 1.03f
-        val translate = (-.5f * scale + .5f) * 255f
-
-        // Only boost shadow brightness if the scene is genuinely underexposed (< 60 avg lum)
-        var brightnessBoost = 0f
-        if (avgLum < 60) {
-            brightnessBoost = (60 - avgLum) * 0.35f
-        }
-        val finalTranslate = translate + brightnessBoost
-
-        val contrastMatrix = android.graphics.ColorMatrix(
-            floatArrayOf(
-                scale, 0f, 0f, 0f, finalTranslate,
-                0f, scale, 0f, 0f, finalTranslate,
-                0f, 0f, scale, 0f, finalTranslate,
-                0f, 0f, 0f, 1f, 0f
-            )
-        )
-        colorMatrix.postConcat(contrastMatrix)
-
-        val paintGrading = Paint().apply {
-            colorFilter = android.graphics.ColorMatrixColorFilter(colorMatrix)
-        }
-        canvas.drawBitmap(inputBitmap, 0f, 0f, paintGrading)
     }
 
     private fun wrapText(text: String, paint: Paint, maxWidth: Float): List<String> {

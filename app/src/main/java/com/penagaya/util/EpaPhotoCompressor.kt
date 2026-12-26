@@ -23,8 +23,20 @@ object EpaPhotoCompressor {
     private const val MIN_MAX_DIMENSION = 160
 
     fun compress(context: Context, source: Uri): Uri? {
-        val resolver = context.contentResolver
-        val sourceBytes = resolver.openInputStream(source)?.use { it.readBytes() } ?: return null
+        val sourceBytes = context.contentResolver.openInputStream(source)?.use { it.readBytes() } ?: return null
+        val encoded = encode(sourceBytes, MAX_BYTES) ?: return null
+        val directory = File(context.cacheDir, "epa_photo_uploads").apply { mkdirs() }
+        val file = File.createTempFile("epa_photo_", ".jpg", directory)
+        file.writeBytes(encoded)
+        return FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+    }
+
+    /**
+     * JPEG di bawah [maxBytes]: arah foto diluruskan (EXIF), foto kecil tidak diperbesar, kualitas turun dulu
+     * (88 → 40), baru ukuran gambar diperkecil bertahap. Dipakai e-PA (100 KB) dan Bukti Dukung (200 KB).
+     * Mengembalikan null bila bukan gambar atau tidak bisa muat.
+     */
+    fun encode(sourceBytes: ByteArray, maxBytes: Int, initialMaxDimension: Int = INITIAL_MAX_DIMENSION): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -37,23 +49,20 @@ object EpaPhotoCompressor {
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
         var sampleSize = 1
-        while (max(bounds.outWidth, bounds.outHeight) / sampleSize > INITIAL_MAX_DIMENSION * 2) {
+        while (max(bounds.outWidth, bounds.outHeight) / sampleSize > initialMaxDimension * 2) {
             sampleSize *= 2
         }
         val decoded = BitmapFactory.decodeByteArray(
-            sourceBytes,
-            0,
-            sourceBytes.size,
+            sourceBytes, 0, sourceBytes.size,
             BitmapFactory.Options().apply { inSampleSize = sampleSize }
         ) ?: return null
 
         val oriented = orient(decoded, orientation)
         if (oriented !== decoded) decoded.recycle()
 
-        var bitmap = scaleToMax(oriented, INITIAL_MAX_DIMENSION)
+        var bitmap = scaleToMax(oriented, initialMaxDimension)
         if (bitmap !== oriented) oriented.recycle()
 
-        var encoded: ByteArray
         var dimension = max(bitmap.width, bitmap.height)
         try {
             while (true) {
@@ -61,24 +70,15 @@ object EpaPhotoCompressor {
                 do {
                     val output = ByteArrayOutputStream()
                     bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
-                    encoded = output.toByteArray()
-                    if (encoded.size <= MAX_BYTES) {
-                        val directory = File(context.cacheDir, "epa_photo_uploads").apply { mkdirs() }
-                        val file = File.createTempFile("epa_photo_", ".jpg", directory)
-                        file.writeBytes(encoded)
-                        return FileProvider.getUriForFile(
-                            context,
-                            "${context.packageName}.provider",
-                            file
-                        )
-                    }
+                    val encoded = output.toByteArray()
+                    if (encoded.size <= maxBytes) return encoded
                     quality -= 8
                 } while (quality >= 40)
 
                 if (dimension <= MIN_MAX_DIMENSION) break
                 dimension = (dimension * 0.82f).roundToInt().coerceAtLeast(MIN_MAX_DIMENSION)
                 val smaller = scaleToMax(bitmap, dimension)
-                bitmap.recycle()
+                if (smaller !== bitmap) bitmap.recycle()
                 bitmap = smaller
             }
             return null

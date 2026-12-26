@@ -57,6 +57,19 @@ class MainActivity : ComponentActivity() {
     private val repository by lazy { PenagayaRepository(database.userProfileDao(), database.activityDao(), database.noteDao()) }
     private val viewModel: MainViewModel by viewModels { MainViewModelFactory(repository, applicationContext) }
 
+    /**
+     * Mesin WebView (Chromium) dimuat sekali saat beranda sudah tenang. Tanpa ini, ketukan pertama pada layanan web
+     * (e-PA, Pusaka, ASN Digital, dll.) membuat layar membeku sejenak di HP kelas menengah karena Chromium baru dimuat.
+     */
+    private fun warmUpWebView() {
+        window.decorView.postDelayed({
+            android.os.Looper.myQueue().addIdleHandler {
+                if (!isFinishing && !isDestroyed) runCatching { android.webkit.WebView(applicationContext).destroy() }
+                false
+            }
+        }, 2500)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -116,7 +129,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         // BatikBackground dipindahkan ke dalam MainScreen agar ikut kena blur
                         // Batasi pembesaran huruf (maks. 130%) agar tata letak tidak rusak,
-                        // dan batasi lebar konten di tablet agar proporsinya tetap seperti HP.
+                        // Lebarnya tidak dibatasi di sini: tiap layar memenuhi perangkat dan mengatur lebar isinya sendiri.
                         val baseDensity = androidx.compose.ui.platform.LocalDensity.current
                         val cappedDensity = androidx.compose.ui.unit.Density(
                             density = baseDensity.density,
@@ -131,9 +144,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Surface(
                                     modifier = Modifier
-                                        .fillMaxHeight()
-                                        .widthIn(max = 640.dp)
-                                        .fillMaxWidth(),
+                                        .fillMaxSize(),
                                     color = Color.Transparent
                                 ) {
                                     MainScreen(
@@ -150,6 +161,7 @@ class MainActivity : ComponentActivity() {
             }
             
             Logger.info("MainActivity onCreate completed successfully")
+            warmUpWebView()
             
             // Inisialisasi shortcut dinamis dan periksa intent shortcut
             com.penagaya.util.ShortcutHelper.initShortcuts(this)
@@ -159,6 +171,13 @@ class MainActivity : ComponentActivity() {
             Logger.logFeatureError("MainActivity", "onCreate", e)
             throw e
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Simpan sesi login semua portal (Pusaka, e-PA, ASN Digital, SSO, Pi7) ke penyimpanan,
+        // agar tidak perlu login ulang bila aplikasi ditutup paksa atau dibersihkan dari memori
+        runCatching { android.webkit.CookieManager.getInstance().flush() }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -181,6 +200,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        if (action == com.penagaya.util.SkpPengingat.AKSI) { com.penagaya.util.SkpPengingat.minta = true; return }
         val feature = intent.getStringExtra(com.penagaya.util.ShortcutHelper.EXTRA_OPEN_FEATURE)
         val data = intent.dataString
         if (action == com.penagaya.util.ShortcutHelper.ACTION_OPEN_PUSAKA ||
@@ -188,6 +208,9 @@ class MainActivity : ComponentActivity() {
             data?.contains("pusaka") == true
         ) {
             Logger.info("Pusaka shortcut intent received, opening Pusaka screen", "PenagayaApp-Shortcut")
+            if (intent.getStringExtra(com.penagaya.util.PusakaLaunch.EXTRA_PAGE) == com.penagaya.util.PusakaLaunch.PAGE_PRESENCE) {
+                com.penagaya.util.PusakaLaunch.wantPresence = true
+            }
             viewModel.requestNavigateToPusaka()
         }
     }
