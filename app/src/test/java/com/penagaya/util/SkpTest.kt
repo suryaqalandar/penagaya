@@ -534,7 +534,9 @@ class SkpTest {
         rule.onAllNodesWithText("Pilih Folder")[0].performClick(); rule.waitForIdle(); pergi {}
         rule.onNodeWithText("Belum Ada Folder yang Dipilih").assertExists(); gambar("skp_folder_5_cadangan"); rule.onNodeWithText("Buka Aplikasi Drive").performClick(); rule.waitForIdle(); assertNotNull(k.tujuan)
         assertNull("yang disalin sebelumnya tidak dibaca", PilihDrive.papanKlip(rule.activity, Long.MAX_VALUE))
-        pergi { (rule.activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("x", "Lihat ${drive}1SalinContoh?usp=sharing").apply { description.javaClass.getMethod("setTimestamp", Long::class.java).invoke(description, System.currentTimeMillis() + 5_000) }) }
+        pergi { (rule.activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).let { m -> m.setPrimaryClip(android.content.ClipData.newPlainText("x", "Lihat ${drive}1SalinContoh?usp=sharing"))
+            // Robolectric memakai jam sejak menyala; perangkat asli memakai jam dinding
+            m.primaryClipDescription!!.let { org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any?>(it, "setTimestamp", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, System.currentTimeMillis() + 5_000)) } } }
         assertNull(k.tujuan); assertEquals(drive + "1SalinContoh", k.draf.values.single().url)
     }
     /** Bilah di halaman Drive hanya memakai tampilan yang diizinkan RemoteViews. */
@@ -554,7 +556,7 @@ class SkpTest {
         buka("Folder Google Drive"); gambar("skp_menu_${n}_4_folder"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
         buka("Arti Istilah"); gambar("skp_menu_${n}_5_istilah"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
         buka("Hapus Ringkasan"); gambar("skp_menu_${n}_6_hapus"); rule.onNodeWithText("Batal").performClick(); rule.waitForIdle()
-        buka("Catatan Atasan"); gambar("skp_menu_${n}_7_catatan"); rule.onNodeWithText("Lengkapi bukti dukungnya").performClick(); rule.waitForIdle(); assertEquals("2" to a2, k.rhkPilih); assertEquals("Triwulan 3", contoh().periode.first { it.awal == k.periodePilih!!.first }.nama)
+        buka("Catatan Atasan"); gambar("skp_menu_${n}_7_catatan"); rule.onNode(hasText("Lengkapi bukti dukungnya", substring = true) and hasAnyAncestor(isDialog()) and hasClickAction()).performClick(); rule.waitForIdle(); assertEquals("2" to a2, k.rhkPilih); assertEquals("Triwulan 3", contoh().periode.first { it.awal == k.periodePilih!!.first }.nama)
     }
     @Test fun menuTerang() = menu("terang", false)
     @Test @Config(fontScale = 1.6f) fun menuHurufBesar() = menu("huruf160", true)

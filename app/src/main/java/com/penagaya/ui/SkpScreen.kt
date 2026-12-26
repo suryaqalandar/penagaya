@@ -239,7 +239,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text("Folder Utama", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
-                    Kecil(if (k.folderUtama.isBlank()) "Boleh dikosongkan. Bila dipilih, Drive selalu terbuka dari folder ini" else k.namaFolder(k.folderUtama).ifBlank { "Sudah dipilih" }, w, warna = if (k.folderUtama.isBlank()) w.redup else w.baik)
+                    Kecil(if (k.folderUtama.isBlank()) "Drive selalu dibuka dari sini. Boleh dikosongkan" else k.namaFolder(k.folderUtama).ifBlank { "Sudah dipilih" }, w, warna = if (k.folderUtama.isBlank()) w.redup else w.baik)
                     if (k.folderUtama.isNotBlank()) TeksKetuk("Kosongkan", w, modifier = Modifier.offset(x = (-10).dp)) { k.aturFolderUtama("") }
                 }
                 TombolBaris(if (k.folderUtama.isBlank()) "Pilih" else "Ganti", isDark) { dialog = null; k.pilihFolder(context, SkpKendali.Tujuan.Utama) }
