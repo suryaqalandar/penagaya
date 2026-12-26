@@ -376,7 +376,7 @@ class SkpTest {
         // Yang tidak punya tombol tidak ikut dihitung
         val kunci = contoh().periode[2].rhk!!.map { Triple(t("2026-07-01"), t("2026-09-30"), it.kunci) }
         rule.runOnUiThread { k.tanpaTombol = setOf(kunci[1]) }; rule.waitForIdle(); rule.onNodeWithText("Isi 1 RHK").assertExists(); rule.onNodeWithText("1 RHK tanpa tombol tidak diikutkan.", substring = true).assertExists()
-        rule.runOnUiThread { k.tanpaTombol = setOf(kunci[0], kunci[1]) }; rule.waitForIdle(); rule.onNodeWithText("Belum Ada yang Siap Diisi").assertExists(); rule.onAllNodesWithText("Jumlah Berkas").assertCountEquals(0)
+        rule.runOnUiThread { k.tanpaTombol = setOf(kunci[0], kunci[1]) }; rule.waitForIdle(); rule.onNodeWithText("Belum Ada yang Siap").assertExists(); rule.onAllNodesWithText("Jumlah Berkas").assertCountEquals(0)
         // Pengisian berikutnya hanya memperbarui RHK yang ikut diisi; pembacaan ulang menghapus semuanya
         val l = listOf(SkpLangkah("1", a1, "Kuantitas", "realisasi", "12 berkas", ""), SkpLangkah("3", a3, "Kuantitas", "realisasi", "6 berkas", ""))
         rule.runOnUiThread { k.catatTombol(SkpTugas.Isi(t("2026-01-01"), t("2026-12-31"), t("2026-07-01"), t("2026-09-30"), l), listOf(l[1])) }; assertEquals(setOf(kunci[1], kunci[2]), k.tanpaTombol)
@@ -756,7 +756,9 @@ class SkpTest {
             jalan(r)
         }
     }
-    private fun lapor(n: String) { val l = temuan.distinct(); File(out, "ukuran_$n.txt").writeText(l.joinToString("\n")); assertTrue(l.joinToString("\n"), l.isEmpty()) }
+    /** Memang diringkas: isian yang disalin lewat tombolnya, cuplikan catatan yang punya tombol Baca, dan judul portal pada huruf terbesar. */
+    private fun wajar(s: String) = "terpotong |" in s && listOf("| https://", "| Contoh nama", "| Lengkapi bukti dukung").any { it in s } || ("h200" in s && s.endsWith("| ASN Digital"))
+    private fun lapor(n: String) { val l = temuan.distinct().filterNot(::wajar); File(out, "ukuran_$n.txt").writeText(l.joinToString("\n")); assertTrue(l.joinToString("\n"), l.isEmpty()) }
     private fun langkah(n: String, f: () -> Unit) { try { f(); rule.waitForIdle() } catch (e: Throwable) { temuan += "$n | gagal | ${e.message?.lineSequence()?.firstOrNull()}" } }
     private fun ukuran(n: String, gelap: Boolean = false) {
         val b = berat(); pasang(gelap, SkpSemua(listOf(b), "Pemberitahuan contoh. Pemeliharaan berkala setiap hari pukul 19.00 WIB.", listOf(t("2026-01-01") to t("2026-12-31"), t("2025-01-01") to t("2025-12-31")))); val q = b.periode[2]

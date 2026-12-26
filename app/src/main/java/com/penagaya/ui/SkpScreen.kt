@@ -925,7 +925,7 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, isian
                 else Text(v, color = w.teks, fontSize = 14.5.sp, textAlign = TextAlign.Center, modifier = Modifier.width(lebarKanan()))
             }
         }
-        if (catatan != null) Text("Catatan Atasan: $catatan", color = w.kurang, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = SESUDAH_IKON, bottom = 12.dp))
+        if (catatan != null) Text("Catatan Atasan: $catatan", color = w.kurang, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = SESUDAH_IKON, end = 4.dp, bottom = 12.dp))
     }
 }
 
@@ -950,7 +950,7 @@ private fun BilahIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean, 
     BilahBawah(w) {
         AksiBawah(k, siap.isNotEmpty(), isDark, w) {
         TombolTimbul({ k.mulai(SkpTugas.Isi(t.awal, t.akhir, p.awal, p.akhir, siap.flatMap { it.second }), hariIni) }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), aktif = siap.isNotEmpty(), isi = ISI_TOMBOL) {
-            TeksTombol(if (siap.isEmpty()) "Belum Ada yang Siap Diisi" else if (siap.size == 1) "Isi 1 RHK" else "Isi ${siap.size} RHK Sekaligus", timbul = siap.isNotEmpty())
+            TeksTombol(if (siap.isEmpty()) "Belum Ada yang Siap" else if (siap.size == 1) "Isi 1 RHK" else "Isi ${siap.size} RHK Sekaligus", timbul = siap.isNotEmpty())
         }
         }
         val s = listOfNotNull(if (n > 0) if (k.okOtomatis) "$n formulir, OK ditekan otomatis." else "$n formulir, Anda tinggal menekan OK." else null, if (tanpa > 0) "$tanpa RHK tanpa tombol tidak diikutkan." else null)
@@ -1254,12 +1254,14 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
             }
         }
         GarisTipis(w)
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            @Composable fun sisi(ikon: ImageVector, s: String, aksi: () -> Unit) = Row(Modifier.weight(1f).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = aksi), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                if (!hurufBesar()) { Icon(ikon, null, tint = w.aksen, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+        // Bersebelahan; di ruang yang sempit bersusun ke bawah supaya tulisannya utuh
+        val susun = hurufBesar(); val berikon = susun || ruang() >= 340f
+        BarisAtauSusun(susun) { lebar ->
+            @Composable fun sisi(ikon: ImageVector, s: String, aksi: () -> Unit) = Row(lebar.heightIn(min = 52.dp).clickable(role = Role.Button, onClick = aksi), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                if (berikon) { Icon(ikon, null, tint = w.aksen, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
                 Text(s, color = w.aksen, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
-            @Composable fun pemisah() = Box(Modifier.width(1.dp).height(24.dp).background(w.garis))
+            @Composable fun pemisah() = if (susun) GarisTipis(w) else Box(Modifier.width(1.dp).height(24.dp).background(w.garis))
             sisi(Icons.Outlined.FolderOpen, if (i.url.isBlank()) "Pilih di Drive" else "Pilih Lagi") { k.pilihFolder(context, SkpKendali.Tujuan.Rhk(p.awal to p.akhir, r.no, r.rhk)) }
             pemisah()
             sisi(Icons.Outlined.ContentPaste, "Tempel") {
@@ -1309,6 +1311,11 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
         Kolom(i.sumber, { v -> atur(i.copy(sumber = v.replace("\n", " "))) }, w, "Sumber Data", i.sumber.isBlank(), uraian = "Sumber Data")
     }
 }
+
+/** Isi yang sama, sebaris atau bersusun; [isi] menerima lebar untuk tiap bagiannya. */
+@Composable
+private fun BarisAtauSusun(susun: Boolean, isi: @Composable (Modifier) -> Unit) =
+    if (susun) Column(Modifier.fillMaxWidth()) { isi(Modifier.fillMaxWidth()) } else Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { isi(Modifier.weight(1f)) }
 
 /** Tempat mengetik tanpa bingkai; bingkainya dari [Kolom] atau dari kartunya. */
 @Composable
