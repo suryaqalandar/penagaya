@@ -552,7 +552,7 @@ class SkpTest {
     private fun menu(n: String, gelap: Boolean) {
         pasang(gelap); fun buka(s: String) { rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText(s).performClick(); rule.waitForIdle() }
         rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); listOf("1 Baru", "Belum Dibaca", "Sama", "Nyala").forEach { rule.onNodeWithText(it).assertExists() }; gambar("skp_menu_${n}_1"); rule.onNodeWithText("Pengingat SKP").performClick(); rule.waitForIdle()
-        rule.onNodeWithText("Berikutnya, 27 Desember 2026").assertExists(); gambar("skp_menu_${n}_2_pengingat"); rule.onNodeWithText("Ingatkan Batas SKP").performClick(); rule.waitForIdle(); assertFalse(SkpPengingat.aktif(rule.activity)); rule.onAllNodesWithText("Berikutnya", substring = true).assertCountEquals(0); rule.onNodeWithText("Ingatkan Batas SKP").performClick(); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Berikutnya, 27 Desember 2026").assertExists(); gambar("skp_menu_${n}_2_pengingat"); rule.onNodeWithText("Ingatkan Batas SKP").performClick(); rule.waitForIdle(); assertFalse(SkpPengingat.aktif(rule.activity)); rule.onAllNodesWithText("Berikutnya, ", substring = true).assertCountEquals(0); rule.onNodeWithText("Ingatkan Batas SKP").performClick(); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
         buka("Pengumuman e-Kinerja"); rule.onNodeWithText("Dibaca hari ini, 08.47, bisa sudah berubah.").assertExists(); gambar("skp_menu_${n}_3_pengumuman"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
         buka("Folder Google Drive"); gambar("skp_menu_${n}_4_folder"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
         buka("Arti Istilah"); gambar("skp_menu_${n}_5_istilah"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
@@ -696,13 +696,13 @@ class SkpTest {
     }
 
     private fun kualitatif(isi: String = "") = SkpRhk("1", "Utama", a1, "Menyusun contoh", true, listOf("Tersusun tepat waktu"), listOf(
-        SkpAspek("", "Rencana kerja tersusun lengkap dan disetujui paling lambat akhir triwulan", emptyList(), isi, if (isi.isBlank()) "" else Skp.SUMBER), SkpAspek("Indikator 2", "Rencana kerja dipakai seluruh kelompok sasaran", emptyList(), isi, if (isi.isBlank()) "" else Skp.SUMBER)))
+        SkpAspek("Indikator 1", "Rencana kerja tersusun lengkap dan disetujui paling lambat akhir triwulan", emptyList(), isi, if (isi.isBlank()) "" else Skp.SUMBER), SkpAspek("Indikator 2", "Rencana kerja dipakai seluruh kelompok sasaran", emptyList(), isi, if (isi.isBlank()) "" else Skp.SUMBER)))
     @Test fun rhkKualitatif() {
         val c = contoh().copy(periode = listOf(SkpPeriode(t("2026-01-01"), t("2026-03-31"), t("2026-12-30"), "", listOf(kualitatif())))); val p = c.periode[0]; val r = p.rhk!![0]
         assertTrue(Skp.kualitatif(r)); assertFalse(Skp.kualitatif(contoh().periode[0].rhk!![0])); assertNull("uraian tidak dikarang", Skp.usul(c, p, r, r.aspek[0]))
         pasang(false, SkpSemua(listOf(c))); rule.runOnUiThread { k.periodePilih = p.awal to p.akhir }; gambar("skp_kualitatif_1_isi"); rule.runOnUiThread { k.rhkPilih = r.no to r.rhk }; rule.waitForIdle(); rule.onNodeWithText("Rencana kerja dipakai seluruh kelompok sasaran").assertExists()
         rule.onNodeWithContentDescription("Realisasi Indikator 2").performScrollTo().performTextInput("Rencana kerja sudah dipakai oleh delapan kelompok sasaran di wilayah binaan contoh"); gambar("skp_kualitatif_2_rhk")
-        val i = k.draf.values.single(); assertEquals(listOf("tautan Bukti Dukung", "realisasi"), Skp.menunggu(p, r, i))
+        val i = k.draf.values.single(); assertEquals(listOf("tautan Bukti Dukung", "Indikator 1"), Skp.menunggu(p, r, i))
     }
 
     // ---------- Tampilan ----------

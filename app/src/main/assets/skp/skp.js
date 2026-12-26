@@ -125,6 +125,7 @@ window.__pgSkp = window.__pgSkp || (function () {
       // Pendekatan kualitatif tidak punya aspek: indikator kedua dan seterusnya diberi nomor supaya tidak tertukar
       kini.aspek.push({ aspek: (k.aspek != null ? teks(b[k.aspek]).replace(/^-$/, '') : '') || (kini.aspek.length ? 'Indikator ' + (kini.aspek.length + 1) : ''), target: (k.target != null ? teks(b[k.target]) : '') || (k.indikator != null && (k.aspek == null || !teks(b[k.aspek])) ? teks(b[k.indikator]) : ''), bukti: bk, realisasi: p ? p[1] : r, sumber: p ? p[2] : '', catatan: k.feedback != null && b[k.feedback] ? rapi(isiSel(b[k.feedback])).replace(/^-$/, '') : '', tombol: (bk.length > 0 || bisaDiisi(cb)) && (!!r || bisaDiisi(b[k.realisasi])), _baris: b });
     }
+    hasil.forEach(function (r) { if (r.aspek.length > 1 && !r.aspek[0].aspek) r.aspek[0].aspek = 'Indikator 1'; });
     return { rhk: hasil, kol: k };
   }
 

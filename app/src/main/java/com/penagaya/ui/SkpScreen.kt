@@ -1136,15 +1136,17 @@ private fun SkpBaru(k: SkpKendali, x: SkpKendali.Rancangan, isDark: Boolean, w: 
         Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             KotakIkon(Icons.Outlined.CalendarMonth, w.aksen, isDark)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Text(if (x.awal.year == x.akhir.year) "${x.awal.dayOfMonth} ${Skp.bulan(x.awal)} sampai ${Skp.tanggal(x.akhir)}" else "${Skp.tanggal(x.awal)} sampai ${Skp.tanggal(x.akhir)}", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
+                // Tanggalnya tidak dipisah baris
+                fun utuh(s: String) = s.replace(' ', '\u00A0')
+                Text("${utuh(if (x.awal.year == x.akhir.year) "${x.awal.dayOfMonth} ${Skp.bulan(x.awal)}" else Skp.tanggal(x.awal))} sampai ${utuh(Skp.tanggal(x.akhir))}", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
                 Text(if (penuh) "Setahun penuh" else "Tidak setahun penuh", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
             }
             TeksKetuk(if (ubah) "Selesai" else "Ubah", w, modifier = Modifier.offset(x = 10.dp)) { ubah = !ubah }
         }
         if (ubah) listOf(true to x.awal, false to x.akhir).forEach { (awal, t) ->
             GarisTipis(w)
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Ganti tanggal") { pilih = awal }.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-                Kecil(if (awal) "Awal" else "Akhir", w, Modifier.weight(1f).padding(end = 8.dp))
+            FlowRow(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Ganti tanggal") { pilih = awal }.heightIn(min = 50.dp).padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Kecil(if (awal) "Awal" else "Akhir", w, Modifier.padding(end = 8.dp))
                 Text(Skp.tanggal(t), color = w.aksen, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
             }
         }
