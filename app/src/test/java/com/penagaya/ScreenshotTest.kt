@@ -210,6 +210,11 @@ class ScreenshotTest {
                         composeRule.waitForIdle()
                         klikMenu(teks)
                     }
+                for ((nama, judul) in listOf("k2_info-skp" to "Kamera GPS", "k3_info-portal" to "Backup & Restore", "k4_info-bawah" to "Ringan & Responsif"))
+                    capture(device, nama, failures) {
+                        bukaMenu(); composeRule.waitForIdle(); klikMenu("Information")
+                        composeRule.waitForIdle(); composeRule.onNodeWithText(judul).performScrollTo()
+                    }
             }
         }
         context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit().clear().commit()

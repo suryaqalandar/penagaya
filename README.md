@@ -25,11 +25,13 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 
 <div align="center">
 
-| Beranda (Terang) | Beranda (Gelap) | Menu & Layanan | Aktivitas |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/beranda_terang.webp" alt="Beranda mode terang" width="180" /> | <img src="docs/screenshots/beranda_gelap.webp" alt="Beranda mode gelap" width="180" /> | <img src="docs/screenshots/menu_utama.webp" alt="Menu dan layanan" width="180" /> | <img src="docs/screenshots/aktivitas.webp" alt="Daftar aktivitas" width="180" /> |
-| **SKP e-Kinerja** | **Pengisian SKP** | **Kalender 3-in-1** | **Kamera GPS** |
-| <img src="docs/screenshots/skp.webp" alt="Ringkasan SKP setahun" width="180" /> | <img src="docs/screenshots/skp_isi.webp" alt="Menyiapkan isian SKP triwulan" width="180" /> | <img src="docs/screenshots/kalender.webp" alt="Kalender 3-in-1" width="180" /> | <img src="docs/screenshots/kamera_gps.webp" alt="Tiga gaya bingkai Kamera GPS" width="180" /> |
+| Beranda (Terang) | Beranda (Gelap) | Menu & Layanan |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/beranda_terang.webp" alt="Beranda mode terang" width="200" /> | <img src="docs/screenshots/beranda_gelap.webp" alt="Beranda mode gelap" width="200" /> | <img src="docs/screenshots/menu_utama.webp" alt="Menu dan layanan" width="200" /> |
+| **Aktivitas** | **SKP e-Kinerja** | **Pengisian SKP** |
+| <img src="docs/screenshots/aktivitas.webp" alt="Daftar aktivitas" width="200" /> | <img src="docs/screenshots/skp.webp" alt="Ringkasan SKP setahun" width="200" /> | <img src="docs/screenshots/skp_isi.webp" alt="Menyiapkan isian SKP triwulan" width="200" /> |
+| **Kalender 3-in-1** | **Kamera GPS** | **Pena AI** |
+| <img src="docs/screenshots/kalender.webp" alt="Kalender 3-in-1" width="200" /> | <img src="docs/screenshots/kamera_gps.webp" alt="Tiga gaya bingkai Kamera GPS" width="200" /> | <img src="docs/screenshots/pena_ai.webp" alt="Pena AI" width="200" /> |
 
 <sub>Nama, angka, dan lokasi di gambar adalah data contoh.</sub>
 
