@@ -1,5 +1,47 @@
 # Changelog - Penagaya App
 
+## Versi 3.0.0 — 26 Desember 2026
+
+### ✅ SKP e-Kinerja (baru)
+* **Baca semua periode SKP** langsung dari HP: yang sudah lengkap, yang belum, dan RHK yang masih kurang dari target.
+* **Isi beberapa RHK sekaligus.** Bukti Dukung dan Realisasi disiapkan Penagaya, Anda tinggal menekan OK. Ada juga pilihan **OK Otomatis**.
+* **Pilih folder Google Drive** tanpa menyalin tautan. Folder bisa sama untuk semua triwulan, bisa juga berbeda.
+* Membantu membuat periode **triwulan**, **tahunan (final)**, dan **SKP tahun baru** dengan pendekatan kuantitatif atau kualitatif.
+* Catatan Atasan, target setahun, laporan hasil pengisian, dan **pengingat** sebelum batas waktu.
+* Fitur ini masih baru, jadi periksa kembali isian Anda di e-Kinerja sesudah selesai.
+
+### 🏠 Beranda dan Tampilan Baru
+* Beranda baru: Pena AI, + Aktivitas, e-PA, dan Pusaka langsung di depan, dengan bilah **Menu lainnya** dan saklar tema.
+* Logo baru, latar motif mandala, dan huruf yang lebih nyaman dibaca.
+* **Foto profil** bisa dipasang dari galeri atau kamera.
+* Rapi di HP dan **tablet**, tegak maupun **mendatar**, serta di semua ukuran huruf.
+
+### 📷 Kamera GPS
+* Tiga gaya bingkai foto: **Minimal Glass**, **Editorial Clean**, dan **Compact Pro**. Pilihan terakhir diingat.
+* Tampilan kamera baru yang lebih bersih, dan bisa dipakai saat HP mendatar.
+
+### 📎 Bukti Dukung dan Tanda Tangan
+* Formulir baru yang lebih rapi. Isian tidak hilang sesudah melihat pratinjau, dan foto tampil utuh.
+* Template kegiatan bisa disimpan dengan nama otomatis, dan nama berkas PDF mengikuti tanggalnya.
+* Jabatan Pegawai dan Atasan mengikuti Profil.
+* Tanda tangan bisa **diambil dari foto**: latar, bayangan, dan ukurannya disesuaikan otomatis.
+
+### 🌐 Portal Layanan
+* Header lebih ringkas dan menu baru yang seragam di semua portal.
+* Tampilan desktop memenuhi layar, dan tombolnya mengambang saat HP mendatar.
+* ASN Digital: **Tabel penuh**, **Masuk ulang** bila sesi habis, dan bantuan kode OTP.
+* Tarik ke bawah untuk memuat ulang, dan aplikasi tidak ikut tertutup saat halaman web bermasalah.
+
+### 📝 Catatan
+* Pilih sendiri **Aplikasi AI** yang dipakai, seperti Gemini, ChatGPT, atau Claude. Hasilnya tinggal ditempel; judul dan isi terpisah sendiri.
+
+### ✒️ Pena AI (tahap uji & pengembangan)
+* Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, dan bahtsul masail.
+* Untuk saat ini dibuka terbatas bagi pengguna yang diizinkan Pengembang.
+
+### 🔔 Pengingat Presensi
+* Ketuk notifikasinya, halaman Presensi di Pusaka langsung terbuka. Presensi tetap dilakukan sendiri.
+
 ## Versi 2.0.3 — 14 Desember 2026
 
 ### ⚡ Aplikasi Lebih Ringan
