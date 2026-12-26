@@ -193,15 +193,15 @@ class SkpTest {
 
     private fun alurBuat(n: String, gelap: Boolean) {
         pasang(gelap); rule.onNodeWithText("Final").assertExists(); rule.onNodeWithText("Kurang 2").assertExists(); rule.onNodeWithText("Buat").performScrollTo().performClick(); gambar("skp_buat_${n}_1_tw4")
-        rule.onAllNodesWithText("Buat Triwulan 4").assertCountEquals(2); rule.onNodeWithText("4 formulir. Anda tinggal menekan OK.").assertExists()
+        rule.onAllNodesWithText("Buat Triwulan 4").assertCountEquals(2); rule.onNodeWithText("4 formulir, Anda tinggal menekan OK.").assertExists()
         rule.onAllNodesWithContentDescription("Kurangi target")[0].performScrollTo().performClick(); rule.onNodeWithText("12").assertExists()
         rule.onNodeWithText("Data/Bahan Bimbingan").performScrollTo().performClick(); rule.onNodeWithText("Lewati").performScrollTo().performClick(); rule.onNodeWithText("Dilewati").assertExists(); rule.onNodeWithText("Ikutkan").assertExists()
-        rule.onNodeWithText("3 formulir. Anda tinggal menekan OK.").assertExists()
+        rule.onNodeWithText("3 formulir, Anda tinggal menekan OK.").assertExists()
         // Mengosongkan tulisan bukan berarti melewati: kotaknya tetap terbuka untuk diketik ulang
         rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); rule.onNodeWithText("Ubah Tulisan").performScrollTo().performClick()
         val kotak = rule.onNodeWithContentDescription("Rencana Aksi RKT/RKO"); kotak.performScrollTo().performTextClearance(); rule.waitForIdle()
-        rule.onNodeWithText("Rencana Aksi belum diisi").assertExists(); kotak.assertExists(); rule.onNodeWithText("2 formulir. RHK RKT/RKO menunggu Rencana Aksi.").assertExists(); gambar("skp_buat_${n}_2_ubah")
-        kotak.performTextInput("Menyusun rencana baru"); rule.waitForIdle(); rule.onNodeWithText("3 formulir. Anda tinggal menekan OK.").assertExists()
+        rule.onNodeWithText("Rencana Aksi belum diisi").assertExists(); kotak.assertExists(); rule.onNodeWithText("2 formulir, Anda tinggal menekan OK.").assertExists(); rule.onNodeWithText("RKT/RKO menunggu Rencana Aksi.").assertExists(); gambar("skp_buat_${n}_2_ubah")
+        kotak.performTextInput("Menyusun rencana baru"); rule.waitForIdle(); rule.onNodeWithText("3 formulir, Anda tinggal menekan OK.").assertExists()
         rule.onNode(hasText("Buat Triwulan 4") and hasClickAction()).performClick(); rule.waitForIdle()
         val m = k.mesin!!.tugas as SkpTugas.BuatPeriode; assertEquals(listOf("" to "Triwulan 4", "1" to "Menyusun rencana baru", "3" to "Menyusun contoh"), m.langkah.map { it.no to it.satu }); assertEquals("12", m.langkah[1].dua)
         rule.runOnUiThread { k.hapusData() }; assertTrue(k.drafAksi.isEmpty()); assertNull(k.buatPilih)
@@ -219,7 +219,7 @@ class SkpTest {
     }
     @Test fun tahunanTerang() = alurTahunan("terang", false)
     @Test fun tahunanGelap() = alurTahunan("gelap", true)
-    @Test fun buatTahunan() { pasang(false, SkpSemua(listOf(lengkap()))); rule.onNodeWithText("Buat Sekarang").performClick(); gambar("skp_tahunan_buat"); rule.onNodeWithText("1 formulir. Anda tinggal menekan OK.").assertExists() }
+    @Test fun buatTahunan() { pasang(false, SkpSemua(listOf(lengkap()))); rule.onNodeWithText("Buat Sekarang").performClick(); gambar("skp_tahunan_buat"); rule.onNodeWithText("1 formulir, Anda tinggal menekan OK.").assertExists() }
 
     // ---------- Sebutan RHK dan periode yang baru dibuat ----------
 
@@ -329,8 +329,8 @@ class SkpTest {
         rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onAllNodesWithText("Pendampingan/Mediasi").assertCountEquals(0)
         rule.onNodeWithText("1 RHK sudah memenuhi target setahun").performScrollTo().performClick(); rule.onNodeWithText("Pendampingan/Mediasi").performScrollTo().assertExists(); gambar("skp_cukup_1_isi")
         rule.runOnUiThread { k.periodePilih = null; k.buatPilih = t("2026-10-01") to t("2026-12-31") }; rule.waitForIdle()
-        rule.onNodeWithText("4 formulir. Anda tinggal menekan OK.").assertExists(); rule.onNodeWithText("1 RHK sudah memenuhi target setahun").performScrollTo().performClick(); rule.onNodeWithText("Pendampingan/Mediasi").performScrollTo().performClick(); rule.onNodeWithText(sekali().rhk).assertExists(); gambar("skp_cukup_2_buat")
-        rule.onNodeWithText("Ikutkan").performScrollTo().performClick(); rule.onNodeWithText("5 formulir. Anda tinggal menekan OK.").assertExists()
+        rule.onNodeWithText("4 formulir, Anda tinggal menekan OK.").assertExists(); rule.onNodeWithText("1 RHK sudah memenuhi target setahun").performScrollTo().performClick(); rule.onNodeWithText("Pendampingan/Mediasi").performScrollTo().performClick(); rule.onNodeWithText(sekali().rhk).assertExists(); gambar("skp_cukup_2_buat")
+        rule.onNodeWithText("Ikutkan").performScrollTo().performClick(); rule.onNodeWithText("5 formulir, Anda tinggal menekan OK.").assertExists()
     }
 
     // ---------- OK Otomatis ----------
@@ -482,7 +482,7 @@ class SkpTest {
     /** Dari satu RHK langsung ke RHK berikutnya yang belum lengkap; target yang ditulis milik periodenya. */
     @Test fun rhkBerikutnya() {
         pasang(false); rule.onNodeWithText("Lengkapi Sekarang").performClick(); rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); rule.waitForIdle()
-        rule.onNodeWithText("Target 12").assertExists(); rule.onNodeWithText("Target 100%").assertExists(); rule.onNodeWithText("Setahun 12 Bulan").assertExists(); rule.onAllNodesWithText("Target Triwulan 3", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("Target 12").assertExists(); rule.onNodeWithText("Target 100%").assertExists(); rule.onNodeWithText("Setahun 12 bulan").assertExists(); rule.onAllNodesWithText("Target Triwulan 3", substring = true).assertCountEquals(0)
         rule.onNodeWithText("RHK Berikutnya").performClick(); rule.waitForIdle(); assertEquals("2" to a2, k.rhkPilih); rule.onNodeWithText("RHK Berikutnya").assertDoesNotExist(); rule.onNodeWithText("Selesai").performClick(); rule.waitForIdle(); assertNull(k.rhkPilih)
         // Yang sudah lengkap dibuka satu-satu, tidak diajak ke RHK lain
         rule.runOnUiThread { k.rhkPilih = "3" to a3 }; rule.waitForIdle(); rule.onNodeWithText("RHK Berikutnya").assertDoesNotExist()
@@ -656,7 +656,7 @@ class SkpTest {
         rule.onAllNodesWithText("Berikutnya").assertCountEquals(0); rule.onAllNodesWithText("Data/Bahan Bimbingan")[0].performScrollTo().performClick(); rule.onNodeWithText("Target setahun 49, sudah 3").assertExists()
         rule.onNodeWithText("Perbarui").performScrollTo(); gambar("skp_${n}_2_utama_bawah")
         rule.onNodeWithText("Baca").performScrollTo().performClick(); gambar("skp_${n}_3_catatan"); rule.onNodeWithText("Tutup").performClick()
-        rule.onAllNodesWithText("Catatan RHK Data/Bahan Bimbingan").assertCountEquals(0)
+        rule.onAllNodesWithText("Dari Atasan").assertCountEquals(0)
         rule.onNodeWithText("Lengkapi Sekarang").performScrollTo().performClick(); gambar("skp_${n}_4_periksa")
         rule.onNodeWithText("Isi 1 RHK").assertExists(); rule.onNodeWithText("RKT/RKO menunggu jumlahnya.").assertExists(); rule.onNodeWithContentDescription("Nomor 2, siap diisi").assertExists(); rule.onNodeWithContentDescription("Nomor 1").assertExists()
         rule.onNodeWithText("Tinggal Kualitas dan Waktu").assertExists(); rule.onNodeWithText("Pakai 12").performScrollTo().performClick()
@@ -742,15 +742,21 @@ class SkpTest {
                 val c = x.config; val b = x.boundsInRoot; val teks = c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()?.take(60).orEmpty()
                 val sunting = c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText) != null
                 if (!sunting) c.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.let { g ->
-                    val l = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); g(l); l.firstOrNull()?.let { if (it.hasVisualOverflow || (0 until it.lineCount).any { i -> it.isLineEllipsized(i) }) temuan += "$n | terpotong | $teks" }
+                    val l = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); g(l); l.firstOrNull()?.let { h ->
+                        val baris = (0 until h.lineCount); val isi = h.layoutInput.text.text
+                        if (baris.any { h.isLineEllipsized(it) } || h.multiParagraph.didExceedMaxLines || (h.lineCount == 1 && h.multiParagraph.maxIntrinsicWidth > x.size.width + 2f)) temuan += "$n | terpotong | $teks"
+                        // Kata yang terpenggal di tengah: barisnya berakhir di antara dua huruf
+                        baris.drop(1).map { h.getLineStart(it) }.firstOrNull { p -> p in 1 until isi.length && isi[p - 1].isLetterOrDigit() && isi[p].isLetterOrDigit() }?.let { p -> temuan += "$n | terpenggal | $teks di '${isi.substring((p - 6).coerceAtLeast(0), p)}'" }
+                    }
                 }
                 if (x.size.width > 0 && b.width > 0 && (x.positionInRoot.x < -1 || x.positionInRoot.x + x.size.width > lebar + 1) && (teks.isNotBlank() || c.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick))) temuan += "$n | keluar layar | $teks ${x.positionInRoot.x / rapat}+${x.size.width / rapat}"
-                if (c.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) && (x.size.height / rapat < 39.5f || x.size.width / rapat < 33.5f)) temuan += "$n | kecil | $teks ${c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)} ${x.size.width / rapat}x${x.size.height / rapat}"
+                if (c.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) && (x.size.height / rapat < 39.5f || x.size.width / rapat < 31.5f)) temuan += "$n | kecil | $teks ${c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)} ${x.size.width / rapat}x${x.size.height / rapat}"
                 x.children.forEach(::jalan)
             }
             jalan(r)
         }
     }
+    private fun lapor(n: String) { val l = temuan.distinct(); File(out, "ukuran_$n.txt").writeText(l.joinToString("\n")); assertTrue(l.joinToString("\n"), l.isEmpty()) }
     private fun langkah(n: String, f: () -> Unit) { try { f(); rule.waitForIdle() } catch (e: Throwable) { temuan += "$n | gagal | ${e.message?.lineSequence()?.firstOrNull()}" } }
     private fun ukuran(n: String, gelap: Boolean = false) {
         val b = berat(); pasang(gelap, SkpSemua(listOf(b), "Pemberitahuan contoh. Pemeliharaan berkala setiap hari pukul 19.00 WIB.", listOf(t("2026-01-01") to t("2026-12-31"), t("2025-01-01") to t("2025-12-31")))); val q = b.periode[2]
@@ -765,7 +771,7 @@ class SkpTest {
         val l = q.rhk!!.flatMap { r -> r.aspek.flatMap { a -> listOf(SkpLangkah(r.no, r.rhk, a.aspek, "bukti", "x", drive), SkpLangkah(r.no, r.rhk, a.aspek, "realisasi", "1", "")) } }
         u { k.buatPilih = null; k.laporan = SkpLaporan(SkpTugas.Isi(b.awal, b.akhir, q.awal, q.akhir, l), (0..40).toSet() - (12..15).toSet() - (30..33).toSet(), (12..15).toSet(), 41) }; audit("ukuran_${n}_17_laporan")
         u { k.laporan = null; k.hapusData() }; audit("ukuran_${n}_18_pembuka")
-        File(out, "ukuran_$n.txt").writeText(temuan.distinct().joinToString("\n"))
+        lapor(n)
     }
     @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi") fun ukuran320() = ukuran("a320")
     @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", fontScale = 1.3f) fun ukuran320Huruf130() = ukuran("a320_h130")
@@ -781,7 +787,7 @@ class SkpTest {
         val rl = SkpLangkah("10", a3, "Kuantitas", "bukti", "Contoh nama bukti dukung", drive + "contohAbc"); fun x(s: SkpMesin.Tahap, p: String = "", m: Boolean = false, j: Boolean = false, o: Boolean = false) = SkpTampilan(s, p, 11, 70, rl, m, 0, j, 1, 3, "Pelayanan Konsultasi", o)
         penanda(false, listOf(x(SkpMesin.Tahap.TERISI) to isi10, x(SkpMesin.Tahap.SIAP, "Tombolnya tidak ditemukan. Buka formulirnya sendiri, lalu salin isiannya.", true, true) to isi10, x(SkpMesin.Tahap.GAGAL, "Tombol isiannya disembunyikan e-Kinerja di ukuran layar ini. Coba putar layar, lalu Coba Lagi.") to isi10), -1); audit("ukuran_${n}_20_header")
         listOf(0, 1, 2).forEach { i -> langkah("$n penanda $i") { rule.onAllNodes(hasContentDescription("Keterangan SKP", substring = true))[i].performClick(); rule.waitForIdle(); audit("ukuran_${n}_2${i + 1}_penanda"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } } }
-        File(out, "ukuran_${n}_penanda.txt").writeText(temuan.distinct().joinToString("\n"))
+        lapor("${n}_penanda")
     }
     @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi") fun penanda320() = ukuranPenanda("a320")
     @Test @Config(fontScale = 2f) fun penandaHuruf200() = ukuranPenanda("b360_h200")

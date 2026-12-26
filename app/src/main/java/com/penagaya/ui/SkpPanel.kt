@@ -344,7 +344,7 @@ internal fun SkpPenanda(
                     else -> Icon(Icons.Outlined.Info, null, tint = warna, modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.width(6.dp))
-                Text(teks, color = warna, fontSize = (13.5f * besar).sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(teks, color = warna, fontSize = (13.5f * besar).sp, lineHeight = (17f * besar).sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
         }
         AnchoredDropdownMenu(

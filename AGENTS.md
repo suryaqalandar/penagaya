@@ -81,6 +81,8 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Sesudah pengisian selesai atau dihentikan, hasilnya ditampilkan sekali di halaman SKP (`SkpLaporan`, `LembarLaporan`): yang tersimpan, RHK yang terlewat beserta alasannya, dan Lanjutkan bila berhenti di tengah. Tidak ditampilkan bila belum ada yang tersimpan.
 - Folder Drive dipilih lewat `PilihDrive`: Drive dibuka di tab peramban dengan bilah "Pakai Folder Ini", dan peramban mengirim alamat halamannya. Cadangannya tautan yang disalin pengguna sesudah tombolnya diketuk. Penagaya tidak masuk ke akun Google dan tidak membaca isi Drive; jangan membuka Drive di WebView. Bila alamatnya masih folder pembuka, jangan dipasang.
 - Folder lama tidak dipasang sendiri bila dua periode terakhir RHK itu memakai folder berbeda (`Skp.folderBerganti`), kecuali pengguna memilih Tetap Sama (`SkpKendali.folderTegas`). Mengganti kebiasaan folder tidak boleh menghilangkan jumlah yang sudah disiapkan (`aturFolder`).
+- Susunan SKP mengikuti ruang (`ruang()`: lebar layar dibagi ukuran huruf), bukan ukuran huruf saja. `SkpTest.ukuran*` memeriksa sepuluh ukuran layar dan huruf: tidak boleh ada teks terpotong, kata terpenggal, atau tombol keluar layar.
+- Teks SKP: kalimat penjelasan diakhiri titik; judul, keterangan di baris, dan butir tidak.
 - Menu kotak empat: yang dibaca, lalu yang diatur, lalu Hapus; keadaannya ditulis di ujung baris. Catatan Atasan bisa diketuk menuju RHK-nya.
 - Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di menu kotak empat.
 - Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
