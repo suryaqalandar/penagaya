@@ -92,7 +92,7 @@ internal fun NomorPastel(nomor: String, urut: Int, gelap: Boolean, siap: Boolean
         Box(Modifier.fillMaxSize().background(latar, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
             Text(no, color = warna, fontSize = f.sp, lineHeight = (f * 1.2f).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
         }
-        if (siap) Box(Modifier.align(Alignment.BottomEnd).offset(x = 9.dp, y = 9.dp).requiredSize(18.dp).background(kotak, CircleShape).padding(2.dp).background(if (gelap) Color(0xFF6BD6AE) else Color(0xFF0B7A5B), CircleShape), contentAlignment = Alignment.Center) {
+        if (siap) Box(Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 8.dp).requiredSize(18.dp).background(kotak, CircleShape).padding(2.dp).background(if (gelap) Color(0xFF6BD6AE) else Color(0xFF0B7A5B), CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Check, null, tint = if (gelap) Color(0xFF0B2A20) else Color.White, modifier = Modifier.size(11.dp))
         }
     }

@@ -114,7 +114,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
 
     /** Hasil pengisian sampai saat ini. Null bila bukan pengisian, atau berhenti sebelum ada yang tersimpan. */
     fun laporan(): SkpLaporan? = (tugas as? SkpTugas.Isi)?.takeIf { tahap == Tahap.SELESAI || tersimpan.isNotEmpty() }
-        ?.let { SkpLaporan(it, tersimpan.toSet(), tanpaTombol.toSet(), indeks.coerceAtMost(langkah.size), if (tahap == Tahap.GAGAL) pesan else "") }
+        ?.let { SkpLaporan(it, tersimpan.toSet(), tanpaTombol.toSet(), indeks.coerceAtMost(langkah.size), if (tahap == Tahap.GAGAL) pesan.replace("Coba Lagi", "Lanjutkan") else "") }
 
     private var okDitekan = false; private var okSendiri = false
     /** Formulir yang terbuka ini akan (atau sedang) disimpan Penagaya; bila tidak, pengguna yang menekan OK. */

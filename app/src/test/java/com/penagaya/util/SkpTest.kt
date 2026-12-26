@@ -213,7 +213,7 @@ class SkpTest {
         pasang(gelap, SkpSemua(listOf(lengkap().let { it.copy(periode = it.periode + th) }))); gambar("skp_tahunan_${n}_1_utama")
         rule.onNodeWithText("Lengkapi Periode Tahunan (Final)").assertExists(); rule.onNodeWithText("Lengkapi Sekarang").performClick(); gambar("skp_tahunan_${n}_2_periksa")
         rule.onNodeWithText("Pakai 49").performScrollTo(); rule.onNodeWithText("Pakai Jumlah Triwulan untuk 3 RHK").performScrollTo().performClick(); gambar("skp_tahunan_${n}_3_siap")
-        rule.onNodeWithText("Isi 3 RHK Sekaligus").performClick(); rule.waitForIdle(); assertEquals(18, k.tampilan!!.jumlah); assertEquals("RHK RKT/RKO", k.tampilan!!.rhk)
+        rule.onNodeWithText("Isi 3 RHK Sekaligus").performClick(); rule.waitForIdle(); assertEquals(18, k.tampilan!!.jumlah); assertEquals("RKT/RKO", k.tampilan!!.rhk)
         assertEquals(listOf("49 berkas", "100%", "12 bulan"), (k.mesin!!.tugas as SkpTugas.Isi).langkah.filter { it.no == "1" && it.jenis == "realisasi" }.map { it.satu })
     }
     @Test fun tahunanTerang() = alurTahunan("terang", false)
@@ -500,7 +500,7 @@ class SkpTest {
         val l = listOf(a1, a2, a3, "Terlaksananya layanan informasi")
         ujiTombol(l, setOf(a1)).laporan()!!.apply { assertEquals(3, tersimpan.size); assertFalse(berhenti); assertEquals(listOf("1"), belum.map { it.no }) }
         assertNull("berhenti sebelum ada yang tersimpan", ujiTombol(l, l.toSet()).laporan())
-        ujiTombol(l, l.drop(1).toSet()).laporan()!!.apply { assertTrue(berhenti); assertEquals(setOf(0), tersimpan); assertTrue("sebabnya disebut", "tombol isian" in sebab); assertEquals(3, sisa.langkah.size) }
+        ujiTombol(l, l.drop(1).toSet()).laporan()!!.apply { assertTrue(berhenti); assertEquals(setOf(0), tersimpan); assertTrue("sebabnya disebut", "tombol isian" in sebab); assertFalse("tombolnya bernama Lanjutkan", "Coba Lagi" in sebab); assertEquals(3, sisa.langkah.size) }
     }
     private fun laporan(n: String, gelap: Boolean, l: SkpLaporan) { pasang(gelap); rule.runOnUiThread { k.periodePilih = t("2026-07-01") to t("2026-09-30"); k.laporan = l }; rule.waitForIdle(); gambar(n) }
     @Test fun laporanSemua() { laporan("skp_laporan_1_semua", false, SkpLaporan(tugasIsi(), (0..17).toSet(), emptySet(), 18)); rule.onNodeWithText("Semua Tersimpan").assertExists(); rule.onNodeWithText("18 isian untuk 3 RHK").assertExists(); rule.onNodeWithText("Selesai").performClick(); rule.waitForIdle(); assertNull(k.laporan) }
