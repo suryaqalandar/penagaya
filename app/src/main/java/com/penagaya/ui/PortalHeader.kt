@@ -226,8 +226,13 @@ fun PortalMenuRow(
     ) {
         Icon(icon, null, tint = if (destructive) color else Pc.sub(isDark), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
-        Text(label, color = color, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (nilai.isNotBlank()) Text(nilai, color = nilaiWarna ?: Pc.sub(isDark), fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+        // Huruf besar: tulisannya boleh dua baris dan keadaannya turun ke bawahnya, supaya tidak ada yang terpotong
+        val besar = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+        Column(Modifier.weight(1f).padding(vertical = if (besar) 4.dp else 0.dp)) {
+            Text(label, color = color, fontSize = 14.sp, maxLines = if (besar) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (besar && nilai.isNotBlank()) Text(nilai, color = nilaiWarna ?: Pc.sub(isDark), fontSize = 13.sp)
+        }
+        if (!besar && nilai.isNotBlank()) Text(nilai, color = nilaiWarna ?: Pc.sub(isDark), fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
         if (status != null) {
             // Saklar hanya penanda; ketukan diterima oleh seluruh baris
             val acc = LocalPortalAccent.current

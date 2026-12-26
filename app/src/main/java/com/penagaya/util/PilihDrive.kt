@@ -70,7 +70,7 @@ object PilihDrive {
     /** Tautan Drive yang disalin sesudah [sejak]. Yang disalin sebelumnya tidak dibaca. */
     fun papanKlip(c: Context, sejak: Long): Hasil? = try {
         val m = c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; val d = m.primaryClipDescription
-        if (d == null || d.timestamp <= sejak || !d.hasMimeType("text/*")) null
+        if (d == null || d.timestamp < sejak || !d.hasMimeType("text/*")) null
         else m.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(c)?.toString()?.let { Regex("https?://\\S+").find(it)?.value }?.let(Skp::tautanDrive)?.let { Hasil(it, "") }
     } catch (_: Exception) { null }
 }

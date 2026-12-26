@@ -524,7 +524,7 @@ class SkpTest {
         rule.runOnUiThread { PilihDrive.terima(rule.activity, balik) }; rule.waitForIdle(); assertNull(k.tujuan); assertNull(PilihDrive.hasil)
         rule.onNodeWithText("Pakai Juga untuk RHK Lain?").assertExists(); gambar("skp_folder_2_juga"); rule.onNodeWithText("Pakai Juga").performClick(); rule.waitForIdle()
         assertEquals(setOf(drive + "1BaruContoh"), k.draf.values.map { it.url }.toSet()); assertEquals(2, k.draf.size); rule.onAllNodesWithText("Pilih Folder").assertCountEquals(1)
-        rule.runOnUiThread { k.rhkPilih = "2" to a2 }; rule.waitForIdle(); rule.onNodeWithText("Triwulan 4").performScrollTo().assertExists(); rule.onNodeWithText("Ganti").assertExists(); gambar("skp_folder_3_terpasang")
+        rule.runOnUiThread { k.rhkPilih = "2" to a2 }; rule.waitForIdle(); rule.onNodeWithText("Triwulan 4").performScrollTo().assertExists(); rule.onNodeWithText("Pilih Lagi").assertExists(); gambar("skp_folder_3_terpasang")
         rule.runOnUiThread { k.rhkPilih = "1" to a1 }; rule.waitForIdle(); rule.onNodeWithText("Pilih di Drive").performScrollTo().assertExists(); gambar("skp_folder_4_kosong"); rule.onNodeWithText("Pakai Folder Triwulan 3").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Buka").assertExists()
     }
     /** Cadangan: tautan yang disalin dari aplikasi Drive terpasang sendiri saat pengguna kembali; bila tidak ada, ditunjukkan caranya. */
@@ -551,7 +551,7 @@ class SkpTest {
         rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); listOf("1 Baru", "Belum Dibaca", "Sama", "Nyala").forEach { rule.onNodeWithText(it).assertExists() }; gambar("skp_menu_${n}_1"); rule.onNodeWithText("Pengingat SKP").performClick(); rule.waitForIdle()
         rule.onNodeWithText("Berikutnya, 27 Desember 2026").assertExists(); gambar("skp_menu_${n}_2_pengingat"); rule.onNodeWithText("Ingatkan Batas SKP").performClick(); rule.waitForIdle(); assertFalse(SkpPengingat.aktif(rule.activity)); rule.onAllNodesWithText("Berikutnya", substring = true).assertCountEquals(0); rule.onNodeWithText("Ingatkan Batas SKP").performClick(); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
         buka("Pengumuman e-Kinerja"); rule.onNodeWithText("Dibaca hari ini, 08.47, bisa sudah berubah.").assertExists(); gambar("skp_menu_${n}_3_pengumuman"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
-        buka("Folder Google Drive"); gambar("skp_menu_${n}_4_folder"); rule.onNodeWithText("Tutup").performScrollTo().performClick(); rule.waitForIdle()
+        buka("Folder Google Drive"); gambar("skp_menu_${n}_4_folder"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
         buka("Arti Istilah"); gambar("skp_menu_${n}_5_istilah"); rule.onNodeWithText("Tutup").performClick(); rule.waitForIdle()
         buka("Hapus Ringkasan"); gambar("skp_menu_${n}_6_hapus"); rule.onNodeWithText("Batal").performClick(); rule.waitForIdle()
         buka("Catatan Atasan"); gambar("skp_menu_${n}_7_catatan"); rule.onNodeWithText("Lengkapi bukti dukungnya").performClick(); rule.waitForIdle(); assertEquals("2" to a2, k.rhkPilih); assertEquals("Triwulan 3", contoh().periode.first { it.awal == k.periodePilih!!.first }.nama)

@@ -1236,7 +1236,7 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
                 Text(s, color = w.aksen, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
             @Composable fun pemisah() = Box(Modifier.width(1.dp).height(24.dp).background(w.garis))
-            sisi(Icons.Outlined.FolderOpen, if (i.url.isBlank()) "Pilih di Drive" else "Ganti") { k.pilihFolder(context, SkpKendali.Tujuan.Rhk(p.awal to p.akhir, r.no, r.rhk)) }
+            sisi(Icons.Outlined.FolderOpen, if (i.url.isBlank()) "Pilih di Drive" else "Pilih Lagi") { k.pilihFolder(context, SkpKendali.Tujuan.Rhk(p.awal to p.akhir, r.no, r.rhk)) }
             pemisah()
             sisi(Icons.Outlined.ContentPaste, "Tempel") {
                 val teks = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
