@@ -641,11 +641,11 @@ class SkpTest {
     @Test fun kapanSkpBaruDitawarkan() {
         val s = data26()
         assertNull(Skp.tahunKosong(s, hari)); assertEquals(2027, Skp.tahunKosong(s, t("2027-01-02"))); assertNull("belum pernah dibaca", Skp.tahunKosong(SkpSemua(), t("2027-01-02")))
-        assertEquals("sudah Desember", 2027, Skp.tawarkanBuat(s, hari)); assertNull(Skp.tawarkanBuat(s, t("2026-11-20"))); assertEquals(2027, Skp.tawarkanBuat(s, t("2027-02-02")))
+        assertFalse("Desember belum bisa", Skp.bisaBuat(s, hari)); assertFalse(Skp.bisaBuat(s, t("2026-12-31"))); assertTrue(Skp.bisaBuat(s, t("2027-01-01"))); assertFalse("sudah dibuat", Skp.bisaBuat(data27("DRAF"), t("2027-01-02")))
         assertNull("yang masih disusun tidak dibuat lagi", Skp.tahunKosong(data27("DRAF"), t("2027-01-02"))); assertEquals(2028, Skp.tahunBuat(data27("DRAF"), t("2027-01-02")))
         assertEquals("Kuantitatif", Skp.pendekatanTerakhir(s)?.pendekatan); assertNull(Skp.pendekatanTerakhir(SkpSemua()))
         // Pindah tugas di tengah tahun: SKP berikutnya mulai sesudah yang lama berakhir
-        val pindah = SkpSemua(listOf(SkpTahun(t("2026-01-01"), t("2026-06-30"), emptyList(), 1L))); assertEquals(2026, Skp.tahunBuat(pindah, t("2026-07-05"))); assertEquals(t("2026-07-01"), Skp.awalBuat(pindah, 2026))
+        val pindah = SkpSemua(listOf(SkpTahun(t("2026-01-01"), t("2026-06-30"), emptyList(), 1L))); assertEquals(2026, Skp.tahunBuat(pindah, t("2026-07-05"))); assertTrue(Skp.bisaBuat(pindah, t("2026-07-05"))); assertEquals(t("2026-07-01"), Skp.awalBuat(pindah, 2026))
         assertNull(Skp.salahPeriodeSkp(s, thn27.first, thn27.second)); assertNotNull("sudah ada", Skp.salahPeriodeSkp(s, t("2026-07-01"), t("2026-12-31"))); assertNotNull(Skp.salahPeriodeSkp(s, t("2027-05-01"), t("2027-04-01"))); assertNotNull(Skp.salahPeriodeSkp(s, t("2027-01-01"), t("2028-12-31")))
     }
 
@@ -677,7 +677,8 @@ class SkpTest {
     }
 
     private fun alurBaru(n: String, gelap: Boolean) {
-        pasang(gelap, data26()); rule.onNodeWithText("Siapkan").performScrollTo(); gambar("skp_baru_${n}_0_desember")
+        pasang(gelap, data26()); rule.onAllNodesWithText("Siapkan").assertCountEquals(0); rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Buat SKP 2027").assertCountEquals(0); gambar("skp_baru_${n}_0_desember")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
         rule.runOnUiThread { ganti(data26(), t("2027-01-05")) }; rule.waitForIdle(); rule.onNodeWithText("Buat SKP 2027").assertExists(); gambar("skp_baru_${n}_1_kosong")
         rule.onNodeWithText("Buat Sekarang").performClick(); rule.waitForIdle(); rule.onNodeWithText("Dipakai di 2026").assertExists(); gambar("skp_baru_${n}_2_buat")
         rule.onNodeWithText("Kualitatif").performScrollTo().performClick(); assertEquals("Kualitatif", k.rancangan?.pendekatan); rule.onNodeWithText("Ubah").performScrollTo().performClick(); gambar("skp_baru_${n}_3_ubah")
@@ -691,7 +692,7 @@ class SkpTest {
     @Test @Config(fontScale = 1.6f) fun baruHurufBesar() = alurBaru("huruf160", true)
 
     @Test fun tahunLaluTetapBisaDibuka() {
-        pasang(false, data26()); rule.runOnUiThread { ganti(data26(), t("2027-01-05")) }; rule.waitForIdle(); rule.onNodeWithText("SKP 2026").performClick(); rule.waitForIdle(); rule.onNodeWithText("Setahun Ini").assertExists()
+        pasang(false, data26()); rule.runOnUiThread { ganti(data26(), t("2027-01-05")) }; rule.waitForIdle(); rule.onNodeWithText("SKP 2026").performClick(); rule.waitForIdle(); rule.onNodeWithText("Setahun Ini").assertExists(); rule.onNodeWithText("Siapkan").performScrollTo(); gambar("skp_baru_tahun_lalu")
         rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText("Buat SKP 2027").performClick(); rule.waitForIdle(); assertEquals(thn27, k.rancangan?.let { it.awal to it.akhir })
     }
 
@@ -854,8 +855,7 @@ class SkpTest {
     }
     private fun ukuranBaru(n: String, gelap: Boolean = false) {
         pasang(gelap, data26()); fun u(f: () -> Unit) { rule.runOnUiThread(f); rule.waitForIdle() }
-        langkah(n) { rule.onNodeWithText("Tahun Berikutnya").performScrollTo(); audit("ukuran_${n}_30_desember") }
-        u { ganti(data26(), t("2027-01-05")) }; audit("ukuran_${n}_31_kosong"); u { k.siapkanSkp(t("2027-01-05")) }; audit("ukuran_${n}_32_buat"); langkah(n) { rule.onNodeWithText("Ubah").performClick(); audit("ukuran_${n}_33_ubah"); rule.onNodeWithText("Buka Profil e-Kinerja").performScrollTo(); audit("ukuran_${n}_34_bawah") }
+        u { ganti(data26(), t("2027-01-05")) }; audit("ukuran_${n}_31_kosong"); u { k.tahunPilih = t("2026-01-01") }; langkah(n) { rule.onNodeWithText("Siapkan").performScrollTo(); audit("ukuran_${n}_30_tahun_lalu") };  u { k.siapkanSkp(t("2027-01-05")) }; audit("ukuran_${n}_32_buat"); langkah(n) { rule.onNodeWithText("Ubah").performClick(); audit("ukuran_${n}_33_ubah"); rule.onNodeWithText("Buka Profil e-Kinerja").performScrollTo(); audit("ukuran_${n}_34_bawah") }
         u { ganti(data27("DRAF"), t("2027-01-05")) }; audit("ukuran_${n}_35_disusun"); langkah(n) { rule.onNodeWithText("Perbarui").performScrollTo(); audit("ukuran_${n}_36_rhk") }
         u { ganti(data27("PENGAJUAN", "Kualitatif"), t("2027-01-05")) }; audit("ukuran_${n}_37_diajukan"); lapor("${n}_baru")
     }

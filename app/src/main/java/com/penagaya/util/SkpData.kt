@@ -174,8 +174,8 @@ object Skp {
     fun awalBuat(s: SkpSemua, y: Int): LocalDate = (s.tahun.map { it.akhir } + s.ada.map { it.second } + s.induk.map { it.akhir }).filter { it.year == y }.maxOrNull()?.plusDays(1) ?: LocalDate.of(y, 1, 1)
     /** Tahun berjalan yang belum punya SKP, padahal tahun sebelumnya ada. Hanya untuk pengguna yang SKP-nya sudah pernah dibaca. */
     fun tahunKosong(s: SkpSemua, hariIni: LocalDate): Int? = if (s.tahun.isEmpty() || s.mencakup(hariIni) || s.tahun.none { it.akhir.isBefore(hariIni) }) null else hariIni.year
-    /** Yang patut ditawarkan di halaman utama: tahun berjalan yang kosong, atau tahun depan bila sudah Desember. */
-    fun tawarkanBuat(s: SkpSemua, hariIni: LocalDate): Int? = tahunKosong(s, hariIni) ?: tahunBuat(s, hariIni).takeIf { hariIni.monthValue == 12 && it == hariIni.year + 1 && s.mencakup(hariIni) }
+    /** e-Kinerja baru membuka SKP suatu tahun sesudah tahunnya dimulai, jadi tahun depan tidak ditawarkan. */
+    fun bisaBuat(s: SkpSemua, hariIni: LocalDate) = tahunBuat(s, hariIni) == hariIni.year
     /** SKP yang belum disetujui dan belum punya periode penilaian. */
     fun disiapkan(s: SkpSemua, t: SkpTahun): SkpInduk? = s.induk(t)?.takeIf { it.tahap != SkpInduk.Tahap.SETUJU && t.periode.isEmpty() }
     /** Pendekatan SKP terakhir, bila diketahui. */

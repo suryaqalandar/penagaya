@@ -484,8 +484,9 @@ private fun SkpMenu(k: SkpKendali, kini: SkpTahun, kosong: Int?, hariIni: LocalD
                 val ada = k.data.tahun.any { it.awal == t.first && it.akhir == t.second }
                 baris(Icons.Outlined.CalendarMonth, "SKP " + SkpTahun(t.first, t.second, emptyList(), 0).nama, nilai = if (ada) "" else "Belum Dibaca") { if (ada) k.tahunPilih = t.first else k.mulai(SkpTugas.Baca(t.first)) }
             }
-            baris(Icons.Outlined.Add, "Buat SKP ${Skp.tahunBuat(k.data, hariIni)}") { k.siapkanSkp(hariIni) }
-            PortalMenuDivider(isDark)
+            val bisa = Skp.bisaBuat(k.data, hariIni)
+            if (bisa) baris(Icons.Outlined.Add, "Buat SKP ${hariIni.year}") { k.siapkanSkp(hariIni) }
+            if (bisa || lain.isNotEmpty()) PortalMenuDivider(isDark)
             // Yang dibaca, lalu yang diatur
             baris(Icons.Outlined.ChatBubbleOutline, "Catatan Atasan", nilai = if (catatanBaru > 0) "$catatanBaru Baru" else "", tegas = true) { onPilih(SkpDialog.CATATAN) }
             baris(Icons.Outlined.Campaign, "Pengumuman e-Kinerja") { onPilih(SkpDialog.PENGUMUMAN) }
@@ -677,8 +678,8 @@ private fun SkpUtama(k: SkpKendali, t: SkpTahun, terlihat: Set<String>, isDark: 
         BarisKerja(if (catatan.size == 1) k.nama(catatan[0].first) else "Catatan di ${catatan.size} RHK", catatan.first().second, "Baca", isDark, w) { onDialog(SkpDialog.CATATAN) }
     }
 
-    val berikut = if (k.contoh != null) null else Skp.tawarkanBuat(k.data, hariIni)
-    if (berikut != null) { JudulBagian("Tahun Berikutnya", w); BarisKerja("SKP $berikut", "Belum ada di e-Kinerja", "Siapkan", isDark, w, Icons.Outlined.CalendarMonth) { k.siapkanSkp(hariIni) } }
+    val berikut = if (k.contoh != null) null else Skp.tahunKosong(k.data, hariIni)
+    if (berikut != null) { JudulBagian("Tahun Ini", w); BarisKerja("SKP $berikut", "Belum ada di e-Kinerja", "Siapkan", isDark, w, Icons.Outlined.CalendarMonth) { k.siapkanSkp(hariIni) } }
 
     BarisDibaca(k, t, w, hariIni)
 }
