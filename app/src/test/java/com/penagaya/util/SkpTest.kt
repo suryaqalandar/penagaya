@@ -719,4 +719,70 @@ class SkpTest {
     @Test fun penandaBuatPeriode() { penanda(false, listOf(tp(SkpMesin.Tahap.TERISI, n = 1).copy(kini = SkpLangkah("", "", "", "periode", "Triwulan 4", ""), rhk = "") to isi10), 0); rule.onNodeWithText("Membuat Triwulan 4").assertExists(); rule.onNodeWithText("Sudah terisi, tekan OK").assertExists(); rule.onAllNodesWithContentDescription("Nomor", substring = true).assertCountEquals(0) }
     @Test fun penandaFormulirTerakhir() { penanda(true, listOf(tp(SkpMesin.Tahap.TERISI, i = 9) to isi10), 0); rule.onAllNodesWithText("Jeda").assertCountEquals(0); rule.onNodeWithText("Berhenti").assertExists(); gambar("skp_penanda_5_terakhir") }
     @Test @Config(fontScale = 1.6f) fun penandaGagal() { penanda(true, listOf(tp(SkpMesin.Tahap.SIAP, "Belum tersimpan di e-Kinerja", 2, true, true) to isi10), 0); rule.onNodeWithText("Coba Lagi").assertExists(); gambar("skp_penanda_4_gagal") }
+
+    // ---------- Semua ukuran layar dan huruf ----------
+
+    /** Sepuluh RHK dengan sebutan panjang, nomor dua angka, dan jumlah besar: keadaan terberat yang wajar. */
+    private fun berat() = SkpTahun(t("2026-01-01"), t("2026-12-31"), run {
+        val nama = listOf("Tersusunnya Rencana Kerja Tahunan dan Rencana Kerja Operasional pada kelompok sasaran", "Terkumpulnya data dan bahan bimbingan kelompok sasaran", "Terlaksananya bimbingan atau penyuluhan tatap muka pada kelompok binaan", "Terlaksananya bimbingan atau penyuluhan melalui media sosial", "Terlaksananya pelayanan konsultasi perorangan", "Terlaksananya pendampingan dan mediasi masyarakat",
+            "Tersusunnya laporan evaluasi pelaksanaan kegiatan pegawai", "Terkelolanya barang milik negara satuan kerja", "Terlaksananya rapat koordinasi lintas sektor kecamatan", "Terlayaninya pengaduan masyarakat dengan tepat waktu")
+        val target = listOf(12, 1, 135, 36, 45, 3, 1, 1250, 6, 24)
+        fun p(a: String, z: String, isi: Int, nilai: String) = SkpPeriode(t(a), t(z), t("2026-12-30"), nilai, nama.mapIndexed { i, s -> val ada = i < isi; rhk("${i + 1}", s, "${target[i]}", if (ada) "${target[i]} berkas" else "", if (ada) "100%" else "", if (ada) "3 bulan" else "", if (ada) List(3) { drive + "folder$a" + i } else kosong).let { r -> r.copy(aspek = r.aspek.mapIndexed { n, x -> if (n == 0) x.copy(target = "${target[i] * 4 + 1}", catatan = if (!ada && i == 8) "Lengkapi bukti dukung dan sesuaikan jumlahnya dengan laporan bulanan" else "") else x }) } })
+        listOf(p("2026-01-01", "2026-03-31", 10, "Baik"), p("2026-04-01", "2026-06-30", 10, "Baik"), p("2026-07-01", "2026-09-30", 4, ""))
+    }, contoh().dibaca)
+    private val temuan = mutableListOf<String>()
+    /** Teks yang terpotong, dan apa pun yang bisa diketuk tetapi keluar layar atau terlalu kecil. */
+    private fun audit(n: String) {
+        gambar(n); val rapat = rule.density.density
+        val akar = rule.onAllNodes(isRoot(), true).fetchSemanticsNodes()
+        akar.forEach { r ->
+            val lebar = r.size.width
+            fun jalan(x: androidx.compose.ui.semantics.SemanticsNode) {
+                val c = x.config; val b = x.boundsInRoot; val teks = c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()?.take(60).orEmpty()
+                val sunting = c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText) != null
+                if (!sunting) c.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.let { g ->
+                    val l = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); g(l); l.firstOrNull()?.let { if (it.hasVisualOverflow || (0 until it.lineCount).any { i -> it.isLineEllipsized(i) }) temuan += "$n | terpotong | $teks" }
+                }
+                if (x.size.width > 0 && b.width > 0 && (x.positionInRoot.x < -1 || x.positionInRoot.x + x.size.width > lebar + 1) && (teks.isNotBlank() || c.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick))) temuan += "$n | keluar layar | $teks ${x.positionInRoot.x / rapat}+${x.size.width / rapat}"
+                if (c.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) && (x.size.height / rapat < 39.5f || x.size.width / rapat < 33.5f)) temuan += "$n | kecil | $teks ${c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)} ${x.size.width / rapat}x${x.size.height / rapat}"
+                x.children.forEach(::jalan)
+            }
+            jalan(r)
+        }
+    }
+    private fun langkah(n: String, f: () -> Unit) { try { f(); rule.waitForIdle() } catch (e: Throwable) { temuan += "$n | gagal | ${e.message?.lineSequence()?.firstOrNull()}" } }
+    private fun ukuran(n: String, gelap: Boolean = false) {
+        val b = berat(); pasang(gelap, SkpSemua(listOf(b), "Pemberitahuan contoh. Pemeliharaan berkala setiap hari pukul 19.00 WIB.", listOf(t("2026-01-01") to t("2026-12-31"), t("2025-01-01") to t("2025-12-31")))); val q = b.periode[2]
+        fun u(f: () -> Unit) { rule.runOnUiThread(f); rule.waitForIdle() }
+        audit("ukuran_${n}_01_utama"); langkah(n) { rule.onNodeWithText("Perbarui").performScrollTo(); audit("ukuran_${n}_02_utama_bawah") }
+        listOf("Catatan Atasan", "Folder Google Drive", "Pengingat SKP", "Arti Istilah").forEachIndexed { i, s -> langkah("$n $s") {
+            rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); if (i == 0) audit("ukuran_${n}_03_menu"); rule.onNode(hasText(s) and hasClickAction()).performScrollTo(); rule.onNode(hasText(s) and hasClickAction()).performClick(); rule.waitForIdle(); audit("ukuran_${n}_0${4 + i}_${s.substringBefore(' ').lowercase()}"); rule.onNodeWithText("Tutup").performClick() } }
+        u { k.periodePilih = q.awal to q.akhir }; audit("ukuran_${n}_10_isi"); u { q.rhk!!.drop(4).forEach { r -> k.isianAwal(b, q, r).let { i -> k.draf[Triple(q.awal, q.akhir, r)] = i.copy(url = drive + "baruContoh", realisasi = i.realisasi + ("Kuantitas" to "${r.target[0]} berkas")) } } }; audit("ukuran_${n}_11_isi_siap")
+        langkah(n) { rule.onNodeWithText("4 RHK sudah lengkap").performScrollTo(); audit("ukuran_${n}_12_isi_bawah") }
+        u { k.rhkPilih = "8" to q.rhk!![7].rhk }; audit("ukuran_${n}_13_rhk"); langkah(n) { rule.onNodeWithText("Nama Bukti Dukung dan Sumber Data").performScrollTo(); audit("ukuran_${n}_14_rhk_bawah") }
+        u { k.rhkPilih = null; k.periodePilih = null; k.buatPilih = t("2026-10-01") to t("2026-12-31") }; audit("ukuran_${n}_15_buat"); langkah(n) { rule.onAllNodesWithContentDescription("Nomor 1")[0].performClick(); audit("ukuran_${n}_16_buat_rinci") }
+        val l = q.rhk!!.flatMap { r -> r.aspek.flatMap { a -> listOf(SkpLangkah(r.no, r.rhk, a.aspek, "bukti", "x", drive), SkpLangkah(r.no, r.rhk, a.aspek, "realisasi", "1", "")) } }
+        u { k.buatPilih = null; k.laporan = SkpLaporan(SkpTugas.Isi(b.awal, b.akhir, q.awal, q.akhir, l), (0..40).toSet() - (12..15).toSet() - (30..33).toSet(), (12..15).toSet(), 41) }; audit("ukuran_${n}_17_laporan")
+        u { k.laporan = null; k.hapusData() }; audit("ukuran_${n}_18_pembuka")
+        File(out, "ukuran_$n.txt").writeText(temuan.distinct().joinToString("\n"))
+    }
+    @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi") fun ukuran320() = ukuran("a320")
+    @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", fontScale = 1.3f) fun ukuran320Huruf130() = ukuran("a320_h130")
+    @Test @Config(fontScale = 1.15f) fun ukuran360Huruf115() = ukuran("b360_h115")
+    @Test @Config(fontScale = 1.3f) fun ukuran360Huruf130() = ukuran("b360_h130", true)
+    @Test @Config(fontScale = 2f) fun ukuran360Huruf200() = ukuran("b360_h200")
+    @Test @Config(qualifiers = "in-rID-w411dp-h891dp-notnight-xhdpi") fun ukuran411() = ukuran("c411")
+    @Test @Config(qualifiers = "in-rID-w780dp-h360dp-land-notnight-xhdpi") fun ukuranHpMendatar() = ukuran("d780_lanskap")
+    @Test @Config(qualifiers = "in-rID-w673dp-h841dp-notnight-hdpi") fun ukuranLipat() = ukuran("e673_lipat")
+    @Test @Config(qualifiers = "in-rID-w800dp-h1280dp-notnight-mdpi") fun ukuranTabletTegak() = ukuran("f800_tablet")
+    @Test @Config(qualifiers = "in-rID-w1280dp-h800dp-land-notnight-mdpi") fun ukuranTabletMendatar() = ukuran("g1280_tablet", true)
+    private fun ukuranPenanda(n: String) {
+        val rl = SkpLangkah("10", a3, "Kuantitas", "bukti", "Contoh nama bukti dukung", drive + "contohAbc"); fun x(s: SkpMesin.Tahap, p: String = "", m: Boolean = false, j: Boolean = false, o: Boolean = false) = SkpTampilan(s, p, 11, 70, rl, m, 0, j, 1, 3, "Pelayanan Konsultasi", o)
+        penanda(false, listOf(x(SkpMesin.Tahap.TERISI) to isi10, x(SkpMesin.Tahap.SIAP, "Tombolnya tidak ditemukan. Buka formulirnya sendiri, lalu salin isiannya.", true, true) to isi10, x(SkpMesin.Tahap.GAGAL, "Tombol isiannya disembunyikan e-Kinerja di ukuran layar ini. Coba putar layar, lalu Coba Lagi.") to isi10), -1); audit("ukuran_${n}_20_header")
+        listOf(0, 1, 2).forEach { i -> langkah("$n penanda $i") { rule.onAllNodes(hasContentDescription("Keterangan SKP", substring = true))[i].performClick(); rule.waitForIdle(); audit("ukuran_${n}_2${i + 1}_penanda"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } } }
+        File(out, "ukuran_${n}_penanda.txt").writeText(temuan.distinct().joinToString("\n"))
+    }
+    @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi") fun penanda320() = ukuranPenanda("a320")
+    @Test @Config(fontScale = 2f) fun penandaHuruf200() = ukuranPenanda("b360_h200")
+    @Test @Config(qualifiers = "in-rID-w1280dp-h800dp-land-notnight-mdpi") fun penandaTablet() = ukuranPenanda("g1280_tablet")
 }
