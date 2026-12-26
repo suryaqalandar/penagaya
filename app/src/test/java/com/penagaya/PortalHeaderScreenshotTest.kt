@@ -16,6 +16,8 @@ import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
@@ -55,6 +57,19 @@ class PortalHeaderScreenshotTest {
     @Test fun halamanMasuk() = shot("portal_header_3_masuk", dark = false, menu = false)
     @Test fun menuEpa() = shot("portal_header_4_menu-epa", dark = false, menu = true, epa = true)
     @Test fun menuEpaGelap() = shot("portal_header_5_menu-epa-gelap", dark = true, menu = true, epa = true)
+
+    private fun kodeOtp(nama: String, gelap: Boolean) = shotOf(nama, dark = gelap) { d -> androidx.compose.runtime.CompositionLocalProvider(com.penagaya.ui.LocalPortalAccent provides com.penagaya.ui.PortalAccents.Asn) {
+        Box(Modifier.fillMaxSize().background(if (d) Color(0xFF0A0F1D) else Color(0xFFF1F5F9))) {
+            Column { PortalHeader("ASN Digital", d, false, 1f, true, {}, {}, {}, accent = com.penagaya.ui.PortalAccents.Asn) {
+                PortalMenuRow(Icons.Outlined.Computer, "Tampilan desktop", d, status = "Mati", onClick = {})
+                PortalMenuRow(Icons.Outlined.Password, "Buka Authenticator otomatis", d, status = "Aktif", statusOn = true, onClick = {})
+                PortalMenuRow(Icons.Outlined.Shield, "Mode privat", d, status = "Aktif", statusOn = true, onClick = {})
+            } }
+            PortalFillAccountButton(true, d, Modifier.align(Alignment.BottomCenter), com.penagaya.ui.PortalAccents.Asn, teks = "Buka Authenticator", ikon = Icons.Outlined.OpenInNew) {}
+        }
+    } }
+    @Test fun kodeOtpTerang() = kodeOtp("portal_otp_1_terang", false)
+    @Test @Config(fontScale = 1.5f) fun kodeOtpHurufBesar() = kodeOtp("portal_otp_2_huruf150", true)
 
     @Test fun akun() = shotOf("portal_inner_1_akun") { d -> Base(d) { com.penagaya.ui.PortalAccountDialog("e-PA", "199108142023211027", "rahasia", d, {}, { _, _ -> }, { _, _ -> }, {}) } }
     @Test fun template() = shotOf("portal_inner_2_template") { d -> Base(d) {

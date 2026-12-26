@@ -301,7 +301,7 @@ fun PortalOfflineStrip(visible: Boolean, isDark: Boolean) {
 
 /** Tombol mengambang di halaman masuk: isi formulir dengan akun yang tersimpan. */
 @Composable
-fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifier = Modifier, accent: PortalAccent = PortalAccents.Default, mengambang: String? = null, onClick: () -> Unit) {
+fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifier = Modifier, accent: PortalAccent = PortalAccents.Default, mengambang: String? = null, teks: String = "Isi akun tersimpan", ikon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.Key, onClick: () -> Unit) {
     if (!visible) return
     Row(
         modifier
@@ -316,9 +316,9 @@ fun PortalFillAccountButton(visible: Boolean, isDark: Boolean, modifier: Modifie
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Outlined.Key, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(ikon, null, tint = Color.White, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Isi akun tersimpan", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(teks, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 

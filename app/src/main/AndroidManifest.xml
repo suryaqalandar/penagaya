@@ -31,6 +31,8 @@
         <package android:name="ai.qwenlm.chat.android" />
         <package android:name="com.tongyi.intl" />
         <package android:name="com.aliyun.tongyi" />
+        <!-- Kode OTP di halaman masuk ASN Digital -->
+        <package android:name="com.google.android.apps.authenticator2" />
         <!-- Memilih folder Google Drive: tab peramban, atau aplikasi Drive -->
         <package android:name="com.android.chrome" />
         <package android:name="com.google.android.apps.docs" />

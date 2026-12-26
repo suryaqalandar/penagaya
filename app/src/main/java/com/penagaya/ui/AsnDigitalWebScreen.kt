@@ -133,6 +133,8 @@ import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Shield
@@ -182,6 +184,46 @@ fun AsnDigitalWebScreen(
     // Alamat e-Kinerja sesudah masuk juga memuat kata "auth", jadi tombol "Isi akun tersimpan" memastikan kolom sandinya ada
     var adaKolomSandi by remember { mutableStateOf(false) }
     val periksaKolomSandi = { v: WebView -> v.evaluateJavascript(com.penagaya.util.WebTampilanLebar.ADA_KOLOM_SANDI) { adaKolomSandi = it == "true" } }
+
+    // Halaman kode OTP: Google Authenticator dibuka, dan kode yang disalin pengguna dipasang saat ia kembali
+    val kodeMasuk = remember { com.penagaya.util.KodeMasuk() }
+    var halamanKe by remember { mutableStateOf(0) }
+    var kodeOtomatis by remember { mutableStateOf(tampilanPrefs.getBoolean("buka_authenticator", true)) }
+    var adaAuthenticator by remember { mutableStateOf(com.penagaya.util.KodeMasuk.terpasang(context)) }
+    val jendelaAktif = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val bukaAuthenticator = {
+        val a = context as? android.app.Activity
+        if (a != null && com.penagaya.util.KodeMasuk.buka(a)) android.widget.Toast.makeText(context, "Ketuk kode ASN Digital, lalu kembali ke Penagaya", android.widget.Toast.LENGTH_LONG).show()
+        else PortalSnack.show("Google Authenticator tidak bisa dibuka")
+    }
+    LaunchedEffect(halamanKe, webView) {
+        if (halamanKe == 0) return@LaunchedEffect
+        // Isi halamannya kadang menyusul sesudah selesai dimuat
+        repeat(3) {
+            webView?.evaluateJavascript(com.penagaya.util.KodeMasuk.PERIKSA) { j ->
+                val boleh = kodeOtomatis && adaAuthenticator && skp?.lembar != true && (context as? android.app.Activity)?.hasWindowFocus() == true
+                if (kodeMasuk.catat(j, boleh, System.currentTimeMillis())) bukaAuthenticator()
+            }
+            kotlinx.coroutines.delay(900)
+        }
+    }
+    LaunchedEffect(jendelaAktif) {
+        if (!jendelaAktif) return@LaunchedEffect
+        adaAuthenticator = com.penagaya.util.KodeMasuk.terpasang(context)
+        // Papan klip baru boleh dibaca sesudah jendelanya aktif, dan kadang terlambat sebentar
+        repeat(4) {
+            kotlinx.coroutines.delay(350)
+            val v = webView; val kode = if (v != null && kodeMasuk.tampil) com.penagaya.util.KodeMasuk.papanKlip(context, kodeMasuk.sejak) else null
+            if (v != null && kode != null) {
+                kodeMasuk.dipakai(System.currentTimeMillis())
+                v.evaluateJavascript(com.penagaya.util.KodeMasuk.isi(kode)) { j ->
+                    if (j == "\"ok\"") { com.penagaya.util.KodeMasuk.bersihkanKlip(context); PortalSnack.show("Kode sudah terisi, tinggal menekan tombol masuk") }
+                    else PortalSnack.show("Kode belum terisi. Tempel sendiri di kolomnya")
+                }
+                return@LaunchedEffect
+            }
+        }
+    }
 
     // Cleanup saat keluar dari Incognito
     DisposableEffect(isIncognitoMode) {
@@ -280,7 +322,8 @@ fun AsnDigitalWebScreen(
                 var filled = false;
 
                 // Cari input password
-                var passInput = document.querySelector('input[type="password"]');
+                // Kolom kode OTP yang disamarkan bukan kolom kata sandi
+                var passInput = document.querySelector('input[type="password"]:not([id*="otp" i]):not([name*="otp" i]):not([autocomplete="one-time-code"])');
                 if (passInput) {
                     // Cari input username / NIP / email di dalam form yang sama atau elemen sebelumnya
                     var form = passInput.closest('form');
@@ -480,6 +523,12 @@ fun AsnDigitalWebScreen(
                                         webView?.let { com.penagaya.util.WebTampilanLebar.atur(it, true, tabelPenuh) }
                                         PortalSnack.show(if (tabelPenuh) "Halaman dilebarkan agar tabel utuh" else "Lebar halaman kembali biasa")
                                     })
+                if (adaAuthenticator) PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Password, "Buka Authenticator otomatis", isDarkTheme, status = if (kodeOtomatis) "Aktif" else "Mati", statusOn = kodeOtomatis, onClick = {
+                                        showMenu = false
+                                        kodeOtomatis = !kodeOtomatis
+                                        tampilanPrefs.edit().putBoolean("buka_authenticator", kodeOtomatis).apply()
+                                        PortalSnack.show(if (kodeOtomatis) "Authenticator dibuka sendiri di halaman kode OTP" else "Authenticator dibuka lewat tombol saja")
+                                    })
                 PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.Shield, "Mode privat", isDarkTheme, status = if (isIncognitoMode) "Aktif" else "Mati", statusOn = isIncognitoMode, onClick = {
                                         showMenu = false
                                         toggleIncognitoMode()
@@ -672,6 +721,7 @@ fun AsnDigitalWebScreen(
                                 super.onPageFinished(view, url)
                                 url?.let { currentUrl = it }
                                 if (!hasError) catatJejak(url, true)
+                                halamanKe++
                                 canGoBack = canGoBack()
                                 isLoading = false
 
@@ -753,10 +803,15 @@ if (hasError || !isOnline) {
             }
         
             PortalFillAccountButton(
-                visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(currentUrl) && adaKolomSandi,
+                visible = savedUsername.isNotBlank() && !isLoading && !hasError && isPortalLoginUrl(currentUrl) && adaKolomSandi && kodeMasuk.halaman != com.penagaya.util.KodeMasuk.Halaman.KODE,
                 isDark = isDarkTheme, accent = PortalAccents.Asn, mengambang = "asn",
                 modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
             ) { autofillCredentials(webView, savedUsername, savedPassword, showToastIfEmpty = true) }
+            PortalFillAccountButton(
+                visible = adaAuthenticator && !isLoading && !hasError && kodeMasuk.halaman == com.penagaya.util.KodeMasuk.Halaman.KODE,
+                isDark = isDarkTheme, accent = PortalAccents.Asn, mengambang = "asn", teks = "Buka Authenticator", ikon = androidx.compose.material.icons.Icons.Outlined.OpenInNew,
+                modifier = Modifier.align(if (lanskap()) Alignment.BottomStart else Alignment.BottomCenter)
+            ) { kodeMasuk.dibuka(System.currentTimeMillis()); bukaAuthenticator() }
             if (skp != null && !skp.lembar) {
                 SkpPenggerak(skp, webView)
                 // HP mendatar tidak memakai header, jadi penandanya mengambang di pojok

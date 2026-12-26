@@ -65,6 +65,12 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - "Tabel penuh" (ASN Digital) melebarkan halaman sampai tabel yang terpotong tampil utuh.
 - Saat HP mendatar, ASN Digital, SSO, dan e-PA memakai tombol mengambang (`ui/PortalMengambang.kt`) sebagai pengganti header. Pusaka dan Pi7 tetap berheader; jangan pasang di Pusaka karena bisa menutupi halaman presensi.
 
+## Kode OTP ASN Digital
+
+- Di halaman kode OTP, `util/KodeMasuk.kt` membuka Google Authenticator (diminta pemilik; bisa dimatikan di menu portal). Pengguna sendiri yang mengetuk kodenya; Penagaya memasang kode enam angka yang disalin sesudah halaman itu muncul, saat pengguna kembali.
+- Jangan membaca layar Authenticator (layanan aksesibilitas, tangkapan layar), menyimpan kunci rahasianya, membuat kodenya sendiri, menekan tombol masuk, atau menulis kodenya ke log.
+- Hanya di https bkn.go.id. Halaman mendaftarkan Authenticator, kode lewat email, dan reset kata sandi tidak membukanya. Dibuka otomatis sekali tiap kali masuk, supaya pesan kode salah sempat terbaca.
+
 ## SKP e-Kinerja
 
 - Bagiannya: `assets/skp/skp.js` (pembaca dan pengisi halaman), `util/SkpMesin.kt` (penuntun, hitungan murni), `util/SkpData.kt` (penilai kelengkapan), `ui/SkpPanel.kt` (penggerak dan penanda di header portal), `ui/SkpScreen.kt` (halaman SKP).
@@ -75,7 +81,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Formulir berikutnya boleh terbuka sendiri, tetapi hanya sesudah OK ditekan dan isian sebelumnya terbukti tersimpan. Bila satu isian gagal atau formulir ditutup, pengisian harus berhenti (`jeda`).
 - Bila sel di e-Kinerja tidak punya tombol Tambah/Edit, langkah itu dicari ulang beberapa detik lalu dilewati dan dilaporkan (`SkpMesin.tanpaTombol`), bukan menghentikan semua isian. Tiga RHK berturut-turut tanpa tombol berarti periodenya belum bisa diisi: berhenti. RHK itu tidak diikutkan lagi sampai pengguna mengetuk Coba Lagi atau SKP dibaca ulang (`SkpKendali.tanpaTombol`). Ketiadaan tombol juga dibaca saat SKP dibaca (`SkpAspek.tombol`).
 - Selama Penagaya bekerja sendiri (`SkpTampilan.bekerja`), layar dijaga tetap menyala; saat menunggu pengguna, tidak. Tombol yang disembunyikan halaman tidak boleh ditekan.
-- Sesi e-Kinerja bisa habis tanpa pemberitahuan. Portal mengenalinya dari halaman yang dilempar bolak-balik (`JejakHalaman`), mesin SKP dari tujuan yang terus dibuka tanpa kemajuan (`SkpMesin.sesiHabis`). Penagaya hanya menawarkan masuk ulang (`SesiPortal.hapus`, khusus bkn.go.id); jangan menghapus cookie portal lain, menekan tombol keluar, atau mengisi OTP.
+- Sesi e-Kinerja bisa habis tanpa pemberitahuan. Portal mengenalinya dari halaman yang dilempar bolak-balik (`JejakHalaman`), mesin SKP dari tujuan yang terus dibuka tanpa kemajuan (`SkpMesin.sesiHabis`). Penagaya hanya menawarkan masuk ulang (`SesiPortal.hapus`, khusus bkn.go.id); jangan menghapus cookie portal lain, menekan tombol keluar, atau mengisi OTP selain kode yang disalin pengguna sendiri (lihat Kode OTP ASN Digital).
 - Di portal, keadaan SKP hanya tampil sebagai penanda kecil di header (`SkpPenanda`); keterangannya muncul saat diketuk, dan terbuka sendiri hanya bila ada yang gagal. Jangan kembalikan bilah besar di atas halaman, karena menutupi tombol e-Kinerja.
 - Keterangan penanda: nomor, warna, dan nama RHK di atas, lalu aspek dan jenis formulirnya; keadaannya ("Sudah terisi, tekan OK") di bawah garis kemajuan. Kegagalan atau formulir yang diserahkan ke pengguna ditulis utuh.
 - Sesudah pengisian selesai atau dihentikan, hasilnya ditampilkan sekali di halaman SKP (`SkpLaporan`, `LembarLaporan`): yang tersimpan, RHK yang terlewat beserta alasannya, dan Lanjutkan bila berhenti di tengah. Tidak ditampilkan bila belum ada yang tersimpan.
