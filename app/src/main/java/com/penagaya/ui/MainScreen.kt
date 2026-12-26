@@ -1896,13 +1896,13 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.Language, accent = Color(0xFF4F46E5),
                                 title = "Portal Layanan",
-                                description = "Buka ASN Digital (BKN), SSO Kemenag, e-PA, Pusaka, dan Pi7 tanpa keluar aplikasi; foto dikompres otomatis saat diunggah. Di halaman kode OTP ASN Digital, Google Authenticator dibukakan dan kode yang Anda salin langsung terisi.",
+                                description = "Buka ASN Digital (BKN), SSO Kemenag, e-PA, Pusaka, dan Pi7 tanpa keluar aplikasi; foto dikompres otomatis saat diunggah.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
                                 icon = Icons.Outlined.SettingsBackupRestore, accent = Color(0xFF059669),
                                 title = "Backup & Restore",
-                                description = "Cadangkan dan pulihkan aktivitas, catatan, dan profil. Simpan berkasnya baik-baik, karena akun portal dan kunci API yang tersimpan ikut di dalamnya.",
+                                description = "Cadangkan dan pulihkan aktivitas, catatan, dan profil.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
