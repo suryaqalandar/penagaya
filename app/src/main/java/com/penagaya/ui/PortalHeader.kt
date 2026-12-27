@@ -177,7 +177,8 @@ fun PortalHeader(
                 LinearProgressIndicator(
                     progress = { p.coerceIn(0.05f, 1f) },
                     modifier = Modifier.fillMaxSize().semantics { contentDescription = "Memuat halaman" },
-                    color = if (banner != null) Color.White.copy(alpha = 0.9f) else accent.fg(isDark),
+                    // Warna muda layanannya: terlihat di atas banner, dan tidak menyatu dengan halaman putih di bawahnya
+                    color = if (banner != null) accent.dark else accent.fg(isDark),
                     trackColor = Color.Transparent,
                     drawStopIndicator = {}
                 )
