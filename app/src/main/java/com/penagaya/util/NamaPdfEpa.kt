@@ -10,7 +10,7 @@ object NamaPdfEpa {
         listOf("september", "sep", "sept"), listOf("oktober", "october", "okt", "oct"), listOf("november", "nopember", "nov", "nop"), listOf("desember", "december", "des", "dec")
     )
     private val POLA = Regex("""\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b|\b(\d{1,2})[\s./-]+(\p{L}{3,9})[\s.,/-]+(\d{4})\b""")
-    private const val PENCATATAN = """di|input|entri|kirim|lahir|lapor|unggah|verifikasi|persetujuan|ubah|update|cetak|create"""
+    private const val PENCATATAN = """di|input|entri|kirim|lahir|unggah|verifikasi|persetujuan|ubah|update|cetak|create"""
     /** Label tanggal kegiatan; tanggal pencatatan dan pencetakan tidak termasuk. */
     private val LABEL = Regex("""(?i)\b(?:tanggal|tgl|pelaksanaan)\b(?!\s*\.?\s*(?:$PENCATATAN))""")
     private val BUKAN = Regex("""(?i)\b(?:dibuat|dicetak|cetak|diinput|dikirim|diunggah|diverifikasi|disetujui|diperbarui|diubah|lahir|created|updated|printed)\b[^\d]{0,30}$""")
@@ -25,8 +25,13 @@ object NamaPdfEpa {
         if (t !in 2000..2100) null else try { m.range.first to LocalDate.of(t, b, h) } catch (_: java.time.DateTimeException) { null }
     }.filterNot { (i, _) -> BUKAN.containsMatchIn(teks.substring((i - 45).coerceAtLeast(0), i)) }.toList()
 
+    /** Label yang paling tegas menyebut kegiatan didahulukan daripada "Tanggal" atau "Tanggal Laporan". */
+    private val UTAMA = Regex("""(?i)\b(?:(?:tanggal|tgl)\.?\s*(?:kegiatan|pelaksanaan)|pelaksanaan)\b""")
     /** Tanggal yang tertulis tepat sesudah labelnya. */
-    private fun berlabel(teks: String): List<LocalDate> = semua(teks).let { ada -> LABEL.findAll(teks).mapNotNull { l -> ada.firstOrNull { it.first in l.range.last..l.range.last + 60 }?.second }.toList() }
+    private fun berlabel(teks: String): List<LocalDate> = semua(teks).let { ada ->
+        fun cari(label: Regex) = label.findAll(teks).mapNotNull { l -> ada.firstOrNull { it.first in l.range.last..l.range.last + 60 }?.second }.toList()
+        cari(UTAMA).ifEmpty { cari(LABEL) }
+    }
 
     private fun tulis(t: LocalDate, bulan: Boolean = true, tahun: Boolean = true) = "%02d".format(t.dayOfMonth) + (if (bulan) " ${Skp.bulan(t)}" else "") + if (tahun) " ${t.year}" else ""
 

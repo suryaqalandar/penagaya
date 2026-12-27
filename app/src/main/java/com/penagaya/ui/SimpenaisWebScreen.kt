@@ -648,8 +648,8 @@ private fun getPreparePrintScript(): String {
                 if (!modalContainer) Array.prototype.forEach.call(document.querySelectorAll('table'), function(t) {
                     var kepala = t.querySelector('thead tr') || t.querySelector('tr');
                     if (!kepala) return;
-                    var kolom = -1;
-                    Array.prototype.forEach.call(kepala.children, function(c, i) { var j = (c.innerText || '').toLowerCase(); if (kolom < 0 && /tanggal|tgl/.test(j) && !/dibuat|input|kirim|lapor|cetak|verifikasi/.test(j)) kolom = i; });
+                    var kolom = -1, utama = false;
+                    Array.prototype.forEach.call(kepala.children, function(c, i) { var j = (c.innerText || '').toLowerCase(); var u = /(tanggal|tgl).*(kegiatan|pelaksanaan)/.test(j); if ((kolom < 0 && /tanggal|tgl/.test(j) && !/dibuat|input|kirim|cetak|verifikasi/.test(j)) || (u && !utama)) { kolom = i; utama = u; } });
                     if (kolom >= 0) Array.prototype.forEach.call(t.querySelectorAll('tr'), function(b) { if (b !== kepala && b.children[kolom]) tabel.push(b.children[kolom].innerText || ''); });
                 });
                 return JSON.stringify({ tabel: tabel.join('\n').slice(0, 20000), rincian: !!modalContainer, teks: ((asal.innerText || '') + '\n' + isian).slice(0, 20000) });

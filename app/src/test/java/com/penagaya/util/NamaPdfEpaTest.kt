@@ -16,6 +16,7 @@ class NamaPdfEpaTest {
     @Test fun bukanTanggalCetak() {
         assertEquals("03 Maret 2026", rinci("Dicetak 27 Desember 2026\nTanggal Dibuat 07 Maret 2026\nTanggal Kegiatan 03 Maret 2026"))
         assertEquals("tanpa label", "03 Maret 2026", rinci("Dicetak pada: 01 Februari 2026\nSelasa, 03 Maret 2026\n07 Maret 2026 09:00"))
+        assertEquals("kegiatan didahulukan", "03 Maret 2026", rinci("Tanggal Laporan 05 Maret 2026\nTanggal Kegiatan 03 Maret 2026")); assertEquals("05 Maret 2026", rinci("Tanggal Laporan 05 Maret 2026"))
         assertNull(rinci("Dicetak 27 Desember 2026")); assertNull(rinci("12 dokumen 2026, nomor 45/99/2026, 31 Februari 2026")); assertNull(rinci(""))
         assertNull("jam di kepala halaman", NamaPdfEpa.nama("Minggu, 27 Desember 2026 23.56\nDaftar Laporan", false))
     }
