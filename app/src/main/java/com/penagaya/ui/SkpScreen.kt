@@ -567,7 +567,7 @@ private val SESUDAH_IKON = 40.dp
 /** Satu RHK: nomor, nama, satu baris keterangan bila perlu, dan kendalinya di kanan. Pada huruf besar, kendalinya turun ke bawah nama ([turun]). */
 @Composable
 private fun BarisRhk(k: SkpKendali, r: SkpRhk, w: SkpWarna, onNama: (() -> Unit)?, label: String, ket: String = "", awas: Boolean = false, tinggi: Dp = 60.dp, turun: Boolean = true, siap: Boolean = false, kanan: @Composable () -> Unit = {}) {
-    @Composable fun kiri(m: Modifier) = Row(m.then(if (onNama != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onNama) else Modifier).heightIn(min = tinggi).padding(top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    @Composable fun kiri(m: Modifier) = Row(m.then(if (onNama != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onNama) else Modifier).heightIn(min = tinggi).padding(top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         NomorRhk(k, r, w.gelap, siap)
         Column(Modifier.padding(start = 10.dp)) {
             Text(k.nama(r), color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
@@ -1350,14 +1350,14 @@ private const val TAHU_KETUK = "tahu_ketuk_rhk"
 
 /** Nama aspek dan kolom isiannya: bersebelahan, atau kolomnya di bawah ([turun]). Satu susunan supaya kolomnya tidak kehilangan kursor saat berpindah. */
 @Composable
-private fun JudulDanKolom(turun: Boolean, judul: @Composable () -> Unit, kolom: @Composable () -> Unit) = androidx.compose.ui.layout.Layout({ Box { judul() }; Box { kolom() } }) { (a, b), c ->
+private fun JudulDanKolom(turun: Boolean, lebarKolom: Dp, judul: @Composable () -> Unit, kolom: @Composable () -> Unit) = androidx.compose.ui.layout.Layout({ Box { judul() }; Box { kolom() } }) { (a, b), c ->
     val lebar = c.maxWidth
     if (turun) {
         val x = a.measure(androidx.compose.ui.unit.Constraints(maxWidth = lebar)); val y = b.measure(androidx.compose.ui.unit.Constraints.fixedWidth(lebar))
         val tepi = 12.dp.roundToPx(); val sela = 8.dp.roundToPx()
         layout(lebar, tepi + x.height + sela + y.height + tepi) { x.placeRelative(0, tepi); y.placeRelative(0, tepi + x.height + sela) }
     } else {
-        val y = b.measure(androidx.compose.ui.unit.Constraints.fixedWidth(128.dp.roundToPx())); val x = a.measure(androidx.compose.ui.unit.Constraints(maxWidth = (lebar - y.width - 10.dp.roundToPx()).coerceAtLeast(0)))
+        val y = b.measure(androidx.compose.ui.unit.Constraints.fixedWidth(lebarKolom.roundToPx())); val x = a.measure(androidx.compose.ui.unit.Constraints(maxWidth = (lebar - y.width - 10.dp.roundToPx()).coerceAtLeast(0)))
         val tinggi = maxOf(72.dp.roundToPx(), x.height + 16.dp.roundToPx(), y.height)
         layout(lebar, tinggi) { x.placeRelative(0, (tinggi - x.height) / 2); y.placeRelative(lebar - y.width, (tinggi - y.height) / 2) }
     }
@@ -1371,7 +1371,7 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
     val hasil = remember(p, r, tetap) { Skp.periksa(p, t.periode, tetap).firstOrNull { it.rhk == r } }
 
     if (k.contoh == null) LaunchedEffect(Unit) { context.getSharedPreferences("skp", Context.MODE_PRIVATE).edit().putBoolean(TAHU_KETUK, true).apply() }
-    val pengukur = rememberTextMeasurer(); val gayaIsian = TextStyle(fontSize = 14.5.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily); val muat = with(androidx.compose.ui.platform.LocalDensity.current) { 97.dp.toPx() }
+    val pengukur = rememberTextMeasurer(); val gayaIsian = TextStyle(fontSize = 14.5.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily)
     var khas by remember { mutableStateOf(false) }; val uraian = Skp.kualitatif(r)
     KotakRhk(k, r, w, PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 2.dp)) { w ->
         Row {
@@ -1387,7 +1387,25 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
         if (khas) SuntingNama(k, r, w) { khas = false }
     }
 
+    fun ketTarget(a: com.penagaya.util.SkpAspek) = when {
+        !tahunan(p.awal, p.akhir) && a.aspek.equals("Kuantitas", true) && r.target.isNotEmpty() -> "Target " + r.target.joinToString(" dan ")
+        a.target.isBlank() -> ""
+        // Pendekatan kualitatif: targetnya uraian, ditulis apa adanya
+        uraian -> a.target
+        // Kualitas berlaku sama di tiap periode; yang lain jumlah untuk setahun
+        tahunan(p.awal, p.akhir) || "%" in a.target -> "Target ${a.target.lowercase()}"
+        else -> "Setahun ${a.target.lowercase()}"
+    }
     JudulBagian("Realisasi", w)
+    androidx.compose.foundation.layout.BoxWithConstraints { val lebarKartu = maxWidth
+    // Semua kolom selebar dan sebaris: melebar bersama bila ada isian yang agak panjang, turun bersama bila tetap tidak muat
+    val (turun, lebarKolom) = with(androidx.compose.ui.platform.LocalDensity.current) {
+        fun ukur(x: String, g: TextStyle) = pengukur.measure(x, g, maxLines = 1, softWrap = false).size.width.toDp()
+        val isi = r.aspek.maxOfOrNull { ukur(i.realisasi[it.aspek].orEmpty(), gayaIsian) }.let { it ?: 0.dp } + 31.dp
+        val label = r.aspek.maxOfOrNull { maxOf(ukur(it.aspek, gayaIsian.copy(fontWeight = FontWeight.Medium)), ukur(ketTarget(it), gayaIsian.copy(fontSize = 12.5.sp))) }.let { it ?: 0.dp } + SESUDAH_IKON
+        val sisa = lebarKartu - 28.dp - label - 10.dp
+        if (uraian || hurufBesar()) true to 0.dp else if (isi <= 128.dp) false to 128.dp else if (isi <= sisa) false to maxOf(isi, minOf(sisa, 200.dp)) else true to 0.dp
+    }
     Kartu(w, dalam = PaddingValues(horizontal = 14.dp)) {
         r.aspek.forEachIndexed { n, a ->
             if (n > 0) GarisTipis(w)
@@ -1396,28 +1414,19 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
                 KotakIkon(when (a.aspek.lowercase()) { "kuantitas" -> Icons.Outlined.Tag; "kualitas" -> Icons.Outlined.Verified; "waktu" -> Icons.Outlined.Schedule; else -> Icons.Outlined.TaskAlt }, w.aksen, isDark)
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(a.aspek.ifBlank { "Capaian" }, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-                    val target = when {
-                        !tahunan(p.awal, p.akhir) && a.aspek.equals("Kuantitas", true) && r.target.isNotEmpty() -> "Target " + r.target.joinToString(" dan ")
-                        a.target.isBlank() -> ""
-                        // Pendekatan kualitatif: targetnya uraian, ditulis apa adanya
-                        uraian -> a.target
-                        // Kualitas berlaku sama di tiap periode; yang lain jumlah untuk setahun
-                        tahunan(p.awal, p.akhir) || "%" in a.target -> "Target ${a.target}"
-                        else -> "Setahun ${a.target.lowercase()}"
-                    }
+                    val target = ketTarget(a)
                     if (target.isNotBlank()) Text(target, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                 }
             }
             @Composable fun kolom(m: Modifier) = Kolom(v, { x -> atur(i.copy(realisasi = i.realisasi + (a.aspek to if (uraian) x.replace("\n", " ") else x))) }, w, if (uraian) "Tulis hasil yang dicapai" else "Belum diisi", false, sebaris = !uraian, modifier = m, uraian = "Realisasi ${a.aspek}")
-            // Huruf besar atau isian yang panjang: kolomnya selebar kartu supaya isinya tidak terpotong
-            JudulDanKolom(uraian || hurufBesar() || remember(v, pengukur, gayaIsian) { pengukur.measure(v, gayaIsian, maxLines = 1, softWrap = false).size.width } > muat, { judul(Modifier) }, { kolom(Modifier) })
+            JudulDanKolom(turun, lebarKolom, { judul(Modifier) }, { kolom(Modifier) })
             if (a.realisasi.isNotBlank() && v.trim() != a.realisasi.trim()) Kecil("Sebelumnya ${a.realisasi}", w, Modifier.padding(start = SESUDAH_IKON, bottom = 12.dp), warna = w.kurang)
             val usul = if (v.isBlank()) Skp.usul(t, p, r, a) else null
             if (usul != null) Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.CenterEnd) {
                 Box(Modifier.heightIn(min = 40.dp).tombolLembut(PIL, isDark).clickable(role = Role.Button) { atur(i.copy(realisasi = i.realisasi + (a.aspek to usul))) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text(if (a.aspek.equals("Waktu", true)) usul else if (a.aspek.equals("Kuantitas", true) && tahunan(p.awal, p.akhir)) "Jumlah Triwulan, $usul" else "Sesuai Target, $usul", color = w.aksen, fontSize = 14.5.sp, fontWeight = FontWeight.Medium) }
             }
         }
-    }
+    } }
 
     val lama = r.aspek.map { it.aspek }.filter { it in awal.realisasiLama && i.realisasi[it] == awal.realisasi[it] }
     if (lama.isNotEmpty()) Kecil("${Skp.gabung(lama)} " + (if (tahunan(p.awal, p.akhir)) "diambil dari triwulan" else "diambil dari periode sebelumnya") + ", periksa dulu.", w, Modifier.padding(top = 8.dp))
@@ -1434,10 +1443,10 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
             }
         }
         GarisTipis(w)
-        // Bersebelahan; di ruang yang sempit bersusun ke bawah supaya tulisannya utuh
+        // Bersebelahan, lebarnya mengikuti panjang tulisannya supaya jarak di kiri dan kanannya sama; di ruang yang sempit bersusun ke bawah supaya tulisannya utuh
         val susun = hurufBesar(); val berikon = susun || ruang() >= 340f
-        BarisAtauSusun(susun) { lebar ->
-            @Composable fun sisi(ikon: ImageVector, s: String, aksi: () -> Unit) = Row(lebar.heightIn(min = 52.dp).clickable(role = Role.Button, onClick = aksi), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        BarisAtauSusun(susun) { bagian ->
+            @Composable fun sisi(ikon: ImageVector, s: String, aksi: () -> Unit) = Row(bagian(6.5f + s.length).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = aksi), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 if (berikon) { Icon(ikon, null, tint = w.aksen, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
                 Text(s, color = w.aksen, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
@@ -1494,17 +1503,25 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
 
 /** Isi yang sama, sebaris atau bersusun; [isi] menerima lebar untuk tiap bagiannya. */
 @Composable
-private fun BarisAtauSusun(susun: Boolean, isi: @Composable (Modifier) -> Unit) =
-    if (susun) Column(Modifier.fillMaxWidth()) { isi(Modifier.fillMaxWidth()) } else Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { isi(Modifier.weight(1f)) }
+private fun BarisAtauSusun(susun: Boolean, isi: @Composable ((Float) -> Modifier) -> Unit) =
+    if (susun) Column(Modifier.fillMaxWidth()) { isi { Modifier.fillMaxWidth() } } else Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { isi { Modifier.weight(it) } }
 
-/** Tempat mengetik tanpa bingkai; bingkainya dari [Kolom] atau dari kartunya. */
+/** Tempat mengetik tanpa bingkai; bingkainya dari [Kolom] atau dari kartunya. Selama tidak diketik, isian sebaris yang kepanjangan diakhiri titik-titik, bukan terpotong di tepi. */
 @Composable
-private fun Isian(nilai: String, onUbah: (String) -> Unit, w: SkpWarna, petunjuk: String, sebaris: Boolean, uraian: String, modifier: Modifier, redup: Boolean = false) = BasicTextField(
-    nilai, onUbah, modifier.semantics { contentDescription = uraian }, singleLine = sebaris,
-    textStyle = TextStyle(color = if (redup) w.redup else w.teks, fontSize = if (redup) 13.sp else 14.5.sp, lineHeight = 21.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily), cursorBrush = SolidColor(w.aksen),
-    // Jaraknya di dalam, supaya mengetuk tepi kotaknya juga membuka papan ketik
-    decorationBox = { isi -> Box(Modifier.padding(vertical = 12.dp)) { if (nilai.isEmpty()) Text(petunjuk, color = w.redup, fontSize = 14.5.sp, lineHeight = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); isi() } }
-)
+private fun Isian(nilai: String, onUbah: (String) -> Unit, w: SkpWarna, petunjuk: String, sebaris: Boolean, uraian: String, modifier: Modifier, redup: Boolean = false) {
+    var diketik by remember { mutableStateOf(false) }
+    val gaya = TextStyle(color = if (redup) w.redup else w.teks, fontSize = if (redup) 13.sp else 14.5.sp, lineHeight = 21.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily, letterSpacing = 0.sp)
+    BasicTextField(
+        nilai, onUbah, modifier.onFocusChanged { diketik = it.isFocused }.semantics { contentDescription = uraian }, singleLine = sebaris, textStyle = gaya, cursorBrush = SolidColor(w.aksen),
+        // Jaraknya di dalam, supaya mengetuk tepi kotaknya juga membuka papan ketik
+        decorationBox = { isi -> Box(Modifier.padding(vertical = 12.dp)) {
+            if (nilai.isEmpty()) Text(petunjuk, color = w.redup, fontSize = 14.5.sp, lineHeight = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val ringkas = sebaris && !diketik && nilai.isNotEmpty()
+            Box(if (ringkas) Modifier.graphicsLayer { alpha = 0f } else Modifier) { isi() }
+            if (ringkas) Text(nilai, style = gaya, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics {})
+        } }
+    )
+}
 
 @Composable
 internal fun Kolom(nilai: String, onUbah: (String) -> Unit, w: SkpWarna, petunjuk: String, salah: Boolean, modifier: Modifier = Modifier, sebaris: Boolean = false, uraian: String) {

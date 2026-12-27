@@ -639,22 +639,29 @@ private fun getPreparePrintScript(): String {
                     } catch(e) {}
                 }, 15000);
             } catch(e) {}
+            // Teks laporannya, untuk mengambil tanggal kegiatan sebagai nama berkas
+            try {
+                var asal = modalContainer || document.body;
+                var isian = Array.prototype.map.call(asal.querySelectorAll('input'), function(x) { return /date|text/.test(x.type) ? x.value : ''; }).join('\n');
+                return JSON.stringify({ rincian: !!modalContainer, teks: ((asal.innerText || '') + '\n' + isian).slice(0, 20000) });
+            } catch(e) { return ''; }
         })();
     """.trimIndent()
 }
 
-// Helper untuk mencetak/menyimpan halaman web ke file PDF via PrintManager dengan nama "e-PA"
+// Helper untuk mencetak/menyimpan halaman web ke file PDF via PrintManager; nama berkasnya tanggal kegiatan (lihat NamaPdfEpa)
 private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
     if (webView == null) {
         PortalSnack.show("Halaman belum siap untuk disimpan sebagai PDF")
         return
     }
     try {
-        val jobName = "e-PA"
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager != null) {
             val script = getPreparePrintScript()
-            webView.evaluateJavascript(script) {
+            webView.evaluateJavascript(script) { hasil ->
+                val isi = try { org.json.JSONObject(org.json.JSONTokener(hasil).nextValue() as String) } catch (_: Exception) { null }
+                val jobName = com.penagaya.util.NamaPdfEpa.nama(isi?.optString("teks").orEmpty(), isi?.optBoolean("rincian") == true)
                 webView.postDelayed({
                     try {
                         val printAdapter = webView.createPrintDocumentAdapter(jobName)
@@ -665,7 +672,7 @@ private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
                             .build()
 
                         printManager.print(jobName, printAdapter, printAttributes)
-                        PortalSnack.show("Menyiapkan PDF e-PA (Latar Putih)...")
+                        PortalSnack.show("Menyiapkan PDF $jobName")
                     } catch (e: Exception) {
                         PortalSnack.show("Gagal mencetak PDF: ${e.message}")
                     }

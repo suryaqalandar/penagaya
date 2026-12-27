@@ -477,6 +477,14 @@ class SkpTest {
         kolom().performTextInput(" Laporan Kegiatan"); rule.waitForIdle(); assertTrue("kolomnya turun dan melebar", lebar() > 250f); kolom().assertIsFocused(); gambar("skp_isian_panjang")
         rule.runOnUiThread { k.rhkPilih = null }; rule.waitForIdle(); rule.onAllNodesWithText("Ketuk nama RHK", substring = true).assertCountEquals(0)
     }
+    /** Satuan yang agak panjang: ketiga kolom melebar bersama dan tetap sejajar, tidak turun sendirian. */
+    @Test fun kolomTetapSejajar() {
+        pasang(false); rule.runOnUiThread { k.periodePilih = t("2026-07-01") to t("2026-09-30"); k.rhkPilih = "1" to a1 }; rule.waitForIdle()
+        fun tepi() = listOf("Kuantitas", "Kualitas", "Waktu").map { n -> rule.onNodeWithContentDescription("Realisasi $n").getUnclippedBoundsInRoot().let { it.left.value to it.right.value } }.distinct()
+        val kolom = rule.onNodeWithContentDescription("Realisasi Kuantitas")
+        listOf("27 dokumentasi", "120 laporan", "9 berkas").forEachIndexed { i, s -> kolom.performTextReplacement(s); rule.waitForIdle(); assertEquals(s, 1, tepi().size); assertTrue("$s tetap di kanan", tepi()[0].first > 170f); gambar("skp_kolom_${i + 1}") }
+        kolom.performTextReplacement("27 laporan kegiatan bimbingan"); rule.waitForIdle(); assertEquals("turun bersama", 1, tepi().size); assertTrue(tepi()[0].first < 60f); gambar("skp_kolom_4_panjang")
+    }
     /** Angka penghitung bisa diketik langsung; satuannya tetap, dan dikosongkan berarti angka semula. */
     @Test fun jumlahBisaDiketik() {
         assertEquals("46 berkas", Skp.gantiAngka("12 berkas", "46")); assertEquals("7 berkas", Skp.gantiAngka("12 berkas", "007")); assertEquals("0 berkas", Skp.gantiAngka("12 berkas", "0")); assertEquals("12 berkas", Skp.gantiAngka("12 berkas", "")); assertEquals("2,5 berkas", Skp.gantiAngka("12 berkas", "2,5"))

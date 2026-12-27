@@ -365,7 +365,7 @@ internal fun SkpPenanda(
         AnchoredDropdownMenu(
             buka, { onInfo(false) }, Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24).coerceAtMost(360).dp),
             containerColor = NAVY, shadowElevation = 12.dp, shape = RoundedCornerShape(20.dp)
-        ) { SkpKeterangan(t, tugas, onBuka, onLewati, onJeda, onUlang, onTutup) { onInfo(false) } }
+        ) { androidx.compose.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(letterSpacing = 0.sp)) { SkpKeterangan(t, tugas, onBuka, onLewati, onJeda, onUlang, onTutup) { onInfo(false) } } }
     }
 }
 

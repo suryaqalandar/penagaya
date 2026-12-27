@@ -61,6 +61,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## Tampilan desktop di portal
 
+- PDF dari e-PA dinamai tanggal kegiatannya, mis. "01 Januari 2026" (`util/NamaPdfEpa.kt`); bila tanggalnya tidak ditemukan, tanggal hari ini.
 - ASN Digital, SSO, dan e-PA memakai `util/WebTampilanLebar.kt`. Skala dihitung dari lebar layar; jangan kembali ke `initial-scale` tetap, karena halaman jadi hanya separuh layar saat HP diputar.
 - "Tabel penuh" (ASN Digital) melebarkan halaman sampai tabel yang terpotong tampil utuh.
 - Saat HP mendatar, ASN Digital, SSO, dan e-PA memakai tombol mengambang (`ui/PortalMengambang.kt`) sebagai pengganti header. Pusaka dan Pi7 tetap berheader; jangan pasang di Pusaka karena bisa menutupi halaman presensi.
@@ -100,7 +101,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Periode yang dibuat pengguna sendiri di e-Kinerja dikenali saat daftar periodenya terbuka di portal (`SkpKendali.amati`): hanya membaca, tidak menyentuh halaman, dan tidak memindahkan pengguna.
 - Penulisan: judul, tombol, menu, dan istilah SKP memakai huruf besar di awal kata (Rencana Hasil Kerja, Rencana Aksi, Bukti Dukung, Tahunan (Final)); kalimat penjelasan ditulis seperti kalimat biasa.
 - Daftar RHK di halaman SKP (rincian, isi triwulan, buat periode) memakai `KartuDaftar` + `BarisRhk`: judul kolom sekali di atas, satu RHK satu baris, keterangan hanya bila ada yang perlu diperhatikan, rincian muncul saat namanya diketuk. Jangan kembalikan kartu besar per RHK atau tulisan yang berulang di tiap baris.
-- Tata letak halaman SKP: tepi kartu, tombol utama, dan sakelar 16dp dari layar; isi kartu 14dp; kendali di kanan baris selebar `lebarKanan()` untuk semua baris; judul kolom di atas kartu. `SkpTest.tepinyaLurus` menjaga kesejajarannya.
+- Tata letak halaman SKP: tepi kartu, tombol utama, dan sakelar 16dp dari layar; isi kartu 14dp; kendali di kanan baris selebar `lebarKanan()` untuk semua baris; judul kolom di atas kartu. `SkpTest.tepinyaLurus` menjaga kesejajarannya. Kolom Realisasi melebar atau turun bersama, tidak pernah satu kolom saja (`SkpTest.kolomTetapSejajar`); isian sebaris yang kepanjangan diakhiri titik-titik. Uji tampilan dengan satuan yang panjang juga (dokumentasi, laporan), bukan hanya "berkas".
 - RHK tiap pegawai berbeda, jadi sebutannya tidak boleh ditulis tetap untuk satu jabatan. RHK tidak memakai ikon: di depannya nomor persis seperti di SKP (boleh tidak berurutan) dan seluruh kotaknya berwarna pastel yang berbeda tiap RHK (`NomorRhk`, `KotakRhk` di `ui/SkpIkon.kt`, `Skp.warna`). Warnanya sama di semua periode dan tidak membawa arti. Nama RHK bisa diganti pengguna di halaman RHK; tersimpan di `SkpSemua.khas`, tidak dikirim ke e-Kinerja.
 - Singkatan lazim penyuluh di sebutan RHK: Bimluh (Bimbingan/Penyuluhan) dan Monev (Monitoring/Evaluasi).
 - Kuantitas periode tahunan selalu jumlah realisasi triwulannya, tidak pernah diusulkan dari target setahun. Bila di bawah target, kekurangannya ditulis ("Kurang 27 dari 135"), tetapi tetap boleh diisi.
