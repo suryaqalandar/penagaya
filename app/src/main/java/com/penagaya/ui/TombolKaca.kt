@@ -118,6 +118,11 @@ fun TombolDatar(
     shape: Shape = PIL, isi: PaddingValues = PaddingValues(horizontal = 16.dp), content: @Composable RowScope.() -> Unit
 ) = Tombol(onClick, modifier.tombolDatar(shape, gelap), true, isi, if (hapus) WarnaTombol.hapus(gelap) else WarnaTombol.teks(gelap), content)
 
+/** Tombol utama di atas bidang biru laut (kepala halaman SKP): putih polos, karena [TombolTimbul] tidak terlihat di sana. */
+@Composable
+fun TombolPutih(onClick: () -> Unit, modifier: Modifier = Modifier, shape: Shape = PIL, isi: PaddingValues = PaddingValues(horizontal = 16.dp), content: @Composable RowScope.() -> Unit) =
+    Tombol(onClick, modifier.background(Color.White, shape).clip(shape), true, isi, Color(0xFF1E5F80), content)
+
 @Composable
 private fun Tombol(onClick: () -> Unit, modifier: Modifier, aktif: Boolean, isi: PaddingValues, warna: Color, content: @Composable RowScope.() -> Unit) {
     CompositionLocalProvider(LocalContentColor provides warna) {

@@ -43,7 +43,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Jangan memasang rem jumlah permintaan ke situs kitab untuk pemakaian biasa (mengurangi sumber). Jeda hanya di uji mutu (`PenaUji.JEDA_SOAL`).
 
 ## Gaya tombol
-- Tombol memakai `ui/TombolKaca.kt`, tiga tingkat: `tombolTimbul` (biru laut) hanya untuk tombol utama dan pilihan aktif, `tombolDatar` untuk tombol pendukung, dan ikon kecil di daftar tetap polos. Hapus massal/konfirmasi hapus memakai `hapus = true`. Jangan menulis gradasi tombol baru di layar.
+- Tombol memakai `ui/TombolKaca.kt`, tiga tingkat: `tombolTimbul` (biru laut) hanya untuk tombol utama dan pilihan aktif (`TombolPutih` di atas kepala biru SKP), `tombolDatar` untuk tombol pendukung, dan ikon kecil di daftar tetap polos. Hapus massal/konfirmasi hapus memakai `hapus = true`. Jangan menulis gradasi tombol baru di layar.
 - Dipakai di Aktivitas, Catatan (daftar dan bilah atas editor), Info, Profil, Kalender, Bukti Dukung, dan dialognya. Beranda, menu, portal, Pena AI, dan Kamera GPS tidak memakai gaya ini.
 
 ## Kamera GPS
@@ -90,7 +90,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Susunan SKP mengikuti ruang (`ruang()`: lebar layar dibagi ukuran huruf), bukan ukuran huruf saja. `SkpTest.ukuran*` memeriksa sepuluh ukuran layar dan huruf: tidak boleh ada teks terpotong, kata terpenggal, atau tombol keluar layar.
 - Teks SKP: kalimat penjelasan diakhiri titik; judul, keterangan di baris, dan butir tidak.
 - Menu kotak empat: yang dibaca, lalu yang diatur, lalu Hapus; keadaannya ditulis di ujung baris. Catatan Atasan bisa diketuk menuju RHK-nya.
-- Halaman utama hanya berisi pekerjaan; pilihan yang jarang dipakai ditaruh di menu kotak empat.
+- Halaman utama SKP: kepala biru (`SkpKepala`, mandala dan garis emas halaman utama) berisi satu tugas, ruas kemajuan, dan satu tombol putih (`TombolPutih`); di bawahnya urutan periode (`UrutanSetahun`), satu baris Rincian RHK, lalu waktu dibaca. Target setahun dan catatan atasan ada di halaman Rincian RHK; jangan dikembalikan ke halaman utama. "Sudah" dan "Sisa" di sana dihitung dari realisasi (`Skp.capaian`). Pilihan yang jarang dipakai ditaruh di menu kotak empat.
 - Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
 - Pencocokan aktivitas ke RHK dihapus atas permintaan pemilik; jangan ditambahkan lagi tanpa diminta. Jangan mengirim teks SKP ke penyedia AI tanpa persetujuan pemilik.
 - Pengingat (`util/SkpPengingat.kt`) memakai ringkasan terakhir di perangkat, bisa dimatikan di menu kotak empat, dan tidak membuka e-Kinerja sendiri.
@@ -99,8 +99,8 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - RHK disebut dengan kata kuncinya (`Skp.sebutan`, mis. "RHK RKT/RKO"), bukan nomor; bunyi lengkapnya tetap ditampilkan di kartunya. Angka selisih selalu diberi kata "Kurang" atau "Lebih".
 - Periode yang dibuat pengguna sendiri di e-Kinerja dikenali saat daftar periodenya terbuka di portal (`SkpKendali.amati`): hanya membaca, tidak menyentuh halaman, dan tidak memindahkan pengguna.
 - Penulisan: judul, tombol, menu, dan istilah SKP memakai huruf besar di awal kata (Rencana Hasil Kerja, Rencana Aksi, Bukti Dukung, Tahunan (Final)); kalimat penjelasan ditulis seperti kalimat biasa.
-- Daftar RHK di halaman SKP (kekurangan target, isi triwulan, buat periode) memakai `KartuDaftar` + `BarisRhk`: judul kolom sekali di atas, satu RHK satu baris, keterangan hanya bila ada yang perlu diperhatikan, rincian muncul saat namanya diketuk. Jangan kembalikan kartu besar per RHK atau tulisan yang berulang di tiap baris.
-- Tata letak halaman SKP: tepi kartu, tombol utama, dan sakelar 16dp dari layar; isi kartu 14dp; kendali di kanan baris selebar `lebarKanan()` untuk semua baris; judul kolom di atas kartu. Setahun ditampilkan sebagai satu jalur lingkaran TW 1 sampai Final (`JalurSetahun`), menjadi daftar pada huruf besar. `SkpTest.tepinyaLurus` menjaga kesejajarannya.
+- Daftar RHK di halaman SKP (rincian, isi triwulan, buat periode) memakai `KartuDaftar` + `BarisRhk`: judul kolom sekali di atas, satu RHK satu baris, keterangan hanya bila ada yang perlu diperhatikan, rincian muncul saat namanya diketuk. Jangan kembalikan kartu besar per RHK atau tulisan yang berulang di tiap baris.
+- Tata letak halaman SKP: tepi kartu, tombol utama, dan sakelar 16dp dari layar; isi kartu 14dp; kendali di kanan baris selebar `lebarKanan()` untuk semua baris; judul kolom di atas kartu. `SkpTest.tepinyaLurus` menjaga kesejajarannya.
 - RHK tiap pegawai berbeda, jadi sebutannya tidak boleh ditulis tetap untuk satu jabatan. RHK tidak memakai ikon: di depannya nomor persis seperti di SKP (boleh tidak berurutan) dan seluruh kotaknya berwarna pastel yang berbeda tiap RHK (`NomorRhk`, `KotakRhk` di `ui/SkpIkon.kt`, `Skp.warna`). Warnanya sama di semua periode dan tidak membawa arti. Nama RHK bisa diganti pengguna di halaman RHK; tersimpan di `SkpSemua.khas`, tidak dikirim ke e-Kinerja.
 - Singkatan lazim penyuluh di sebutan RHK: Bimluh (Bimbingan/Penyuluhan) dan Monev (Monitoring/Evaluasi).
 - Kuantitas periode tahunan selalu jumlah realisasi triwulannya, tidak pernah diusulkan dari target setahun. Bila di bawah target, kekurangannya ditulis ("Kurang 27 dari 135"), tetapi tetap boleh diisi.

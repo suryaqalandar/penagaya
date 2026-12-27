@@ -178,6 +178,15 @@ object BatikLatar {
         ring(0f, .13f * r)
     }.strokes
 
+    /** Mandala utama berpusat di sudut kiri atas, garisnya saja (putih di atas bening), untuk hiasan kepala halaman lain. */
+    fun DrawScope.drawMandalaSudut(r: Float) {
+        val stroke = Stroke(width = MANDALA_LINE_DP * density, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        largeMandala(r).forEach { s ->
+            if (s.ink == Ink.SHAPE) drawPath(s.path, Color.Black, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+            if (s.ink == Ink.DOT) drawPath(s.path, Color.White) else drawPath(s.path, Color.White, style = stroke)
+        }
+    }
+
     /** Susunan mandala selebar layar, simetris terhadap puncak kubah; bunga utuh jatuh di kiri dan kanan kubah. */
     fun DrawScope.drawMandala() {
         val p = MANDALA_DP * density

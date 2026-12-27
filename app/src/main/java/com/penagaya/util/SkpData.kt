@@ -138,12 +138,18 @@ object Skp {
     /** Kuantitas yang sudah dicapai di periode selain [a]..[z] memenuhi target setahun. */
     private fun tercapai(semua: List<SkpPeriode>, a: LocalDate, z: LocalDate, r: SkpRhk): Boolean {
         val target = setahunKuantitas(r) ?: return false
-        return lainnya(semua, a, z, r).sumOf { x -> x.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }?.realisasi?.takeIf { "%" !in it }?.let(::angka) ?: 0.0 } >= target
+        return dicapai(semua, a, z, r) >= target
     }
+    private fun dicapai(semua: List<SkpPeriode>, a: LocalDate, z: LocalDate, r: SkpRhk): Double =
+        lainnya(semua, a, z, r).sumOf { x -> x.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) }?.realisasi?.takeIf { "%" !in it }?.let(::angka) ?: 0.0 }
     /** Target rencana aksi di periode selain [a]..[z] sudah menghabiskan target setahun. */
     private fun terbagi(semua: List<SkpPeriode>, a: LocalDate, z: LocalDate, r: SkpRhk): Boolean {
         val target = setahunKuantitas(r) ?: return false
         return lainnya(semua, a, z, r).sumOf { jumlahTarget(it) ?: 0.0 } >= target
+    }
+    /** Realisasi Kuantitas semua triwulan dibandingkan target setahun, untuk RHK yang targetnya berupa angka. */
+    fun capaian(t: SkpTahun): List<SkpSisaTarget> = t.periode.filter { !tahunan(it.awal, it.akhir) }.flatMap { it.rhk.orEmpty() }.distinctBy { it.kunci }.mapNotNull { r ->
+        SkpSisaTarget(r, setahunKuantitas(r) ?: return@mapNotNull null, dicapai(t.periode, LocalDate.MIN, LocalDate.MIN, r))
     }
     /**
      * RHK ini tidak perlu diisi lagi di [p]: target setahunnya sudah tercapai di periode lain (atau sudah habis dibagi, bila di
