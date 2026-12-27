@@ -1445,8 +1445,11 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
         GarisTipis(w)
         // Bersebelahan, lebarnya mengikuti panjang tulisannya supaya jarak di kiri dan kanannya sama; di ruang yang sempit bersusun ke bawah supaya tulisannya utuh
         val susun = hurufBesar(); val berikon = susun || ruang() >= 340f
+        val rapat = androidx.compose.ui.platform.LocalDensity.current
+        /** Lebar tulisan dan ikonnya, ditambah jarak 13dp di tiap sisi. */
+        fun lebarTombol(s: String) = with(rapat) { pengukur.measure(s, gayaIsian.copy(fontWeight = FontWeight.Medium), maxLines = 1, softWrap = false).size.width.toDp().value } + (if (berikon) 26f else 0f) + 26f
         BarisAtauSusun(susun) { bagian ->
-            @Composable fun sisi(ikon: ImageVector, s: String, aksi: () -> Unit) = Row(bagian(6.5f + s.length).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = aksi), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            @Composable fun sisi(ikon: ImageVector, s: String, aksi: () -> Unit) = Row(bagian(lebarTombol(s)).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = aksi), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 if (berikon) { Icon(ikon, null, tint = w.aksen, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
                 Text(s, color = w.aksen, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
