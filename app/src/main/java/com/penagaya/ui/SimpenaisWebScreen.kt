@@ -643,7 +643,16 @@ private fun getPreparePrintScript(): String {
             try {
                 var asal = modalContainer || document.body;
                 var isian = Array.prototype.map.call(asal.querySelectorAll('input'), function(x) { return /date|text/.test(x.type) ? x.value : ''; }).join('\n');
-                return JSON.stringify({ rincian: !!modalContainer, teks: ((asal.innerText || '') + '\n' + isian).slice(0, 20000) });
+                // Di halaman daftar: hanya kolom tanggal kegiatan, supaya jam atau tanggal hari ini di kepala halaman tidak ikut
+                var tabel = [];
+                if (!modalContainer) Array.prototype.forEach.call(document.querySelectorAll('table'), function(t) {
+                    var kepala = t.querySelector('thead tr') || t.querySelector('tr');
+                    if (!kepala) return;
+                    var kolom = -1;
+                    Array.prototype.forEach.call(kepala.children, function(c, i) { var j = (c.innerText || '').toLowerCase(); if (kolom < 0 && /tanggal|tgl/.test(j) && !/dibuat|input|kirim|lapor|cetak|verifikasi/.test(j)) kolom = i; });
+                    if (kolom >= 0) Array.prototype.forEach.call(t.querySelectorAll('tr'), function(b) { if (b !== kepala && b.children[kolom]) tabel.push(b.children[kolom].innerText || ''); });
+                });
+                return JSON.stringify({ tabel: tabel.join('\n').slice(0, 20000), rincian: !!modalContainer, teks: ((asal.innerText || '') + '\n' + isian).slice(0, 20000) });
             } catch(e) { return ''; }
         })();
     """.trimIndent()
@@ -661,7 +670,9 @@ private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
             val script = getPreparePrintScript()
             webView.evaluateJavascript(script) { hasil ->
                 val isi = try { org.json.JSONObject(org.json.JSONTokener(hasil).nextValue() as String) } catch (_: Exception) { null }
-                val jobName = com.penagaya.util.NamaPdfEpa.nama(isi?.optString("teks").orEmpty(), isi?.optBoolean("rincian") == true)
+                val tanggal = com.penagaya.util.NamaPdfEpa.nama(isi?.optString("teks").orEmpty(), isi?.optBoolean("rincian") == true, isi?.optString("tabel").orEmpty())
+                // Tanpa tanggal kegiatan, berkasnya tidak diberi tanggal sama sekali
+                val jobName = tanggal ?: "e-PA"
                 webView.postDelayed({
                     try {
                         val printAdapter = webView.createPrintDocumentAdapter(jobName)
@@ -672,7 +683,7 @@ private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
                             .build()
 
                         printManager.print(jobName, printAdapter, printAttributes)
-                        PortalSnack.show("Menyiapkan PDF $jobName")
+                        PortalSnack.show(if (tanggal != null) "Menyiapkan PDF $tanggal" else "Tanggal kegiatan tidak ditemukan. Tulis nama berkasnya saat menyimpan.")
                     } catch (e: Exception) {
                         PortalSnack.show("Gagal mencetak PDF: ${e.message}")
                     }

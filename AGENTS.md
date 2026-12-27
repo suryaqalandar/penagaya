@@ -61,7 +61,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## Tampilan desktop di portal
 
-- PDF dari e-PA dinamai tanggal kegiatannya, mis. "01 Januari 2026" (`util/NamaPdfEpa.kt`); bila tanggalnya tidak ditemukan, tanggal hari ini.
+- PDF dari e-PA dinamai tanggal kegiatannya, mis. "01 Januari 2026" (`util/NamaPdfEpa.kt`); tidak boleh memakai tanggal cetak, karena menjadi bukti dukung kegiatan. Halaman daftar memakai rentang tanggalnya; bila tanggalnya tidak ditemukan, berkasnya tidak diberi tanggal dan pengguna diberi tahu.
 - ASN Digital, SSO, dan e-PA memakai `util/WebTampilanLebar.kt`. Skala dihitung dari lebar layar; jangan kembali ke `initial-scale` tetap, karena halaman jadi hanya separuh layar saat HP diputar.
 - "Tabel penuh" (ASN Digital) melebarkan halaman sampai tabel yang terpotong tampil utuh.
 - Saat HP mendatar, ASN Digital, SSO, dan e-PA memakai tombol mengambang (`ui/PortalMengambang.kt`) sebagai pengganti header. Pusaka dan Pi7 tetap berheader; jangan pasang di Pusaka karena bisa menutupi halaman presensi.
