@@ -82,7 +82,8 @@ private val PARANG by lazy {
 /** Mega mendung: awan berlapis. */
 private val MEGA by lazy {
     fun awan(cx: Double, cy: Double) = listOf(.8, .624, .456, .296).joinToString("") { z ->
-        fun p(x: Double, y: Double) = "${n(cx + x * z)} ${n(cy + y * z)}"; fun a(r: Double, x: Double, y: Double) = "A${n(r * z)} ${n(r * z)} 0 0 1 ${p(x, y)}"
+        fun p(x: Double, y: Double) = "${n(cx + x * z)} ${n(cy + y * z)}"
+        fun a(r: Double, x: Double, y: Double) = "A${n(r * z)} ${n(r * z)} 0 0 1 ${p(x, y)}"
         "M${p(-46.0, 10.0)}${a(11.0, -34.0, -6.0)}${a(14.0, -10.0, -18.0)}${a(15.0, 18.0, -14.0)}${a(13.0, 38.0, -2.0)}${a(9.0, 50.0, 10.0)}Q${p(24.0, 16.0)} ${p(2.0, 11.0)}Q${p(-20.0, 6.0)} ${p(-46.0, 10.0)}Z"
     }
     Ubin(132f, 74f, 0f, awan(34.0, 24.0) + awan(100.0, 61.0))
