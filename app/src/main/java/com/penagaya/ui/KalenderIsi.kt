@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -164,6 +165,7 @@ internal fun Modifier.kartuKalender(w: SkpWarna): Modifier = RoundedCornerShape(
 @Composable
 internal fun LiburSebulan(libur: List<HolidayUtils.Holiday>, w: SkpWarna) {
     if (libur.isEmpty()) return
+    val lebar = LocalConfiguration.current.screenWidthDp >= 600 // di layar lebar keterangannya tetap berdekatan
     Column {
         JudulKalender("Hari Libur Bulan Ini", w)
         Column(Modifier.kartuKalender(w).padding(horizontal = 14.dp)) {
@@ -171,7 +173,7 @@ internal fun LiburSebulan(libur: List<HolidayUtils.Holiday>, w: SkpWarna) {
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(w.garis.copy(alpha = 0.6f)))
                 Column(Modifier.padding(vertical = 12.dp)) {
                     Text(l.nama, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium)
-                    FlowRow(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = if (lebar) Arrangement.spacedBy(28.dp) else Arrangement.SpaceBetween) {
                         l.keterangan.forEach { (jenis, s) ->
                             Text(s, color = if (jenis == HolidayUtils.Type.LIBUR_NASIONAL) WarnaKalender.merah(w.gelap) else WarnaKalender.cuti(w.gelap), fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
                         }
