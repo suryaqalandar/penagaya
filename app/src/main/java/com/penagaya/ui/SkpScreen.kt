@@ -687,7 +687,7 @@ private fun SkpUtama(k: SkpKendali, t: SkpTahun, terlihat: Set<String>, isDark: 
             KotakIkon(Icons.AutoMirrored.Outlined.ListAlt, w.aksen, isDark)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text("Rincian RHK", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
-                Text(if (capai.isNotEmpty() && capai.all { it.sisa <= 0 }) "Semua target tercapai" else "Target dan Catatan Atasan", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
+                Text(if (capai.isNotEmpty() && capai.all { it.sisa <= 0 }) "Semua target tercapai" else "Target dan Catatan", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                 if (baru > 0 && hurufBesar()) kabar(Modifier.padding(top = 2.dp))
             }
             if (baru > 0 && !hurufBesar()) kabar()

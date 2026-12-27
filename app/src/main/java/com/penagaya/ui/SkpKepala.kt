@@ -51,7 +51,7 @@ internal object WarnaKepala {
     val KET = Color(0xFFD3E4EC)
 }
 
-private val JARI_MOTIF = 132.dp
+private val JARI_MOTIF = 124.dp
 
 /** Mandala halaman utama di kedua sudut atas. [geser]: jarak bidang ini dari tepi atas layar, supaya motifnya bersambung. */
 internal fun Modifier.motifSudut(geser: () -> Int): Modifier = drawWithCache {
@@ -61,8 +61,8 @@ internal fun Modifier.motifSudut(geser: () -> Int): Modifier = drawWithCache {
     onDrawBehind {
         val y = -geser().toFloat()
         if (y + r > 0f) clipRect {
-            drawImage(gambar, Offset(0f, y), alpha = 0.13f)
-            scale(-1f, 1f) { drawImage(gambar, Offset(0f, y), alpha = 0.13f) }
+            drawImage(gambar, Offset(0f, y), alpha = 0.1f)
+            scale(-1f, 1f) { drawImage(gambar, Offset(0f, y), alpha = 0.1f) }
         }
     }
 }

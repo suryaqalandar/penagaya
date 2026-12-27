@@ -135,10 +135,13 @@ class SkpTest {
     @Test fun capaianSetahun() {
         // Yang dihitung realisasinya, bukan targetnya; periode tahunan tidak ikut dijumlahkan
         val c = Skp.capaian(contoh()); assertEquals(listOf("1", "2", "3"), c.map { it.rhk.no }); assertTrue(c.all { it.sudah < it.setahun })
-        val penuh = lengkap(); assertTrue(Skp.capaian(penuh).all { it.sisa <= 0 }); assertEquals(Skp.capaian(penuh).map { it.sudah }, Skp.capaian(penuh.copy(periode = penuh.periode + SkpPeriode(t("2026-01-01"), t("2026-12-31"), null, "", penuh.periode[0].rhk))).map { it.sudah })
+        val penuh = tercapai(); assertTrue(Skp.capaian(penuh).all { it.sisa <= 0 }); assertEquals(Skp.capaian(penuh).map { it.sudah }, Skp.capaian(penuh.copy(periode = penuh.periode + SkpPeriode(t("2026-01-01"), t("2026-12-31"), null, "", penuh.periode[0].rhk))).map { it.sudah })
     }
+    /** Semua triwulan lengkap, dan target setahun tiap RHK sama dengan jumlah realisasinya. */
+    private fun tercapai() = lengkap().let { c -> val jumlah = Skp.capaian(c).associate { it.rhk.kunci to Skp.rapi(it.sudah) }
+        c.copy(periode = c.periode.map { p -> p.copy(rhk = p.rhk!!.map { r -> r.copy(aspek = r.aspek.map { if (it.aspek == "Kuantitas") it.copy(target = jumlah[r.kunci]!!) else it }) }) }) }
     private fun kepala(n: String, gelap: Boolean) {
-        val p = lengkap(); val th = SkpPeriode(t("2026-01-01"), t("2026-12-31"), t("2027-01-15"), "Baik", p.periode[0].rhk)
+        val p = tercapai(); val th = SkpPeriode(t("2026-01-01"), t("2026-12-31"), t("2027-01-15"), "Baik", p.periode[0].rhk)
         pasang(gelap, SkpSemua(listOf(p))); rule.onNodeWithText("Tinggal Tahunan (Final)").assertExists(); rule.onNodeWithText("4 dari 5 periode sudah lengkap").assertExists(); rule.onNodeWithText("Semua target tercapai").assertExists(); gambar("skp_kepala_${n}_1_tinggal_final")
         rule.runOnUiThread { ganti(SkpSemua(listOf(p.copy(periode = p.periode + th))), hari) }; rule.waitForIdle(); rule.onNodeWithText("SKP 2026 Lengkap").assertExists(); gambar("skp_kepala_${n}_2_lengkap")
         rule.onNodeWithText("Rincian RHK").performScrollTo().performClick(); rule.waitForIdle(); assertTrue(rule.onAllNodesWithText("Tercapai").fetchSemanticsNodes().isNotEmpty()); gambar("skp_kepala_${n}_3_rincian")
