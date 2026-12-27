@@ -5137,134 +5137,13 @@ private fun CalendarDialog(
             }
     ) {
     Scaffold(
-        modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.navigationBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Sleek circular translucent Back button
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(elevation = 6.dp, shape = CircleShape, spotColor = Color.Black.copy(alpha = 0.15f))
-                        .background(if (isDarkTheme) Color(0x4D334155) else Color.White, CircleShape)
-                        .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.15f) else Color(0xFFE2E8F0), CircleShape)
-                        .clip(CircleShape)
-                        .clickable { onDismiss() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.ArrowBack,
-                        contentDescription = "Kembali",
-                        tint = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                
-                // Teks di tengah dengan navigasi bulan (Translucent pill controls)
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Sleek circular translucent Left Chevron
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .shadow(elevation = 5.dp, shape = CircleShape, spotColor = Color(0xFF006C50).copy(alpha = 0.2f))
-                            .background(if (isDarkTheme) Color(0x4D1E293B) else Color.White, CircleShape)
-                            .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.15f) else Color(0xFFE2E8F0), CircleShape)
-                            .clip(CircleShape)
-                            .clickable { current = current.minusMonths(1) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowLeft,
-                            contentDescription = "Bulan Sebelumnya",
-                            tint = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF006C50),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    
-                    // Nama bulan, tahun dan badge hijriah
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .padding(horizontal = 6.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { showMonthYearPicker = true }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        AutoSizeText(
-                            text = ym.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale("id","ID")) + " " + ym.year,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                            letterSpacing = (-0.3).sp
-                        )
-                        Spacer(modifier = Modifier.height(2.5.dp))
-                        val hijriHeader = CalendarUtils.formatHijriDate(current)
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isDarkTheme) Color(0x33F59E0B) else Color(0xFFFEF3C7),
-                            border = BorderStroke(0.8.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
-                        ) {
-                            AutoSizeText(
-                                text = "🌙 $hijriHeader",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDarkTheme) Color(0xFFFDE047) else Color(0xFFB45309),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
-                            )
-                        }
-                    }
-                    
-                    // Sleek circular translucent Right Chevron
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .shadow(elevation = 5.dp, shape = CircleShape, spotColor = Color(0xFF006C50).copy(alpha = 0.2f))
-                            .background(if (isDarkTheme) Color(0x4D1E293B) else Color.White, CircleShape)
-                            .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.15f) else Color(0xFFE2E8F0), CircleShape)
-                            .clip(CircleShape)
-                            .clickable { current = current.plusMonths(1) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowRight,
-                            contentDescription = "Bulan Selanjutnya",
-                            tint = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF006C50),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-                
-                // Sleek circular translucent Settings button
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(elevation = 6.dp, shape = CircleShape, spotColor = Color.Black.copy(alpha = 0.15f))
-                        .background(if (isDarkTheme) Color(0x4D334155) else Color.White, CircleShape)
-                        .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.15f) else Color(0xFFE2E8F0), CircleShape)
-                        .clip(CircleShape)
-                        .clickable { showSettings = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = "Pengaturan",
-                        tint = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            KalenderKepala(
+                bulan = ym, hariIni = remember { LocalDate.now() }, gelap = isDarkTheme, onKembali = onDismiss, onPilih = { showMonthYearPicker = true },
+                onGeser = { current = current.plusMonths(it) }, onAtur = { showSettings = true }
+            )
         }
     , content = { innerPadding: androidx.compose.foundation.layout.PaddingValues ->
             if (showMonthYearPicker) {
@@ -5370,10 +5249,13 @@ private fun CalendarDialog(
                     .fillMaxSize()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
+                    .amanSamping()
+                    .wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = LEBAR_ISI_HALAMAN)
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.Top
             ) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Modern Floating Glassmorphic Calendar Card
                 Surface(

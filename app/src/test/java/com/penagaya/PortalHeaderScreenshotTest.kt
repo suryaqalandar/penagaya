@@ -58,6 +58,18 @@ class PortalHeaderScreenshotTest {
     @Test fun menuEpa() = shot("portal_header_4_menu-epa", dark = false, menu = true, epa = true)
     @Test fun menuEpaGelap() = shot("portal_header_5_menu-epa-gelap", dark = true, menu = true, epa = true)
 
+    /** Lima portal dengan motifnya masing-masing, dalam keadaan memuat dan selesai. */
+    private fun banner(nama: String, gelap: Boolean) = shotOf(nama, dark = gelap) { d ->
+        val a = com.penagaya.ui.PortalAccents
+        Column(Modifier.fillMaxSize().background(if (d) Color(0xFF0F1316) else Color(0xFFF3F4F6)), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp)) {
+            listOf("ASN Digital" to a.Asn, "SSO Kemenag" to a.Sso, "e-PA" to a.Epa, "Pusaka" to a.Pusaka, "Pi7" to a.Pi7).forEachIndexed { i, (t, w) -> PortalHeader(t, d, i % 2 == 0, .6f, false, {}, {}, {}, accent = w) {} }
+        }
+    }
+    @Test fun bannerTerang() = banner("portal_banner_1_terang", false)
+    @Test fun bannerGelap() = banner("portal_banner_2_gelap", true)
+    @Test @Config(qualifiers = "in-rID-w800dp-h1280dp-notnight-xhdpi") fun bannerTablet() = banner("portal_banner_3_tablet", false)
+    @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", fontScale = 1.5f) fun bannerKecilHurufBesar() = banner("portal_banner_4_kecil_huruf150", false)
+
     private fun kodeOtp(nama: String, gelap: Boolean) = shotOf(nama, dark = gelap) { d -> androidx.compose.runtime.CompositionLocalProvider(com.penagaya.ui.LocalPortalAccent provides com.penagaya.ui.PortalAccents.Asn) {
         Box(Modifier.fillMaxSize().background(if (d) Color(0xFF0A0F1D) else Color(0xFFF1F5F9))) {
             Column { PortalHeader("ASN Digital", d, false, 1f, true, {}, {}, {}, accent = com.penagaya.ui.PortalAccents.Asn) {

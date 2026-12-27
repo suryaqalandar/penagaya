@@ -42,11 +42,10 @@ import kotlin.math.ceil
 /** Isi kepala halaman utama SKP: satu tugas saja. [maju]: satu ruas per periode, terisi bila periodenya lengkap. */
 internal class SkpTugasUtama(val judul: String, val ket: String, val maju: List<Boolean> = emptyList(), val tombol: String? = null, val aksi: () -> Unit = {})
 
-/** Warna kepala halaman utama SKP; biru laut dan emasnya senada dengan kubah halaman utama Penagaya. */
+/** Warna kepala halaman utama SKP; biru laut, tanpa garis emas: emas hanya di kubah beranda. */
 internal object WarnaKepala {
     fun atas(gelap: Boolean) = if (gelap) Color(0xFF122F42) else Color(0xFF17465F)
     fun bawah(gelap: Boolean) = if (gelap) Color(0xFF1A475E) else Color(0xFF1F5C78)
-    val GARIS = Color(0xFFE0AE45)
     val RUAS = Color(0xFFE8B94A)
     val KET = Color(0xFFD3E4EC)
 }
@@ -74,8 +73,7 @@ internal fun SkpKepala(x: SkpTugasUtama, gelap: Boolean, sempit: Boolean, ringka
         Modifier.fillMaxWidth().drawBehind {
             val sudut = CornerRadius(30.dp.toPx())
             fun bidang(h: Float) = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, h, bottomRightCornerRadius = sudut, bottomLeftCornerRadius = sudut)) }
-            drawPath(bidang(size.height), WarnaKepala.GARIS)
-            drawPath(bidang(size.height - 3.dp.toPx()), Brush.verticalGradient(listOf(WarnaKepala.atas(gelap), WarnaKepala.bawah(gelap)), 0f, size.height))
+            drawPath(bidang(size.height), Brush.verticalGradient(listOf(WarnaKepala.atas(gelap), WarnaKepala.bawah(gelap)), 0f, size.height))
         }.motifSudut(geser).amanSamping(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

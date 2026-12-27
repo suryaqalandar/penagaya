@@ -59,6 +59,11 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Perbandingan sisi tidak boleh diubah; ukuran di PDF memakai `MAKS_LEBAR_PT` dan `MAKS_TINGGI_PT`.
 - Foto kosong harus ditolak dengan pesan, dan tanda tangan lama tidak boleh ikut hilang.
 
+## Banner bermotif
+- Header lima portal dan kalender memakai `Modifier.banner` (`ui/MotifBanner.kt`): warna layanannya dan motif garis tipis yang berbeda (ASN Digital kawung, SSO bintang delapan, e-PA parang, Pusaka mega mendung, Pi7 anyaman, kalender falak). SKP memakai mandala beranda.
+- Tanpa garis emas; emas hanya di kubah beranda. Tinggi header portal tidak boleh bertambah, supaya halaman webnya tidak menyempit.
+- Pena AI, Catatan, Bukti Dukung, Kamera GPS, Aktivitas, dan Profil sengaja tetap polos atas keputusan pemilik: motif untuk halaman yang perlu dikenali sekilas, bukan tempat membaca atau mengisi.
+
 ## Tampilan desktop di portal
 
 - PDF dari e-PA dinamai tanggal kegiatannya, mis. "01 Januari 2026" (`util/NamaPdfEpa.kt`); tidak boleh memakai tanggal cetak, karena menjadi bukti dukung kegiatan. Halaman daftar memakai rentang tanggalnya; bila tanggalnya tidak ditemukan, berkasnya tidak diberi tanggal dan pengguna diberi tahu.
@@ -91,7 +96,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Susunan SKP mengikuti ruang (`ruang()`: lebar layar dibagi ukuran huruf), bukan ukuran huruf saja. `SkpTest.ukuran*` memeriksa sepuluh ukuran layar dan huruf: tidak boleh ada teks terpotong, kata terpenggal, atau tombol keluar layar.
 - Teks SKP: kalimat penjelasan diakhiri titik; judul, keterangan di baris, dan butir tidak.
 - Menu kotak empat: yang dibaca, lalu yang diatur, lalu Hapus; keadaannya ditulis di ujung baris. Catatan Atasan bisa diketuk menuju RHK-nya.
-- Halaman utama SKP: kepala biru (`SkpKepala`, mandala dan garis emas halaman utama) berisi satu tugas, ruas kemajuan, dan satu tombol putih (`TombolPutih`); di bawahnya urutan periode (`UrutanSetahun`), satu baris Rincian RHK, lalu waktu dibaca. Target setahun dan catatan atasan ada di halaman Rincian RHK; jangan dikembalikan ke halaman utama. "Sudah" dan "Sisa" di sana dihitung dari realisasi (`Skp.capaian`). Pilihan yang jarang dipakai ditaruh di menu kotak empat.
+- Halaman utama SKP: kepala biru (`SkpKepala`, mandala beranda, tanpa garis emas) berisi satu tugas, ruas kemajuan, dan satu tombol putih (`TombolPutih`); di bawahnya urutan periode (`UrutanSetahun`), satu baris Rincian RHK, lalu waktu dibaca. Target setahun dan catatan atasan ada di halaman Rincian RHK; jangan dikembalikan ke halaman utama. "Sudah" dan "Sisa" di sana dihitung dari realisasi (`Skp.capaian`). Pilihan yang jarang dipakai ditaruh di menu kotak empat.
 - Ringkasan hanya di perangkat (`noBackupFilesDir/skp.json`); nama dan NIP (pegawai maupun atasan) tidak dibaca, hanya catatan di kolom Feedback. Portal tetap hidup di balik halaman SKP supaya tidak perlu OTP lagi.
 - Pencocokan aktivitas ke RHK dihapus atas permintaan pemilik; jangan ditambahkan lagi tanpa diminta. Jangan mengirim teks SKP ke penyedia AI tanpa persetujuan pemilik.
 - Pengingat (`util/SkpPengingat.kt`) memakai ringkasan terakhir di perangkat, bisa dimatikan di menu kotak empat, dan tidak membuka e-Kinerja sendiri.
