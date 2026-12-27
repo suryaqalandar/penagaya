@@ -98,10 +98,11 @@ private val ANYAMAN by lazy {
 private fun falak(l: Double, t: Double): String {
     val cx = l + 2; val cy = t * .65
     val lintasan = listOf(34.0, 62.0, 92.0, 124.0, 158.0).joinToString("") { elips(cx, cy, it, it) }
-    val bulan = listOf(92.0 to 112.0, 92.0 to 168.0, 124.0 to 138.0, 124.0 to 196.0, 158.0 to 158.0, 158.0 to 206.0, 62.0 to 125.0).joinToString("") { (r, a) ->
+    // Bulan sabit dan bintang ditaruh di sela judul, tombol pengaturan, dan panah, tidak di baliknya
+    val bulan = listOf(92.0 to 150.0, 124.0 to 158.0, 124.0 to 206.0, 158.0 to 148.0).joinToString("") { (r, a) ->
         val x = cx + r * cos(rad(a)); val y = cy - r * sin(rad(a)); "M${n(x - 2)} ${n(y - 6)}A6 6 0 1 0 ${n(x + 5)} ${n(y + 3.5)}A5 5 0 0 1 ${n(x - 2)} ${n(y - 6)}Z"
     }
-    return lintasan + bulan + listOf(Triple(40, 22, 4.0), Triple(96, 70, 3.0), Triple(150, 30, 3.4), Triple(20, 96, 3.0), Triple(120, 112, 4.0)).joinToString("") { (x, y, r) -> bintang(x.toDouble(), y.toDouble(), r, 4, .35) }
+    return lintasan + bulan + listOf(Triple(150, 44, 3.4), Triple(196, 76, 3.0)).joinToString("") { (x, y, r) -> bintang(x.toDouble(), y.toDouble(), r, 4, .35) }
 }
 
 private fun DrawScope.gambarMotif(m: MotifBanner) {

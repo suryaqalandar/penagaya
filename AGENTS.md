@@ -64,6 +64,13 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Tanpa garis emas; emas hanya di kubah beranda. Tinggi header portal tidak boleh bertambah, supaya halaman webnya tidak menyempit.
 - Pena AI, Catatan, Bukti Dukung, Kamera GPS, Aktivitas, dan Profil sengaja tetap polos atas keputusan pemilik: motif untuk halaman yang perlu dikenali sekilas, bukan tempat membaca atau mengisi.
 
+## Kalender
+
+- Kisi dan daftar libur ada di `ui/KalenderIsi.kt`, bannernya di `ui/KalenderKepala.kt`. Hari ini kotak biru senada banner; tanggal yang baru diketuk hanya bergaris tepi.
+- Tanggal 1 Hijriah menyebut nama bulannya (disingkat bila kotaknya sempit). Titik hijau aktivitas, titik jingga pengingat, tanpa bayangan, dan selalu ada keterangannya di bawah kisi.
+- Libur yang bernama sama digabung (`gabungLibur`); warna jingga cuti bersama, merah libur nasional dan Ahad.
+- Motif falak: bulan sabit dan bintang tidak boleh berada di balik tombol atau tulisan.
+
 ## Tampilan desktop di portal
 
 - PDF dari e-PA dinamai tanggal kegiatannya, mis. "01 Januari 2026" (`util/NamaPdfEpa.kt`); tidak boleh memakai tanggal cetak, karena menjadi bukti dukung kegiatan. Halaman daftar memakai rentang tanggalnya; bila tanggalnya tidak ditemukan, berkasnya tidak diberi tanggal dan pengguna diberi tahu.

@@ -37,8 +37,6 @@ import com.penagaya.util.Skp
 import java.time.LocalDate
 import java.time.YearMonth
 
-private val HARI = listOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
-
 /** Keterangan di bawah nama bulan: hari ini lengkap dengan pasarannya, atau bulan Hijriah yang dilalui bulan itu. */
 internal fun keteranganBulan(bulan: YearMonth, hariIni: LocalDate): String {
     if (bulan == YearMonth.from(hariIni)) return "${CalendarUtils.formatHijriDate(hariIni)}, ${HARI[hariIni.dayOfWeek.value % 7]} ${CalendarUtils.javanesePasaran(hariIni)}"

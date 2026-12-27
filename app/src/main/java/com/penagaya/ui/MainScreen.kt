@@ -5091,35 +5091,19 @@ private fun CalendarDialog(
     var editText by remember { mutableStateOf("") }
     var actionTarget by remember { mutableStateOf<Pair<LocalDate, Int>?>(null) }
     val ym = remember(current) { YearMonth.from(current) }
-    val firstDay = ym.atDay(1)
-    val daysInMonth = ym.lengthOfMonth()
-    val startIndex = (firstDay.dayOfWeek.value % 7)
-
-    val bg = if (isDarkTheme) MaterialTheme.colorScheme.background else Color(0xFFF7F6FA)
-    val fg = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF3F3A3C)
-    val textColor = fg
-    val primaryColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
+    val w = remember(isDarkTheme) { SkpWarna(isDarkTheme) }
+    val hariIni = remember { LocalDate.now() }
 
     androidx.activity.compose.BackHandler {
         onDismiss()
     }
 
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-
-    val calendarBgBrush = if (isDarkTheme) {
-        Brush.verticalGradient(
-            listOf(Color(0xFF0F172A), Color(0xFF020617), Color(0xFF0F172A))
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color(0xFFFAF9F6), Color(0xFFF3F0E6), Color(0xFFFAF9F6))
-        )
-    }
+    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(calendarBgBrush)
+            .background(w.latar)
             .pointerInput(Unit) {
                 var totalDrag = 0f
                 detectHorizontalDragGestures(
@@ -5143,7 +5127,7 @@ private fun CalendarDialog(
         contentWindowInsets = WindowInsets.navigationBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
         topBar = {
             KalenderKepala(
-                bulan = ym, hariIni = remember { LocalDate.now() }, gelap = isDarkTheme, onKembali = onDismiss, onPilih = { showMonthYearPicker = true },
+                bulan = ym, hariIni = hariIni, gelap = isDarkTheme, onKembali = onDismiss, onPilih = { showMonthYearPicker = true },
                 onGeser = { current = current.plusMonths(it) }, onAtur = { showSettings = true }
             )
         }
@@ -5254,365 +5238,24 @@ private fun CalendarDialog(
                     .amanSamping()
                     .wrapContentWidth(Alignment.CenterHorizontally)
                     .widthIn(max = LEBAR_ISI_HALAMAN)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.Top
             ) {
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Modern Floating Glassmorphic Calendar Card
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(
-                            elevation = if (isDarkTheme) 14.dp else 10.dp,
-                            shape = RoundedCornerShape(26.dp),
-                            spotColor = if (isDarkTheme) Color.Black.copy(alpha = 0.5f) else Color(0xFF006C50).copy(alpha = 0.08f),
-                            ambientColor = Color.Black.copy(alpha = 0.03f)
-                        ),
-                    shape = RoundedCornerShape(26.dp),
-                    color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.85f)
-                    )
+                val tanggalAktivitas = remember(activities) {
+                    activities.mapTo(HashSet()) { java.time.Instant.ofEpochMilli(it.date).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+                }
+                KisiKalender(
+                    bulan = ym, hariIni = hariIni, dipilih = selectedDate, aktivitas = tanggalAktivitas,
+                    pengingat = reminders.filterValues { it.isNotEmpty() }.keys.toSet(), w = w, koreksiHijri = CalendarUtils.getHijriOffsetDays(),
+                    modifier = Modifier.padding(top = 16.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 14.dp)
-                    ) {
-                        // Days of the week row ('Ahad' to 'Sabtu')
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isDarkTheme) Color(0x330F172A) else Color(0x66F1F5F9),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 9.dp, horizontal = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                // Layar sempit / huruf besar: pakai nama hari singkat
-                                val dayNames = if (effectiveWidthDp() < 400f)
-                                    listOf("Ahad", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
-                                else listOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
-                                dayNames.forEachIndexed { index, dayName ->
-                                    val isSun = index == 0
-                                    Text(
-                                        text = dayName,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.weight(1f),
-                                        textAlign = TextAlign.Center,
-                                        color = if (isSun) {
-                                            Color(0xFFEF4444)
-                                        } else {
-                                            if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                        },
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (isSun) FontWeight.Bold else FontWeight.SemiBold,
-                                            fontSize = cappedSp(12f),
-                                            letterSpacing = 0.2.sp
-                                        )
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Calendar Grid rows
-                        val totalCells = startIndex + daysInMonth
-                        val rows = (totalCells + 6) / 7
-                        var day = 1
-
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            repeat(rows) { r ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    repeat(7) { c ->
-                                        val index = r * 7 + c
-                                        if (index < startIndex || day > daysInMonth) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(68.dp)
-                                                    .padding(2.dp)
-                                            )
-                                        } else {
-                                            val currentDayNumber = day
-                                            val cellDate = ym.atDay(currentDayNumber)
-                                            val isSelected = cellDate == selectedDate
-                                            val isSunday = cellDate.dayOfWeek == java.time.DayOfWeek.SUNDAY
-                                            val pasaran = CalendarUtils.javanesePasaran(cellDate)
-                                            val hijriDay = CalendarUtils.hijriDayOfMonth(cellDate)
-                                            // Hari libur SKB 3 Menteri: libur nasional = merah (seperti Minggu), cuti bersama = oranye
-                                            val holiday = com.penagaya.util.HolidayUtils.holidayFor(cellDate)
-                                            val isRedDay = isSunday || holiday?.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
-                                            val isCutiBersama = !isRedDay && holiday?.type == com.penagaya.util.HolidayUtils.Type.CUTI_BERSAMA
-                                            val hasReminder = reminders[cellDate]?.isNotEmpty() == true
-                                            val hasActivity = remember(cellDate, activities) {
-                                                activities.any { activity ->
-                                                    val activityDate = java.time.Instant.ofEpochMilli(activity.date)
-                                                        .atZone(java.time.ZoneId.systemDefault())
-                                                        .toLocalDate()
-                                                    activityDate == cellDate
-                                                }
-                                            }
-
-                                            // Cell Box with tactile 3D effect
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(68.dp)
-                                                    .padding(2.dp)
-                                                    .then(
-                                                        if (isSelected) {
-                                                            Modifier
-                                                                .shadow(
-                                                                    elevation = 10.dp,
-                                                                    shape = RoundedCornerShape(16.dp),
-                                                                    spotColor = Color(0xFF10B981).copy(alpha = 0.65f),
-                                                                    ambientColor = Color(0xFF059669).copy(alpha = 0.35f)
-                                                                )
-                                                                .background(
-                                                                    brush = Brush.verticalGradient(
-                                                                        colors = listOf(
-                                                                            Color(0xFF10B981),
-                                                                            Color(0xFF059669),
-                                                                            Color(0xFF047857)
-                                                                        )
-                                                                    ),
-                                                                    shape = RoundedCornerShape(16.dp)
-                                                                )
-                                                                .border(
-                                                                    width = 1.2.dp,
-                                                                    brush = Brush.verticalGradient(
-                                                                        colors = listOf(
-                                                                            Color(0xFFA7F3D0),
-                                                                            Color(0xFF34D399).copy(alpha = 0.7f)
-                                                                        )
-                                                                    ),
-                                                                    shape = RoundedCornerShape(16.dp)
-                                                                )
-                                                        } else if (isCutiBersama) {
-                                                            Modifier
-                                                                .background(
-                                                                    color = if (isDarkTheme) Color(0x26F59E0B) else Color(0x1AF59E0B),
-                                                                    shape = RoundedCornerShape(14.dp)
-                                                                )
-                                                                .border(
-                                                                    width = 0.8.dp,
-                                                                    color = if (isDarkTheme) Color(0x40F59E0B) else Color(0x33F59E0B),
-                                                                    shape = RoundedCornerShape(14.dp)
-                                                                )
-                                                        } else if (isRedDay) {
-                                                            // Tanpa bayangan: di atas latar transparan bayangannya tembus dan tampak seperti kotak putih
-                                                            Modifier
-                                                                .background(
-                                                                    color = if (isDarkTheme) Color(0x22EF4444) else Color(0x14EF4444),
-                                                                    shape = RoundedCornerShape(14.dp)
-                                                                )
-                                                                .border(
-                                                                    width = 0.8.dp,
-                                                                    color = if (isDarkTheme) Color(0x33EF4444) else Color(0x22EF4444),
-                                                                    shape = RoundedCornerShape(14.dp)
-                                                                )
-                                                        } else {
-                                                            Modifier.background(
-                                                                color = Color.Transparent,
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                        }
-                                                    )
-                                                    .clip(RoundedCornerShape(if (isSelected) 16.dp else 14.dp))
-                                                    .clickable {
-                                                        selectedDate = cellDate
-                                                        selectedDateForNote = cellDate
-                                                        noteText = ""
-                                                        showAddNote = true
-                                                    }
-                                                    .padding(horizontal = 2.dp, vertical = 4.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.SpaceBetween,
-                                                    modifier = Modifier.fillMaxHeight()
-                                                ) {
-                                                    // Masehi date number
-                                                    Text(
-                                                        text = currentDayNumber.toString(),
-                                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                                            fontWeight = if (isSelected || isRedDay || isCutiBersama) FontWeight.ExtraBold else FontWeight.Bold,
-                                                            fontSize = cappedSp(15f),
-                                                            letterSpacing = (-0.2).sp
-                                                        ),
-                                                        color = when {
-                                                            isSelected -> Color.White
-                                                            isRedDay -> if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
-                                                            isCutiBersama -> if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
-                                                            else -> if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                                                        }
-                                                    )
-
-                                                    // Pasaran Jowo
-                                                    Text(
-                                                        text = pasaran,
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = cappedSp(8.5f),
-                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                                        ),
-                                                        color = when {
-                                                            isSelected -> Color(0xFFD1FAE5)
-                                                            isRedDay -> if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626)
-                                                            isCutiBersama -> if (isDarkTheme) Color(0xFFFCD34D) else Color(0xFFB45309)
-                                                            else -> if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                        },
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        overflow = TextOverflow.Clip
-                                                    )
-
-                                                    // Hijri date number
-                                                    Text(
-                                                        text = hijriDay.toString(),
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = cappedSp(8.5f),
-                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                                        ),
-                                                        color = when {
-                                                            isSelected -> Color(0xFFFEF3C7)
-                                                            else -> if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                                                        }
-                                                    )
-
-                                                    // Indicator micro-badges / glowing dots
-                                                    Row(
-                                                        horizontalArrangement = Arrangement.Center,
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier
-                                                            .padding(top = 2.dp)
-                                                            .height(6.dp)
-                                                    ) {
-                                                        if (hasActivity) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .size(5.5.dp)
-                                                                    .shadow(
-                                                                        elevation = 4.dp,
-                                                                        shape = CircleShape,
-                                                                        spotColor = if (isSelected) Color.White else Color(0xFF10B981)
-                                                                    )
-                                                                    .background(
-                                                                        if (isSelected) Color.White else (if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)),
-                                                                        CircleShape
-                                                                    )
-                                                            )
-                                                        }
-                                                        if (hasActivity && hasReminder) {
-                                                            Spacer(modifier = Modifier.width(3.dp))
-                                                        }
-                                                        if (hasReminder) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .size(5.5.dp)
-                                                                    .shadow(
-                                                                        elevation = 4.dp,
-                                                                        shape = CircleShape,
-                                                                        spotColor = if (isSelected) Color(0xFFBAE6FD) else Color(0xFF38BDF8)
-                                                                    )
-                                                                    .background(
-                                                                        if (isSelected) Color(0xFFBAE6FD) else (if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)),
-                                                                        CircleShape
-                                                                    )
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            day++
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    selectedDate = it
+                    selectedDateForNote = it
+                    noteText = ""
+                    showAddNote = true
                 }
-                Spacer(modifier = Modifier.height(14.dp))
 
-                // Daftar Libur Nasional & Cuti Bersama (SKB 3 Menteri) bulan ini
-                val monthHolidays = remember(ym, com.penagaya.util.HolidayUtils.dataVersion.intValue) {
-                    com.penagaya.util.HolidayUtils.holidaysIn(ym)
-                }
-                if (monthHolidays.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.88f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color(0xFFFECACA)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(Color(0xFFEF4444), CircleShape)
-                                )
-                                Text(
-                                    "Hari Libur Bulan Ini (SKB 3 Menteri)",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                                )
-                            }
-                            monthHolidays.forEach { h ->
-                                val isLibur = h.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
-                                val accent = if (isLibur) Color(0xFFEF4444) else Color(0xFFD97706)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = h.date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale("id", "ID"))),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = accent,
-                                        modifier = Modifier.width(78.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = h.name,
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1E293B)
-                                        )
-                                        Text(
-                                            text = h.type.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = accent
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
+                LiburSebulan(remember(ym, com.penagaya.util.HolidayUtils.dataVersion.intValue) { com.penagaya.util.HolidayUtils.holidaysIn(ym) }, w)
 
                 // Reminders list below calendar for current month (scrollable)
                 val monthReminders = remember(reminders, ym) {
@@ -5621,45 +5264,8 @@ private fun CalendarDialog(
                         .toSortedMap()
                 }
                 if (monthReminders.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .shadow(
-                                elevation = if (isDarkTheme) 10.dp else 6.dp,
-                                shape = RoundedCornerShape(22.dp),
-                                spotColor = if (isDarkTheme) Color.Black.copy(alpha = 0.4f) else Color(0xFF006C50).copy(alpha = 0.06f)
-                            ),
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.88f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.7f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(Color(0xFF38BDF8), CircleShape)
-                                )
-                                Text(
-                                    "Pengingat Bulan Ini",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    ),
-                                    color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
+                    JudulKalender("Pengingat Bulan Ini", w)
+                    Column(Modifier.kartuKalender(w).padding(horizontal = 14.dp, vertical = 12.dp)) {
                             val reminderEntries = remember(monthReminders) {
                                 monthReminders.flatMap { (date, items) ->
                                     items.mapIndexed { idx, item -> Triple(date, idx, item) }
@@ -5672,26 +5278,24 @@ private fun CalendarDialog(
                                 contentPadding = PaddingValues(bottom = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                var lastDate: LocalDate? = null
                                 items(reminderEntries.size) { idx ->
                                     val (date, indexInDay, item) = reminderEntries[idx]
                                     Column(modifier = Modifier.fillMaxWidth()) {
-                                        if (lastDate != date) {
+                                        if (idx == 0 || reminderEntries[idx - 1].first != date) {
                                             Text(
                                                 CalendarUtils.formatIndonesianDate(date),
-                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669),
-                                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = w.redup,
+                                                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                                             )
-                                            lastDate = date
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = if (isDarkTheme) Color(0x33334155) else Color(0xFFF8FAFC),
-                                            border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color(0xFFE2E8F0)),
+                                            color = w.sorotBg,
+                                            border = BorderStroke(1.dp, w.sorotGaris),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .pointerInput(Unit) {
+                                                .pointerInput(date, indexInDay) {
                                                     detectTapGestures(
                                                         onLongPress = {
                                                             actionTarget = date to indexInDay
@@ -5713,7 +5317,7 @@ private fun CalendarDialog(
                                                     item,
                                                     modifier = Modifier.weight(1f),
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF334155)
+                                                    color = w.teks
                                                 )
                                                 if (actionTarget == date to indexInDay) {
                                                     Row {
@@ -5758,7 +5362,6 @@ private fun CalendarDialog(
                                     }
                                 }
                             }
-                        }
                     }
                 }
 
