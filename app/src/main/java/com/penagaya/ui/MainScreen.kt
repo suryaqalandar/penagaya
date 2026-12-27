@@ -5255,7 +5255,7 @@ private fun CalendarDialog(
                     showAddNote = true
                 }
 
-                LiburSebulan(remember(ym, com.penagaya.util.HolidayUtils.dataVersion.intValue) { com.penagaya.util.HolidayUtils.holidaysIn(ym) }, w)
+                LiburSebulan(remember(ym, com.penagaya.util.HolidayUtils.dataVersion.intValue) { com.penagaya.util.HolidayUtils.holidaysIn(ym) }, isDarkTheme)
 
                 // Reminders list below calendar for current month (scrollable)
                 val monthReminders = remember(reminders, ym) {
@@ -5264,8 +5264,7 @@ private fun CalendarDialog(
                         .toSortedMap()
                 }
                 if (monthReminders.isNotEmpty()) {
-                    JudulKalender("Pengingat Bulan Ini", w)
-                    Column(Modifier.kartuKalender(w).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    KartuKalender("Pengingat Bulan Ini", w.titik, w.garis, isDarkTheme) {
                             val reminderEntries = remember(monthReminders) {
                                 monthReminders.flatMap { (date, items) ->
                                     items.mapIndexed { idx, item -> Triple(date, idx, item) }

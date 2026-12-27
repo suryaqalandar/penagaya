@@ -391,6 +391,7 @@ class ScreenshotTest {
             )
         )
         val today = LocalDate.now()
+        com.penagaya.data.ReminderPreferences.setRemindersJson(context, """{"$today":["Siapkan bahan khutbah","Kirim laporan bulanan"],"${today.withDayOfMonth(9)}":["Rapat koordinasi"]}""")
         val samples = listOf(
             "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi" to "Melaksanakan pembinaan pengelolaan masjid dan administrasi takmir",
             "Pelaksanaan Kegiatan Jumat Berkah di Masjid Agung" to "Melaksanakan pembersihan dan penataan masjid bersama jamaah",
