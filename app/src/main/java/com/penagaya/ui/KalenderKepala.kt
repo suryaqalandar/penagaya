@@ -55,7 +55,7 @@ internal fun KalenderKepala(bulan: YearMonth, hariIni: LocalDate, gelap: Boolean
     }
     @Composable fun tanggal(m: Modifier) = Column(m.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Pilih bulan", onClick = onPilih).padding(horizontal = 8.dp, vertical = 4.dp)) {
         AutoSizeText("${Skp.bulan(bulan.atDay(1))} ${bulan.year}", fontSize = if (ringkas) 19.sp else 24.sp, fontWeight = FontWeight.Medium, color = Color.White)
-        AutoSizeText(keteranganBulan(bulan, hariIni), fontSize = 14.sp, color = WarnaKepala.KET, modifier = Modifier.padding(top = 1.dp))
+        AutoSizeText(keteranganBulan(bulan, hariIni), fontSize = 14.sp, color = WarnaKepala.KET, minScale = 0.45f, modifier = Modifier.padding(top = 1.dp))
     }
     @Composable fun panah() = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         bulat(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Bulan Sebelumnya") { onGeser(-1) }; bulat(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Bulan Selanjutnya") { onGeser(1) }

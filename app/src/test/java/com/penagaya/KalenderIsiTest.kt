@@ -80,6 +80,9 @@ class KalenderIsiTest {
     @Test fun gelap() = gambar("kalender_2_gelap", desember, gelap = true)
     @Test fun idulfitri() = gambar("kalender_3_idulfitri", maret)
     @Test @Config(qualifiers = "in-rID-w320dp-h780dp-notnight-xhdpi", fontScale = 1.5f) fun sempitHurufBesar() = gambar("kalender_4_sempit_huruf150", maret)
+    /** Keterangan bulan dan nama bulan Hijriah terpanjang tidak boleh terpotong. */
+    @Test @Config(qualifiers = "in-rID-w320dp-h780dp-notnight-xhdpi", fontScale = 1.5f) fun sempitPergantianTahun() = gambar("kalender_7_sempit_pergantian-tahun", YearMonth.of(2026, 6))
+    @Test @Config(qualifiers = "in-rID-w320dp-h780dp-notnight-xhdpi", fontScale = 1.5f) fun sempitJumadal() = gambar("kalender_8_sempit_jumadal", YearMonth.of(2026, 11))
     @Test @Config(qualifiers = "in-rID-w800dp-h1280dp-notnight-xhdpi") fun tablet() = gambar("kalender_5_tablet", maret, gelap = true)
     @Test @Config(qualifiers = "in-rID-w360dp-h900dp-notnight-xxhdpi") fun enamBaris() = gambar("kalender_6_enam-baris", YearMonth.of(2026, 5))
 }

@@ -101,8 +101,13 @@ internal fun KisiKalender(
         val kecil = if (lapang) 12.5f else 10f
         val gaya = TextStyle(fontSize = cappedSp(kecil), letterSpacing = 0.sp, fontWeight = FontWeight.Medium)
         val ukur = rememberTextMeasurer(); val kepadatan = LocalDensity.current; val muat = with(kepadatan) { (maxWidth / 7 - 4.dp).toPx() }
-        // Awal bulan Hijriah menyebut nama bulannya; disingkat bila kotaknya tidak cukup lebar
-        fun awalBulan(h: CalendarUtils.HijriDate) = "1 ${h.monthName}".let { if (ukur.measure(it, gaya, maxLines = 1, softWrap = false).size.width <= muat) it else "1 ${HIJRI_SINGKAT[(h.month - 1).coerceIn(0, 11)]}" }
+        // Awal bulan Hijriah menyebut nama bulannya; disingkat bila kotaknya sempit, lalu dikecilkan bila masih belum muat
+        fun awalBulan(h: CalendarUtils.HijriDate): Pair<String, Float> {
+            fun lebarnya(t: String) = ukur.measure(t, gaya, maxLines = 1, softWrap = false).size.width.toFloat()
+            val penuh = "1 ${h.monthName}"; if (lebarnya(penuh) <= muat) return penuh to kecil
+            val singkat = "1 ${HIJRI_SINGKAT[(h.month - 1).coerceIn(0, 11)]}"
+            return singkat to kecil * (muat / lebarnya(singkat)).coerceIn(0.7f, 1f)
+        }
         val tinggi = (if (lapang) 78.dp else 62.dp) * skala
         val hari = if (effectiveWidthDp() < 400f) HARI_SINGKAT else HARI
         Column {
@@ -136,7 +141,7 @@ internal fun KisiKalender(
                         Column(Modifier.fillMaxSize().padding(top = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Baris("$n", if (lapang) 20f else 17f, if (lapang) 25f else 21f, warna, FontWeight.Medium)
                             Baris(pasaran, kecil, if (lapang) 16f else 12.5f, redup)
-                            if (h.day == 1) Baris(awalBulan(h), kecil, if (lapang) 16f else 12.5f, if (kini) Color.White else WarnaKalender.hijri(w.gelap), FontWeight.Medium)
+                            if (h.day == 1) awalBulan(h).let { (s, u) -> Baris(s, u, if (lapang) 16f else 12.5f, if (kini) Color.White else WarnaKalender.hijri(w.gelap), FontWeight.Medium) }
                             else Baris("${h.day}", kecil, if (lapang) 16f else 12.5f, redup)
                             Row(Modifier.padding(top = 1.5.dp).height(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                 if (adaAktivitas) Titik(if (kini) WarnaKalender.AKTIVITAS_KINI else w.baik)
