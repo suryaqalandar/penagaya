@@ -147,9 +147,9 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     }
     fun bukaCocok(t: com.penagaya.util.SkpTahun) { val perlu = perluFolder(t); cocok = PencocokFolder(perlu, com.penagaya.util.Skp.rhkSetahun(t).filter { x -> perlu.none { it.kunci == x.kunci } }) }
     private fun simpanFolderRhk(x: Map<String, String>) { folderRhk = x; setelan.edit().putString("folder_rhk", org.json.JSONObject(x).toString()).apply() }
-    /** RHK setahun yang di salah satu periodenya belum punya tautan, tanpa menghitung hasil pencocokan. */
+    /** RHK setahun yang di salah satu periodenya belum punya tautan, tanpa menghitung hasil pencocokan. Periode yang memang tidak perlu diisi (target setahunnya sudah tercapai di periode lain) dilewati. */
     fun perluFolder(t: com.penagaya.util.SkpTahun): List<com.penagaya.util.SkpRhk> = com.penagaya.util.Skp.rhkSetahun(t).filter { x ->
-        t.periode.any { p -> p.rhk.orEmpty().any { r -> r.kunci == x.kunci && r.aspek.any { it.bukti.isEmpty() } && isianTanpaCocok(t, p, r).url.isBlank() && (draf[Triple(p.awal, p.akhir, r)]?.url.orEmpty().let { it.isBlank() || it == folderCocok(t, r) }) } }
+        t.periode.any { p -> p.rhk.orEmpty().any { r -> r.kunci == x.kunci && r.aspek.any { it.bukti.isEmpty() } && !com.penagaya.util.Skp.cukup(t.periode, p, r) && isianTanpaCocok(t, p, r).url.isBlank() && (draf[Triple(p.awal, p.akhir, r)]?.url.orEmpty().let { it.isBlank() || it == folderCocok(t, r) }) } }
     }
     /** Halaman Cocokkan Folder yang sedang terbuka. */
     var cocok by mutableStateOf<PencocokFolder?>(null)

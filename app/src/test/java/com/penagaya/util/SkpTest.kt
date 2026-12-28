@@ -638,6 +638,11 @@ class SkpTest {
         // Kebiasaan "Baru Tiap Periode": triwulan 4 kosong, jadi ditawarkan
         rule.runOnUiThread { k.cocok = null; k.aturFolder(false, false) }; assertEquals(3, k.perluFolder(c).size); rule.runOnUiThread { k.periodePilih = p.awal to p.akhir }; rule.waitForIdle(); rule.onNodeWithText("Cocokkan Folder untuk 3 RHK").assertExists(); gambar("skp_cocok_di_periode")
     }
+    /** Cukup sekali setahun dan sudah dikerjakan di triwulan 2: triwulan 1 dan 3 yang kosong bukan alasan menawarkan folder. */
+    @Test fun rhkYangSudahCukupTidakDitawarkan() {
+        val c = sekaliSetahun(); pasang(false, SkpSemua(listOf(c))); assertTrue(Skp.cukup(c.periode, c.periode[0], c.periode[0].rhk!!.last())); assertTrue(k.perluFolder(c).isEmpty())
+        val belum = c.copy(periode = c.periode.map { p -> p.copy(rhk = p.rhk!!.dropLast(1) + sekali()) }); assertEquals("belum pernah dikerjakan: tetap ditawarkan", 1, k.perluFolder(belum).size)
+    }
     @Test fun folderUtamaTerkunci() {
         pasang(false, SkpSemua(listOf(baru()))); IsiDrive.ambil = { 401 to "" }; rule.runOnUiThread { k.aturFolderUtama(drive + "1IndukContoh"); k.bukaFolder = true }
         tunggu { rule.onNodeWithText("Belum dibagikan lewat link").assertExists() }; rule.onNodeWithText("Cocokkan dengan RHK").assertDoesNotExist(); gambar("skp_cocok_terkunci")
