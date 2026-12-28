@@ -1334,8 +1334,10 @@ private fun SkpBaru(k: SkpKendali, x: SkpKendali.Rancangan, isDark: Boolean, w: 
                 Text("${utuh(if (x.awal.year == x.akhir.year) "${x.awal.dayOfMonth} ${Skp.bulan(x.awal)}" else Skp.tanggal(x.awal))} sampai ${utuh(Skp.tanggal(x.akhir))}", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
                 Text(if (penuh) "Setahun penuh" else "Tidak setahun penuh", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
             }
-            TeksKetuk(if (ubah) "Selesai" else "Ubah", w) { ubah = !ubah }
+            if (!hurufBesar()) TeksKetuk(if (ubah) "Selesai" else "Ubah", w) { ubah = !ubah }
         }
+        // Huruf besar: tombolnya turun supaya tanggalnya tidak terdesak
+        if (hurufBesar()) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { TeksKetuk(if (ubah) "Selesai" else "Ubah", w) { ubah = !ubah } }
         if (ubah) listOf(true to x.awal, false to x.akhir).forEach { (awal, t) ->
             GarisTipis(w)
             FlowRow(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Ganti tanggal") { pilih = awal }.heightIn(min = 50.dp).padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {

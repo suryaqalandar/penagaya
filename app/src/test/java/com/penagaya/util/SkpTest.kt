@@ -668,7 +668,7 @@ class SkpTest {
     /** Yang tampil nama foldernya, bukan alamatnya. Namanya dibaca sendiri bila foldernya dibagikan lewat link. */
     private fun namaFolderDiRhk(n: String, gelap: Boolean) {
         IsiDrive.ambil = { if ("contohAbc" in it) 200 to "<html><head><title>1. RKT dan RKO 2026</title></head><body></body></html>" else throw java.io.IOException("putus") }
-        pasang(gelap); rule.runOnUiThread { k.periodePilih = t("2026-07-01") to t("2026-09-30"); k.rhkPilih = "1" to a1 }; tunggu { rule.onNodeWithText("1. RKT dan RKO 2026").assertExists() }
+        pasang(gelap); rule.runOnUiThread { k.periodePilih = t("2026-07-01") to t("2026-09-30"); k.rhkPilih = "1" to a1 }; rule.waitForIdle(); rule.mainClock.advanceTimeBy(500); tunggu { rule.onNodeWithText("1. RKT dan RKO 2026").assertExists() }
         rule.onNodeWithText("Dari Triwulan 2").assertExists(); rule.onAllNodesWithText("https://", substring = true).assertCountEquals(0); rule.onNodeWithText("Bukti Dukung di Google Drive").performScrollTo(); rule.onNodeWithText("Tempel").performScrollTo(); gambar("skp_nama_folder_$n")
         assertEquals("diingat", "1. RKT dan RKO 2026", k.namaFolder(drive + "contohAbc")); rule.onNodeWithText("Keterangan Bukti").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Sumber Data").performScrollTo(); gambar("skp_keterangan_bukti_$n")
         rule.onNodeWithText("1. RKT dan RKO 2026").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Tautan bukti").assertIsFocused().performTextReplacement(drive + "folderBaru"); rule.waitForIdle()
