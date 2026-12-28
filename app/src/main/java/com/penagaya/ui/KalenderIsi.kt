@@ -47,7 +47,7 @@ private object WarnaKalender {
     fun merah(gelap: Boolean) = if (gelap) Color(0xFFF5898F) else Color(0xFFC93A42)
     fun cuti(gelap: Boolean) = if (gelap) Color(0xFFF2B27C) else Color(0xFFB4600F)
     fun kini(gelap: Boolean) = if (gelap) Color(0xFF2A7196) else Color(0xFF1E5F80)
-    fun garisPilih(gelap: Boolean) = if (gelap) Color(0xFF8CC8E6) else Color(0xFF1E5F80)
+    fun latarPilih(gelap: Boolean) = if (gelap) Color(0xFF24465A) else Color(0xFFD9EAF2)
     fun garis(gelap: Boolean) = if (gelap) Color(0xFF334353) else Color(0xFFDDE6EB)
     fun latar(gelap: Boolean) = if (gelap) Color(0xFF1A2636) else Color.White
     fun latarMerah(gelap: Boolean) = if (gelap) Color(0xFF35232D) else Color(0xFFFDF1F1)
@@ -83,9 +83,9 @@ internal fun KisiKalender(
     val hurufHp = LocalDensity.current.fontScale
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val lapang = maxWidth >= 560.dp // tablet: hurufnya ikut membesar
-        val sempit = maxWidth < 320.dp // kotaknya hanya sekitar 41dp, jadi hurufnya tidak ikut diperbesar
-        val maks = if (sempit) 1f else 1.1f
-        val besar = if (lapang) 22f else if (sempit) 16f else 17.5f
+        val sempit = maxWidth < 320.dp // kotaknya hanya sekitar 41dp
+        val maks = if (lapang) 1.1f else 1f // di HP, tanggal dan angka Hijriah sebaris: huruf yang membesar akan terpotong
+        val besar = if (lapang) 22f else if (sempit) 15.5f else 17f
         val kecil = if (lapang) 13f else if (sempit) 9.5f else 10.5f
         val tinggi = (if (lapang) 84.dp else 66.dp) * hurufHp.coerceIn(1f, maks)
         val hari = if (effectiveWidthDp() < 400f) HARI_SINGKAT else HARI
@@ -108,7 +108,7 @@ internal fun KisiKalender(
                         val pasaran = CalendarUtils.javanesePasaran(t); val adaAktivitas = t in aktivitas; val adaPengingat = t in pengingat
                         val merah = kolom == 0 || l?.type == HolidayUtils.Type.LIBUR_NASIONAL
                         val warna = if (kini) Color.White else if (merah) WarnaKalender.merah(w.gelap) else if (l != null) WarnaKalender.cuti(w.gelap) else w.teks
-                        val latar = if (kini) WarnaKalender.kini(w.gelap) else if (merah) WarnaKalender.latarMerah(w.gelap) else if (l != null) WarnaKalender.latarCuti(w.gelap) else WarnaKalender.latar(w.gelap)
+                        val latar = if (kini) WarnaKalender.kini(w.gelap) else if (t == dipilih) WarnaKalender.latarPilih(w.gelap) else if (merah) WarnaKalender.latarMerah(w.gelap) else if (l != null) WarnaKalender.latarCuti(w.gelap) else WarnaKalender.latar(w.gelap)
                         val redup = if (kini) WarnaKalender.KET_KINI else w.redup
                         val sebutan = listOfNotNull(
                             if (kini) "Hari ini" else null, "${HARI[kolom]} $pasaran, $n", "${h.day} ${h.monthName}", l?.let { "${it.type.label} ${it.name}" },
@@ -117,13 +117,13 @@ internal fun KisiKalender(
                         Box(
                             Modifier.weight(1f).height(tinggi).background(latar)
                                 .clickable(role = Role.Button, onClickLabel = "Buat pengingat") { onKetuk(t) }.semantics { contentDescription = sebutan }
-                                .then(if (t == dipilih && !kini) Modifier.padding(2.dp).border(1.5.dp, WarnaKalender.garisPilih(w.gelap), RoundedCornerShape(12.dp)) else Modifier.padding(2.dp))
+                                .padding(2.dp)
                         ) {
                             val tepi = if (lapang) 9.dp else if (sempit) 2.dp else 4.dp
-                            Column(Modifier.fillMaxWidth().padding(start = tepi, end = tepi - 1.dp, top = if (lapang) 6.dp else 3.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(start = tepi, end = if (lapang) 8.dp else 2.dp, top = if (lapang) 6.dp else 3.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Baris("$n", besar, besar * 1.26f, warna, FontWeight.Medium, maks)
-                                    Baris("${h.day}", kecil - 0.5f, kecil * 1.4f, redup, maks = maks)
+                                    Baris("${h.day}", if (lapang) 12.5f else if (sempit) 9f else 9.5f, kecil * 1.4f, redup, maks = maks)
                                 }
                                 Baris(pasaran, kecil, kecil * 1.3f, redup, maks = maks)
                             }
