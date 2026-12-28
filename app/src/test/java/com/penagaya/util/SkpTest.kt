@@ -336,9 +336,18 @@ class SkpTest {
         assertEquals(1.0, Skp.targetSetahun(belum, hari)!!.isi.last().sisa, 0.0); assertEquals("1", Skp.usulAksi(belum, t("2026-10-01"), t("2026-12-31"), hari).last().target)
     }
 
+    @Test fun waktuTidakMelebihiPeriodenya() {
+        val a = t("2026-10-01"); val z = t("2026-12-31")
+        assertEquals(listOf("3 bulan", "3 Bulan", "2 bulan", "tepat waktu", "20 hari", ""), listOf("12 bulan", "12 Bulan", "2 bulan", "tepat waktu", "20 hari", "").map { Skp.waktuWajar(it, a, z) }); assertEquals("12 bulan", Skp.waktuWajar("12 bulan", t("2026-01-01"), z))
+        // Realisasi Waktu triwulan yang terlanjur tertulis 12 bulan tidak dibawa ke triwulan berikutnya, dan setahun tetap 12 bulan
+        fun ubah(c: SkpTahun, w: String) = c.copy(periode = c.periode.map { p -> p.copy(rhk = p.rhk?.map { r -> r.copy(aspek = r.aspek.map { if (it.aspek == "Waktu" && it.realisasi.isNotBlank()) it.copy(realisasi = w) else it }) }) })
+        val c = ubah(lengkap(), "12 bulan"); val p = c.periode.first { it.awal == a }; val r = p.rhk!![0]; val k = r.copy(aspek = r.aspek.map { it.copy(realisasi = "") })
+        assertEquals("3 bulan", Skp.isianAwal(c, p, k, true).realisasi["Waktu"]); assertEquals("12 bulan", Skp.jumlahSetahun(c, r, "Waktu")); assertEquals("4 kali 2 bulan", "8 bulan", Skp.jumlahSetahun(ubah(lengkap(), "2 bulan"), r, "Waktu"))
+        val th = SkpPeriode(t("2026-01-01"), z, null, "", listOf(k)); assertEquals("12 bulan", Skp.usul(c, th, k, k.aspek.first { it.aspek == "Waktu" })); assertEquals("12 bulan", Skp.isianAwal(c, th, k, true).realisasi["Waktu"])
+    }
     @Test fun jumlahSetahunMelewatiYangTidakPerluDiisi() {
         val c = lengkap().let { c -> c.copy(periode = c.periode.mapIndexed { i, p -> p.copy(rhk = p.rhk!! + if (i == 1) sekali("1 berkas", target = "1") else sekali()) }) }
-        assertEquals("1 berkas", Skp.jumlahSetahun(c, sekali(), "Kuantitas")); assertTrue(Skp.setahun(c, hari).filter { !it.tahunan }.all { it.status == SkpStatus.LENGKAP })
+        assertEquals("1 berkas", Skp.jumlahSetahun(c, sekali(), "Kuantitas")); assertEquals("sekali jadi, bukan 12 bulan", "3 bulan", Skp.jumlahSetahun(c, sekali(), "Waktu")); assertTrue(Skp.setahun(c, hari).filter { !it.tahunan }.all { it.status == SkpStatus.LENGKAP })
         assertFalse("periode tahunan tetap diisi", Skp.cukup(c.periode, SkpPeriode(t("2026-01-01"), t("2026-12-31"), null, "", null), sekali()))
     }
 

@@ -159,13 +159,22 @@ object Skp {
         !tahunan(p.awal, p.akhir) && r.aspek.all { it.bukti.isEmpty() && it.realisasi.isBlank() } &&
             (tercapai(semua, p.awal, p.akhir, r) || (r.adaAksi && r.aksi.isBlank() && terbagi(semua, p.awal, p.akhir, r)))
 
+    /**
+     * Realisasi Waktu adalah lama pengerjaan di periodenya (Permenpan RB 6/2022), jadi tidak mungkin melebihi panjang periodenya:
+     * "12 bulan" yang tertulis di satu triwulan dihitung 3 bulan. Yang lebih singkat, atau yang bukan bulan, tidak berubah.
+     */
+    fun waktuWajar(s: String, a: LocalDate, z: LocalDate): String {
+        val batas = lama(a, z); val m = Regex("^\\s*(\\d+(?:[.,]\\d+)?)(\\s*bulan\\b.*)$", RegexOption.IGNORE_CASE).find(s) ?: return s
+        return if (batas > 0 && (angka(m.groupValues[1]) ?: 0.0) > batas) "$batas${m.groupValues[2]}" else s
+    }
+
     /** Jumlah realisasi [aspek] dari semua triwulan (atau bulan) untuk periode tahunan. Null bila ada periode yang belum terisi angkanya; periode yang memang tidak perlu diisi dilewati. */
     fun jumlahSetahun(t: SkpTahun, r: SkpRhk, aspek: String): String? {
         val bagian = t.periode.filter { !tahunan(it.awal, it.akhir) }.sortedBy { it.awal }; if (bagian.isEmpty()) return null
         if (bagian.zipWithNext().any { (a, b) -> a.akhir.plusDays(1) != b.awal } || bagian.first().awal != maxOf(t.awal, LocalDate.of(t.akhir.year, 1, 1)) || bagian.last().akhir != t.akhir) return null
         val nilai = bagian.mapNotNull { p ->
             val x = p.rhk?.firstOrNull { it.kunci == r.kunci } ?: return null
-            x.aspek.firstOrNull { it.aspek.equals(aspek, true) }?.realisasi?.takeIf { it.isNotBlank() && "%" !in it } ?: if (cukup(t.periode, p, x)) null else return null
+            x.aspek.firstOrNull { it.aspek.equals(aspek, true) }?.realisasi?.takeIf { it.isNotBlank() && "%" !in it }?.let { if (aspek.equals("Waktu", true)) waktuWajar(it, p.awal, p.akhir) else it } ?: if (cukup(t.periode, p, x)) null else return null
         }.ifEmpty { return null }
         val satuan = nilai.last().replace(Regex("^[\\d.,\\s]+"), "").trim()
         return "${rapi(nilai.sumOf { angka(it) ?: return null })} $satuan".trim()
@@ -488,7 +497,7 @@ object Skp {
             a.aspek to a.realisasi.ifBlank {
                 val waktu = a.aspek.equals("Waktu", true)
                 // Waktu setahun adalah jumlah waktu tiap triwulan, bukan waktu triwulan terakhir
-                val x = if (waktu && tahunan(p.awal, p.akhir)) t?.let { jumlahSetahun(it, r, a.aspek) } else if (a.aspek.equals("Kualitas", true) || waktu) lama.firstNotNullOfOrNull { l -> l.aspek.firstOrNull { it.aspek == a.aspek }?.realisasi?.takeIf { it.isNotBlank() } } else null
+                val x = if (waktu && tahunan(p.awal, p.akhir)) t?.let { jumlahSetahun(it, r, a.aspek) } else if (a.aspek.equals("Kualitas", true) || waktu) lama.firstNotNullOfOrNull { l -> l.aspek.firstOrNull { it.aspek == a.aspek }?.realisasi?.takeIf { it.isNotBlank() } }?.let { if (waktu) waktuWajar(it, p.awal, p.akhir) else it } else null
                 if (x != null) dariLama += a.aspek
                 x.orEmpty()
             }
@@ -514,13 +523,14 @@ object Skp {
     }
 
     /**
-     * Usulan satu aspek, juga hanya bila diketuk: Kualitas sesuai target setahun, Waktu sepanjang periodenya. Kuantitas periode
+     * Usulan satu aspek, juga hanya bila diketuk: Kualitas sesuai target setahun, Waktu sepanjang periodenya
+     * (di periode tahunan: jumlah waktu triwulan yang terisi, jadi pekerjaan sekali jadi tidak menjadi 12 bulan). Kuantitas periode
      * tahunan adalah jumlah realisasi triwulannya, bukan target setahun; tidak diusulkan selama ada triwulan yang masih kosong.
      */
     fun usul(t: SkpTahun?, p: SkpPeriode, r: SkpRhk, a: SkpAspek): String? = when {
         a.aspek.equals("Kuantitas", true) -> if (tahunan(p.awal, p.akhir)) t?.let { jumlahSetahun(it, r, a.aspek) } else usulKuantitas(t, p, r)
         a.aspek.equals("Kualitas", true) -> a.target.takeIf { it.isNotBlank() }
-        a.aspek.equals("Waktu", true) -> lama(p.awal, p.akhir).takeIf { it > 0 }?.let { "$it bulan" }
+        a.aspek.equals("Waktu", true) -> (if (tahunan(p.awal, p.akhir)) t?.let { jumlahSetahun(it, r, a.aspek) } else null) ?: lama(p.awal, p.akhir).takeIf { it > 0 }?.let { "$it bulan" }
         else -> null
     }
 
