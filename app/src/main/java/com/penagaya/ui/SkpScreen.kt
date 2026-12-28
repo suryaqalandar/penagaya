@@ -813,7 +813,7 @@ private fun PenandaPeriode(q: SkpKotak, w: SkpWarna) {
 private fun PenandaKosong(w: SkpWarna) {
     val garis = if (w.gelap) Color(0xFF5C7285) else Color(0xFFA9BCC8)
     Box(Modifier.size(32.dp).background(w.kartu, CircleShape).drawBehind {
-        val t = 1.3.dp.toPx(); val r = (size.minDimension - t) / 2; val ruas = (2 * Math.PI * r / 48).toFloat()
+        val t = 1.4.dp.toPx(); val r = (size.minDimension - t) / 2; val ruas = (2 * Math.PI * r / 36).toFloat()
         drawCircle(garis, r, style = androidx.compose.ui.graphics.drawscope.Stroke(t, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(ruas, ruas))))
     })
 }

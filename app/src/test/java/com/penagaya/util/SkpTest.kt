@@ -915,7 +915,7 @@ class SkpTest {
 
     @Test fun pertamaKali() {
         pasang(false, SkpSemua()); gambar("skp_pembuka")
-        rule.onNodeWithText("Arti Istilah").performScrollTo().performClick(); gambar("skp_istilah"); rule.onNodeWithText("Tutup").performClick()
+        listOf("Arti Istilah", "Lihat Contoh Hasilnya").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
         rule.onNodeWithText("Baca SKP 2026").assertExists(); listOf("Triwulan 1", "Triwulan 4", "Tahunan (Final)").forEach { rule.onNodeWithText(it).assertExists() }; rule.runOnUiThread { k.contoh = Skp.contoh(hari) }; rule.waitForIdle(); gambar("skp_contoh"); rule.onNodeWithText("Ini contoh, bukan SKP Anda").assertExists()
         rule.onNodeWithText("Perbarui").performScrollTo().performClick(); rule.waitForIdle(); assertFalse("contoh tidak membuka portal", k.portal)
         rule.onNodeWithText("Tutup Contoh").performClick(); rule.onNodeWithText("Mulai").performScrollTo().performClick(); assertTrue(k.portal)
