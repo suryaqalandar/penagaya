@@ -646,7 +646,7 @@ private fun KolomAngka(n: String, benda: String, isDark: Boolean, w: SkpWarna, k
     }
 }
 @Composable
-private fun TombolBaris(s: String, isDark: Boolean, timbul: Boolean = false, onClick: () -> Unit) = Box(Modifier.width(lebarKanan()).heightIn(min = 40.dp).then(if (timbul) Modifier.tombolTimbul(PIL, isDark, bayangan = 3.dp) else Modifier.tombolLembut(PIL, isDark)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+private fun TombolBaris(s: String, isDark: Boolean, timbul: Boolean = false, onClick: () -> Unit) = Box(Modifier.width(lebarKanan()).heightIn(min = if (timbul) 44.dp else 40.dp).then(if (timbul) Modifier.tombolTimbul(PIL, isDark, bayangan = 3.dp) else Modifier.tombolLembut(PIL, isDark)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
     val f = ukuranMuat(s, 14.5f, 12f)
     Text(s, color = if (timbul) WarnaTombol.TIMBUL else WarnaTombol.teks(isDark), fontSize = f, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.hurufTengah(f))
 }
