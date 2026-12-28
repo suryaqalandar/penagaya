@@ -645,7 +645,8 @@ class SkpTest {
     }
     @Test fun tenggatDiMenuUtama() {
         val d = SkpSemua(listOf(contoh().let { c -> c.copy(periode = c.periode.map { if (it.nilai.isBlank()) it.copy(batas = t("2026-10-20")) else it }) }))
-        fun m(s: String) = Skp.ringkasMenu(d, t(s)); assertEquals("Triwulan 3 perlu dilengkapi", m("2026-10-12")); assertEquals("Triwulan 3 perlu dilengkapi, batas 7 hari lagi", m("2026-10-13")); assertEquals("Triwulan 3 perlu dilengkapi, batas besok", m("2026-10-19"))
+        fun m(s: String) = Skp.ringkasMenu(d, t(s))
+        assertEquals("Triwulan 3 perlu dilengkapi", m("2026-10-12")); assertEquals("Triwulan 3 perlu dilengkapi, batas 7 hari lagi", m("2026-10-13")); assertEquals("Triwulan 3 perlu dilengkapi, batas besok", m("2026-10-19"))
         assertEquals("Triwulan 3 perlu dilengkapi, batas hari ini", m("2026-10-20")); assertEquals("Triwulan 3 perlu dilengkapi, batasnya sudah lewat", m("2026-10-21")); assertEquals("Periksa dan Lengkapi SKP", Skp.ringkasMenu(SkpSemua(), t("2026-10-20")))
     }
     /** Bilah di halaman Drive hanya memakai tampilan yang diizinkan RemoteViews. */
