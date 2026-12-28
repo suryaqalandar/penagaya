@@ -693,6 +693,8 @@ class SkpTest {
         val depan = rule.onNodeWithText("Perbarui").getUnclippedBoundsInRoot(); rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText("Pengumuman e-Kinerja").performClick(); rule.waitForIdle(); gambar("skp_pengumuman")
         val lembar = rule.onNode(hasText("Perbarui") and hasAnyAncestor(isDialog())).getUnclippedBoundsInRoot(); assertEquals((depan.right - depan.left).value, (lembar.right - lembar.left).value, 0.6f); assertEquals((depan.bottom - depan.top).value, (lembar.bottom - lembar.top).value, 0.6f)
     }
+    @Test fun pembukaGelap() { pasang(true, SkpSemua()); gambar("skp_pembuka_gelap"); rule.onNodeWithText("Mulai").performClick(); rule.waitForIdle(); assertTrue(k.portal) }
+    @Test @Config(fontScale = 1.6f) fun pembukaHurufBesar() { pasang(false, SkpSemua()); gambar("skp_pembuka_huruf160") }
     @Test fun tenggatDiMenuUtama() {
         val d = SkpSemua(listOf(contoh().let { c -> c.copy(periode = c.periode.map { if (it.nilai.isBlank()) it.copy(batas = t("2026-10-20")) else it }) }))
         fun m(s: String) = Skp.ringkasMenu(d, t(s))
@@ -914,7 +916,7 @@ class SkpTest {
     @Test fun pertamaKali() {
         pasang(false, SkpSemua()); gambar("skp_pembuka")
         rule.onNodeWithText("Arti Istilah").performScrollTo().performClick(); gambar("skp_istilah"); rule.onNodeWithText("Tutup").performClick()
-        rule.onNodeWithText("Lihat Contoh Hasilnya").performClick(); gambar("skp_contoh"); rule.onNodeWithText("Ini contoh, bukan SKP Anda").assertExists()
+        rule.onNodeWithText("Baca SKP 2026").assertExists(); listOf("Triwulan 1", "Triwulan 4", "Tahunan (Final)").forEach { rule.onNodeWithText(it).assertExists() }; rule.runOnUiThread { k.contoh = Skp.contoh(hari) }; rule.waitForIdle(); gambar("skp_contoh"); rule.onNodeWithText("Ini contoh, bukan SKP Anda").assertExists()
         rule.onNodeWithText("Perbarui").performScrollTo().performClick(); rule.waitForIdle(); assertFalse("contoh tidak membuka portal", k.portal)
         rule.onNodeWithText("Tutup Contoh").performClick(); rule.onNodeWithText("Mulai").performScrollTo().performClick(); assertTrue(k.portal)
     }
