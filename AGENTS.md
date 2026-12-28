@@ -66,7 +66,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## Kalender
 
-- Kisi dan daftar libur ada di `ui/KalenderIsi.kt`, bannernya di `ui/KalenderKepala.kt`. Hari ini kotak biru senada banner; tanggal yang baru diketuk hanya bergaris tepi.
+- Kisi dan daftar libur ada di `ui/KalenderIsi.kt`, bannernya di `ui/KalenderKepala.kt`. Bentuknya berkotak seperti kalender dinding (pilihan pemilik): tanggal di kiri atas, Hijriah di kanan atas, pasaran di bawahnya, titik di kiri bawah; Ahad dan libur berlatar merah muda, cuti bersama jingga muda. Hari ini kotak biru senada banner; tanggal yang baru diketuk hanya bergaris tepi.
 - Tanggal Hijriah di kisi cukup angkanya; nama bulannya hanya di banner (keputusan pemilik). Titik hijau aktivitas, titik jingga pengingat, tanpa bayangan, dan selalu ada keterangannya di bawah kisi.
 - Kartu "Hari Libur Bulan Ini (SKB 3 Menteri)" satu baris per tanggal, tidak digabung (keputusan pemilik); jingga cuti bersama, merah libur nasional dan Ahad.
 - Motif falak: bulan sabit dan bintang tidak boleh berada di balik tombol atau tulisan.

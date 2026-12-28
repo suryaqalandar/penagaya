@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,7 +31,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,20 +48,27 @@ private object WarnaKalender {
     fun cuti(gelap: Boolean) = if (gelap) Color(0xFFF2B27C) else Color(0xFFB4600F)
     fun kini(gelap: Boolean) = if (gelap) Color(0xFF2A7196) else Color(0xFF1E5F80)
     fun garisPilih(gelap: Boolean) = if (gelap) Color(0xFF8CC8E6) else Color(0xFF1E5F80)
+    fun garis(gelap: Boolean) = if (gelap) Color(0xFF334353) else Color(0xFFDDE6EB)
+    fun latar(gelap: Boolean) = if (gelap) Color(0xFF1A2636) else Color.White
+    fun latarMerah(gelap: Boolean) = if (gelap) Color(0xFF35232D) else Color(0xFFFDF1F1)
+    fun latarCuti(gelap: Boolean) = if (gelap) Color(0xFF362C22) else Color(0xFFFFF6EC)
+    fun latarHari(gelap: Boolean) = if (gelap) Color(0xFF223243) else Color(0xFFEDF3F6)
+    fun latarKosong(gelap: Boolean) = if (gelap) Color(0xFF141E2C) else Color(0xFFF7F9FA)
     val KET_KINI = Color(0xFFDCEAF1)
     val AKTIVITAS_KINI = Color(0xFF8FD3B8)
     val PENGINGAT_KINI = Color(0xFFF6C38B)
 }
 
 @Composable
-private fun Baris(s: String, ukuran: Float, tinggi: Float, warna: Color, tebal: FontWeight = FontWeight.Normal) =
-    Text(s, color = warna, fontSize = cappedSp(ukuran), lineHeight = cappedSp(tinggi), letterSpacing = 0.sp, fontWeight = tebal, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+private fun Baris(s: String, ukuran: Float, tinggi: Float, warna: Color, tebal: FontWeight = FontWeight.Normal, maks: Float = 1.1f) =
+    Text(s, color = warna, fontSize = cappedSp(ukuran, maks), lineHeight = cappedSp(tinggi, maks), letterSpacing = 0.sp, fontWeight = tebal, maxLines = 1, softWrap = false)
 
 @Composable
 private fun Titik(warna: Color, ukuran: Dp = 5.dp) = Box(Modifier.size(ukuran).background(warna, CircleShape))
 
 /**
- * Kisi sebulan: tanggal, pasaran, tanggal Hijriah, dan titik aktivitas serta pengingat.
+ * Kisi berkotak seperti kalender dinding: tanggal di kiri atas, angka Hijriah di kanan atas, pasaran di bawahnya,
+ * titik aktivitas dan pengingat di kiri bawah.
  * [koreksiHijri] hanya supaya kisi digambar ulang sesudah koreksi Hijriah diubah di pengaturan.
  */
 @Composable
@@ -75,53 +80,62 @@ internal fun KisiKalender(
     val hijriah = remember(bulan, versi) { (1..bulan.lengthOfMonth()).map { CalendarUtils.hijriFor(bulan.atDay(it)) } }
     val libur = remember(bulan, versi) { HolidayUtils.holidaysIn(bulan).associateBy { it.date } }
     val awal = bulan.atDay(1).dayOfWeek.value % 7
-    val skala = LocalDensity.current.fontScale.coerceIn(1f, 1.1f)
+    val hurufHp = LocalDensity.current.fontScale
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val lapang = maxWidth >= 560.dp // tablet: hurufnya ikut membesar
-        val kecil = if (lapang) 12.5f else 10f
-        val tinggi = (if (lapang) 78.dp else 62.dp) * skala
+        val sempit = maxWidth < 320.dp // kotaknya hanya sekitar 41dp, jadi hurufnya tidak ikut diperbesar
+        val maks = if (sempit) 1f else 1.1f
+        val besar = if (lapang) 22f else if (sempit) 16f else 17.5f
+        val kecil = if (lapang) 13f else if (sempit) 9.5f else 10.5f
+        val tinggi = (if (lapang) 84.dp else 66.dp) * hurufHp.coerceIn(1f, maks)
         val hari = if (effectiveWidthDp() < 400f) HARI_SINGKAT else HARI
+        val bingkai = RoundedCornerShape(18.dp); val garis = WarnaKalender.garis(w.gelap)
         Column {
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                hari.forEachIndexed { i, s -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Baris(s, if (lapang) 14f else 12.5f, 18f, if (i == 0) WarnaKalender.merah(w.gelap) else w.redup) } }
-            }
-            for (baris in 0 until (awal + bulan.lengthOfMonth() + 6) / 7) Row(Modifier.fillMaxWidth()) {
-                for (kolom in 0..6) {
-                    val n = baris * 7 + kolom - awal + 1
-                    if (n !in 1..bulan.lengthOfMonth()) { Spacer(Modifier.weight(1f).height(tinggi)); continue }
-                    val t = bulan.atDay(n); val h = hijriah[n - 1]; val l = libur[t]; val kini = t == hariIni
-                    val pasaran = CalendarUtils.javanesePasaran(t); val adaAktivitas = t in aktivitas; val adaPengingat = t in pengingat
-                    val warna = when {
-                        kini -> Color.White
-                        kolom == 0 || l?.type == HolidayUtils.Type.LIBUR_NASIONAL -> WarnaKalender.merah(w.gelap)
-                        l != null -> WarnaKalender.cuti(w.gelap)
-                        else -> w.teks
+            // Garis kisi = latar yang terlihat di sela 1dp antarkotak
+            Column(Modifier.fillMaxWidth().clip(bingkai).background(garis).border(1.dp, garis, bingkai).padding(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    hari.forEachIndexed { i, s ->
+                        Box(Modifier.weight(1f).background(if (i == 0) WarnaKalender.latarMerah(w.gelap) else WarnaKalender.latarHari(w.gelap)).padding(vertical = if (lapang) 9.dp else 6.dp), contentAlignment = Alignment.Center) {
+                            Baris(s, if (lapang) 14.5f else 12.5f, 18f, if (i == 0) WarnaKalender.merah(w.gelap) else w.redup, maks = maks)
+                        }
                     }
-                    val redup = if (kini) WarnaKalender.KET_KINI else w.redup
-                    val sebutan = listOfNotNull(
-                        if (kini) "Hari ini" else null, "${HARI[kolom]} $pasaran, $n", "${h.day} ${h.monthName}", l?.let { "${it.type.label} ${it.name}" },
-                        if (adaAktivitas) "ada aktivitas" else null, if (adaPengingat) "ada pengingat" else null
-                    ).joinToString(", ")
-                    val bentuk = RoundedCornerShape(14.dp)
-                    Box(
-                        Modifier.weight(1f).height(tinggi).padding(1.dp).clip(bentuk)
-                            .then(if (kini) Modifier.background(WarnaKalender.kini(w.gelap)) else if (t == dipilih) Modifier.border(1.5.dp, WarnaKalender.garisPilih(w.gelap), bentuk) else Modifier)
-                            .clickable(role = Role.Button, onClickLabel = "Buat pengingat") { onKetuk(t) }.semantics { contentDescription = sebutan },
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Column(Modifier.fillMaxSize().padding(top = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Baris("$n", if (lapang) 20f else 17f, if (lapang) 25f else 21f, warna, FontWeight.Medium)
-                            Baris(pasaran, kecil, if (lapang) 16f else 12.5f, redup)
-                            Baris("${h.day}", kecil, if (lapang) 16f else 12.5f, redup)
-                            Row(Modifier.padding(top = 1.5.dp).height(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                if (adaAktivitas) Titik(if (kini) WarnaKalender.AKTIVITAS_KINI else w.baik)
-                                if (adaPengingat) Titik(if (kini) WarnaKalender.PENGINGAT_KINI else w.titik)
+                }
+                for (baris in 0 until (awal + bulan.lengthOfMonth() + 6) / 7) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    for (kolom in 0..6) {
+                        val n = baris * 7 + kolom - awal + 1
+                        if (n !in 1..bulan.lengthOfMonth()) { Spacer(Modifier.weight(1f).height(tinggi).background(WarnaKalender.latarKosong(w.gelap))); continue }
+                        val t = bulan.atDay(n); val h = hijriah[n - 1]; val l = libur[t]; val kini = t == hariIni
+                        val pasaran = CalendarUtils.javanesePasaran(t); val adaAktivitas = t in aktivitas; val adaPengingat = t in pengingat
+                        val merah = kolom == 0 || l?.type == HolidayUtils.Type.LIBUR_NASIONAL
+                        val warna = if (kini) Color.White else if (merah) WarnaKalender.merah(w.gelap) else if (l != null) WarnaKalender.cuti(w.gelap) else w.teks
+                        val latar = if (kini) WarnaKalender.kini(w.gelap) else if (merah) WarnaKalender.latarMerah(w.gelap) else if (l != null) WarnaKalender.latarCuti(w.gelap) else WarnaKalender.latar(w.gelap)
+                        val redup = if (kini) WarnaKalender.KET_KINI else w.redup
+                        val sebutan = listOfNotNull(
+                            if (kini) "Hari ini" else null, "${HARI[kolom]} $pasaran, $n", "${h.day} ${h.monthName}", l?.let { "${it.type.label} ${it.name}" },
+                            if (adaAktivitas) "ada aktivitas" else null, if (adaPengingat) "ada pengingat" else null
+                        ).joinToString(", ")
+                        Box(
+                            Modifier.weight(1f).height(tinggi).background(latar)
+                                .clickable(role = Role.Button, onClickLabel = "Buat pengingat") { onKetuk(t) }.semantics { contentDescription = sebutan }
+                                .then(if (t == dipilih && !kini) Modifier.padding(2.dp).border(1.5.dp, WarnaKalender.garisPilih(w.gelap), RoundedCornerShape(12.dp)) else Modifier.padding(2.dp))
+                        ) {
+                            val tepi = if (lapang) 9.dp else if (sempit) 2.dp else 4.dp
+                            Column(Modifier.fillMaxWidth().padding(start = tepi, end = tepi - 1.dp, top = if (lapang) 6.dp else 3.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Baris("$n", besar, besar * 1.26f, warna, FontWeight.Medium, maks)
+                                    Baris("${h.day}", kecil - 0.5f, kecil * 1.4f, redup, maks = maks)
+                                }
+                                Baris(pasaran, kecil, kecil * 1.3f, redup, maks = maks)
+                            }
+                            Row(Modifier.align(Alignment.BottomStart).padding(start = tepi + 1.dp, bottom = if (lapang) 8.dp else 5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                if (adaAktivitas) Titik(if (kini) WarnaKalender.AKTIVITAS_KINI else w.baik, if (lapang) 7.dp else 5.dp)
+                                if (adaPengingat) Titik(if (kini) WarnaKalender.PENGINGAT_KINI else w.titik, if (lapang) 7.dp else 5.dp)
                             }
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally)) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally)) {
                 for ((c, s) in listOf(w.baik to "Aktivitas", w.titik to "Pengingat")) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Titik(c); Baris(s, 12.5f, 18f, w.redup) }
             }
         }
