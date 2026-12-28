@@ -661,9 +661,30 @@ class SkpTest {
         val c = contoh(); val p = c.periode[2]; val r = p.rhk!![0]; val i = Skp.isianAwal(c, p, r, true).let { it.copy(realisasi = it.realisasi + ("Kuantitas" to "12 berkas")) }
         assertTrue(Skp.menunggu(p, r, i).isEmpty()); assertEquals(listOf("Nama Bukti Dukung"), Skp.menunggu(p, r, i.copy(nama = " "))); assertEquals(listOf("Sumber Data"), Skp.menunggu(p, r, i.copy(sumber = "")))
         pasang(false); rule.runOnUiThread { k.periodePilih = p.awal to p.akhir; k.rhkPilih = "1" to a1 }; rule.waitForIdle()
-        rule.onNodeWithText("Nama Bukti Dukung dan Sumber Data").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Nama Bukti Dukung").performScrollTo().performTextReplacement(""); rule.waitForIdle()
-        rule.onNodeWithText("Nama Bukti Dukung dan Sumber Data").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Nama Bukti Dukung masih kosong").assertExists(); rule.onNodeWithText("Sudah terisi, jarang perlu diubah").assertDoesNotExist(); gambar("skp_nama_kosong_1_ubah")
+        rule.onNodeWithText("Keterangan Bukti").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Nama Bukti Dukung").performScrollTo().performTextReplacement(""); rule.waitForIdle()
+        rule.onNodeWithText("Keterangan Bukti").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Nama Bukti Dukung masih kosong").assertExists(); rule.onNodeWithText("Sudah terisi, jarang perlu diubah").assertDoesNotExist(); gambar("skp_nama_kosong_1_ubah")
         rule.runOnUiThread { k.rhkPilih = null }; rule.waitForIdle(); rule.onNodeWithText("Lengkapi").assertExists(); gambar("skp_nama_kosong_2_periksa")
+    }
+    /** Yang tampil nama foldernya, bukan alamatnya. Namanya dibaca sendiri bila foldernya dibagikan lewat link. */
+    private fun namaFolderDiRhk(n: String, gelap: Boolean) {
+        IsiDrive.ambil = { if ("contohAbc" in it) 200 to "<html><head><title>1. RKT dan RKO 2026</title></head><body></body></html>" else throw java.io.IOException("putus") }
+        pasang(gelap); rule.runOnUiThread { k.periodePilih = t("2026-07-01") to t("2026-09-30"); k.rhkPilih = "1" to a1 }; tunggu { rule.onNodeWithText("1. RKT dan RKO 2026").assertExists() }
+        rule.onNodeWithText("Dari Triwulan 2").assertExists(); rule.onAllNodesWithText("https://", substring = true).assertCountEquals(0); rule.onNodeWithText("Bukti Dukung di Google Drive").performScrollTo(); rule.onNodeWithText("Tempel").performScrollTo(); gambar("skp_nama_folder_$n")
+        assertEquals("diingat", "1. RKT dan RKO 2026", k.namaFolder(drive + "contohAbc")); rule.onNodeWithText("Keterangan Bukti").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Sumber Data").performScrollTo(); gambar("skp_keterangan_bukti_$n")
+        rule.onNodeWithText("1. RKT dan RKO 2026").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Tautan bukti").assertIsFocused().performTextReplacement(drive + "folderBaru"); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Tautan bukti").assertExists(); assertEquals(drive + "folderBaru", k.draf.values.single().url)
+        rule.onNodeWithContentDescription("Sumber Data").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Folder Google Drive").assertExists(); rule.onNodeWithText("Tautan sudah terpasang").assertExists()
+    }
+    @Test fun namaFolderDiRhkTerang() = namaFolderDiRhk("terang", false)
+    @Test @Config(fontScale = 1.6f) fun namaFolderDiRhkHurufBesar() = namaFolderDiRhk("huruf160", true)
+
+    /** Mengetuk angka tidak membuat tombol utama naik turun, dan pesan singkat tidak menutupinya. */
+    @Test fun bilahBawahTetap() {
+        pasang(false); rule.runOnUiThread { k.periodePilih = t("2026-07-01") to t("2026-09-30") }; rule.waitForIdle()
+        fun atas(s: String) = rule.onNode(hasText(s) and hasClickAction()).getUnclippedBoundsInRoot().top.value
+        val a = atas("Isi 1 RHK"); rule.onNodeWithText("Pakai 12").performClick(); rule.waitForIdle(); assertEquals(a, atas("Isi 2 RHK Sekaligus"), 0.6f)
+        com.penagaya.ui.PortalSnack.show("Folder terpasang di 2 RHK"); rule.waitForIdle(); gambar("skp_pesan_di_atas_bilah")
+        assertTrue("pesan di atas sakelar dan tombol", rule.onNodeWithText("Folder terpasang di 2 RHK").getUnclippedBoundsInRoot().bottom < rule.onNodeWithText("OK Otomatis").getUnclippedBoundsInRoot().top)
     }
     @Test fun tenggatDiMenuUtama() {
         val d = SkpSemua(listOf(contoh().let { c -> c.copy(periode = c.periode.map { if (it.nilai.isBlank()) it.copy(batas = t("2026-10-20")) else it }) }))
@@ -873,7 +894,7 @@ class SkpTest {
         rule.onNodeWithText("Tinggal Kualitas dan Waktu").assertExists(); rule.onNodeWithText("Pakai 12").performScrollTo().performClick()
         rule.onNodeWithText("Isi 2 RHK Sekaligus").assertExists(); rule.onNodeWithText("10 formulir", substring = true).assertExists(); rule.onAllNodesWithText("menunggu", substring = true).assertCountEquals(0); rule.onNodeWithContentDescription("Nomor 1, siap diisi").assertExists()
         rule.onAllNodesWithContentDescription("Kurangi jumlah")[0].performScrollTo().performClick(); rule.onNodeWithText("11").assertExists(); gambar("skp_${n}_5_periksa_siap")
-        rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); gambar("skp_${n}_6_ubah"); rule.onNodeWithText("Nama Bukti Dukung dan Sumber Data").performScrollTo().performClick(); rule.onNodeWithContentDescription("Sumber Data").performScrollTo(); gambar("skp_${n}_7_ubah_bawah"); rule.onNodeWithText("Selesai").performClick()
+        rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); gambar("skp_${n}_6_ubah"); rule.onNodeWithText("Keterangan Bukti").performScrollTo().performClick(); rule.onNodeWithContentDescription("Sumber Data").performScrollTo(); gambar("skp_${n}_7_ubah_bawah"); rule.onNodeWithText("Selesai").performClick()
         rule.onNodeWithText("11").assertExists()
         rule.onNodeWithText("Isi 2 RHK Sekaligus").performClick(); rule.waitForIdle()
         assertFalse(k.lembar); assertTrue(k.portal); assertEquals(10, k.tampilan!!.jumlah); assertEquals("11 berkas", (k.mesin!!.tugas as SkpTugas.Isi).langkah[1].satu)
@@ -980,7 +1001,7 @@ class SkpTest {
             rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); if (i == 0) audit("ukuran_${n}_03_menu"); rule.onNode(hasText(s) and hasClickAction()).performScrollTo(); rule.onNode(hasText(s) and hasClickAction()).performClick(); rule.waitForIdle(); audit("ukuran_${n}_0${4 + i}_${s.substringBefore(' ').lowercase()}"); rule.onNodeWithText("Tutup").performClick() } }
         u { k.periodePilih = q.awal to q.akhir }; audit("ukuran_${n}_10_isi"); u { q.rhk!!.drop(4).forEach { r -> k.isianAwal(b, q, r).let { i -> k.draf[Triple(q.awal, q.akhir, r)] = i.copy(url = drive + "baruContoh", realisasi = i.realisasi + ("Kuantitas" to "${r.target[0]} berkas")) } } }; audit("ukuran_${n}_11_isi_siap")
         langkah(n) { rule.onNodeWithText("4 RHK sudah lengkap").performScrollTo(); audit("ukuran_${n}_12_isi_bawah") }
-        u { k.rhkPilih = "8" to q.rhk!![7].rhk }; audit("ukuran_${n}_13_rhk"); langkah(n) { rule.onNodeWithText("Nama Bukti Dukung dan Sumber Data").performScrollTo(); audit("ukuran_${n}_14_rhk_bawah") }
+        u { k.rhkPilih = "8" to q.rhk!![7].rhk }; audit("ukuran_${n}_13_rhk"); langkah(n) { rule.onNodeWithText("Keterangan Bukti").performScrollTo(); audit("ukuran_${n}_14_rhk_bawah") }
         u { k.rhkPilih = null; k.periodePilih = null; k.buatPilih = t("2026-10-01") to t("2026-12-31") }; audit("ukuran_${n}_15_buat"); langkah(n) { rule.onAllNodesWithContentDescription("Nomor 1")[0].performClick(); audit("ukuran_${n}_16_buat_rinci") }
         val l = q.rhk!!.flatMap { r -> r.aspek.flatMap { a -> listOf(SkpLangkah(r.no, r.rhk, a.aspek, "bukti", "x", drive), SkpLangkah(r.no, r.rhk, a.aspek, "realisasi", "1", "")) } }
         u { k.buatPilih = null; k.laporan = SkpLaporan(SkpTugas.Isi(b.awal, b.akhir, q.awal, q.akhir, l), (0..40).toSet() - (12..15).toSet() - (30..33).toSet(), (12..15).toSet(), 41) }; audit("ukuran_${n}_17_laporan")

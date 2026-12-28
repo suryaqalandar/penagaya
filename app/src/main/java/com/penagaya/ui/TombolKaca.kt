@@ -23,15 +23,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * Gaya tombol Penagaya:
  * - [tombolTimbul]: biru laut dengan bingkai cahaya tipis, hanya untuk tombol utama dan pilihan yang aktif (merah untuk hapus);
  * - [tombolDatar]: polos bergaris tipis tanpa bayangan, untuk tombol pendukung;
  * - [tombolLembut]: biru muda tanpa garis, untuk tombol di dalam baris daftar;
+ * - [tombolBening]: tembus pandang bergaris putih, untuk tombol pendukung di atas bidang biru tua;
  * - ikon kecil di daftar (⋮, panah) dan keterangan tetap polos, tidak memakai keduanya.
  * Ubah warna tombol cukup di sini.
  */
@@ -77,7 +85,7 @@ private val MERAH_GELAP = Kaca(
 
 /** Latar tombol utama. Tombol yang belum bisa dipakai ([aktif] = false) tampil abu datar. */
 fun Modifier.tombolTimbul(shape: Shape, gelap: Boolean, aktif: Boolean = true, hapus: Boolean = false): Modifier {
-    if (!aktif) return background(if (gelap) Color(0xFF2B3746) else Color(0xFFB9C6D0), shape).clip(shape)
+    if (!aktif) return background(if (gelap) Color(0xFF2B3746) else Color(0xFFDDE5EA), shape).clip(shape)
     val k = if (hapus) (if (gelap) MERAH_GELAP else MERAH_TERANG) else (if (gelap) BIRU_GELAP else BIRU_TERANG)
     return shadow(6.dp, shape, ambientColor = k.bayang.copy(alpha = 0.35f), spotColor = k.bayang.copy(alpha = 0.75f))
         .background(Brush.verticalGradient(k.isi), shape)
@@ -88,14 +96,28 @@ fun Modifier.tombolTimbul(shape: Shape, gelap: Boolean, aktif: Boolean = true, h
         .clip(shape)
 }
 
-/** Latar tombol pendukung. [ditandai] memberi garis biru laut yang lebih tegas (mis. tanda tangan sudah tersimpan). [diWarna]: di atas kotak pastel; di tema gelap latarnya tembus supaya menyatu. */
-fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false, diWarna: Boolean = false): Modifier =
-    background(if (diWarna && gelap) Color.White.copy(alpha = 0.08f) else WarnaTombol.datar(gelap), shape)
-        .border(if (ditandai) 1.4.dp else WarnaTombol.TEBAL, if (ditandai) WarnaTombol.aksen(gelap) else if (diWarna && gelap) Color.White.copy(alpha = 0.24f) else WarnaTombol.garis(gelap), shape)
+/** Latar tombol pendukung. [ditandai] memberi garis biru laut yang lebih tegas (mis. tanda tangan sudah tersimpan). */
+fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false): Modifier =
+    background(WarnaTombol.datar(gelap), shape)
+        .border(if (ditandai) 1.4.dp else WarnaTombol.TEBAL, if (ditandai) WarnaTombol.aksen(gelap) else WarnaTombol.garis(gelap), shape)
         .clip(shape)
 
 /** Latar tombol pendukung di dalam baris daftar (mis. "Pakai 12"): biru muda tanpa garis, supaya beda dari angka yang bisa diubah. */
-fun Modifier.tombolLembut(shape: Shape, gelap: Boolean, diWarna: Boolean = false): Modifier = background(if (diWarna) Color.White.copy(alpha = if (gelap) 0.14f else 0.78f) else if (gelap) Color(0xFF24405A) else Color(0xFFE4F0F6), shape).clip(shape)
+fun Modifier.tombolLembut(shape: Shape, gelap: Boolean): Modifier = background(if (gelap) Color(0xFF24405A) else Color(0xFFE4F0F6), shape).clip(shape)
+
+/** Latar tombol pendukung di atas bidang biru tua (kepala halaman SKP, keterangan di portal): tembus pandang bergaris putih tipis. */
+fun Modifier.tombolBening(shape: Shape): Modifier = background(Color.White.copy(alpha = 0.12f), shape).border(WarnaTombol.TEBAL, Color.White.copy(alpha = 0.38f), shape).clip(shape)
+
+/**
+ * Menaruh tulisan sebaris tepat di tengah wadahnya: yang ditengahkan tinggi huruf besarnya, bukan kotak teksnya (yang
+ * memuat ruang ekor huruf dan pembulatan jarak baris). Tinggi huruf besar Inter 0,727 dari ukuran hurufnya.
+ */
+fun Modifier.hurufTengah(ukuran: TextUnit): Modifier = layout { isi, batas ->
+    val p = isi.measure(batas); val dasar = p[FirstBaseline]
+    if (dasar == AlignmentLine.Unspecified || p[LastBaseline] != dasar) return@layout layout(p.width, p.height) { p.place(0, 0) }
+    val pusat = dasar - ukuran.toPx() * 0.3636f; val sisi = ceil(maxOf(pusat, p.height - pusat)).toInt()
+    layout(p.width, sisi * 2) { p.place(0, (sisi - pusat).roundToInt()) }
+}
 
 /** Lingkaran pilihan yang belum dicentang: garisnya lebih tegas daripada tombol datar supaya jelas bisa diketuk. */
 fun Modifier.kotakCentang(gelap: Boolean): Modifier =
@@ -109,7 +131,7 @@ fun TombolTimbul(
     onClick: () -> Unit, gelap: Boolean, modifier: Modifier = Modifier, aktif: Boolean = true, hapus: Boolean = false,
     shape: Shape = PIL, isi: PaddingValues = PaddingValues(horizontal = 16.dp), content: @Composable RowScope.() -> Unit
 ) = Tombol(onClick, modifier.tombolTimbul(shape, gelap, aktif, hapus), aktif, isi,
-    if (aktif) Color(0xFFF4FAFF) else if (gelap) Color(0xFF8FA0AF) else Color(0xFFF4F8FA), content)
+    if (aktif) Color(0xFFF4FAFF) else if (gelap) Color(0xFFA9B8C5) else Color(0xFF4F6472), content)
 
 /** Tombol pendukung siap pakai; [hapus] hanya memerahkan tulisannya. */
 @Composable

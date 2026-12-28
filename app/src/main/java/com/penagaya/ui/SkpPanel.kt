@@ -187,6 +187,16 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         setelan.edit().putString("folder_nama", org.json.JSONObject(namaFolder).toString()).apply()
     }
 
+    private val ditanya = mutableSetOf<String>()
+    /** Mencari nama folder yang tautannya sudah terpasang, supaya yang tampil namanya, bukan alamatnya. Hanya bisa bila foldernya dibagikan lewat link. */
+    suspend fun kenaliNama(url: String) {
+        val kode = com.penagaya.util.Skp.kodeTautan(url)
+        if (contoh != null || namaFolder(url).isNotBlank() || kode in ditanya || com.penagaya.util.IsiDrive.alamat(url) == null) return
+        kotlinx.coroutines.delay(300); val h = com.penagaya.util.IsiDrive.baca(url)
+        if (h != com.penagaya.util.IsiDrive.Hasil.Gagal) ditanya += kode // gagal karena jaringan: dicoba lagi saat dibuka lagi
+        if (h is com.penagaya.util.IsiDrive.Hasil.Ada) catatNama(com.penagaya.util.PilihDrive.Hasil(url, h.nama))
+    }
+
     /** Untuk apa folder yang sedang dipilih di Drive. */
     sealed interface Tujuan {
         data class Rhk(val periode: Pair<LocalDate, LocalDate>, val no: String, val rhk: String) : Tujuan
@@ -419,7 +429,7 @@ internal fun SkpPenanda(
         }
         AnchoredDropdownMenu(
             buka, { onInfo(false) }, Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24).coerceAtMost(360).dp),
-            containerColor = NAVY, shadowElevation = 12.dp, shape = RoundedCornerShape(20.dp)
+            containerColor = NAVY, shadowElevation = 12.dp, shape = RoundedCornerShape(20.dp), diTengah = true
         ) { androidx.compose.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(letterSpacing = 0.sp)) { SkpKeterangan(t, tugas, onBuka, onLewati, onJeda, onUlang, onTutup) { onInfo(false) } } }
     }
 }
@@ -451,11 +461,11 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
         else -> { judul = if (adaRhk) t.rhk else t.kini?.judul.orEmpty().replaceFirstChar { it.uppercase() }; bawah = if (adaRhk) t.kini?.judul.orEmpty() else if (t.kini?.jenis == "skp") "Pendekatan ${t.kini.dua}" else "" }
     }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
-        Column(Modifier.padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (adaRhk) { NomorPastel(t.kini!!.no, t.warna, false); Spacer(Modifier.width(12.dp)) }
                 else if (t.tahap in setOf(Tahap.JALAN, Tahap.MEMBUKA, Tahap.MEMASTIKAN)) { CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF7CC4E4), strokeWidth = 2.dp); Spacer(Modifier.width(14.dp)) }
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(judul, fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                     if (bawah.isNotBlank()) Text(bawah, color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = if (adaRhk) 0.dp else 2.dp))
                 }
@@ -463,7 +473,7 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
                 // Selalu ada jalan berhenti: jeda sesudah formulir ini, atau berhenti bila ini yang terakhir
                 if (t.tahap in setOf(Tahap.TERISI, Tahap.MEMBUKA, Tahap.MEMASTIKAN)) { if (!t.jeda && (t.otomatis || (t.tahap == Tahap.TERISI && t.indeks + 1 < t.jumlah))) Polos("Jeda", onJeda) else Polos("Berhenti", onTutup) }
             }
-            if (penting.isNotBlank()) Text(penting, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp, end = 6.dp))
+            if (penting.isNotBlank()) Text(penting, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
             if (t.manual && t.kini != null && t.kini.jenis != "skp" && t.tahap == Tahap.SIAP) {
                 Spacer(Modifier.height(8.dp)); Salin(t.kini.satu, onDisalin); Salin(t.kini.dua, onDisalin)
             }
@@ -476,11 +486,11 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
             val maju = tugas !is SkpTugas.Baca && t.jumlah > 1 && formulir
             if (maju) {
                 Spacer(Modifier.height(12.dp))
-                Box(Modifier.padding(end = 6.dp).fillMaxWidth().height(6.dp).background(Color(0xFF3B5F77), CircleShape)) {
+                Box(Modifier.fillMaxWidth().height(6.dp).background(Color(0xFF3B5F77), CircleShape)) {
                     Box(Modifier.fillMaxWidth(((t.indeks + 1f) / t.jumlah).coerceIn(0f, 1f)).height(6.dp).background(Color(0xFF7CC4E4), CircleShape))
                 }
             }
-            if (maju || keadaan.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (maju || keadaan.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(keadaan, color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).padding(end = 12.dp))
                 if (maju) Text("${t.indeks + 1} dari ${t.jumlah}", color = PUCAT, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1)
             }
@@ -490,21 +500,13 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
 
 @Composable
 private fun Baris(isi: @Composable () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { isi() }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) { isi() }
 
 @Composable
-private fun Polos(teks: String, onClick: () -> Unit) {
-    Box(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(teks, color = Color(0xFFD5E8F2), fontSize = 14.5.sp, maxLines = 1)
-    }
-}
+private fun Polos(teks: String, onClick: () -> Unit) = TombolPil(teks, Color(0xFFEAF4F9), Modifier.tombolBening(PIL), onClick = onClick)
 
 @Composable
-private fun Putih(teks: String, onClick: () -> Unit) {
-    Box(Modifier.clip(CircleShape).background(Color.White).clickable(role = Role.Button, onClick = onClick).heightIn(min = 46.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(teks, color = NAVY, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-    }
-}
+private fun Putih(teks: String, onClick: () -> Unit) = TombolPil(teks, NAVY, Modifier.background(Color.White, PIL).clip(PIL), onClick = onClick)
 
 /** Cadangan bila pengisian otomatis tidak berhasil. */
 @Composable
@@ -512,7 +514,7 @@ private fun Salin(isi: String, sesudah: () -> Unit) {
     if (isi.isBlank()) return
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(isi, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(isi, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
         Polos("Salin") {
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("SKP", isi))
             PortalSnack.show("Sudah disalin"); sesudah()
