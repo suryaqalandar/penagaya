@@ -102,8 +102,8 @@ internal fun SuntingNama(k: SkpKendali, r: SkpRhk, w: SkpWarna, onTutup: () -> U
         Kolom(nama, { x -> nama = x.replace("\n", " ").take(40); k.aturKhas(r, SkpKhas(nama.trim().let { if (it == k.bawaan(r)) "" else it })) }, w, k.bawaan(r), false, sebaris = true, uraian = "Nama RHK")
         Kecil("Hanya tampilan di Penagaya, isi SKP di e-Kinerja tidak berubah.", w, Modifier.padding(top = 10.dp))
         FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            if (kini != SkpKhas()) TeksKetuk("Kembalikan ke Bawaan", w) { k.aturKhas(r, SkpKhas()); nama = k.nama(r) }
-            TeksKetuk("Tutup", w, onClick = onTutup)
+            if (kini != SkpKhas()) TeksKetuk("Kembalikan ke Bawaan", w, putih = true) { k.aturKhas(r, SkpKhas()); nama = k.nama(r) }
+            TeksKetuk("Tutup", w, putih = true, onClick = onTutup)
         }
     }
 }

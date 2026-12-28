@@ -478,8 +478,8 @@ private fun SkpKeterangan(t: SkpTampilan, tugas: SkpTugas, onBuka: () -> Unit, o
                 Spacer(Modifier.height(8.dp)); Salin(t.kini.satu, onDisalin); Salin(t.kini.dua, onDisalin)
             }
             when (t.tahap) {
-                Tahap.SIAP -> if (t.jeda) Baris { if (t.manual) Polos("Lewati", onLewati) else Polos("Selesai", onTutup); Putih(if (t.manual) "Coba Lagi" else "Lanjutkan", onBuka) }
-                Tahap.GAGAL -> Baris { Polos("Tutup", onTutup); Putih(if (t.sesiHabis) "Masuk Ulang" else "Coba Lagi", onUlang) }
+                Tahap.SIAP -> if (t.jeda) Baris { if (t.manual) Polos("Lewati", onLewati) else Polos("Selesai", onTutup); Timbul(if (t.manual) "Coba Lagi" else "Lanjutkan", onBuka) }
+                Tahap.GAGAL -> Baris { Polos("Tutup", onTutup); Timbul(if (t.sesiHabis) "Masuk Ulang" else "Coba Lagi", onUlang) }
                 else -> {}
             }
             // Kemajuan seluruh isian, juga saat berpindah antarformulir
@@ -506,7 +506,7 @@ private fun Baris(isi: @Composable () -> Unit) =
 private fun Polos(teks: String, onClick: () -> Unit) = TombolPil(teks, Color(0xFFEAF4F9), Modifier.tombolBening(PIL), onClick = onClick)
 
 @Composable
-private fun Putih(teks: String, onClick: () -> Unit) = TombolPil(teks, NAVY, Modifier.background(Color.White, PIL).clip(PIL), onClick = onClick)
+private fun Timbul(teks: String, onClick: () -> Unit) = TombolPil(teks, WarnaTombol.TIMBUL, Modifier.tombolTimbul(PIL, false, bayangan = 3.dp), onClick = onClick)
 
 /** Cadangan bila pengisian otomatis tidak berhasil. */
 @Composable
@@ -515,7 +515,7 @@ private fun Salin(isi: String, sesudah: () -> Unit) {
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(isi, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
-        Polos("Salin") {
+        Timbul("Salin") {
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("SKP", isi))
             PortalSnack.show("Sudah disalin"); sesudah()
         }

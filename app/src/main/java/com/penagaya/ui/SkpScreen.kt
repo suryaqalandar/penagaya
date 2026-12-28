@@ -422,10 +422,10 @@ internal fun TombolPil(s: String, warna: Color, wadah: Modifier, modifier: Modif
         }
     }
 }
-/** [bening]: di atas bidang biru tua. */
+/** Biru timbul seperti tombol lain di SKP. [putih]: untuk menutup, melewati, atau membatalkan. [bening]: di atas bidang biru tua. */
 @Composable
-internal fun TeksKetuk(s: String, w: SkpWarna, modifier: Modifier = Modifier, bening: Boolean = false, onClick: () -> Unit) =
-    TombolPil(s, if (bening) Color.White else w.aksen, if (bening) Modifier.tombolBening(PIL) else Modifier.tombolDatar(PIL, w.gelap), modifier, onClick)
+internal fun TeksKetuk(s: String, w: SkpWarna, modifier: Modifier = Modifier, putih: Boolean = false, bening: Boolean = false, onClick: () -> Unit) =
+    TombolPil(s, if (bening) Color.White else if (putih) w.aksen else WarnaTombol.TIMBUL, if (bening) Modifier.tombolBening(PIL) else if (putih) Modifier.tombolDatar(PIL, w.gelap) else Modifier.tombolTimbul(PIL, w.gelap, bayangan = 3.dp), modifier, onClick)
 
 /** Label bagian di atas kartu, sejajar dengan tepi kartunya. */
 @Composable
@@ -646,9 +646,9 @@ private fun KolomAngka(n: String, benda: String, isDark: Boolean, w: SkpWarna, k
     }
 }
 @Composable
-private fun TombolBaris(s: String, isDark: Boolean, onClick: () -> Unit) = Box(Modifier.width(lebarKanan()).heightIn(min = 40.dp).tombolLembut(PIL, isDark).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+private fun TombolBaris(s: String, isDark: Boolean, putih: Boolean = false, onClick: () -> Unit) = Box(Modifier.width(lebarKanan()).heightIn(min = 40.dp).then(if (putih) Modifier.tombolDatar(PIL, isDark) else Modifier.tombolTimbul(PIL, isDark, bayangan = 3.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
     val f = ukuranMuat(s, 14.5f, 12f)
-    Text(s, color = WarnaTombol.teks(isDark), fontSize = f, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.hurufTengah(f))
+    Text(s, color = if (putih) WarnaTombol.teks(isDark) else WarnaTombol.TIMBUL, fontSize = f, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.hurufTengah(f))
 }
 
 // ---------- Pertama kali dibuka ----------
@@ -669,8 +669,8 @@ private fun SkpPembuka(k: SkpKendali, isDark: Boolean, w: SkpWarna, hariIni: Loc
     Spacer(Modifier.height(18.dp))
     TombolTimbul({ k.mulai(SkpTugas.Baca()) }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Mulai", timbul = true) }
     FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TombolDatar({ k.contoh = Skp.contoh(hariIni) }, isDark, Modifier.setinggi(44.dp), isi = ISI_TOMBOL) { TeksTombol("Lihat Contoh Hasilnya") }
-        TombolDatar(onIstilah, isDark, Modifier.setinggi(44.dp), isi = ISI_TOMBOL) { TeksTombol("Arti Istilah") }
+        TombolTimbul({ k.contoh = Skp.contoh(hariIni) }, isDark, Modifier.setinggi(44.dp), isi = ISI_TOMBOL) { TeksTombol("Lihat Contoh Hasilnya") }
+        TombolTimbul(onIstilah, isDark, Modifier.setinggi(44.dp), isi = ISI_TOMBOL) { TeksTombol("Arti Istilah") }
     }
     Kecil("Tahap membaca tidak mengubah SKP Anda. Ringkasannya disimpan di perangkat ini saja.", w, Modifier.fillMaxWidth().padding(top = 18.dp), rata = TextAlign.Center)
 }
@@ -764,7 +764,7 @@ private fun BarisDibaca(k: SkpKendali, t: SkpTahun, isDark: Boolean, w: SkpWarna
 
 /** Membaca ulang e-Kinerja. Rupanya sama di mana pun muncul. */
 @Composable
-private fun TombolPerbarui(isDark: Boolean, onClick: () -> Unit) = TombolDatar(onClick, isDark, Modifier.setinggi(44.dp), isi = PaddingValues(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp)) {
+private fun TombolPerbarui(isDark: Boolean, onClick: () -> Unit) = TombolTimbul(onClick, isDark, Modifier.setinggi(44.dp), isi = PaddingValues(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp)) {
     Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); TeksTombol("Perbarui")
 }
 
@@ -781,9 +781,9 @@ private fun BarisKerja(judul: String, ket: String, tombol: String, isDark: Boole
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(judul, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); if (ket.isNotBlank()) Text(ket.replaceFirstChar { it.uppercase() }, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
             }
-            if (!hurufBesar()) TombolBaris(tombol, isDark, onClick)
+            if (!hurufBesar()) TombolBaris(tombol, isDark, onClick = onClick)
         }
-        if (hurufBesar()) Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.CenterEnd) { TombolBaris(tombol, isDark, onClick) }
+        if (hurufBesar()) Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.CenterEnd) { TombolBaris(tombol, isDark, onClick = onClick) }
     }
 }
 
@@ -894,7 +894,7 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
         Text(if (k.folderPilihan == true) "Folder Anda berganti tiap triwulan, padahal pilihannya Sama Sepanjang Tahun." else "Folder Anda sepertinya berganti tiap triwulan.", color = w.teks, fontSize = 14.sp, lineHeight = 20.sp)
         FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TeksKetuk("Baru Tiap Periode", w) { k.aturFolder(false, false) }
-            TeksKetuk("Tetap Sama", w) { k.aturFolder(true, true) }
+            TeksKetuk("Tetap Sama", w, putih = true) { k.aturFolder(true, true) }
         }
     }
     if (info.isNotEmpty()) Kecil(info.joinToString(" "), w, Modifier.padding(top = 10.dp))
@@ -905,13 +905,13 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
             val a = r.aspek.firstOrNull { it.aspek.equals("Kuantitas", true) } ?: return@mapNotNull null; val i = isian(k, semuaAwal, p, r).second
             if (!i.realisasi[a.aspek].isNullOrBlank()) null else Skp.jumlahSetahun(t, r, a.aspek)?.let { Triple(r, i, i.realisasi + (a.aspek to it)) }
         }
-        if (bisa.size > 1) TombolDatar({ bisa.forEach { (r, i, x) -> ubah(k, p, r, i.copy(realisasi = x)) } }, isDark, Modifier.fillMaxWidth().padding(bottom = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Pakai Jumlah Triwulan untuk ${bisa.size} RHK") }
+        if (bisa.size > 1) TombolTimbul({ bisa.forEach { (r, i, x) -> ubah(k, p, r, i.copy(realisasi = x)) } }, isDark, Modifier.fillMaxWidth().padding(bottom = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Pakai Jumlah Triwulan untuk ${bisa.size} RHK") }
     }
     if (kurang.any { it.rhk.aksi.isBlank() && it.rhk.adaAksi } && !final)
-        TombolDatar({ k.buatPilih = p.awal to p.akhir }, isDark, Modifier.fillMaxWidth().padding(bottom = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Isi Rencana Aksi Dulu") }
+        TombolTimbul({ k.buatPilih = p.awal to p.akhir }, isDark, Modifier.fillMaxWidth().padding(bottom = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Isi Rencana Aksi Dulu") }
     val tanpaFolder = kurang.count { kendali(k, t, p, it.rhk, isian(k, semuaAwal, p, it.rhk).second) == Kendali.FOLDER }
     if (tanpaFolder > 1 && k.contoh == null && k.folderUtama.isNotBlank())
-        TombolDatar({ k.bukaCocok(t) }, isDark, Modifier.fillMaxWidth().padding(bottom = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Cocokkan Folder untuk $tanpaFolder RHK") }
+        TombolTimbul({ k.bukaCocok(t) }, isDark, Modifier.fillMaxWidth().padding(bottom = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Cocokkan Folder untuk $tanpaFolder RHK") }
     if (hasil.isEmpty()) Kecil("Belum ada RHK yang terbaca.", w, Modifier.fillMaxWidth().padding(vertical = 30.dp), rata = TextAlign.Center)
     if (kurang.isNotEmpty()) {
         val satuan = remember(t, p, kurang) { kurang.mapNotNull { h -> Skp.usulKuantitas(t, p, h.rhk)?.let(::satuan) }.distinct().singleOrNull().orEmpty() }
@@ -1002,10 +1002,10 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, isian
         BarisRhk(k, r, w, ::bukaRhk, if (tanpaAksi) "Isi Rencana Aksi" else "Buka ${k.sebut(r)}", ket, awas, siap = kendali != Kendali.TOMBOL && siap(p, r, awal, i)) {
             val a = Skp.angka(v)
             when (kendali) {
-                Kendali.AKSI, Kendali.ISI -> TombolBaris("Isi", isDark, ::bukaRhk)
+                Kendali.AKSI, Kendali.ISI -> TombolBaris("Isi", isDark, onClick = ::bukaRhk)
                 Kendali.TOMBOL -> TombolBaris("Coba Lagi", isDark) { k.cobaTombol(p, r) }
                 Kendali.FOLDER -> TombolBaris("Pilih Folder", isDark) { k.pilihFolder(context, SkpKendali.Tujuan.Rhk(p.awal to p.akhir, r.no, r.rhk)) }
-                Kendali.LENGKAPI -> TombolBaris("Lengkapi", isDark, ::bukaRhk)
+                Kendali.LENGKAPI -> TombolBaris("Lengkapi", isDark, onClick = ::bukaRhk)
                 Kendali.PAKAI -> TombolBaris("Pakai ${Skp.angka(usul!!)?.let(Skp::rapi)}", isDark) { pakai(usul) }
                 Kendali.JUMLAH -> if (a != null) Penghitung(Skp.rapi(a), "jumlah", isDark, w, { pakai(Skp.gantiAngka(v, it)) }) { pakai(Skp.ubahAngka(v, it)) }
                 else Text(v, color = w.teks, fontSize = 14.5.sp, textAlign = TextAlign.Center, modifier = Modifier.width(lebarKanan()))
@@ -1138,8 +1138,8 @@ private fun FolderUtama(k: SkpKendali, t: SkpTahun?, isDark: Boolean, w: SkpWarn
             Kecil("Folder induk yang memuat semua folder RHK${t?.let { ", misalnya SKP ${it.nama}" }.orEmpty()}. Boleh dikosongkan.", w)
         }
         // Ruangnya sempit atau hurufnya besar: tombolnya turun supaya tulisannya tidak terdesak
-        if (ruang() < 320f) Column(Modifier.fillMaxWidth().padding(top = 14.dp)) { tulisan(Modifier.fillMaxWidth()); Box(Modifier.align(Alignment.End).padding(top = 10.dp)) { TombolBaris("Pilih", isDark, onPilih) } }
-        else Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) { tulisan(Modifier.weight(1f).padding(end = 12.dp)); TombolBaris("Pilih", isDark, onPilih) }
+        if (ruang() < 320f) Column(Modifier.fillMaxWidth().padding(top = 14.dp)) { tulisan(Modifier.fillMaxWidth()); Box(Modifier.align(Alignment.End).padding(top = 10.dp)) { TombolBaris("Pilih", isDark, onClick = onPilih) } }
+        else Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) { tulisan(Modifier.weight(1f).padding(end = 12.dp)); TombolBaris("Pilih", isDark, onClick = onPilih) }
         return
     }
     LaunchedEffect(k.folderUtama, k.isiUtama == null) { if (k.isiUtama == null) k.bacaUtama() }
@@ -1159,7 +1159,7 @@ private fun FolderUtama(k: SkpKendali, t: SkpTahun?, isDark: Boolean, w: SkpWarn
     }
     if (isi == IsiDrive.Hasil.Terkunci) Kecil("Supaya bisa dicocokkan dengan RHK, bagikan foldernya ke siapa saja yang memiliki link.", w, Modifier.padding(top = 8.dp))
     if (ada.isNotEmpty() && t != null && Skp.rhkSetahun(t).isNotEmpty())
-        TombolDatar(onCocok, isDark, Modifier.fillMaxWidth().padding(top = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Cocokkan dengan RHK") }
+        TombolTimbul(onCocok, isDark, Modifier.fillMaxWidth().padding(top = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Cocokkan dengan RHK") }
     if (isi != null && isi !is IsiDrive.Hasil.Ada) TeksKetuk("Coba Lagi", w, Modifier.padding(top = 4.dp)) { k.isiUtama = null }
 }
 private fun ketIsi(isi: IsiDrive.Hasil?) = when (isi) {
@@ -1181,7 +1181,7 @@ private fun SkpCocokkan(k: SkpKendali, t: SkpTahun, c: PencocokFolder, isDark: B
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = w.aksen, strokeWidth = 2.dp); Kecil("Membaca folder di Drive", w, Modifier.padding(start = 12.dp))
         } else {
             Kecil(ketIsi(isi) + "." + if (isi == IsiDrive.Hasil.Terkunci) " Bagikan foldernya ke siapa saja yang memiliki link, lalu coba lagi." else "", w, Modifier.padding(top = 16.dp), warna = w.kurang)
-            TombolDatar({ k.isiUtama = null; c.ulang++ }, isDark, Modifier.fillMaxWidth().padding(top = 16.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Coba Lagi") }
+            TombolTimbul({ k.isiUtama = null; c.ulang++ }, isDark, Modifier.fillMaxWidth().padding(top = 16.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Coba Lagi") }
         }
         return
     }
@@ -1492,7 +1492,7 @@ private fun SkpBuat(k: SkpKendali, t: SkpTahun, p: Pair<LocalDate, LocalDate>, i
                 if (ubah) Kolom(u.aksi, { atur(u.copy(aksi = it.replace("\n", " "))) }, w, "Tulis Rencana Aksi", u.aksi.isBlank(), uraian = "Rencana Aksi ${k.nama(u.rhk)}") else Kecil(u.aksi, w)
                 Kecil(u.sisa?.let { "Target setahun ${Skp.rapi(it.setahun)}, sudah ${Skp.rapi(it.sudah)}" } ?: "Target sama seperti periode sebelumnya", w, Modifier.padding(top = if (ubah) 8.dp else 3.dp))
                 FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TeksKetuk("Lewati", w) { atur(u.copy(aksi = u.aksi.ifBlank { awal.aksi }, lewat = true)); ubah = false }
+                    TeksKetuk("Lewati", w, putih = true) { atur(u.copy(aksi = u.aksi.ifBlank { awal.aksi }, lewat = true)); ubah = false }
                     TeksKetuk(if (ubah) "Selesai" else "Ubah Tulisan", w) { ubah = !ubah }
                 }
             }
@@ -1608,7 +1608,7 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
             if (a.realisasi.isNotBlank() && v.trim() != a.realisasi.trim()) Kecil("Sebelumnya ${a.realisasi}", w, Modifier.padding(start = SESUDAH_IKON, bottom = 12.dp), warna = w.kurang)
             val usul = if (v.isBlank()) Skp.usul(t, p, r, a) else null
             if (usul != null) Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.CenterEnd) {
-                Box(Modifier.heightIn(min = 40.dp).tombolLembut(PIL, isDark).clickable(role = Role.Button) { atur(i.copy(realisasi = i.realisasi + (a.aspek to usul))) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text(if (a.aspek.equals("Waktu", true)) usul else if (a.aspek.equals("Kuantitas", true) && tahunan(p.awal, p.akhir)) "Jumlah Triwulan, $usul" else "Sesuai Target, $usul", color = w.aksen, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 6.dp).hurufTengah(14.5.sp)) }
+                Box(Modifier.heightIn(min = 40.dp).tombolTimbul(PIL, isDark, bayangan = 3.dp).clickable(role = Role.Button) { atur(i.copy(realisasi = i.realisasi + (a.aspek to usul))) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text(if (a.aspek.equals("Waktu", true)) usul else if (a.aspek.equals("Kuantitas", true) && tahunan(p.awal, p.akhir)) "Jumlah Triwulan, $usul" else "Sesuai Target, $usul", color = WarnaTombol.TIMBUL, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 6.dp).hurufTengah(14.5.sp)) }
             }
         }
     } }
@@ -1666,7 +1666,7 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
     if (!salah) Skp.berbeda(r, i.url).forEach { a ->
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Kecil((if (a.isBlank()) "Sudah ada bukti" else "$a sudah punya bukti") + " dengan tautan lain" + if (a in i.ganti) ", akan diganti" else ", dibiarkan", w, Modifier.weight(1f).padding(end = 10.dp))
-            TombolBaris(if (a in i.ganti) "Biarkan" else "Ganti", isDark) { atur(i.copy(ganti = if (a in i.ganti) i.ganti - a else i.ganti + a)) }
+            TombolBaris(if (a in i.ganti) "Biarkan" else "Ganti", isDark, putih = a in i.ganti) { atur(i.copy(ganti = if (a in i.ganti) i.ganti - a else i.ganti + a)) }
         }
     }
 

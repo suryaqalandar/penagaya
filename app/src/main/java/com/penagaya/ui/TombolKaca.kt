@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
@@ -44,6 +45,8 @@ import kotlin.math.roundToInt
  * Ubah warna tombol cukup di sini.
  */
 object WarnaTombol {
+    /** Tulisan dan ikon di atas [tombolTimbul]. */
+    val TIMBUL = Color(0xFFF4FAFF)
     /** Tulisan dan ikon tombol datar. */
     fun teks(gelap: Boolean) = if (gelap) Color(0xFFCFE6F2) else Color(0xFF235E7C)
     /** Garis penanda pilihan (hari ini, tanda tangan yang sudah ada). */
@@ -84,10 +87,10 @@ private val MERAH_GELAP = Kaca(
 )
 
 /** Latar tombol utama. Tombol yang belum bisa dipakai ([aktif] = false) tampil abu datar. */
-fun Modifier.tombolTimbul(shape: Shape, gelap: Boolean, aktif: Boolean = true, hapus: Boolean = false): Modifier {
+fun Modifier.tombolTimbul(shape: Shape, gelap: Boolean, aktif: Boolean = true, hapus: Boolean = false, bayangan: Dp = 6.dp): Modifier {
     if (!aktif) return background(if (gelap) Color(0xFF2B3746) else Color(0xFFDDE5EA), shape).clip(shape)
     val k = if (hapus) (if (gelap) MERAH_GELAP else MERAH_TERANG) else (if (gelap) BIRU_GELAP else BIRU_TERANG)
-    return shadow(6.dp, shape, ambientColor = k.bayang.copy(alpha = 0.35f), spotColor = k.bayang.copy(alpha = 0.75f))
+    return shadow(bayangan, shape, ambientColor = k.bayang.copy(alpha = 0.35f), spotColor = k.bayang.copy(alpha = 0.75f))
         .background(Brush.verticalGradient(k.isi), shape)
         .border(0.5.dp, k.luar, shape)
         .padding(0.5.dp)
@@ -131,7 +134,7 @@ fun TombolTimbul(
     onClick: () -> Unit, gelap: Boolean, modifier: Modifier = Modifier, aktif: Boolean = true, hapus: Boolean = false,
     shape: Shape = PIL, isi: PaddingValues = PaddingValues(horizontal = 16.dp), content: @Composable RowScope.() -> Unit
 ) = Tombol(onClick, modifier.tombolTimbul(shape, gelap, aktif, hapus), aktif, isi,
-    if (aktif) Color(0xFFF4FAFF) else if (gelap) Color(0xFFA9B8C5) else Color(0xFF4F6472), content)
+    if (aktif) WarnaTombol.TIMBUL else if (gelap) Color(0xFFA9B8C5) else Color(0xFF4F6472), content)
 
 /** Tombol pendukung siap pakai; [hapus] hanya memerahkan tulisannya. */
 @Composable
