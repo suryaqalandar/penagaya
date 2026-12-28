@@ -416,7 +416,7 @@ private fun jarak(z: LocalDate, hariIni: LocalDate): String = Skp.sisaHari(z, ha
 internal fun TombolPil(s: String, warna: Color, wadah: Modifier, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val sentuh = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(modifier.clickable(sentuh, null, role = Role.Button, onClick = onClick).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-        Box(wadah.indication(sentuh, androidx.compose.foundation.LocalIndication.current).heightIn(min = 36.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Box(wadah.indication(sentuh, androidx.compose.foundation.LocalIndication.current).heightIn(min = 36.dp).padding(horizontal = 16.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
             Text(s, color = warna, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.hurufTengah(14.sp))
         }
     }
@@ -612,7 +612,7 @@ private fun Penghitung(n: String, benda: String, isDark: Boolean, w: SkpWarna, k
         sisi(Icons.Outlined.Remove, "Kurangi $benda", -1)
         Box(Modifier.weight(1f).heightIn(min = 40.dp).fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Ketik $benda") { mengetik = true }, contentAlignment = Alignment.Center) {
             val f = ukuranMuat(n, 16f, if (lebar()) 4f else 3.4f)
-            Text(n, color = w.teks, fontSize = f, lineHeight = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.hurufTengah(f))
+            Text(n, color = w.teks, fontSize = f, lineHeight = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.padding(vertical = 6.dp).hurufTengah(f))
         }
         sisi(Icons.Outlined.Add, "Tambah $benda", 1)
     }
@@ -644,7 +644,7 @@ private fun KolomAngka(n: String, benda: String, isDark: Boolean, w: SkpWarna, k
     }
 }
 @Composable
-private fun TombolBaris(s: String, isDark: Boolean, onClick: () -> Unit) = Box(Modifier.width(lebarKanan()).heightIn(min = 40.dp).tombolLembut(PIL, isDark).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+private fun TombolBaris(s: String, isDark: Boolean, onClick: () -> Unit) = Box(Modifier.width(lebarKanan()).heightIn(min = 40.dp).tombolLembut(PIL, isDark).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
     val f = ukuranMuat(s, 14.5f, 12f)
     Text(s, color = WarnaTombol.teks(isDark), fontSize = f, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.hurufTengah(f))
 }
