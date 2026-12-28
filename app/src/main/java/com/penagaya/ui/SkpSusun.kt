@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,6 +43,7 @@ import com.penagaya.util.Skp
 import com.penagaya.util.SkpIndikator
 import com.penagaya.util.SkpRencana
 import com.penagaya.util.SkpSusun
+import com.penagaya.util.SkpTahun
 import java.time.LocalDate
 
 /** Menuju Susun RHK, dari halaman SKP yang belum ada atau masih Draf. */
@@ -50,23 +52,30 @@ internal fun KartuSusun(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna,
     KartuSkp(w, modifier, dalam = PaddingValues(horizontal = 14.dp)) { BarisMenuju(Icons.Outlined.EditNote, "Susun RHK $tahun", SkpSusun.ringkas(k.susun(tahun)), isDark, w) { k.susunTahun = tahun } }
 
 @Composable
-private fun BarisMenuju(ikon: ImageVector, judul: String, ket: String, isDark: Boolean, w: SkpWarna, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        KotakIkon(ikon, w.aksen, isDark)
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(judul, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text(ket, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
-        PanahKanan(w)
+private fun BarisMenuju(ikon: ImageVector, judul: String, ket: String, isDark: Boolean, w: SkpWarna, aktif: Boolean = true, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable(aktif, role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        KotakIkon(ikon, if (aktif) w.aksen else w.redup, isDark)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(judul, color = if (aktif) w.teks else w.redup, fontSize = 14.5.sp, lineHeight = 20.sp); Text(ket, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
+        if (aktif) PanahKanan(w)
     }
 
-/** Hanya di APK uji: mencoba tanpa membaca SKP dulu. Tidak ada di rilis ([SkpKendali.uji]). */
+/** Hanya di APK uji ([SkpKendali.uji]), untuk yang belum bisa membuka e-Kinerja. Urutannya sama dengan di rilis: RHK dulu, lalu SKP-nya beserta foldernya. */
 @Composable
 internal fun KartuUji(k: SkpKendali, isDark: Boolean, w: SkpWarna, hariIni: LocalDate) {
-    val y = SkpSusun.tahun(k.data, hariIni)
+    val y = SkpSusun.tahun(k.data, hariIni); val ada = k.susun(y).isNotEmpty()
     JudulBagian("Khusus APK Uji", w, 28.dp)
     KartuSkp(w, dalam = PaddingValues(horizontal = 14.dp)) {
-        BarisMenuju(Icons.Outlined.FolderOpen, "Buat Folder di Drive", "Memakai RHK contoh", isDark, w) { k.siapkanFolder(null, hariIni) }
-        GarisTipis(w)
         BarisMenuju(Icons.Outlined.EditNote, "Susun RHK $y", SkpSusun.ringkas(k.susun(y)), isDark, w) { k.susunTahun = y }
+        GarisTipis(w)
+        BarisMenuju(Icons.Outlined.TaskAlt, "SKP $y", if (ada) "Anggap RHK-nya sudah disetujui atasan" else "Susun RHK dulu", isDark, w, aktif = ada) { k.bukaUji(y) }
     }
+}
+
+/** Muncul di halaman utama selama SKP-nya baru dan belum satu pun RHK punya folder. */
+@Composable
+internal fun KartuFolder(k: SkpKendali, t: SkpTahun, isDark: Boolean, w: SkpWarna, modifier: Modifier = Modifier) {
+    val perlu = remember(t, k.folderRhk, k.folderUtama, k.uji) { if (k.folderBelumAda(t)) k.perluFolder(t).size else 0 }
+    if (perlu > 0) KartuSkp(w, modifier, dalam = PaddingValues(horizontal = 14.dp)) { BarisMenuju(Icons.Outlined.FolderOpen, "Buat Folder di Drive", "$perlu RHK belum punya folder", isDark, w) { k.siapkanFolder(t) } }
 }
 
 /** Penanda bagian yang bisa dibuka di tempatnya. */

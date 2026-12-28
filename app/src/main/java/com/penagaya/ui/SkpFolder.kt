@@ -48,10 +48,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 /**
- * Folder Utama dan folder tiap RHK yang akan dibuat di Drive. [tahun] null: uji coba dengan RHK contoh, tidak ada tautan yang dipasang.
+ * Folder Utama dan folder tiap RHK yang akan dibuat di Drive.
  * [utama]: Folder Utama yang dulu dibuat Penagaya, dipakai lagi. Yang sudah jadi tidak dibuat dua kali walau diulang.
  */
-class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: SkpTahun?, utama: FolderDrive.Folder? = null) {
+class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: SkpTahun, utama: FolderDrive.Folder? = null) {
     var namaUtama by mutableStateOf(utama?.nama?.ifBlank { bawaanUtama } ?: bawaanUtama)
     val nama = mutableStateMapOf<String, String>().apply { rhk.forEach { put(it.kunci, FolderDrive.nama(it)) } }
     var utama by mutableStateOf(utama); private set
@@ -114,7 +114,7 @@ internal fun SkpFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: SkpW
         if (i > 0) Spacer(Modifier.height(8.dp))
         KotakRhk(w) {
             val jadi = r.kunci in f.jadi; val bisa = bisa(jadi); val buka = bisa && ubah == r.kunci; val nama = f.nama.getValue(r.kunci)
-            BarisBuatan(k.nama(r), nama.ifBlank { FolderDrive.nama(r) }, jadi, w, { NomorPastel(r.no, if (f.tahun == null) i else k.warna(r), isDark) }, if (bisa) ({ ubah = if (buka) null else r.kunci }) else null, buka, folder = true)
+            BarisBuatan(k.nama(r), nama.ifBlank { FolderDrive.nama(r) }, jadi, w, { NomorRhk(k, r, isDark) }, if (bisa) ({ ubah = if (buka) null else r.kunci }) else null, buka, folder = true)
             if (buka) Kolom(nama, { f.nama[r.kunci] = it.replace("\n", " ").take(200) }, w, FolderDrive.nama(r), false, Modifier.padding(bottom = 14.dp), uraian = "Nama Folder")
         }
     }
@@ -151,7 +151,6 @@ internal fun BilahFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: Sk
         f.gagal.isNotBlank() -> ""
         !f.lengkap -> "Ketuk satu baris untuk mengubah namanya."
         !f.dibagikan -> "Siapa pun yang punya linknya bisa melihat isinya, tetapi tidak bisa mengubah."
-        f.tahun == null -> "Uji coba berhasil. Folder ini boleh Anda hapus di Drive."
         else -> "Terpasang di ${f.rhk.size} RHK dan bisa dibuka atasan."
     }
     BilahBawah(w) {

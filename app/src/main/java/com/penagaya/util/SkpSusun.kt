@@ -37,6 +37,17 @@ object SkpSusun {
     } }
     fun ringkas(l: List<SkpRencana>): String = l.count { it.kurang.isNotEmpty() }.let { n -> if (l.isEmpty()) "Belum ada RHK" else if (n == 0) "${l.size} RHK, semua lengkap" else "${l.size} RHK, $n belum lengkap" }
 
+    /** RHK susunan sebagai SKP yang sudah disetujui dan sudah punya Triwulan 1. Hanya untuk uji coba; yang belum diisi memakai angka umum. */
+    fun tiruan(l: List<SkpRencana>, tahun: Int): SkpSemua {
+        val a = LocalDate.of(tahun, 1, 1); val dibaca = LocalDate.of(tahun, 3, 25).atTime(8, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val rhk = l.filter { it.rhk.isNotBlank() }.mapIndexed { i, r ->
+            val target = ASPEK.zip(listOf("4 laporan", "100%", "12 bulan")).map { (n, umum) -> n to r.aspek(n).target.trim().ifBlank { umum } }
+            val setahun = Skp.angka(target[0].second) ?: 4.0
+            r.rhk(i + 1).copy(aksi = r.rhk, adaAksi = true, target = listOf(Skp.rapi(kotlin.math.ceil(setahun / 4))), aspek = target.map { (n, t) -> SkpAspek(n, t, emptyList(), "", "") })
+        }
+        return SkpSemua(listOf(SkpTahun(a, LocalDate.of(tahun, 12, 31), listOf(SkpPeriode(a, LocalDate.of(tahun, 3, 31), LocalDate.of(tahun, 4, 10), "", rhk)), dibaca)))
+    }
+
     fun keJson(x: Map<Int, List<SkpRencana>>): String = JSONObject().also { o -> x.filterValues { it.isNotEmpty() }.forEach { (y, l) ->
         o.put("$y", JSONArray(l.map { r -> JSONObject().put("rhk", r.rhk).put("tambahan", r.tambahan).put("aspek", JSONObject().also { a -> r.indikator.filterValues { !it.kosong }.forEach { (n, i) -> a.put(n, JSONObject().put("indikator", i.indikator).put("target", i.target)) } }) }))
     } }.toString()
