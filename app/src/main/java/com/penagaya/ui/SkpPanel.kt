@@ -515,7 +515,7 @@ private fun Salin(isi: String, sesudah: () -> Unit) {
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(isi, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
-        Timbul("Salin") {
+        Polos("Salin") {
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("SKP", isi))
             PortalSnack.show("Sudah disalin"); sesudah()
         }
