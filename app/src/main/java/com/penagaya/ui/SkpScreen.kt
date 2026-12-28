@@ -1120,8 +1120,10 @@ private fun FolderUtama(k: SkpKendali, t: SkpTahun?, isDark: Boolean, w: SkpWarn
                 Text(k.namaFolder(k.folderUtama).ifBlank { "Sudah dipilih" }, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(ketIsi(isi), color = if (isi == null || ada.isNotEmpty()) w.redup else w.kurang, fontSize = 12.5.sp, lineHeight = 17.sp)
             }
-            TombolBaris("Ganti", isDark, onPilih)
+            if (!hurufBesar()) TombolBaris("Ganti", isDark, onPilih)
         }
+        // Huruf besar: tombolnya turun supaya nama foldernya tidak terdesak
+        if (hurufBesar()) Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.CenterEnd) { TombolBaris("Ganti", isDark, onPilih) }
     }
     if (isi == IsiDrive.Hasil.Terkunci) Kecil("Supaya bisa dicocokkan dengan RHK, bagikan foldernya ke siapa saja yang memiliki link.", w, Modifier.padding(top = 8.dp))
     if (ada.isNotEmpty() && t != null && Skp.rhkSetahun(t).isNotEmpty())
