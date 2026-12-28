@@ -174,6 +174,42 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         ubah()
         draf0.forEach { (kunci, x, baru) -> val (i, lama) = x; if (i.url == lama) draf[kunci] = i.copy(url = baru()) }
     }
+    // ---------- Membuat folder di Drive ----------
+
+    /** APK uji (build_type=release-uji): fiturnya bisa dicoba dengan RHK contoh. Selalu mati di rilis. */
+    var uji by mutableStateOf(com.penagaya.BuildConfig.UJI)
+    val bisaBuatFolder get() = uji || com.penagaya.util.FolderDrive.TERBIT
+    /** Halaman Buat Folder yang sedang terbuka. */
+    var folder by mutableStateOf<PembuatFolder?>(null)
+    /** [t] null: uji coba dengan RHK contoh. Selain itu hanya RHK yang foldernya belum ada. */
+    fun siapkanFolder(t: com.penagaya.util.SkpTahun?, hariIni: LocalDate = LocalDate.now()) {
+        folder = if (t == null) PembuatFolder("SKP ${hariIni.year} (Uji)", com.penagaya.util.Skp.contoh(hariIni).tahun[0].periode[0].rhk.orEmpty(), null)
+            else PembuatFolder("SKP ${t.nama}", perluFolder(t), t, com.penagaya.util.Skp.kodeTautan(folderUtama).takeIf { it.isNotBlank() && it == setelan.getString("folder_buatan", "") }?.let { com.penagaya.util.FolderDrive.Folder(it, namaFolder(folderUtama)) })
+    }
+    /** Semua folder sudah jadi: tautannya dipasang di RHK yang belum punya. Uji coba tidak memasang apa pun. */
+    fun pasangBuatan(f: PembuatFolder) {
+        val t = f.tahun ?: return; val u = f.utama ?: return
+        aturFolderUtama(u.url); isiUtama = null; setelan.edit().putString("folder_buatan", com.penagaya.util.Skp.kodeTautan(u.url)).apply()
+        (f.jadi.values + u).forEach { catatNama(com.penagaya.util.PilihDrive.Hasil(it.url, it.nama)) }
+        sesuaikanDraf { simpanFolderRhk(folderRhk + f.rhk.mapNotNull { r -> f.jadi[r.kunci]?.let { kunciFolder(t, r) to it.url } }) }
+    }
+
+    // ---------- Menyusun RHK tahun baru ----------
+
+    /** RHK yang disusun pengguna, per tahun. Disimpan tiap kali berubah. */
+    private var susunan by mutableStateOf(com.penagaya.util.SkpSusun.dariJson(setelan.getString("susun", null)))
+    val adaSusunan get() = susunan.values.any { it.isNotEmpty() }
+    /** Halaman Susun RHK yang terbuka, dan RHK yang sedang diubah di dalamnya. */
+    var susunTahun by mutableStateOf<Int?>(null)
+    var susunKe by mutableStateOf<Int?>(null)
+    fun susun(tahun: Int) = susunan[tahun].orEmpty()
+    private fun aturSusunan(tahun: Int, l: List<com.penagaya.util.SkpRencana>) { susunan = susunan + (tahun to l); setelan.edit().putString("susun", com.penagaya.util.SkpSusun.keJson(susunan)).apply() }
+    fun tambahRencana(tahun: Int) { aturSusunan(tahun, susun(tahun) + com.penagaya.util.SkpRencana()); susunKe = susun(tahun).lastIndex }
+    fun aturRencana(tahun: Int, ke: Int, r: com.penagaya.util.SkpRencana) { if (ke in susun(tahun).indices) aturSusunan(tahun, susun(tahun).toMutableList().also { it[ke] = r }) }
+    fun hapusRencana(tahun: Int, ke: Int) { susunKe = null; aturSusunan(tahun, susun(tahun).filterIndexed { i, _ -> i != ke }) }
+    /** Kembali ke daftar; yang belum diisi apa pun tidak disimpan. */
+    fun tutupRencana(tahun: Int) { susunKe = null; if (susun(tahun).any { it.kosong }) aturSusunan(tahun, susun(tahun).filterNot { it.kosong }) }
+
     fun aturFolderUtama(url: String) {
         if (com.penagaya.util.Skp.kodeTautan(url) != com.penagaya.util.Skp.kodeTautan(folderUtama)) { isiUtama = null; if (folderRhk.isNotEmpty()) sesuaikanDraf { simpanFolderRhk(emptyMap()) } }
         folderUtama = url; setelan.edit().putString("folder_utama", url).apply()
@@ -279,7 +315,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     }
     /** Daftar SKP yang kebetulan terbuka: statusnya (Draf, Pengajuan, Persetujuan) ikut diperbarui. */
     fun amatiInduk(h: SkpHalaman) { val d = data.denganInduk(h.induk); if (d != data) { data = d; SkpSimpanan.simpan(app, d) } }
-    fun hapusData() { rancangan = null; data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); cocok = null; simpanFolderRhk(emptyMap()); SkpSimpanan.hapus(app) }
+    fun hapusData() { rancangan = null; data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); cocok = null; folder = null; simpanFolderRhk(emptyMap()); SkpSimpanan.hapus(app) }
 }
 
 /** Pencocokan folder yang sedang diperiksa pengguna. Belum ada yang dipasang sebelum tombol Pasang diketuk. */

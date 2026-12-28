@@ -23,6 +23,8 @@ configure<ApplicationExtension> {
         targetSdk = 36
         versionCode = 6
         versionName = "3.0.0"
+        // Hanya build_type=release-uji yang menyalakannya; rilis dan debug selalu false
+        buildConfigField("boolean", "UJI", (System.getenv("PENAGAYA_UJI") == "true").toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -107,6 +109,7 @@ configure<ApplicationExtension> {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     // Tes tangkapan layar (Robolectric) butuh resource Android
     testOptions {
@@ -173,6 +176,8 @@ dependencies {
 
     // Lokasi
     implementation(libs.play.services.location)
+    // Izin Google untuk membuat folder di Drive (util/FolderDrive.kt)
+    implementation(libs.play.services.auth)
 
     // Ekspor PDF (iText, modul seperlunya)
     implementation(libs.itext.kernel)

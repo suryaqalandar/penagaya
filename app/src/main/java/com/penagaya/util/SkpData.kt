@@ -194,8 +194,6 @@ object Skp {
         else -> null
     }
     fun namaSkp(a: LocalDate, z: LocalDate) = "SKP " + SkpTahun(a, z, emptyList(), 0L).nama
-    /** RHK dari SKP sebelum [t], untuk disalin saat menyusun yang baru. */
-    fun rhkSebelum(s: SkpSemua, t: SkpTahun): Pair<SkpTahun, List<SkpRhk>>? = s.tahun.filter { it.akhir.isBefore(t.awal) }.maxByOrNull { it.akhir }?.let { l -> l to rhkSetahun(l) }?.takeIf { it.second.isNotEmpty() }
     /** Pendekatan kualitatif: hasilnya berupa uraian, tidak ada Kuantitas. */
     fun kualitatif(r: SkpRhk) = r.aspek.isNotEmpty() && r.aspek.none { a -> listOf("Kuantitas", "Kualitas", "Waktu", "Biaya").any { it.equals(a.aspek, true) } }
 

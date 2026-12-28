@@ -1,0 +1,109 @@
+package com.penagaya.util
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Task
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Membuat folder di Google Drive pengguna, hanya saat ia memintanya. Izinnya `drive.file`: Penagaya tidak bisa melihat berkas lain
+ * di Drive. Persetujuannya ditangani Google; kata sandi tidak pernah lewat Penagaya, dan kunci masuknya tidak disimpan maupun dicatat.
+ */
+object FolderDrive {
+    /** Google hanya mengizinkan akun yang didaftarkan sebagai penguji sampai aplikasinya diterbitkan di Google Cloud. Ubah menjadi true sesudah itu. */
+    const val TERBIT = false
+
+    data class Folder(val id: String, val nama: String) { val url get() = "https://drive.google.com/drive/folders/$id" }
+    /** [ulangi]: kunci masuknya sudah habis, cukup diminta lagi. */
+    class Galat(pesan: String, val ulangi: Boolean = false) : Exception(pesan)
+
+    private const val API = "https://www.googleapis.com/drive/v3/files"
+    private val klien by lazy { OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build() }
+    /** Satu permintaan: alamat, isi (null berarti hanya membaca), dan kunci masuk. Diganti di pengujian. */
+    internal var kirim: (String, String?, String) -> Pair<Int, String> = { alamat, isi, kunci ->
+        klien.newCall(Request.Builder().url(alamat).header("Authorization", "Bearer $kunci").apply { isi?.let { post(it.toRequestBody("application/json; charset=utf-8".toMediaType())) } }.build()).execute().use { it.code to it.peekBody(200_000).string() }
+    }
+
+    /** "3. Terlaksananya ...": nomor dan bunyi RHK persis seperti di e-Kinerja. */
+    fun nama(r: SkpRhk) = listOf(r.no.trim().trimEnd('.'), r.rhk.replace(Regex("\\s+"), " ").trim().trimEnd('.')).filter { it.isNotBlank() }.joinToString(". ").take(200)
+
+    private suspend fun minta(alamat: String, isi: String?, kunci: String, boleh: Int = 0): JSONObject = withContext(Dispatchers.IO) {
+        val (kode, teks) = try { kirim(alamat, isi, kunci) } catch (e: java.io.IOException) { throw Galat("Tidak tersambung ke Google Drive. Periksa internet, lalu coba lagi.") }
+        if (kode in 200..299 || kode == boleh) return@withContext try { JSONObject(teks) } catch (_: Exception) { JSONObject() }
+        Logger.error("Drive menjawab $kode", null, "PenagayaApp-SKP")
+        throw when {
+            kode == 401 -> Galat("Izin Google sudah habis. Coba lagi.", ulangi = true)
+            "accessNotConfigured" in teks || "SERVICE_DISABLED" in teks -> Galat("Google Drive belum dinyalakan di pendaftaran Penagaya.")
+            "insufficient" in teks -> Galat("Izin Drive belum dicentang. Coba lagi, lalu izinkan Penagaya membuat folder.", ulangi = true)
+            else -> Galat("Google Drive menolak (kode $kode). Coba lagi nanti.")
+        }
+    }
+
+    /** Nomor pengenal disiapkan dulu, supaya mencoba lagi sesudah sambungan putus tidak membuat folder dobel. */
+    suspend fun siapkanId(kunci: String, jumlah: Int): List<String> =
+        minta("$API/generateIds?count=$jumlah&space=drive&type=files", null, kunci).optJSONArray("ids")?.let { a -> List(a.length()) { a.getString(it) } }?.takeIf { it.size == jumlah } ?: throw Galat("Google Drive tidak menjawab dengan benar. Coba lagi.")
+
+    /** [induk]: folder tempatnya; null berarti di Drive Saya. Jawaban 409 berarti folder ini sudah jadi pada percobaan sebelumnya. */
+    suspend fun buat(kunci: String, id: String, nama: String, induk: String?): Folder {
+        minta("$API?fields=id", JSONObject().put("id", id).put("name", nama).put("mimeType", "application/vnd.google-apps.folder").apply { if (induk != null) put("parents", JSONArray(listOf(induk))) }.toString(), kunci, boleh = 409)
+        return Folder(id, nama)
+    }
+
+    /** Siapa pun yang punya linknya bisa melihat, tidak bisa mengubah. Folder di dalamnya ikut. */
+    suspend fun bagikan(kunci: String, id: String) { minta("$API/$id/permissions?fields=id", JSONObject().put("role", "reader").put("type", "anyone").toString(), kunci) }
+}
+
+/** Persetujuan Google untuk [FolderDrive]. */
+object IzinDrive {
+    sealed interface Hasil {
+        data class Ada(val kunci: String) : Hasil { override fun toString() = "Ada" }
+        /** Pengguna perlu memilih akun dan mengizinkan dulu. */
+        data class Tanya(val layar: PendingIntent) : Hasil
+        data class Gagal(val pesan: String) : Hasil
+    }
+    private const val LINGKUP = "https://www.googleapis.com/auth/drive.file"
+
+    /** Diganti di pengujian. */
+    internal var minta: suspend (Activity) -> Hasil = { a ->
+        try { urai(Identity.getAuthorizationClient(a).authorize(AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(LINGKUP))).build()).tunggu()) } catch (e: Exception) { Hasil.Gagal(pesan(e)) }
+    }
+    fun jawaban(c: Context, i: Intent?): Hasil = try { urai(Identity.getAuthorizationClient(c).getAuthorizationResultFromIntent(i)) } catch (e: Exception) { Hasil.Gagal(pesan(e)) }
+    /** Kunci yang sudah habis dilupakan, supaya permintaan berikutnya mendapat yang baru. */
+    internal var lupakan: suspend (Activity, String) -> Unit = { a, kunci -> try { Identity.getAuthorizationClient(a).clearToken(ClearTokenRequest.builder().setToken(kunci).build()).tunggu() } catch (_: Exception) {} }
+
+    private fun urai(r: AuthorizationResult): Hasil {
+        r.pendingIntent?.let { if (r.hasResolution()) return Hasil.Tanya(it) }
+        val kunci = r.accessToken
+        return if (kunci.isNullOrBlank() || r.grantedScopes.none { it == LINGKUP }) Hasil.Gagal("Izin Drive belum dicentang. Coba lagi, lalu izinkan Penagaya membuat folder.") else Hasil.Ada(kunci)
+    }
+    internal fun pesan(e: Exception): String {
+        val kode = (e as? ApiException)?.statusCode
+        Logger.error("Izin Drive gagal: ${kode ?: e.javaClass.simpleName}", null, "PenagayaApp-SKP")
+        return when (kode) {
+            16, 12501 -> "Izin Google belum diberikan."
+            7, 15 -> "Tidak tersambung ke Google. Periksa internet, lalu coba lagi."
+            10 -> "Pendaftaran Penagaya di Google belum cocok (kode 10)."
+            else -> "Izin Google gagal (${kode?.let { "kode $it" } ?: "layanan Google tidak tersedia"})."
+        }
+    }
+    private suspend fun <T> Task<T>.tunggu(): T = suspendCancellableCoroutine { k -> addOnSuccessListener { k.resume(it) }.addOnFailureListener { k.resumeWithException(it) }.addOnCanceledListener { k.cancel() } }
+}
