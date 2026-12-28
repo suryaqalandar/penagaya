@@ -281,12 +281,12 @@ class PencocokFolder(val rhk: List<com.penagaya.util.SkpRhk>, val punya: List<co
     /** RHK yang semula meragukan tetap di kelompoknya sesudah dipilih, supaya barisnya tidak melompat. */
     var ragu by mutableStateOf<Set<String>>(emptySet())
     var ulang by mutableStateOf(0)
-    fun terima(l: List<com.penagaya.util.IsiDrive.Folder>, terpasang: (com.penagaya.util.SkpRhk) -> String) {
+    fun terima(l: List<com.penagaya.util.IsiDrive.Folder>, tautan: (com.penagaya.util.SkpRhk) -> String, terpasang: (com.penagaya.util.SkpRhk) -> String) {
+        fun folderDari(u: String) = if (u.isBlank()) null else l.firstOrNull { com.penagaya.util.Skp.kodeTautan(it.url) == com.penagaya.util.Skp.kodeTautan(u) }
         if (folder == l && l.isNotEmpty()) return
-        folder = l; usul = com.penagaya.util.CocokFolder.cocokkan(rhk, l); pilihan.clear()
+        folder = l; usul = com.penagaya.util.CocokFolder.cocokkan(rhk + punya, l, punya.mapNotNull { r -> folderDari(tautan(r))?.let { r.kunci to it } }.toMap()); pilihan.clear()
         rhk.forEach { r ->
-            val lama = terpasang(r).takeIf { it.isNotBlank() }?.let { u -> l.firstOrNull { com.penagaya.util.Skp.kodeTautan(it.url) == com.penagaya.util.Skp.kodeTautan(u) } }
-            (lama ?: usul[r.kunci]?.folder)?.let { pilihan[r.kunci] = it }
+            (folderDari(terpasang(r)) ?: usul[r.kunci]?.folder)?.let { pilihan[r.kunci] = it }
         }
         ragu = rhk.map { it.kunci }.filter { it !in pilihan }.toSet()
     }

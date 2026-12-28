@@ -346,6 +346,8 @@ object Skp {
         kembar().forEach { g -> g.forEach { i -> nama[i] += " (${l[i].no.trimEnd('.')})" } }
         return l.indices.associate { i -> l[i].kunci to nama[i].ifBlank { l[i].no.trimEnd('.') } }
     }
+    /** Tautan bukti RHK ini di periode terbaru yang memilikinya. */
+    fun tautanTerbaru(t: SkpTahun, r: SkpRhk): String = t.periode.sortedByDescending { it.awal }.firstNotNullOfOrNull { p -> p.rhk?.firstOrNull { it.kunci == r.kunci }?.aspek?.flatMap { it.bukti }?.firstOrNull { it.url.isNotBlank() }?.url }.orEmpty()
     fun rhkSetahun(t: SkpTahun) = t.periode.sortedBy { it.awal }.flatMap { it.rhk.orEmpty() }.distinctBy { it.kunci }
     /** Sebutan seluruh RHK setahun; [khas]: nama yang ditulis pengguna sendiri selalu didahulukan. */
     fun sebutan(t: SkpTahun, khas: Map<String, SkpKhas> = emptyMap()) = sebutan(rhkSetahun(t)).mapValues { (k, v) -> khas[k]?.nama.orEmpty().ifBlank { v } }

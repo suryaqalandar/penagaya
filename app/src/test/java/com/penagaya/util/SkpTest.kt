@@ -598,6 +598,9 @@ class SkpTest {
         fun nomor(l: List<SkpRhk>) = CocokFolder.cocokkan(l, u).let { h -> l.map { h.getValue(it.kunci).folder?.nomor } }
         val kajian = "Terlaksananya kajian bimbingan atau penyuluhan agama"
         assertEquals(listOf(1, 2, 3, 4), nomor(rhkSaja(a1, "Terkumpulnya data dan bahan bimbingan atau penyuluhan", "Terlaksananya pemetaan isu aktual sosial keagamaan", kajian)))
+        // Hanya satu RHK yang belum bertautan: buktinya dari RHK lain yang foldernya sudah diketahui
+        val satu = rhkSaja("Hasil pertama", "Hasil kedua", "Hasil ketiga", kajian); val pasti = satu.take(3).mapIndexed { i, x -> x.kunci to u[i] }.toMap()
+        assertEquals(4, CocokFolder.cocokkan(satu, u, pasti).getValue(satu[3].kunci).folder?.nomor); assertNull(CocokFolder.cocokkan(satu, u).getValue(satu[3].kunci).folder?.takeIf { it.nomor == 4 })
         assertNull("nomornya tidak seirama: jangan ditebak", nomor(rhkSaja("Terlaksananya pemetaan isu aktual sosial keagamaan", a1, "Terkumpulnya data dan bahan bimbingan atau penyuluhan", "Terkelolanya surat masuk")).last())
         // Profesi lain, folder tanpa nomor
         val g = listOf("Perangkat Ajar", "Jadwal dan Jurnal Mengajar", "Penilaian Siswa", "Dokumentasi").mapIndexed { i, n -> IsiDrive.Folder(n, drive + "1Guru0000$i") }; val h = rhkSaja("Terlaksananya penilaian hasil belajar siswa", "Terlaksananya pemeriksaan kesehatan pasien")

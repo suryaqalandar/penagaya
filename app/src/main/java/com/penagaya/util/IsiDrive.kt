@@ -89,7 +89,8 @@ object CocokFolder {
     }
     private fun Set<String>.punya(x: String) = any { sama(it, x) }
 
-    fun cocokkan(rhk: List<SkpRhk>, folder: List<IsiDrive.Folder>): Map<String, Usul> {
+    /** [pasti]: RHK yang foldernya sudah diketahui dari tautannya; foldernya tidak ditawarkan ke RHK lain, dan nomornya ikut menjadi bukti. */
+    fun cocokkan(rhk: List<SkpRhk>, folder: List<IsiDrive.Folder>, pasti: Map<String, IsiDrive.Folder> = emptyMap()): Map<String, Usul> {
         val kf = folder.map { kata(it.nama) }
         val bobot = HashMap<String, Double>()
         // Kata yang ada di banyak folder ("bimbingan") kurang menentukan daripada yang hanya ada di satu folder ("konsultasi")
@@ -105,6 +106,7 @@ object CocokFolder {
         }
         // Yang paling meyakinkan dipasangkan lebih dulu; foldernya lalu tidak lagi menjadi saingan bagi RHK lain
         val hasil = mutableMapOf<Int, Int>()
+        rhk.forEachIndexed { i, r -> pasti[r.kunci]?.let { f -> folder.indexOf(f).takeIf { it >= 0 }?.let { hasil[i] = it } } }
         while (true) {
             val (i, j, _) = skor.indices.filter { it !in hasil }.mapNotNull { i ->
                 val urut = folder.indices.filter { it !in hasil.values }.sortedByDescending { skor[i][it] }; val j = urut.firstOrNull() ?: return@mapNotNull null

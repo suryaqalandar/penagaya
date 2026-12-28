@@ -1146,7 +1146,7 @@ private fun ketIsi(isi: IsiDrive.Hasil?) = when (isi) {
 private fun SkpCocokkan(k: SkpKendali, t: SkpTahun, c: PencocokFolder, isDark: Boolean, w: SkpWarna) {
     LaunchedEffect(c, c.ulang) { if (k.isiUtama !is IsiDrive.Hasil.Ada) k.bacaUtama() }
     val isi = k.isiUtama
-    LaunchedEffect(c, isi) { if (isi is IsiDrive.Hasil.Ada) c.terima(isi.folder) { r -> k.folderCocok(t, r) } }
+    LaunchedEffect(c, isi) { if (isi is IsiDrive.Hasil.Ada) c.terima(isi.folder, { r -> Skp.tautanTerbaru(t, r) }) { r -> k.folderCocok(t, r) } }
     if (isi !is IsiDrive.Hasil.Ada) {
         if (isi == null) Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = w.aksen, strokeWidth = 2.dp); Kecil("Membaca folder di Drive", w, Modifier.padding(start = 12.dp))
@@ -1186,7 +1186,7 @@ private fun SkpCocokkan(k: SkpKendali, t: SkpTahun, c: PencocokFolder, isDark: B
         Spacer(Modifier.height(16.dp)); Lipatan("${c.punya.size} RHK sudah punya tautan", lihat, w) { lihat = !lihat }
         if (lihat) c.punya.forEachIndexed { n, r ->
             if (n > 0) Spacer(Modifier.height(8.dp))
-            val url = remember(t, r) { t.periode.sortedByDescending { it.awal }.firstNotNullOfOrNull { p -> p.rhk?.firstOrNull { it.kunci == r.kunci }?.aspek?.flatMap { it.bukti }?.firstOrNull { it.url.isNotBlank() }?.url }.orEmpty() }
+            val url = remember(t, r) { Skp.tautanTerbaru(t, r) }
             val f = c.folder.firstOrNull { Skp.kodeTautan(it.url) == Skp.kodeTautan(url) }?.nama ?: k.namaFolder(url).ifBlank { "Bukan folder di dalam Folder Utama" }
             KotakRhk(k, r, w) { w -> Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { IsiPasangan(k, r, f, isDark, w, Modifier.weight(1f)) } }
         }
