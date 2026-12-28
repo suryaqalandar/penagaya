@@ -235,7 +235,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
             tahunPilih = th.awal.takeUnless { t == SkpTugas.Baca() }
             SkpSimpanan.simpan(app, data)
         }
-        if (t is SkpTugas.Baca) { tanpaTombol = tanpaTombol.filter { x -> t.periode != null && t.periode != x.first to x.second }.toSet(); dicoba = dicoba.filter { x -> t.periode != null && t.periode != x.first to x.second }.toSet() }
+        if (t is SkpTugas.Baca) { tanpaTombol = emptySet(); dicoba = emptySet() }
         mesin = m; segarkan(); portal = true; lembar = false
     }
     /** Pengguna memilih masuk ulang; portal yang menghapus sesinya lalu membuka halaman masuk. Tugasnya dilanjutkan sesudah masuk. */

@@ -20,8 +20,8 @@ data class SkpLangkah(
 }
 
 sealed interface SkpTugas {
-    /** Baca semua periode dari SKP tahun [awal]; null berarti SKP yang sedang berjalan. [periode]: hanya periode itu yang dibaca ulang. */
-    data class Baca(val awal: LocalDate? = null, val periode: Pair<LocalDate, LocalDate>? = null) : SkpTugas
+    /** Baca semua periode dari SKP tahun [awal]; null berarti SKP yang sedang berjalan. */
+    data class Baca(val awal: LocalDate? = null) : SkpTugas
     data class Isi(val tahunAwal: LocalDate, val tahunAkhir: LocalDate, val awal: LocalDate, val akhir: LocalDate, val langkah: List<SkpLangkah>) : SkpTugas
     data class BuatPeriode(val tahunAwal: LocalDate, val tahunAkhir: LocalDate, val awal: LocalDate, val akhir: LocalDate, val langkah: List<SkpLangkah>) : SkpTugas
     /** SKP tahun baru. OK-nya selalu ditekan pengguna. */
@@ -203,11 +203,8 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     // Percobaan pertama memakai tombol Kembali milik e-Kinerja, berikutnya riwayat halaman
     private fun mundur() = if (ulang == 0) SkpPerintah.Js("kembali()") else SkpPerintah.Mundur
 
-    private val hanya get() = (tugas as? SkpTugas.Baca)?.periode
     private fun simpanBacaan() {
         val t = tahun ?: return
-        // Satu periode saja: yang lain, dan kapan setahunnya terakhir dibaca, tidak berubah
-        hanya?.let { x -> isi[x]?.takeIf { it.isNotEmpty() }?.let { r -> terbaca(SkpTahun(t.first, t.second, daftar.filter { it.sama(x.first, x.second) }.map { it.copy(rhk = r) }, 0L), pengumuman) }; return }
         terbaca(SkpTahun(t.first, t.second, daftar.map { p -> p.copy(rhk = isi[p.awal to p.akhir]?.takeIf { it.isNotEmpty() }) }.sortedBy { it.awal }, System.currentTimeMillis()), pengumuman)
     }
 
@@ -217,7 +214,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         if (h.jenis == "DAFTAR") h.induk.firstOrNull { !it.nilai && ((tugas as SkpTugas.Baca).awal == it.awal || (tugas.awal == null && h.skp.isEmpty())) }?.let {
             tahun = it.awal to it.akhir; daftarTahun = h.skp; daftar = emptyList(); simpanBacaan(); tahap = Tahap.SELESAI; pesan = "Selesai dibaca"; return SkpPerintah.Tunggu
         }
-        // Mulai dari halaman bukti yang masih terbuka (mis. sesudah mengisi): ke daftar periode dulu
+        // Mulai dari halaman bukti yang masih terbuka (mis. sesudah mengisi): ke daftar periode dulu, jangan dianggap sudah selesai
         if (h.jenis == "BUKTI" && daftar.isEmpty()) { pesan = "Kembali ke daftar periode"; return aksi(h, pada, mundur()) }
         if (h.jenis == "BUKTI") {
             val p = periodeTerbuka
@@ -233,8 +230,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         } else kePenilaian(h, pada)?.let { return it }
         if (h.jenis == "PENILAIAN") {
             if (h.periode.isEmpty() && pada - sidikPada < 6_000) return SkpPerintah.Tunggu
-            daftar = h.periode.filter { p -> hanya?.let { p.sama(it.first, it.second) } ?: true }
-            hanya?.let { if (daftar.isEmpty()) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("${Skp.namaPeriode(it.first, it.second)} tidak ada di halaman penilaian.") }
+            daftar = h.periode
             if (isi.isEmpty()) simpanBacaan()
         }
         val sisa = daftar.firstOrNull { (it.awal to it.akhir) !in isi && !it.awal.isAfter(hariIni) }
