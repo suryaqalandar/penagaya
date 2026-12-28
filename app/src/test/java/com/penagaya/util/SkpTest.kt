@@ -593,6 +593,12 @@ class SkpTest {
             "Terlaksananya bimbingan atau penyuluhan keagamaan dan pembangunan pada kelompok binaan", "Terlaksananya bimbingan penyuluhan kerukunan umat dan moderasi beragama", "Terlaksananya publikasi bimbingan atau penyuluhan melalui media sosial", "Terlaksananya pelayanan konsultasi keagamaan dan pembangunan", "Tersusunnya laporan monitoring dan evaluasi pelayanan konsultasi keagamaan", "Terlaksananya Bimbingan Perkawinan bagi Calon Pengantin"))
         assertEquals("tidak dipaksakan", listOf(null, null), pasangan("Terlaksananya konsultasi", "Terkelolanya arsip surat masuk dan surat keluar"))
         val ragu = CocokFolder.cocokkan(rhkSaja("Terlaksananya konsultasi"), f).values.single(); assertEquals(listOf(10, 11), ragu.calon.map { it.nomor })
+        // Kata-katanya tidak cukup, tetapi nomor folder terbukti mengikuti nomor RHK
+        val u = IsiDrive.urai(halaman(listOf("1. RKT DAN RKO 2026", "2. DATA-BAHAN-INFORMASI BIMBINGAN PENYULUHAN", "3. PEMETAAN ISU AKTUAL SOSIAL KEAGAMAAN", "4. FORUM ILMIAH", "5. BIMBINGAN-PENYULUHAN KEAGAMAAN DAN PEMBANGUNAN")))
+        fun nomor(l: List<SkpRhk>) = CocokFolder.cocokkan(l, u).let { h -> l.map { h.getValue(it.kunci).folder?.nomor } }
+        val kajian = "Terlaksananya kajian bimbingan atau penyuluhan agama"
+        assertEquals(listOf(1, 2, 3, 4), nomor(rhkSaja(a1, "Terkumpulnya data dan bahan bimbingan atau penyuluhan", "Terlaksananya pemetaan isu aktual sosial keagamaan", kajian)))
+        assertNull("nomornya tidak seirama: jangan ditebak", nomor(rhkSaja("Terlaksananya pemetaan isu aktual sosial keagamaan", a1, "Terkumpulnya data dan bahan bimbingan atau penyuluhan", "Terkelolanya surat masuk")).last())
         // Profesi lain, folder tanpa nomor
         val g = listOf("Perangkat Ajar", "Jadwal dan Jurnal Mengajar", "Penilaian Siswa", "Dokumentasi").mapIndexed { i, n -> IsiDrive.Folder(n, drive + "1Guru0000$i") }; val h = rhkSaja("Terlaksananya penilaian hasil belajar siswa", "Terlaksananya pemeriksaan kesehatan pasien")
         assertEquals(listOf("Penilaian Siswa", null), h.map { CocokFolder.cocokkan(h, g).getValue(it.kunci).folder?.nama })
@@ -603,9 +609,10 @@ class SkpTest {
     private fun tunggu(periksa: () -> Unit) { val batas = System.currentTimeMillis() + 5_000; while (true) { rule.waitForIdle(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); try { periksa(); return } catch (e: AssertionError) { if (System.currentTimeMillis() > batas) throw e; Thread.sleep(40) } } }
     private fun cocokkan(n: String, gelap: Boolean) {
         val c = baru(); val p = c.periode[0]; pasang(gelap, SkpSemua(listOf(c))); IsiDrive.ambil = { 200 to halaman(namaFolder) }
-        rule.runOnUiThread { k.pilihFolder(rule.activity, SkpKendali.Tujuan.Utama); PilihDrive.hasil = PilihDrive.Hasil(drive + "1IndukContoh", "SKP 2026") }
+        // Peramban tidak selalu mengirim nama foldernya; diambil dari halamannya
+        rule.runOnUiThread { k.pilihFolder(rule.activity, SkpKendali.Tujuan.Utama); PilihDrive.hasil = PilihDrive.Hasil(drive + "1IndukContoh", "") }
         tunggu { rule.onNodeWithText("9 folder di dalamnya").assertExists() }; gambar("skp_cocok_${n}_1_utama"); rule.onNodeWithText("Cocokkan dengan RHK").performClick()
-        tunggu { rule.onNodeWithText("Pasang di 4 RHK").assertExists() }; rule.onNodeWithText("2 RHK belum dipilih foldernya.").assertExists(); gambar("skp_cocok_${n}_2_periksa")
+        tunggu { rule.onNodeWithText("Pasang di 4 RHK").assertExists() }; rule.onNodeWithText("2 RHK belum dipilih foldernya.").assertExists(); rule.onNodeWithText(b4).assertExists(); rule.onNodeWithText("Dari Folder Utama SKP 2026. Ketuk RHK untuk mengganti foldernya.").assertExists(); gambar("skp_cocok_${n}_2_periksa")
         assertTrue("belum ada yang dipasang", k.folderRhk.isEmpty())
         // Yang meragukan dipilih sendiri; barisnya tetap di tempatnya
         rule.onNodeWithText("11. MONITORING DAN EVALUASI PELAYANAN KONSULTASI KEAGAMAAN DAN PEMBANGUNAN").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Pasang di 5 RHK").assertExists()

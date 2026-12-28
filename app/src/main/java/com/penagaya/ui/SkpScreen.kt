@@ -1109,7 +1109,7 @@ private fun FolderUtama(k: SkpKendali, t: SkpTahun?, isDark: Boolean, w: SkpWarn
         }
         return
     }
-    LaunchedEffect(k.folderUtama, k.isiUtama == null) { if (k.isiUtama == null) k.isiUtama = IsiDrive.baca(k.folderUtama) }
+    LaunchedEffect(k.folderUtama, k.isiUtama == null) { if (k.isiUtama == null) k.bacaUtama() }
     val isi = k.isiUtama; val ada = (isi as? IsiDrive.Hasil.Ada)?.folder.orEmpty()
     Text("Folder Utama", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 14.dp))
     Kecil("Folder induk yang memuat semua folder RHK.", w)
@@ -1144,7 +1144,7 @@ private fun ketIsi(isi: IsiDrive.Hasil?) = when (isi) {
 /** Pasangan RHK dan foldernya. Hanya usulan: yang meragukan dipilih pengguna, dan semuanya baru terpasang sesudah tombol Pasang diketuk. */
 @Composable
 private fun SkpCocokkan(k: SkpKendali, t: SkpTahun, c: PencocokFolder, isDark: Boolean, w: SkpWarna) {
-    LaunchedEffect(c, c.ulang) { if (k.isiUtama !is IsiDrive.Hasil.Ada) k.isiUtama = IsiDrive.baca(k.folderUtama) }
+    LaunchedEffect(c, c.ulang) { if (k.isiUtama !is IsiDrive.Hasil.Ada) k.bacaUtama() }
     val isi = k.isiUtama
     LaunchedEffect(c, isi) { if (isi is IsiDrive.Hasil.Ada) c.terima(isi.folder) { r -> k.folderCocok(t, r) } }
     if (isi !is IsiDrive.Hasil.Ada) {
@@ -1169,6 +1169,8 @@ private fun SkpCocokkan(k: SkpKendali, t: SkpTahun, c: PencocokFolder, isDark: B
         KotakRhk(k, r, w, PaddingValues(start = 14.dp, end = 14.dp, bottom = 4.dp)) { w ->
             BarisRhk(k, r, w, null, "", if (pilih != null) "" else when (calon.size) { 0 -> "Belum ada folder yang cocok"; 1 -> "Satu folder mirip, pilih bila benar"; else -> "${if (calon.size == 2) "Dua" else "Tiga"} folder namanya mirip, pilih salah satu" }, awas = true, tinggi = 52.dp, turun = false)
             Column(Modifier.padding(start = SESUDAH_IKON)) {
+                // Sebutan pendeknya tidak cukup untuk memilih: tampilkan bunyi RHK-nya
+                Kecil(r.rhk, w, Modifier.padding(bottom = 6.dp), warna = w.teks)
                 (calon + listOfNotNull(pilih?.takeIf { it !in calon })).forEach { f -> BarisFolder(f.nama, f == pilih, isDark, w) { c.pilihan[r.kunci] = f } }
                 TeksKetuk(if (calon.isEmpty() && pilih == null) "Pilih Folder" else "Folder Lain", w, modifier = Modifier.offset(x = (-10).dp)) { ganti = r }
             }
@@ -1191,7 +1193,7 @@ private fun SkpCocokkan(k: SkpKendali, t: SkpTahun, c: PencocokFolder, isDark: B
     }
     ganti?.let { r ->
         Lembar("Folder untuk ${k.sebut(r)}", isDark, w, { ganti = null }) {
-            Spacer(Modifier.height(8.dp))
+            Kecil(r.rhk, w, Modifier.padding(top = 8.dp, bottom = 8.dp))
             c.folder.forEach { f -> BarisFolder(f.nama, c.pilihan[r.kunci] == f, isDark, w) { c.pilihan[r.kunci] = f; ganti = null } }
             BarisFolder("Tidak Dipasang", c.pilihan[r.kunci] == null, isDark, w) { c.pilihan.remove(r.kunci); ganti = null }
         }

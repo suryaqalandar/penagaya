@@ -157,6 +157,11 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var bukaFolder by mutableStateOf(false)
     /** Isi Folder Utama yang terakhir dibaca; dibaca ulang bila foldernya berganti. */
     var isiUtama by mutableStateOf<com.penagaya.util.IsiDrive.Hasil?>(null)
+    suspend fun bacaUtama() {
+        val u = folderUtama; val h = com.penagaya.util.IsiDrive.baca(u); if (u != folderUtama) return
+        if (h is com.penagaya.util.IsiDrive.Hasil.Ada && namaFolder(u).isBlank()) catatNama(com.penagaya.util.PilihDrive.Hasil(u, h.nama))
+        isiUtama = h
+    }
     /** Mengganti kebiasaan folder. Jumlah dan isian lain yang sudah disiapkan tidak hilang; hanya tautan yang belum diubah pengguna yang menyesuaikan. */
     fun aturFolder(tetap: Boolean, tegas: Boolean) = sesuaikanDraf {
         folderPilihan = tetap; folderTegas = tegas; setelan.edit().putBoolean("folder_tetap", tetap).putBoolean("folder_tegas", tegas).apply()

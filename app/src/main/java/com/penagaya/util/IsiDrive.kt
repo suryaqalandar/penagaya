@@ -15,7 +15,8 @@ import okhttp3.Request
 object IsiDrive {
     data class Folder(val nama: String, val url: String) { val nomor get() = Regex("^\\s*(\\d+)").find(nama)?.groupValues?.get(1)?.toIntOrNull() }
     sealed interface Hasil {
-        data class Ada(val folder: List<Folder>) : Hasil
+        /** [nama]: nama Folder Utama-nya sendiri. */
+        data class Ada(val folder: List<Folder>, val nama: String = "") : Hasil
         /** Belum dibagikan lewat link. */
         data object Terkunci : Hasil
         data object TidakAda : Hasil
@@ -35,7 +36,7 @@ object IsiDrive {
 
     suspend fun baca(url: String): Hasil = withContext(Dispatchers.IO) {
         val a = alamat(url) ?: return@withContext Hasil.TidakAda
-        try { ambil(a).let { (kode, isi) -> when (kode) { 200 -> Hasil.Ada(urai(isi)); 401, 403 -> Hasil.Terkunci; 404 -> Hasil.TidakAda; else -> Hasil.Gagal } } }
+        try { ambil(a).let { (kode, isi) -> when (kode) { 200 -> Hasil.Ada(urai(isi), judul(isi)); 401, 403 -> Hasil.Terkunci; 404 -> Hasil.TidakAda; else -> Hasil.Gagal } } }
         // Galat jaringan tidak dicatat beserta alamatnya, karena tautan itu membuka folder pengguna
         catch (e: Exception) { Logger.error("Folder Utama tidak terbaca: ${e.javaClass.simpleName}", null, "PenagayaApp-SKP"); Hasil.Gagal }
     }
@@ -47,6 +48,8 @@ object IsiDrive {
         if (n.isBlank()) null else Folder(n, u)
     }.distinctBy { Skp.kodeTautan(it.url) }.sortedWith(compareBy({ it.nomor ?: Int.MAX_VALUE }, { it.nama.lowercase() })).toList()
 
+    internal fun judul(html: String) = teks(Regex("<title>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).find(html)?.groupValues?.get(1).orEmpty()).trim().take(60)
+
     private fun teks(s: String) = Regex("&(#x?[0-9a-fA-F]+|\\w+);").replace(s) { m ->
         val x = m.groupValues[1]
         when {
@@ -56,7 +59,10 @@ object IsiDrive {
     }
 }
 
-/** Mencocokkan RHK dengan folder Drive lewat kata-katanya. Nomor hanya penguat, karena nomor folder belum tentu nomor RHK-nya. */
+/**
+ * Mencocokkan RHK dengan folder Drive. Kata-katanya didahulukan; sisanya lewat nomor, bila nomor folder pengguna memang
+ * mengikuti nomor RHK-nya: terbukti dari pasangan yang sudah yakin, atau folder bernomor sama itu juga yang paling mirip.
+ */
 object CocokFolder {
     /** [folder] terisi bila yakin. [calon]: yang mirip, untuk dipilih pengguna; bisa kosong. */
     data class Usul(val folder: IsiDrive.Folder?, val calon: List<IsiDrive.Folder>)
@@ -106,6 +112,13 @@ object CocokFolder {
                 if (skor[i][j] >= YAKIN && beda >= SELISIH) Triple(i, j, skor[i][j] + beda) else null
             }.maxByOrNull { it.third } ?: break
             hasil[i] = j
+        }
+        fun nomor(i: Int) = Regex("\\d+").find(rhk[i].no)?.value?.toIntOrNull()
+        val bernomor = hasil.filter { (i, j) -> nomor(i) != null && folder[j].nomor != null }; val sama = bernomor.count { (i, j) -> nomor(i) == folder[j].nomor }
+        val seirama = sama >= 3 && sama * 5 >= bernomor.size * 4
+        rhk.indices.filter { it !in hasil }.forEach { i ->
+            val no = nomor(i) ?: return@forEach; val j = folder.indices.singleOrNull { folder[it].nomor == no }?.takeIf { it !in hasil.values } ?: return@forEach
+            if (seirama || (skor[i][j] >= MIRIP && skor[i][j] >= skor[i].max())) hasil[i] = j
         }
         return rhk.indices.associate { i -> rhk[i].kunci to Usul(hasil[i]?.let { folder[it] }, folder.indices.filter { skor[i][it] >= MIRIP }.sortedByDescending { skor[i][it] }.take(3).map { folder[it] }) }
     }
