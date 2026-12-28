@@ -63,7 +63,7 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 
 1. Buka **Menu lainnya → SKP e-Kinerja**, lalu masuk ke ASN Digital dengan akun Anda sendiri, termasuk kode OTP.
 2. Penagaya membaca semua periode dan menunjukkan RHK yang belum lengkap.
-3. Tentukan jumlah berkas dan folder Google Drive-nya.
+3. Tentukan jumlah berkas dan folder Google Drive-nya. Bila folder induknya dibagikan lewat link, Penagaya bisa mencocokkan folder tiap RHK untuk Anda periksa.
 4. Penagaya membuka formulir e-Kinerja dan mengisinya; Anda memeriksa lalu menekan **OK**. Bila sakelar **OK Otomatis** dinyalakan, OK untuk isian yang sudah disiapkan ditekan oleh Penagaya.
 
 Yang tetap Anda lakukan sendiri: mengunggah berkas ke Google Drive, menekan OK saat membuat SKP atau periode baru, dan mengajukan SKP ke atasan. Ringkasan SKP hanya disimpan di perangkat dan tidak ikut di berkas backup.

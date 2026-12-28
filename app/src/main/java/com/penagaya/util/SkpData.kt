@@ -346,7 +346,7 @@ object Skp {
         kembar().forEach { g -> g.forEach { i -> nama[i] += " (${l[i].no.trimEnd('.')})" } }
         return l.indices.associate { i -> l[i].kunci to nama[i].ifBlank { l[i].no.trimEnd('.') } }
     }
-    private fun rhkSetahun(t: SkpTahun) = t.periode.sortedBy { it.awal }.flatMap { it.rhk.orEmpty() }.distinctBy { it.kunci }
+    fun rhkSetahun(t: SkpTahun) = t.periode.sortedBy { it.awal }.flatMap { it.rhk.orEmpty() }.distinctBy { it.kunci }
     /** Sebutan seluruh RHK setahun; [khas]: nama yang ditulis pengguna sendiri selalu didahulukan. */
     fun sebutan(t: SkpTahun, khas: Map<String, SkpKhas> = emptyMap()) = sebutan(rhkSetahun(t)).mapValues { (k, v) -> khas[k]?.nama.orEmpty().ifBlank { v } }
     /** Nomor warna tiap RHK: mengikuti nomornya di SKP, dan tidak pernah kembar dalam setahun (nomor bisa berulang di Utama dan Tambahan). */
@@ -363,6 +363,21 @@ object Skp {
     fun rhkKurang(t: SkpTahun, p: SkpPeriode?): List<SkpRhk> = p?.let { periksa(it, t.periode) }.orEmpty().filter { it.kurang.isNotEmpty() }.map { it.rhk }
 
     fun sisaHari(z: LocalDate, hariIni: LocalDate): Long = ChronoUnit.DAYS.between(hariIni, z)
+
+    /** Keterangan SKP di menu utama. Tenggat baru disebut bila tinggal seminggu atau sudah lewat. */
+    fun ringkasMenu(d: SkpSemua, hariIni: LocalDate): String {
+        tahunKosong(d, hariIni)?.let { return "SKP $it belum dibuat" }
+        val t = d.tahun.firstOrNull { hariIni in it.awal..it.akhir } ?: return "Periksa dan Lengkapi SKP"
+        disiapkan(d, t)?.let { return if (it.tahap == SkpInduk.Tahap.PENGAJUAN) "SKP ${t.nama} menunggu persetujuan atasan" else "SKP ${t.nama} masih disusun" }
+        val q = pekerjaan(t, hariIni).firstOrNull() ?: return "Semua periode lengkap"
+        val sisa = if (q.batas == LocalDate.MAX) Long.MAX_VALUE else sisaHari(q.batas, hariIni)
+        val hari = if (sisa == 0L) "hari ini" else if (sisa == 1L) "besok" else "$sisa hari lagi"
+        return when (q.status) {
+            SkpStatus.BELUM_ADA -> "${q.nama} belum dibuat" + if (sisa > 7) "" else if (sisa < 0) ", periodenya sudah berakhir" else ", berakhir $hari"
+            SkpStatus.BELUM_TERBACA -> "${q.nama} perlu dibaca"
+            else -> "${q.nama} perlu dilengkapi" + if (sisa > 7) "" else if (sisa < 0) ", batasnya sudah lewat" else ", batas $hari"
+        }
+    }
 
     /** Angka pertama pada "12 berkas" atau "100%". */
     fun angka(s: String): Double? = Regex("\\d+(?:[.,]\\d+)?").find(s)?.value?.replace(',', '.')?.toDoubleOrNull()
@@ -527,6 +542,9 @@ object Skp {
     fun menunggu(p: SkpPeriode, r: SkpRhk, i: SkpIsian): List<String> = buildList {
         if (r.adaAksi && r.aksi.isBlank() && !tahunan(p.awal, p.akhir)) { add("Rencana Aksi"); return@buildList }
         if (r.aspek.any { it.bukti.isEmpty() } && !tautanWajar(i.url)) add("tautan Bukti Dukung")
+        // Tanpa nama atau sumber data, formulirnya tidak bisa disimpan: jangan dilewati diam-diam
+        if (r.aspek.any { it.bukti.isEmpty() || it.aspek in i.ganti } && i.nama.isBlank()) add("Nama Bukti Dukung")
+        if (i.sumber.isBlank() && r.aspek.any { a -> i.realisasi[a.aspek].orEmpty().let { it.isNotBlank() && !it.trim().equals(a.realisasi.trim(), true) } }) add("Sumber Data")
         r.aspek.forEach { a -> if (i.realisasi[a.aspek].isNullOrBlank()) add(if (a.aspek.equals("Kuantitas", true)) "jumlah" else a.aspek.ifBlank { "realisasi" }) }
     }
 

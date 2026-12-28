@@ -132,17 +132,47 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     fun folderTetap(t: com.penagaya.util.SkpTahun?) = folderPilihan ?: t?.let(com.penagaya.util.Skp::tebakFolderTetap) ?: true
     /** Isian awal satu RHK. Folder lama tidak dipasang bila folder RHK itu biasa berganti, kecuali pengguna menegaskannya. */
     fun isianAwal(t: com.penagaya.util.SkpTahun, p: com.penagaya.util.SkpPeriode, r: com.penagaya.util.SkpRhk) =
+        isianTanpaCocok(t, p, r).let { i -> if (i.url.isBlank()) i.copy(url = folderRhk[kunciFolder(t, r)].orEmpty()) else i }
+    private fun isianTanpaCocok(t: com.penagaya.util.SkpTahun, p: com.penagaya.util.SkpPeriode, r: com.penagaya.util.SkpRhk) =
         com.penagaya.util.Skp.isianAwal(t, p, r, folderTetap(t) && (folderTegas || !com.penagaya.util.Skp.folderBerganti(t, p, r)))
+
+    /** Folder hasil pencocokan dari Folder Utama, per tahun dan RHK. Hanya mengisi yang belum punya tautan. */
+    var folderRhk by mutableStateOf(try { org.json.JSONObject(setelan.getString("folder_rhk", "{}")!!).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } } catch (_: Exception) { emptyMap() }); private set
+    private fun kunciFolder(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk) = "${t.awal}|${r.kunci}"
+    fun folderCocok(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk) = folderRhk[kunciFolder(t, r)].orEmpty()
+    /** Memasang pilihan di halaman Cocokkan Folder; yang tidak dipilih dilepas lagi. */
+    fun pasangFolder(t: com.penagaya.util.SkpTahun, c: PencocokFolder) = sesuaikanDraf {
+        c.pilihan.values.forEach { catatNama(com.penagaya.util.PilihDrive.Hasil(it.url, it.nama)) }
+        simpanFolderRhk(folderRhk - c.rhk.map { kunciFolder(t, it) }.toSet() + c.rhk.mapNotNull { r -> c.pilihan[r.kunci]?.let { kunciFolder(t, r) to it.url } })
+    }
+    fun bukaCocok(t: com.penagaya.util.SkpTahun) { val perlu = perluFolder(t); cocok = PencocokFolder(perlu, com.penagaya.util.Skp.rhkSetahun(t).filter { x -> perlu.none { it.kunci == x.kunci } }) }
+    private fun simpanFolderRhk(x: Map<String, String>) { folderRhk = x; setelan.edit().putString("folder_rhk", org.json.JSONObject(x).toString()).apply() }
+    /** RHK setahun yang di salah satu periodenya belum punya tautan, tanpa menghitung hasil pencocokan. */
+    fun perluFolder(t: com.penagaya.util.SkpTahun): List<com.penagaya.util.SkpRhk> = com.penagaya.util.Skp.rhkSetahun(t).filter { x ->
+        t.periode.any { p -> p.rhk.orEmpty().any { r -> r.kunci == x.kunci && r.aspek.any { it.bukti.isEmpty() } && isianTanpaCocok(t, p, r).url.isBlank() && (draf[Triple(p.awal, p.akhir, r)]?.url.orEmpty().let { it.isBlank() || it == folderCocok(t, r) }) } }
+    }
+    /** Halaman Cocokkan Folder yang sedang terbuka. */
+    var cocok by mutableStateOf<PencocokFolder?>(null)
+    /** Folder Utama baru saja dipilih: dialog foldernya dibuka lagi, supaya pencocokannya langsung terlihat. */
+    var bukaFolder by mutableStateOf(false)
+    /** Isi Folder Utama yang terakhir dibaca; dibaca ulang bila foldernya berganti. */
+    var isiUtama by mutableStateOf<com.penagaya.util.IsiDrive.Hasil?>(null)
     /** Mengganti kebiasaan folder. Jumlah dan isian lain yang sudah disiapkan tidak hilang; hanya tautan yang belum diubah pengguna yang menyesuaikan. */
-    fun aturFolder(tetap: Boolean, tegas: Boolean) {
+    fun aturFolder(tetap: Boolean, tegas: Boolean) = sesuaikanDraf {
+        folderPilihan = tetap; folderTegas = tegas; setelan.edit().putBoolean("folder_tetap", tetap).putBoolean("folder_tegas", tegas).apply()
+    }
+    private fun sesuaikanDraf(ubah: () -> Unit) {
         val draf0 = draf.entries.mapNotNull { (kunci, i) ->
             val x = kunci as? Triple<*, *, *> ?: return@mapNotNull null; val r = x.third as? com.penagaya.util.SkpRhk ?: return@mapNotNull null
             tampil.tahun.firstNotNullOfOrNull { t -> t.periode.firstOrNull { it.awal == x.first && it.akhir == x.second && it.rhk?.contains(r) == true }?.let { t to it } }?.let { (t, p) -> Triple(kunci, i to isianAwal(t, p, r).url) { isianAwal(t, p, r).url } }
         }
-        folderPilihan = tetap; folderTegas = tegas; setelan.edit().putBoolean("folder_tetap", tetap).putBoolean("folder_tegas", tegas).apply()
+        ubah()
         draf0.forEach { (kunci, x, baru) -> val (i, lama) = x; if (i.url == lama) draf[kunci] = i.copy(url = baru()) }
     }
-    fun aturFolderUtama(url: String) { folderUtama = url; setelan.edit().putString("folder_utama", url).apply() }
+    fun aturFolderUtama(url: String) {
+        if (com.penagaya.util.Skp.kodeTautan(url) != com.penagaya.util.Skp.kodeTautan(folderUtama)) { isiUtama = null; if (folderRhk.isNotEmpty()) sesuaikanDraf { simpanFolderRhk(emptyMap()) } }
+        folderUtama = url; setelan.edit().putString("folder_utama", url).apply()
+    }
     /** Nama folder yang pernah dipilih lewat Drive, supaya yang terbaca bukan hanya alamatnya. */
     private var namaFolder by mutableStateOf(try { org.json.JSONObject(setelan.getString("folder_nama", "{}")!!).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } } catch (_: Exception) { emptyMap() })
     fun namaFolder(url: String) = if (url.isBlank()) "" else namaFolder[com.penagaya.util.Skp.kodeTautan(url)].orEmpty()
@@ -234,7 +264,27 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     }
     /** Daftar SKP yang kebetulan terbuka: statusnya (Draf, Pengajuan, Persetujuan) ikut diperbarui. */
     fun amatiInduk(h: SkpHalaman) { val d = data.denganInduk(h.induk); if (d != data) { data = d; SkpSimpanan.simpan(app, d) } }
-    fun hapusData() { rancangan = null; data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); SkpSimpanan.hapus(app) }
+    fun hapusData() { rancangan = null; data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); cocok = null; simpanFolderRhk(emptyMap()); SkpSimpanan.hapus(app) }
+}
+
+/** Pencocokan folder yang sedang diperiksa pengguna. Belum ada yang dipasang sebelum tombol Pasang diketuk. */
+class PencocokFolder(val rhk: List<com.penagaya.util.SkpRhk>, val punya: List<com.penagaya.util.SkpRhk>) {
+    var usul by mutableStateOf<Map<String, com.penagaya.util.CocokFolder.Usul>>(emptyMap())
+    var folder by mutableStateOf<List<com.penagaya.util.IsiDrive.Folder>>(emptyList())
+    /** Folder yang akan dipasang, per kunci RHK. */
+    val pilihan = androidx.compose.runtime.mutableStateMapOf<String, com.penagaya.util.IsiDrive.Folder>()
+    /** RHK yang semula meragukan tetap di kelompoknya sesudah dipilih, supaya barisnya tidak melompat. */
+    var ragu by mutableStateOf<Set<String>>(emptySet())
+    var ulang by mutableStateOf(0)
+    fun terima(l: List<com.penagaya.util.IsiDrive.Folder>, terpasang: (com.penagaya.util.SkpRhk) -> String) {
+        if (folder == l && l.isNotEmpty()) return
+        folder = l; usul = com.penagaya.util.CocokFolder.cocokkan(rhk, l); pilihan.clear()
+        rhk.forEach { r ->
+            val lama = terpasang(r).takeIf { it.isNotBlank() }?.let { u -> l.firstOrNull { com.penagaya.util.Skp.kodeTautan(it.url) == com.penagaya.util.Skp.kodeTautan(u) } }
+            (lama ?: usul[r.kunci]?.folder)?.let { pilihan[r.kunci] = it }
+        }
+        ragu = rhk.map { it.kunci }.filter { it !in pilihan }.toSet()
+    }
 }
 
 data class SkpTampilan(val tahap: Tahap, val pesan: String, val indeks: Int, val jumlah: Int, val kini: SkpLangkah?, val manual: Boolean, val tersimpan: Int, val jeda: Boolean = false, val terbaca: Int = 0, val periode: Int = 0, val rhk: String = "", val otomatis: Boolean = false, val sesiHabis: Boolean = false, val terputus: Boolean = false, val warna: Int = 0) {

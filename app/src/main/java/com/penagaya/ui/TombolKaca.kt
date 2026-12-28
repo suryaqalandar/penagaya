@@ -88,10 +88,10 @@ fun Modifier.tombolTimbul(shape: Shape, gelap: Boolean, aktif: Boolean = true, h
         .clip(shape)
 }
 
-/** Latar tombol pendukung. [ditandai] memberi garis biru laut yang lebih tegas (mis. tanda tangan sudah tersimpan). */
-fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false): Modifier =
-    background(WarnaTombol.datar(gelap), shape)
-        .border(if (ditandai) 1.4.dp else WarnaTombol.TEBAL, if (ditandai) WarnaTombol.aksen(gelap) else WarnaTombol.garis(gelap), shape)
+/** Latar tombol pendukung. [ditandai] memberi garis biru laut yang lebih tegas (mis. tanda tangan sudah tersimpan). [diWarna]: di atas kotak pastel; di tema gelap latarnya tembus supaya menyatu. */
+fun Modifier.tombolDatar(shape: Shape, gelap: Boolean, ditandai: Boolean = false, diWarna: Boolean = false): Modifier =
+    background(if (diWarna && gelap) Color.White.copy(alpha = 0.08f) else WarnaTombol.datar(gelap), shape)
+        .border(if (ditandai) 1.4.dp else WarnaTombol.TEBAL, if (ditandai) WarnaTombol.aksen(gelap) else if (diWarna && gelap) Color.White.copy(alpha = 0.24f) else WarnaTombol.garis(gelap), shape)
         .clip(shape)
 
 /** Latar tombol pendukung di dalam baris daftar (mis. "Pakai 12"): biru muda tanpa garis, supaya beda dari angka yang bisa diubah. */
