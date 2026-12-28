@@ -222,6 +222,8 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
                     if (cocok != null) "Cocokkan Folder" else if (diRincian) "Rincian RHK" else if (rancangan != null) "Buat ${Skp.namaSkp(rancangan.awal, rancangan.akhir)}" else if (kosong != null) "SKP $kosong" else if (buat != null) (if (tahun?.periode.orEmpty().any { it.sama(buat.first, buat.second) }) "Rencana Aksi ${Skp.namaPeriode(buat.first, buat.second)}" else "Buat ${Skp.namaPeriode(buat.first, buat.second)}") else if (rhk != null) k.sebut(rhk) else periode?.nama ?: tahun?.let { "SKP ${it.nama}" } ?: "SKP",
                     color = diBilah, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp)
                 )
+                // Satu triwulan saja yang dibaca ulang, mis. sesudah memperbaikinya langsung di e-Kinerja
+                if (periode != null && rhk == null && cocok == null && tahun != null && k.contoh == null) TeksKetuk("Perbarui", w, modifier = Modifier.padding(end = 6.dp)) { k.mulai(SkpTugas.Baca(tahun.awal, periode.awal to periode.akhir), hariIni) }
                 if (kepala != null && tahun != null && k.contoh == null) SkpMenu(k, tahun, kosong, hariIni, tahun.periode.sumOf { p -> Skp.catatanAtasan(p).count { kunciCatatan(p, it) !in terlihat } }, isDark, w, diBilah) { dialog = it }
             }
             if (k.contoh != null) Row(Modifier.fillMaxWidth().onSizeChanged { tinggiContoh = it.height }.background(if (kepala != null) WarnaKepala.atas(isDark) else w.sorotBg).then(if (kepala != null) Modifier.motifSudut { tinggiBilah } else Modifier).then(if (kepala != null) Modifier.amanSamping() else Modifier).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -844,7 +846,7 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
     // Semuanya tanpa tombol: cukup dikatakan sekali di atas
     val semuaTanpa = kurang.size > 1 && kurang.all { kendali(k, t, p, it.rhk, isian(k, semuaAwal, p, it.rhk).second) == Kendali.TOMBOL }
     val info = listOfNotNull(
-        if (semuaTanpa) "e-Kinerja tidak menampilkan tombol isian di periode ini. Periksa Rencana Aksi-nya, lalu ketuk Perbarui di halaman depan SKP." else
+        if (semuaTanpa) "e-Kinerja tidak menampilkan tombol isian di periode ini. Periksa Rencana Aksi-nya, lalu ketuk Perbarui." else
         if (kurang.any { isian(k, semuaAwal, p, it.rhk).let { (a, i) -> a.tautanLama && a.url == i.url } }) (if (final) "Pastikan foldernya di Drive memuat berkas setahun." else "Pastikan berkasnya sudah ada di Drive.") else null,
         // Hilang sesudah pengguna pernah membuka satu RHK
         if (kurang.isNotEmpty() && !semuaTanpa && !prefs.getBoolean(TAHU_KETUK, false)) "Ketuk nama RHK untuk mengubah tautannya." else null,

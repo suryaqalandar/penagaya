@@ -435,6 +435,17 @@ class SkpTest {
         val cm = android.webkit.CookieManager.getInstance(); cm.setCookie("https://asndigital.bkn.go.id/", "sesi=1"); cm.setCookie("https://portal.contoh.go.id/", "lain=1")
         SesiPortal.hapus("bkn.go.id", listOf("https://asndigital.bkn.go.id/", "https://portal.contoh.go.id/", "https://palsubkn.go.id/")); assertTrue("portal lain tidak tersentuh", "lain=1" in cm.getCookie("https://portal.contoh.go.id/").orEmpty())
     }
+    /** Perbarui di halaman triwulan: hanya triwulan itu yang dibuka dan diganti, juga bila mulainya dari halaman bukti yang masih terbuka. */
+    @Test fun perbaruiSatuPeriode() {
+        val c = contoh(); val p3 = c.periode[2]; val kunci = p3.awal to p3.akhir; var d = SkpSemua(listOf(c.copy(dibaca = 123L)))
+        val nilai = SkpHalaman("PENILAIAN", false, listOf(t("2026-01-01") to t("2026-12-31")), c.periode.map { it.copy(rhk = null) }, null, emptyList(), null, "")
+        val m = SkpMesin(SkpTugas.Baca(t("2026-01-01"), kunci), hari) { th, u -> d = d.gabung(th, u) }; val js = mutableListOf<String>(); var pada = 0L
+        fun jalan(h: SkpHalaman) = repeat(10) { pada += 400; val x = m.terima(h, pada); if (x is SkpPerintah.Js) { js += x.js; m.jawaban(x, "ok", pada) } }
+        jalan(hal(null)); assertTrue("kembali dulu", js.last().startsWith("kembali")); assertNotEquals(SkpMesin.Tahap.SELESAI, m.tahap)
+        jalan(nilai); jalan(hal(null, "12 berkas")); assertEquals(SkpMesin.Tahap.SELESAI, m.tahap); assertEquals(listOf("bukaPeriode('2026-07-01','2026-09-30')"), js.filter { it.startsWith("bukaPeriode") })
+        val baru = d.tahun.single(); assertEquals("12 berkas", baru.periode[2].rhk!!.single().aspek[0].realisasi); assertEquals("yang lain tetap", c.periode.take(2), baru.periode.take(2)); assertEquals(p3.batas, baru.periode[2].batas); assertEquals("waktu baca setahun tidak berubah", 123L, baru.dibaca)
+        pasang(false); rule.runOnUiThread { k.periodePilih = kunci }; rule.waitForIdle(); rule.onNodeWithText("Perbarui").performClick(); rule.waitForIdle(); assertEquals(SkpTugas.Baca(t("2026-01-01"), kunci), k.mesin!!.tugas); assertEquals("kembali ke triwulan yang sama", kunci, k.periodePilih)
+    }
     @Test fun mesinBerhentiSaatSesiHabis() {
         val nilai = SkpHalaman("PENILAIAN", false, listOf(t("2026-01-01") to t("2026-12-31")), contoh().periode, null, emptyList(), null, ""); fun kosong(j: String) = SkpHalaman(j, false, emptyList(), emptyList(), null, emptyList(), null, "")
         fun mesin() = SkpMesin(SkpTugas.Baca(), hari) { _, _ -> }
