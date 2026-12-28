@@ -17,6 +17,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Tag
@@ -66,6 +68,10 @@ internal fun KartuUji(k: SkpKendali, isDark: Boolean, w: SkpWarna, hariIni: Loca
         BarisMenuju(Icons.Outlined.EditNote, "Susun RHK $y", SkpSusun.ringkas(k.susun(y)), isDark, w) { k.susunTahun = y }
     }
 }
+
+/** Penanda bagian yang bisa dibuka di tempatnya. */
+@Composable
+internal fun PanahBuka(buka: Boolean, w: SkpWarna) = Icon(if (buka) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = w.redup, modifier = Modifier.size(22.dp))
 
 /** RHK yang disusun, urut seperti ditambahkan. */
 @Composable
@@ -125,31 +131,32 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
     KartuSkp(w, dalam = PaddingValues(horizontal = 14.dp)) { SkpSusun.ASPEK.forEachIndexed { n, a ->
         val i = r.aspek(a); val ikon = when (a) { "Kuantitas" -> Icons.Outlined.Tag; "Kualitas" -> Icons.Outlined.Verified; else -> Icons.Outlined.Schedule }
         if (n > 0) GarisTipis(w)
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Isi $a") { aspek = a }.heightIn(min = 62.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val buka = aspek == a
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (buka) "Tutup $a" else "Isi $a") { aspek = if (buka) null else a }.heightIn(min = 62.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             KotakIkon(ikon, w.aksen, isDark)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(a, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-                if (i.kosong) Text("Belum diisi", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
+                if (buka) Unit
+                else if (i.kosong) Text("Belum diisi", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                 else {
                     Text(i.indikator.ifBlank { "Indikator belum diisi" }, color = if (i.indikator.isBlank()) w.kurang else w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                     Text(if (i.target.isBlank()) "Target belum diisi" else "Target ${i.target}", color = if (i.target.isBlank()) w.kurang else w.aksen, fontSize = 12.5.sp, lineHeight = 17.sp)
                 }
             }
-            PanahKanan(w)
+            PanahBuka(buka, w)
+        }
+        // Isiannya di dalam kartu, bukan di jendela tersendiri, supaya tidak terhimpit papan ketik
+        if (buka) Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+            val contoh = when (a) { "Kuantitas" -> "Misalnya 12 laporan"; "Kualitas" -> "Misalnya 100%"; else -> "Misalnya 12 bulan" }
+            fun isi(x: SkpIndikator) = atur(r.copy(indikator = r.indikator + (a to x)))
+            Kecil("Indikator", w, Modifier.padding(bottom = 6.dp))
+            Kolom(i.indikator, { isi(i.copy(indikator = it.replace("\n", " ").take(300))) }, w, "Yang diukur", false, uraian = "Indikator $a")
+            Kecil("Target Setahun", w, Modifier.padding(top = 12.dp, bottom = 6.dp))
+            Kolom(i.target, { isi(i.copy(target = it.replace("\n", " ").take(60))) }, w, contoh, false, sebaris = true, uraian = "Target $a")
         }
     } }
     if (!r.kosong) TombolDatar({ hapus = true }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Hapus RHK Ini") }
 
-    aspek?.let { a ->
-        var x by remember(a) { mutableStateOf(r.aspek(a)) }
-        val contoh = when (a) { "Kuantitas" -> "Misalnya 12 laporan"; "Kualitas" -> "Misalnya 100%"; else -> "Misalnya 12 bulan" }
-        Lembar(a, isDark, w, { aspek = null }, tutup = "Batal", utama = "Simpan", utamaHapus = false, onUtama = { atur(r.copy(indikator = r.indikator + (a to SkpIndikator(x.indikator.trim(), x.target.trim())))); aspek = null }) {
-            Kecil("Indikator", w, Modifier.padding(top = 14.dp, bottom = 6.dp))
-            Kolom(x.indikator, { x = x.copy(indikator = it.replace("\n", " ").take(300)) }, w, "Yang diukur", false, uraian = "Indikator $a")
-            Kecil("Target Setahun", w, Modifier.padding(top = 14.dp, bottom = 6.dp))
-            Kolom(x.target, { x = x.copy(target = it.replace("\n", " ").take(60)) }, w, contoh, false, sebaris = true, uraian = "Target $a")
-        }
-    }
     if (hapus) Lembar("Hapus RHK ${ke + 1}?", isDark, w, { hapus = false }, tutup = "Batal", utama = "Hapus", onUtama = { hapus = false; k.hapusRencana(tahun, ke) }) {
         Kecil("Isinya hilang dari Penagaya, dan nomor RHK sesudahnya maju satu.", w, Modifier.padding(top = 10.dp))
     }

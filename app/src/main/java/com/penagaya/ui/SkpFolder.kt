@@ -51,8 +51,8 @@ import kotlin.coroutines.resume
  * Folder Utama dan folder tiap RHK yang akan dibuat di Drive. [tahun] null: uji coba dengan RHK contoh, tidak ada tautan yang dipasang.
  * [utama]: Folder Utama yang dulu dibuat Penagaya, dipakai lagi. Yang sudah jadi tidak dibuat dua kali walau diulang.
  */
-class PembuatFolder(judul: String, val rhk: List<SkpRhk>, val tahun: SkpTahun?, utama: FolderDrive.Folder? = null) {
-    var namaUtama by mutableStateOf(utama?.nama?.ifBlank { judul } ?: judul)
+class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: SkpTahun?, utama: FolderDrive.Folder? = null) {
+    var namaUtama by mutableStateOf(utama?.nama?.ifBlank { bawaanUtama } ?: bawaanUtama)
     val nama = mutableStateMapOf<String, String>().apply { rhk.forEach { put(it.kunci, FolderDrive.nama(it)) } }
     var utama by mutableStateOf(utama); private set
     val jadi = mutableStateMapOf<String, FolderDrive.Folder>()
@@ -66,8 +66,8 @@ class PembuatFolder(judul: String, val rhk: List<SkpRhk>, val tahun: SkpTahun?, 
 
     suspend fun buat(kunci: String) {
         if (id.isEmpty()) id = FolderDrive.siapkanId(kunci, rhk.size + 1)
-        val u = utama ?: FolderDrive.buat(kunci, id[0], namaUtama.trim(), null).also { utama = it }
-        rhk.forEachIndexed { i, r -> if (r.kunci !in jadi) jadi[r.kunci] = FolderDrive.buat(kunci, id[i + 1], nama.getValue(r.kunci).trim(), u.id) }
+        val u = utama ?: FolderDrive.buat(kunci, id[0], namaUtama.trim().ifBlank { bawaanUtama }, null).also { utama = it }
+        rhk.forEachIndexed { i, r -> if (r.kunci !in jadi) jadi[r.kunci] = FolderDrive.buat(kunci, id[i + 1], nama.getValue(r.kunci).trim().ifBlank { FolderDrive.nama(r) }, u.id) }
     }
     suspend fun bagikan(kunci: String) { FolderDrive.bagikan(kunci, utama!!.id); dibagikan = true }
 }
@@ -105,26 +105,26 @@ internal fun SkpFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: SkpW
     var ubah by remember { mutableStateOf<String?>(null) }
     fun bisa(jadi: Boolean) = !jadi && !f.jalan
     KartuSkp(w, dalam = PaddingValues(horizontal = 14.dp)) {
-        BarisBuatan(f.namaUtama, "Folder Utama, di Drive Saya", f.utama != null, w, { KotakIkon(Icons.Outlined.FolderOpen, w.aksen, isDark) }, if (bisa(f.utama != null)) ({ ubah = "" }) else null)
+        val bisa = bisa(f.utama != null); val buka = bisa && ubah == ""
+        BarisBuatan(f.namaUtama.ifBlank { f.bawaanUtama }, "Folder Utama, di Drive Saya", f.utama != null, w, { KotakIkon(Icons.Outlined.FolderOpen, w.aksen, isDark) }, if (bisa) ({ ubah = if (buka) null else "" }) else null, buka)
+        if (buka) Kolom(f.namaUtama, { f.namaUtama = it.replace("\n", " ").take(200) }, w, f.bawaanUtama, false, Modifier.padding(bottom = 14.dp), uraian = "Nama Folder")
     }
     JudulBagian("Folder RHK", w, 20.dp)
     f.rhk.forEachIndexed { i, r ->
         if (i > 0) Spacer(Modifier.height(8.dp))
-        KotakRhk(w) { BarisBuatan(k.nama(r), f.nama.getValue(r.kunci), r.kunci in f.jadi, w, { NomorPastel(r.no, if (f.tahun == null) i else k.warna(r), isDark) }, if (bisa(r.kunci in f.jadi)) ({ ubah = r.kunci }) else null, folder = true) }
-    }
-    if (f.lengkap) TombolDatar({ layar(c)?.let { PilihDrive.bukaAplikasi(it, f.utama!!.url) } }, isDark, Modifier.fillMaxWidth().padding(top = 18.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Buka di Drive") }
-    ubah?.let { u ->
-        var teks by remember(u) { mutableStateOf(if (u.isEmpty()) f.namaUtama else f.nama[u].orEmpty()) }
-        Lembar("Nama Folder", isDark, w, { ubah = null }, tutup = "Batal", utama = "Simpan", utamaHapus = false, onUtama = { if (teks.isNotBlank()) { if (u.isEmpty()) f.namaUtama = teks.trim() else f.nama[u] = teks.trim(); ubah = null } }) {
-            Kolom(teks, { teks = it.replace("\n", " ").take(200) }, w, "Nama Folder", teks.isBlank(), Modifier.padding(top = 14.dp), uraian = "Nama Folder")
+        KotakRhk(w) {
+            val jadi = r.kunci in f.jadi; val bisa = bisa(jadi); val buka = bisa && ubah == r.kunci; val nama = f.nama.getValue(r.kunci)
+            BarisBuatan(k.nama(r), nama.ifBlank { FolderDrive.nama(r) }, jadi, w, { NomorPastel(r.no, if (f.tahun == null) i else k.warna(r), isDark) }, if (bisa) ({ ubah = if (buka) null else r.kunci }) else null, buka, folder = true)
+            if (buka) Kolom(nama, { f.nama[r.kunci] = it.replace("\n", " ").take(200) }, w, FolderDrive.nama(r), false, Modifier.padding(bottom = 14.dp), uraian = "Nama Folder")
         }
     }
+    if (f.lengkap) TombolDatar({ layar(c)?.let { PilihDrive.bukaAplikasi(it, f.utama!!.url) } }, isDark, Modifier.fillMaxWidth().padding(top = 18.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Buka di Drive") }
 }
 
 /** [folder]: keterangannya nama folder, didahului ikon folder. Centang berarti sudah ada di Drive. */
 @Composable
-private fun BarisBuatan(judul: String, ket: String, jadi: Boolean, w: SkpWarna, depan: @Composable () -> Unit, onKetuk: (() -> Unit)?, folder: Boolean = false) =
-    Row(Modifier.fillMaxWidth().then(if (onKetuk != null) Modifier.clickable(role = Role.Button, onClickLabel = "Ubah nama folder", onClick = onKetuk) else Modifier).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun BarisBuatan(judul: String, ket: String, jadi: Boolean, w: SkpWarna, depan: @Composable () -> Unit, onKetuk: (() -> Unit)?, buka: Boolean = false, folder: Boolean = false) =
+    Row(Modifier.fillMaxWidth().then(if (onKetuk != null) Modifier.clickable(role = Role.Button, onClickLabel = if (buka) "Selesai mengubah" else "Ubah nama folder", onClick = onKetuk) else Modifier).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         depan()
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(judul, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
@@ -134,7 +134,7 @@ private fun BarisBuatan(judul: String, ket: String, jadi: Boolean, w: SkpWarna, 
             }
         }
         if (jadi) Box(Modifier.size(26.dp).background(w.baikBg, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Check, "Sudah dibuat", tint = w.baik, modifier = Modifier.size(17.dp)) }
-        else PanahKanan(w)
+        else PanahBuka(buka, w)
     }
 
 @Composable
