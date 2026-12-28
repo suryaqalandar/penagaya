@@ -234,10 +234,17 @@ window.__pgSkp = window.__pgSkp || (function () {
       if (!document.getElementById('__pgGaya')) { var g = document.createElement('style'); g.id = '__pgGaya'; g.textContent = '[data-pg-sorot]{outline:3px solid #1E6FB8!important;outline-offset:-3px;background:#EAF4FC!important}'; document.head.appendChild(g); }
       c.setAttribute('data-pg-sorot', ''); c.scrollIntoView({ block: 'center', inline: 'center' });
   }
+  /* Judul pengumuman ditaruh di barisnya sendiri, bila di halamannya memang terpisah dari isinya. */
+  function pisahJudul(e, s) {
+    var w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), n, j = '';
+    while (!j && (n = w.nextNode())) j = rapi(n.nodeValue);
+    var sisa = s.slice(j.length).trim();
+    return j.length > 20 && j.length < 120 && s.indexOf(j) === 0 && sisa.length > 20 && /^[A-Z]/.test(sisa) && !/[,;]$/.test(j) ? j + '\n' + sisa : s;
+  }
   function pengumuman() {
     var h = '';
     Array.prototype.forEach.call(document.querySelectorAll('div,p,section'), function (e) {
-      if (h || !/^\s*pemberitahuan/i.test(e.textContent)) return; var s = teks(e); if (/^pemberitahuan/i.test(s) && s.length < 700 && s.length > 30 && tampak(e)) h = s;
+      if (h || !/^\s*pemberitahuan/i.test(e.textContent)) return; var s = teks(e); if (/^pemberitahuan/i.test(s) && s.length < 700 && s.length > 30 && tampak(e)) h = pisahJudul(e, s);
     });
     return h;
   }

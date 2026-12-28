@@ -385,6 +385,9 @@ object Skp {
     fun angka(s: String): Double? = Regex("\\d+(?:[.,]\\d+)?").find(s)?.value?.replace(',', '.')?.toDoubleOrNull()
 
     /** Alamat yang sama walau berbeda buntut (?hl=ID, ?usp=sharing): untuk Drive dibandingkan kode berkas atau foldernya. */
+    /** Sisa jarak dari huruf tebal di halamannya: "2027 , setiap" dan "harinya ." */
+    fun rapikanPengumuman(s: String) = s.lines().joinToString("\n") { it.replace(Regex("[ \\t]+"), " ").replace(Regex(" +([,.;:!?)])"), "$1").trim() }.trim()
+
     fun kodeTautan(url: String): String {
         val u = url.trim()
         Regex("(?:drive|docs)\\.google\\.com/.*?(?:folders/|/d/|[?&]id=)([\\w-]{6,})").find(u)?.let { return it.groupValues[1] }

@@ -686,6 +686,13 @@ class SkpTest {
         com.penagaya.ui.PortalSnack.show("Folder terpasang di 2 RHK"); rule.waitForIdle(); gambar("skp_pesan_di_atas_bilah")
         assertTrue("pesan di atas sakelar dan tombol", rule.onNodeWithText("Folder terpasang di 2 RHK").getUnclippedBoundsInRoot().bottom < rule.onNodeWithText("OK Otomatis").getUnclippedBoundsInRoot().top)
     }
+    /** Perbarui di lembar Pengumuman berupa tombol yang sama dengan di halaman depan, dan tanda bacanya rapi. */
+    @Test fun lembarPengumuman() {
+        assertEquals("Pemberitahuan Contoh\nSampai 31 Januari 2027, setiap hari pukul 19.00 WIB.", Skp.rapikanPengumuman("Pemberitahuan Contoh\nSampai 31  Januari 2027 , setiap hari pukul 19.00 WIB ."))
+        pasang(false, SkpSemua(listOf(contoh()), "Pemberitahuan Pemeliharaan Contoh\nPemeliharaan berkala berlangsung sampai 31 Januari 2027 , setiap hari pukul 19.00 WIB hingga 07.00 WIB keesokan harinya ."))
+        val depan = rule.onNodeWithText("Perbarui").getUnclippedBoundsInRoot(); rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText("Pengumuman e-Kinerja").performClick(); rule.waitForIdle(); gambar("skp_pengumuman")
+        val lembar = rule.onNode(hasText("Perbarui") and hasAnyAncestor(isDialog())).getUnclippedBoundsInRoot(); assertEquals((depan.right - depan.left).value, (lembar.right - lembar.left).value, 0.6f); assertEquals((depan.bottom - depan.top).value, (lembar.bottom - lembar.top).value, 0.6f)
+    }
     @Test fun tenggatDiMenuUtama() {
         val d = SkpSemua(listOf(contoh().let { c -> c.copy(periode = c.periode.map { if (it.nilai.isBlank()) it.copy(batas = t("2026-10-20")) else it }) }))
         fun m(s: String) = Skp.ringkasMenu(d, t(s))
