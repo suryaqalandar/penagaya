@@ -6206,44 +6206,6 @@ fun AddEditActivityDialog(
 }
 } 
 
-// Generate consistent random color based on note ID
-private fun getRandomColorForNote(noteId: Long, isDarkTheme: Boolean): Color {
-    // Palet warna yang bagus untuk note cards
-    val lightThemeColors = listOf(
-        Color(0xFFE3F2FD), // Light Blue
-        Color(0xFFF3E5F5), // Light Purple
-        Color(0xFFE8F5E9), // Light Green
-        Color(0xFFFFF3E0), // Light Orange
-        Color(0xFFFCE4EC), // Light Pink
-        Color(0xFFE0F2F1), // Light Teal
-        Color(0xFFFFF9C4), // Light Yellow
-        Color(0xFFEDE7F6), // Light Deep Purple
-        Color(0xFFE1BEE7), // Light Purple 200
-        Color(0xFFBBDEFB), // Light Blue 200
-        Color(0xFFC8E6C9), // Light Green 200
-        Color(0xFFFFE0B2), // Light Orange 200
-    )
-    
-    val darkThemeColors = listOf(
-        Color(0xFF1A237E), // Dark Blue
-        Color(0xFF4A148C), // Dark Purple
-        Color(0xFF1B5E20), // Dark Green
-        Color(0xFFE65100), // Dark Orange
-        Color(0xFF880E4F), // Dark Pink
-        Color(0xFF004D40), // Dark Teal
-        Color(0xFFF57F17), // Dark Yellow
-        Color(0xFF311B92), // Dark Deep Purple
-        Color(0xFF6A1B9A), // Dark Purple 800
-        Color(0xFF0D47A1), // Dark Blue 900
-        Color(0xFF1B5E20), // Dark Green 800
-        Color(0xFFBF360C), // Dark Deep Orange
-    )
-    
-    val colorPalette = if (isDarkTheme) darkThemeColors else lightThemeColors
-    val index = (noteId % colorPalette.size).toInt()
-    return colorPalette[index]
-}
-
 @Composable
 fun NoteCard(
     note: Note,
@@ -6255,7 +6217,7 @@ fun NoteCard(
     onHideDeleteIcon: () -> Unit = {},
     onFavorite: (() -> Unit)? = null
 ) {
-    val cardBackgroundColor = getRandomColorForNote(note.id, isDarkTheme)
+    val cardBackgroundColor = WarnaCatatan.kartu(note.id, isDarkTheme)
     val textColor = readableTextFor(cardBackgroundColor)
     
     Card(
@@ -6285,7 +6247,7 @@ fun NoteCard(
             Column(modifier = Modifier.padding(16.dp)) {
                 // Extract color logic to be available for both title and content
                 val defaultNoteColor = if (isDarkTheme) "#E0E3EB" else "#3F3A3C"
-                val noteColor = if (note.color == "#3F3A3C" || note.color == "#E0E3EB") textColor else Color(android.graphics.Color.parseColor(note.color))
+                val noteColor = if (note.color == "#3F3A3C" || note.color == "#E0E3EB") textColor else WarnaCatatan.judul(Color(android.graphics.Color.parseColor(note.color)), cardBackgroundColor)
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (note.title.isNotBlank()) {
@@ -6546,9 +6508,8 @@ fun NoteFullScreenInterface(
     }
     // Update colorPalette to include the default text color as the first option
     val colorPalette = listOf(
-        defaultNoteColor, // Default text color for current theme
-        "#2196F3", "#F44336", "#4CAF50", "#FFEB3B", "#FF9800", "#9C27B0", "#00BCD4", "#E91E63"
-    )
+        defaultNoteColor // Default text color for current theme
+    ) + WarnaCatatan.PILIHAN
     var sliderPosition by rememberSaveable { mutableStateOf(textSize) }
     // Tambahan untuk alignment catatan
     var selectedAlignment by remember {
@@ -6597,7 +6558,7 @@ fun NoteFullScreenInterface(
         TextAlign.End to "Kanan",
         TextAlign.Justify to "Justify"
     )
-    val color = Color(android.graphics.Color.parseColor(selectedColor))
+    val color = WarnaCatatan.judul(Color(android.graphics.Color.parseColor(selectedColor)), WarnaCatatan.halaman(isDarkTheme))
     val textColor = if (isDarkTheme) Color.White else Color(0xFF3F3A3C)
     val dateFormat = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
     val editedText = note?.updatedAt?.let {

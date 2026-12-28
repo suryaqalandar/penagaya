@@ -45,6 +45,9 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 ## Kembali
 - Kalender, SKP, Daftar Aktivitas, Tambah Aktivitas, daftar Catatan, dan Bukti Dukung tidak memakai panah kembali (diminta pemilik); kembali lewat tombol bawaan perangkat, jadi `BackHandler` atau `onDismissRequest`-nya wajib ada dan melakukan hal yang sama seperti panahnya dulu. Judul halamannya sejajar dengan tepi isinya. Portal, penyunting Catatan, dan Pena AI tetap memakai panah atau menunya.
 
+## Catatan
+- Judul catatan memakai warna pilihan pengguna, tetapi selalu lewat `WarnaCatatan.judul` supaya terbaca di atas kartu dan di penyunting (kontras minimal 4,5). Warna yang tersimpan tidak diubah.
+
 ## Gaya tombol
 - Tombol memakai `ui/TombolKaca.kt`, tiga tingkat: `tombolTimbul` (biru laut) hanya untuk tombol utama dan pilihan aktif (pembagiannya di SKP ada di bagian SKP) (`TombolPutih` di atas kepala biru SKP), `tombolDatar` untuk tombol pendukung, dan ikon kecil di daftar tetap polos. Hapus massal/konfirmasi hapus memakai `hapus = true`. Jangan menulis gradasi tombol baru di layar.
 - Dipakai di Aktivitas, Catatan (daftar dan bilah atas editor), Info, Profil, Kalender, Bukti Dukung, dan dialognya. Beranda, menu, portal, Pena AI, dan Kamera GPS tidak memakai gaya ini.

@@ -390,6 +390,8 @@ class ScreenshotTest {
                 iconName = "Note", color = "#FFF9C4"
             )
         )
+        // Kuning, biru muda, dan bawaan: judulnya harus terbaca di kartu warna apa pun
+        listOf("Bahan Khutbah" to "#FFEB3B", "Daftar Majelis Binaan" to "#00BCD4", "Rapat Koordinasi" to "#3F3A3C").forEach { (j, c) -> db.noteDao().insertNote(com.penagaya.data.database.entity.Note(title = j, content = "Catatan contoh untuk memeriksa warna judul.", iconName = "Note", color = c)) }
         val today = LocalDate.now()
         com.penagaya.data.ReminderPreferences.setRemindersJson(context, """{"$today":["Siapkan bahan khutbah","Kirim laporan bulanan"],"${today.withDayOfMonth(9)}":["Rapat koordinasi"]}""")
         val samples = listOf(
