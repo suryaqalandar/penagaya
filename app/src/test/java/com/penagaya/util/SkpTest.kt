@@ -693,6 +693,11 @@ class SkpTest {
         val depan = rule.onNodeWithText("Perbarui").getUnclippedBoundsInRoot(); rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText("Pengumuman e-Kinerja").performClick(); rule.waitForIdle(); gambar("skp_pengumuman")
         val lembar = rule.onNode(hasText("Perbarui") and hasAnyAncestor(isDialog())).getUnclippedBoundsInRoot(); assertEquals((depan.right - depan.left).value, (lembar.right - lembar.left).value, 0.6f); assertEquals((depan.bottom - depan.top).value, (lembar.bottom - lembar.top).value, 0.6f)
     }
+    /** Pembuka tidak punya panah kembali, jadi tombol bawaan perangkat harus mengeluarkan pengguna dari SKP. */
+    @Test fun pembukaKembaliBawaan() {
+        ganti(SkpSemua(), hari); var keluar = 0; rule.setContent { PenagayaTheme(darkTheme = false) { val (x, h) = layar!!; SkpScreen(x, false, h) { keluar++ } } }; rule.waitForIdle()
+        rule.onNodeWithText("Baca SKP 2026").assertExists(); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); assertEquals(1, keluar)
+    }
     @Test fun pembukaGelap() { pasang(true, SkpSemua()); gambar("skp_pembuka_gelap"); rule.onNodeWithText("Mulai").performClick(); rule.waitForIdle(); assertTrue(k.portal) }
     @Test @Config(fontScale = 1.6f) fun pembukaHurufBesar() { pasang(false, SkpSemua()); gambar("skp_pembuka_huruf160") }
     @Test fun tenggatDiMenuUtama() {
@@ -915,7 +920,7 @@ class SkpTest {
 
     @Test fun pertamaKali() {
         pasang(false, SkpSemua()); gambar("skp_pembuka")
-        listOf("Arti Istilah", "Lihat Contoh Hasilnya").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
+        listOf("Arti Istilah", "Lihat Contoh Hasilnya", "SKP").forEach { rule.onNodeWithText(it).assertDoesNotExist() }; rule.onNodeWithContentDescription("Kembali").assertDoesNotExist()
         rule.onNodeWithText("Baca SKP 2026").assertExists(); listOf("Triwulan 1", "Triwulan 4", "Tahunan (Final)").forEach { rule.onNodeWithText(it).assertExists() }; rule.runOnUiThread { k.contoh = Skp.contoh(hari) }; rule.waitForIdle(); gambar("skp_contoh"); rule.onNodeWithText("Ini contoh, bukan SKP Anda").assertExists()
         rule.onNodeWithText("Perbarui").performScrollTo().performClick(); rule.waitForIdle(); assertFalse("contoh tidak membuka portal", k.portal)
         rule.onNodeWithText("Tutup Contoh").performClick(); rule.onNodeWithText("Mulai").performScrollTo().performClick(); assertTrue(k.portal)
