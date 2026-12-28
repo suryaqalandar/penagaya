@@ -193,13 +193,9 @@ internal fun BuktiDukungForm(
                 Modifier.amanSamping().widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(44.dp).tombolDatar(CircleShape, isDarkTheme).clickable(role = Role.Button, onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = WarnaTombol.teks(isDarkTheme), modifier = Modifier.size(20.dp)) }
                 Text(
                     "Bukti Dukung", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() }
+                    modifier = Modifier.weight(1f).padding(end = 12.dp).semantics { heading() }
                 )
                 Row(
                     Modifier.heightIn(min = 44.dp).tombolDatar(CircleShape, isDarkTheme).clickable(role = Role.Button, onClickLabel = "Pilih template tersimpan") { pilihTemplate = true }.padding(horizontal = 14.dp),

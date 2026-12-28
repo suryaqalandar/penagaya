@@ -225,14 +225,14 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
             // Di halaman utama, bilah judul menyatu dengan kepala biru di bawahnya dan tetap terlihat saat digulir
             // Pembuka tidak memakai bilah judul: judulnya sudah besar di kepala, dan kembalinya lewat tombol bawaan perangkat. Tersisa bidang di balik jam dan baterai
             if (diPembuka) Box(Modifier.onSizeChanged { tinggiBilah = it.height }.background(WarnaKepala.atas(isDark)).motifSudut { 0 }.statusBarsPadding().fillMaxWidth().height(8.dp))
-            else Row((if (kepala != null) Modifier.onSizeChanged { tinggiBilah = it.height }.background(WarnaKepala.atas(isDark)).motifSudut { 0 }.statusBarsPadding().amanSamping() else Modifier).fillMaxWidth().heightIn(min = 60.dp).padding(end = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = mundur, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Kembali", tint = diBilah, modifier = Modifier.size(24.dp)) }
+            // Tanpa panah: kembali lewat tombol bawaan perangkat (BackHandler di atas). Judulnya sejajar dengan isi halaman, juga di tablet
+            else Box((if (kepala != null) Modifier.onSizeChanged { tinggiBilah = it.height }.background(WarnaKepala.atas(isDark)).motifSudut { 0 }.statusBarsPadding().amanSamping() else Modifier).fillMaxWidth(), contentAlignment = Alignment.TopCenter) { Row(Modifier.widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (cocok != null) "Cocokkan Folder" else if (diRincian) "Rincian RHK" else if (rancangan != null) "Buat ${Skp.namaSkp(rancangan.awal, rancangan.akhir)}" else if (kosong != null) "SKP $kosong" else if (buat != null) (if (tahun?.periode.orEmpty().any { it.sama(buat.first, buat.second) }) "Rencana Aksi ${Skp.namaPeriode(buat.first, buat.second)}" else "Buat ${Skp.namaPeriode(buat.first, buat.second)}") else if (rhk != null) k.sebut(rhk) else periode?.nama ?: tahun?.let { "SKP ${it.nama}" } ?: "SKP",
-                    color = diBilah, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp)
+                    color = diBilah, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp)
                 )
                 if (kepala != null && tahun != null && k.contoh == null) SkpMenu(k, tahun, kosong, hariIni, tahun.periode.sumOf { p -> Skp.catatanAtasan(p).count { kunciCatatan(p, it) !in terlihat } }, isDark, w, diBilah) { dialog = it }
-            }
+            } }
             if (k.contoh != null) Row(Modifier.fillMaxWidth().onSizeChanged { tinggiContoh = it.height }.background(if (kepala != null) WarnaKepala.atas(isDark) else w.sorotBg).then(if (kepala != null) Modifier.motifSudut { tinggiBilah } else Modifier).then(if (kepala != null) Modifier.amanSamping() else Modifier).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Kecil("Ini contoh, bukan SKP Anda", w, Modifier.weight(1f).padding(end = 12.dp), warna = if (kepala != null) WarnaKepala.RUAS else w.kurang)
                 TeksKetuk("Tutup Contoh", w, bening = kepala != null) { k.contoh = null; rincian = false; k.periodePilih = null; k.rhkPilih = null; k.draf.clear() }

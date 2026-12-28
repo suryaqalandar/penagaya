@@ -2942,26 +2942,7 @@ fun MainScreen(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 1. Paling Kiri: kembali ke beranda (berbentuk lingkaran)
-                        Box(
-                            modifier = Modifier
-                                .size(circleBtnSize)
-                                .bouncePress()
-                                .tombolDatar(CircleShape, isDarkTheme)
-                                .clickable { showAktivitas = false },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Kembali ke beranda",
-                                modifier = Modifier.size(circleIconSize),
-                                tint = WarnaTombol.teks(isDarkTheme)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        // 2. Di Tengah: Tombol Menu (berbentuk lingkaran, menggantikan avatar profil)
+                        // Tombol Menu; ke beranda lewat tombol kembali bawaan perangkat
                         Box(
                             modifier = Modifier
                                 .size(circleBtnSize)
@@ -4179,32 +4160,7 @@ fun MainScreen(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    // Header with Circular Translucent Badge and Subtitle
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .tombolDatar(CircleShape, isDarkTheme)
-                                .clickable {
-                                    showNotesScreen = false
-                                    showSheet = true
-                                }
-                                .align(Alignment.CenterStart),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = WarnaTombol.teks(isDarkTheme),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
+                    // Kembali ke menu lewat tombol bawaan perangkat atau menggeser lembarnya
                     TombolTimbul(
                         onClick = {
                             selectedNote = null
@@ -5127,7 +5083,7 @@ private fun CalendarDialog(
         contentWindowInsets = WindowInsets.navigationBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
         topBar = {
             KalenderKepala(
-                bulan = ym, hariIni = hariIni, gelap = isDarkTheme, onKembali = onDismiss, onPilih = { showMonthYearPicker = true },
+                bulan = ym, hariIni = hariIni, gelap = isDarkTheme, onPilih = { showMonthYearPicker = true },
                 onGeser = { current = current.plusMonths(it) }, onAtur = { showSettings = true }
             )
         }
@@ -6009,12 +5965,6 @@ fun AddEditActivityDialog(
         label = "screenAlpha"
     )
 
-    val headerAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isContentVisible) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-        label = "headerAlpha"
-    )
-
     // Animasi field kegiatan
     val activityFieldAlpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (isContentVisible) 1f else 0f,
@@ -6074,40 +6024,8 @@ fun AddEditActivityDialog(
                 modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
                 containerColor = Color.Transparent,
             topBar = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .graphicsLayer {
-                            alpha = headerAlpha
-                            translationY = (1f - headerAlpha) * -12f
-                        }
-                ) {
-                    // Back button circular surface
-                    Surface(
-                        onClick = { handleBackNavigation() },
-                        shape = CircleShape,
-                        color = WarnaTombol.datar(isDarkTheme),
-                        border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
-                        modifier = Modifier
-                            .size(42.dp)
-                            .align(Alignment.CenterStart)
-                            .bouncePress()
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = WarnaTombol.teks(isDarkTheme),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
+                // Tanpa panah: kembali (dan menyimpan ubahan) lewat tombol bawaan perangkat
+                Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(4.dp))
             }
         ) { innerPadding ->
             // HP mendatar: formulir menghabiskan tinggi layar, jadi seluruh layar digulir agar template terjangkau

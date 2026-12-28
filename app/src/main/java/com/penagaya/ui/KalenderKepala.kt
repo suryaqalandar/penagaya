@@ -47,7 +47,7 @@ internal fun keteranganBulan(bulan: YearMonth, hariIni: LocalDate): String {
 
 /** Banner kalender: nama bulan (diketuk untuk memilih bulan), tanggal Hijriah, dan tombol berpindah bulan. Di layar pendek menjadi satu baris. */
 @Composable
-internal fun KalenderKepala(bulan: YearMonth, hariIni: LocalDate, gelap: Boolean, onKembali: () -> Unit, onPilih: () -> Unit, onGeser: (Long) -> Unit, onAtur: () -> Unit) {
+internal fun KalenderKepala(bulan: YearMonth, hariIni: LocalDate, gelap: Boolean, onPilih: () -> Unit, onGeser: (Long) -> Unit, onAtur: () -> Unit) {
     IkonBilahStatus(terang = true)
     val ringkas = lanskapPendek()
     @Composable fun bulat(ikon: ImageVector, nama: String, aksi: () -> Unit) = Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).clickable(role = Role.Button, onClick = aksi), contentAlignment = Alignment.Center) {
@@ -60,14 +60,13 @@ internal fun KalenderKepala(bulan: YearMonth, hariIni: LocalDate, gelap: Boolean
     @Composable fun panah() = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         bulat(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Bulan Sebelumnya") { onGeser(-1) }; bulat(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Bulan Selanjutnya") { onGeser(1) }
     }
-    @Composable fun kembali() = IconButton(onKembali) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Kembali", tint = Color.White) }
     @Composable fun atur() = IconButton(onAtur) { Icon(Icons.Outlined.Settings, "Pengaturan", tint = Color.White) }
     Box(Modifier.fillMaxWidth().banner(Banner.Kalender, gelap, if (ringkas) 20.dp else 30.dp).statusBarsPadding().amanSamping(), contentAlignment = Alignment.TopCenter) {
         val lebar = Modifier.widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth()
-        if (ringkas) Row(lebar.heightIn(min = 60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { kembali(); tanggal(Modifier.weight(1f)); panah(); atur() }
+        if (ringkas) Row(lebar.heightIn(min = 60.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { tanggal(Modifier.weight(1f)); panah(); atur() }
         else Column(lebar) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                kembali(); Text("Kalender", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp)); atur()
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Kalender", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f)); atur()
             }
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) { tanggal(Modifier.weight(1f).padding(end = 8.dp)); panah() }
         }
