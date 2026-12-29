@@ -548,13 +548,14 @@ private fun SkpMenu(k: SkpKendali, kini: SkpTahun, kosong: Int?, hariIni: LocalD
             PortalMenuDivider(isDark)
             lain.forEach { t ->
                 val ada = k.data.tahun.any { it.awal == t.first && it.akhir == t.second }
-                baris(Icons.Outlined.CalendarMonth, "SKP " + SkpTahun(t.first, t.second, emptyList(), 0).nama, nilai = if (ada) "" else "Belum Dibaca") { if (ada) k.tahunPilih = t.first else k.mulai(SkpTugas.Baca(t.first)) }
+                baris(Icons.Outlined.CalendarMonth, "SKP " + SkpTahun(t.first, t.second, emptyList(), 0).namaRingkas, nilai = if (ada) "" else "Belum Dibaca") { if (ada) k.tahunPilih = t.first else k.mulai(SkpTugas.Baca(t.first)) }
             }
             val bisa = Skp.bisaBuat(k.data, hariIni)
             if (bisa) baris(Icons.Outlined.Add, "Buat SKP ${hariIni.year}") { k.siapkanSkp(hariIni) }
             val susun = com.penagaya.util.SkpSusun.tahun(k.data, hariIni); val n = k.susun(susun).size
-            baris(Icons.Outlined.EditNote, "Susun RHK $susun", nilai = if (n > 0) "$n RHK" else "") { k.susunTahun = susun }
-            PortalMenuDivider(isDark)
+            val bolehSusun = com.penagaya.util.SkpSusun.tampil(k.data, hariIni, n)
+            if (bolehSusun) baris(Icons.Outlined.EditNote, "Susun RHK $susun", nilai = if (n > 0) "$n RHK" else "") { k.susunTahun = susun }
+            if (lain.isNotEmpty() || bisa || bolehSusun) PortalMenuDivider(isDark)
             // Yang dibaca, lalu yang diatur
             baris(Icons.Outlined.ChatBubbleOutline, "Catatan Atasan", nilai = if (catatanBaru > 0) "$catatanBaru Baru" else "", tegas = true) { onPilih(SkpDialog.CATATAN) }
             baris(Icons.Outlined.Campaign, "Pengumuman e-Kinerja") { onPilih(SkpDialog.PENGUMUMAN) }

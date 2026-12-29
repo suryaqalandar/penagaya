@@ -33,6 +33,8 @@ data class SkpPeriode(val awal: LocalDate, val akhir: LocalDate, val batas: Loca
 
 data class SkpTahun(val awal: LocalDate, val akhir: LocalDate, val periode: List<SkpPeriode>, val dibaca: Long) {
     val nama get() = if (awal.dayOfYear == 1 && akhir.monthValue == 12 && akhir.dayOfMonth == 31) "${awal.year}" else "${Skp.bulan(awal)} sampai ${Skp.bulan(akhir)} ${akhir.year}"
+    /** Untuk baris yang sempit, mis. di menu: "Sep–Des 2023". */
+    val namaRingkas get() = if (nama == "${awal.year}") nama else listOf(awal, akhir).map { Skp.bulan(it).take(3) }.distinct().joinToString("–") + " ${akhir.year}"
 }
 
 /** [ada]: semua SKP di daftar e-Kinerja, termasuk tahun yang belum dibaca isinya. */

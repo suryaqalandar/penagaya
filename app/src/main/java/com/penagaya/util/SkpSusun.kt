@@ -38,6 +38,12 @@ object SkpSusun {
         s.tahun.filter { Skp.disiapkan(s, it)?.tahap == SkpInduk.Tahap.DRAF }.maxOfOrNull { it.awal.year }
             ?: if (s.tahun.isEmpty() && s.ada.isEmpty() && hariIni.monthValue >= 10) hariIni.year + 1 else Skp.tahunBuat(s, hariIni)
 
+    /**
+     * Pilihan Susun RHK di menu hanya tampil saat diperlukan: SKP tahun berjalan belum ada atau masih Draf, atau sudah Oktober sehingga
+     * waktunya menyiapkan tahun depan. RHK yang terlanjur disusun ([jumlah]) tetap bisa dibuka.
+     */
+    fun tampil(s: SkpSemua, hariIni: LocalDate, jumlah: Int): Boolean = jumlah > 0 || hariIni.monthValue >= 10 || tahun(s, hariIni) <= hariIni.year
+
     /** Keterangan di baris RHK: targetnya, atau yang masih kosong. */
     fun ket(r: SkpRencana): String = r.kurang.let { l -> when {
         l.isEmpty() -> "Setahun ${r.aspek("Kuantitas").target.trim()}"

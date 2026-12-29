@@ -914,6 +914,24 @@ class SkpTest {
 
     // ---------- Menyusun RHK tahun baru ----------
 
+    /** Susun RHK tidak menawarkan tahun yang masih jauh: sesudah SKP tahun ini diajukan, baru muncul lagi Oktober. */
+    @Test fun kapanSusunRhkTampil() {
+        fun ada(s: SkpSemua, h: String, n: Int = 0) = SkpSusun.tampil(s, t(h), n)
+        val s27 = data27("PERSETUJUAN")
+        assertTrue(ada(data26(), "2026-12-29")); assertTrue("belum dibuat", ada(data26(), "2027-01-05")); assertTrue("masih draf", ada(data27("DRAF"), "2027-02-10"))
+        listOf("PENGAJUAN", "PERSETUJUAN").forEach { assertFalse(it, ada(data27(it), "2027-02-10")) }; assertFalse(ada(s27, "2027-09-30")); assertTrue(ada(s27, "2027-10-01")); assertEquals(2028, SkpSusun.tahun(s27, t("2027-10-01")))
+        assertTrue("yang terlanjur disusun tetap bisa dibuka", ada(s27, "2027-02-10", 2))
+        assertEquals("2026", thn(2026).namaRingkas); assertEquals("Sep–Des 2023", SkpTahun(t("2023-09-01"), t("2023-12-31"), emptyList(), 0L).namaRingkas); assertEquals("Des 2023", SkpTahun(t("2023-12-01"), t("2023-12-31"), emptyList(), 0L).namaRingkas)
+    }
+    private fun menuTahun(n: String, h: String, status: String, ada: Boolean) {
+        val lama = t("2023-09-01") to t("2023-12-31")
+        val d = if (status.isEmpty()) data26() else data27(status).let { it.copy(tahun = listOf(it.tahun[0].copy(awal = t("2027-01-01"), akhir = t("2027-12-31"))) + it.tahun) }
+        pasang(false, d.copy(ada = d.ada + lama)); rule.runOnUiThread { ganti(d.copy(ada = d.ada + lama), t(h)) }; rule.waitForIdle(); rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("SKP Sep–Des 2023").assertExists(); assertEquals(if (ada) 1 else 0, rule.onAllNodesWithText("Susun RHK", substring = true).fetchSemanticsNodes().size); gambar("skp_menu_tahun_$n")
+    }
+    @Test @Config(qualifiers = "w360dp-h800dp-xxhdpi") fun menuTahunDesember() = menuTahun("desember", "2026-12-29", "", true)
+    @Test @Config(qualifiers = "w360dp-h800dp-xxhdpi") fun menuTahunMaret() = menuTahun("maret", "2027-03-01", "PERSETUJUAN", false)
+
     @Test fun tahunYangDisusun() {
         assertEquals("tahun ini sudah ada: tahun depan", 2027, SkpSusun.tahun(data26(), hari)); assertEquals("belum pernah dibaca, akhir tahun", 2027, SkpSusun.tahun(SkpSemua(), hari)); assertEquals(2027, SkpSusun.tahun(SkpSemua(), t("2027-02-01")))
         assertEquals("masih Draf", 2027, SkpSusun.tahun(data27("DRAF"), t("2027-01-05"))); assertEquals(2027, SkpSusun.tahun(data26(), t("2027-01-05")))
