@@ -554,7 +554,6 @@ private fun SkpMenu(k: SkpKendali, kini: SkpTahun, kosong: Int?, hariIni: LocalD
             if (bisa) baris(Icons.Outlined.Add, "Buat SKP ${hariIni.year}") { k.siapkanSkp(hariIni) }
             val susun = com.penagaya.util.SkpSusun.tahun(k.data, hariIni); val n = k.susun(susun).size
             baris(Icons.Outlined.EditNote, "Susun RHK $susun", nilai = if (n > 0) "$n RHK" else "") { k.susunTahun = susun }
-            if (k.uji && n > 0) baris(Icons.Outlined.TaskAlt, "Uji SKP $susun") { k.bukaUji(susun) }
             PortalMenuDivider(isDark)
             // Yang dibaca, lalu yang diatur
             baris(Icons.Outlined.ChatBubbleOutline, "Catatan Atasan", nilai = if (catatanBaru > 0) "$catatanBaru Baru" else "", tegas = true) { onPilih(SkpDialog.CATATAN) }
@@ -684,7 +683,6 @@ private fun tugasPembuka(k: SkpKendali, hariIni: LocalDate) =
 private fun SkpPembuka(k: SkpKendali, isDark: Boolean, w: SkpWarna, hariIni: LocalDate) {
     UrutanSetahun(remember(hariIni) { Skp.setahun(SkpTahun(LocalDate.of(hariIni.year, 1, 1), LocalDate.of(hariIni.year, 12, 31), emptyList(), 0L), hariIni) }, w, null)
     Kecil("Tahap membaca tidak mengubah SKP Anda. Ringkasannya disimpan di perangkat ini saja.", w, Modifier.fillMaxWidth().padding(top = 20.dp), rata = TextAlign.Center)
-    if (k.uji) KartuUji(k, isDark, w, hariIni)
 }
 
 // ---------- Halaman utama ----------
@@ -706,7 +704,7 @@ private fun tugasUtama(k: SkpKendali, t: SkpTahun, kosong: Int?, hariIni: LocalD
             if (batas.isBlank()) lengkap else if (batas == "sudah lewat") "Belum dibuat, periodenya sudah berakhir" else "Belum dibuat, berakhir $batas", maju, "Buat Sekarang") { bukaKotak(k, t, q, hariIni) }
         SkpStatus.BELUM_TERBACA -> SkpTugasUtama("Periksa ${namaKotak(q)}", "Isinya perlu dibaca dulu", maju, "Baca Sekarang") { bukaKotak(k, t, q, hariIni) }
         // Satu langkah berikutnya saja: tanpa folder, bukti dukungnya belum bisa diisi
-        else -> if (remember(t, k.folderRhk, k.folderUtama(t), k.uji) { k.folderBelumAda(t) }) SkpTugasUtama("Buat Folder Dulu", "${k.tanpaFolder(t).size} RHK belum punya folder di Drive", maju, BUAT_FOLDER) { k.siapkanFolder(t) }
+        else -> if (remember(t, k.folderRhk, k.folderUtama(t)) { k.folderBelumAda(t) }) SkpTugasUtama("Buat Folder Dulu", "${k.tanpaFolder(t).size} RHK belum punya folder di Drive", maju, BUAT_FOLDER) { k.siapkanFolder(t) }
         else SkpTugasUtama("Lengkapi ${namaKotak(q)}", "${q.kurang} RHK belum lengkap" + if (batas.isBlank()) "" else ", batasnya $batas", maju, "Lengkapi Sekarang") { bukaKotak(k, t, q, hariIni) }
     }
 }
@@ -939,7 +937,7 @@ private fun SkpPeriksa(k: SkpKendali, t: SkpTahun, p: SkpPeriode, tetap: Boolean
         TombolTimbul({ k.buatPilih = p.awal to p.akhir }, isDark, Modifier.fillMaxWidth().padding(bottom = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Isi Rencana Aksi Dulu") }
     val tanpaFolder = kurang.count { kendali(k, t, p, it.rhk, isian(k, semuaAwal, p, it.rhk).second) == Kendali.FOLDER }
     // SKP baru yang belum satu pun RHK-nya punya folder: dibuatkan. Selain itu, dicocokkan dengan folder yang sudah ada
-    val belumAda = remember(t, k.folderRhk, k.folderUtama(t), k.uji) { k.folderBelumAda(t) }
+    val belumAda = remember(t, k.folderRhk, k.folderUtama(t)) { k.folderBelumAda(t) }
     if (belumAda && tanpaFolder > 0)
         TombolTimbul({ k.siapkanFolder(t) }, isDark, Modifier.fillMaxWidth().padding(bottom = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Buat Folder di Drive") }
     else if (tanpaFolder > 1 && k.contoh == null && k.folderUtama(t).isNotBlank())

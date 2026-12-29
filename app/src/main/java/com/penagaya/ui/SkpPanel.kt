@@ -91,10 +91,10 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** Tanggal yang dianggap hari ini selama uji coba ([bukaUji]). */
     var hariContoh by mutableStateOf<LocalDate?>(null); private set
     /**
-     * Hanya di APK uji: RHK yang disusun pengguna dianggap sudah disetujui dan sudah masuk Triwulan 1, lalu halaman-halamannya sama
+     * Hanya dipakai uji otomatis, tidak ada tombolnya di aplikasi: RHK yang disusun pengguna dianggap sudah disetujui dan sudah masuk Triwulan 1, lalu halaman-halamannya sama
      * persis dengan di rilis. Folder dibuat sungguhan di Drive, tetapi tidak ada yang disimpan ke data SKP atau e-Kinerja.
      */
-    fun bukaUji(tahun: Int) {
+    internal fun bukaUji(tahun: Int) {
         tutupContoh(); susunTahun = null; susunKe = null; tahunPilih = null; utamaTahun = emptyMap(); folderRhk = emptyMap()
         contoh = com.penagaya.util.SkpSusun.tiruan(susun(tahun), tahun); hariContoh = LocalDate.of(tahun, 3, 25)
     }
@@ -205,9 +205,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     }
     // ---------- Membuat folder di Drive ----------
 
-    /** APK uji (build_type=release-uji): fitur yang belum terbit dinyalakan, beserta [bukaUji]. Selalu mati di rilis. */
-    var uji by mutableStateOf(com.penagaya.BuildConfig.UJI)
-    val bisaBuatFolder get() = uji || com.penagaya.util.FolderDrive.TERBIT
+    val bisaBuatFolder get() = com.penagaya.util.FolderDrive.TERBIT
     /** RHK setahun yang belum punya tautan, juga belum dari hasil pencocokan atau buatan Penagaya. */
     fun tanpaFolder(t: com.penagaya.util.SkpTahun) = perluFolder(t).filter { folderCocok(t, it).isBlank() }
     /** Ditawari membuat folder: SKP-nya baru dan belum satu pun RHK punya folder, atau folder buatan Penagaya tahun itu belum lengkap. */

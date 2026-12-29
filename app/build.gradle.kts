@@ -24,7 +24,6 @@ configure<ApplicationExtension> {
         versionCode = 6
         versionName = "3.0.0"
         // Hanya build_type=release-uji yang menyalakannya; rilis dan debug selalu false
-        buildConfigField("boolean", "UJI", (System.getenv("PENAGAYA_UJI") == "true").toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         

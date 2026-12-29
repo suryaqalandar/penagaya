@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Tag
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,22 +62,10 @@ private fun BarisMenuju(ikon: ImageVector, judul: String, ket: String, isDark: B
         if (aktif) PanahKanan(w)
     }
 
-/** Hanya di APK uji ([SkpKendali.uji]), untuk yang belum bisa membuka e-Kinerja. Urutannya sama dengan di rilis: RHK dulu, lalu SKP-nya beserta foldernya. */
-@Composable
-internal fun KartuUji(k: SkpKendali, isDark: Boolean, w: SkpWarna, hariIni: LocalDate) {
-    val y = SkpSusun.tahun(k.data, hariIni); val ada = k.susun(y).isNotEmpty()
-    JudulBagian("Khusus APK Uji", w, 28.dp)
-    KartuSkp(w, dalam = PaddingValues(horizontal = 14.dp)) {
-        BarisMenuju(Icons.Outlined.EditNote, "Susun RHK $y", SkpSusun.ringkas(k.susun(y)), isDark, w) { k.susunTahun = y }
-        GarisTipis(w)
-        BarisMenuju(Icons.Outlined.TaskAlt, "SKP $y", if (ada) "Anggap RHK-nya sudah disetujui atasan" else "Susun RHK dulu", isDark, w, aktif = ada) { k.bukaUji(y) }
-    }
-}
-
 /** Muncul di halaman utama selama SKP-nya baru dan foldernya belum dibuat, atau pembuatannya belum selesai. */
 @Composable
 internal fun KartuFolder(k: SkpKendali, t: SkpTahun, isDark: Boolean, w: SkpWarna, modifier: Modifier = Modifier) {
-    val perlu = remember(t, k.folderRhk, k.folderUtama(t), k.uji) { if (k.folderBelumAda(t)) k.tanpaFolder(t).size else 0 }
+    val perlu = remember(t, k.folderRhk, k.folderUtama(t)) { if (k.folderBelumAda(t)) k.tanpaFolder(t).size else 0 }
     if (perlu > 0) KartuSkp(w, modifier, dalam = PaddingValues(horizontal = 14.dp)) { BarisMenuju(Icons.Outlined.FolderOpen, "Buat Folder di Drive", "$perlu RHK belum punya folder", isDark, w) { k.siapkanFolder(t) } }
 }
 
