@@ -132,6 +132,14 @@ class SkpTest {
     @Test @Config(qualifiers = "w360dp-h800dp-xxhdpi") fun dialogMasukBiasa() = dialogMasuk("360")
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.6f) fun dialogMasukSempit() = dialogMasuk("320_huruf160")
 
+    /** Dibersihkan lalu halamannya dibuka, tepat sekali, juga bila perangkat tidak memberi kabar selesai. */
+    @Test fun sesiDibersihkanSampaiTuntas() {
+        val cm = android.webkit.CookieManager.getInstance(); cm.setCookie("https://kinerja.bkn.go.id/", "SID=lama; Path=/"); var kali = 0
+        SesiPortal.bersihkan("bkn.go.id", SesiPortal.BKN) { kali++ }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5)); assertEquals(1, kali)
+        assertTrue(SesiPortal.BKN.all { java.net.URI(it).host.endsWith(".bkn.go.id") })
+    }
+
     /** Pemantau halaman hanya menghitung: tidak membaca, mencatat, atau mengirim apa pun. */
     @Test fun pemantauHanyaMenghitung() {
         val js = RuntimeEnvironment.getApplication().assets.open("skp/pantau.js").bufferedReader().readText()
