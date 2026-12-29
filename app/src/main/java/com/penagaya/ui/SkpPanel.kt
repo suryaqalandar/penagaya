@@ -224,7 +224,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var susunKe by mutableStateOf<Int?>(null)
     fun susun(tahun: Int) = susunan[tahun].orEmpty()
     private fun aturSusunan(tahun: Int, l: List<com.penagaya.util.SkpRencana>) { susunan = susunan + (tahun to l); setelan.edit().putString("susun", com.penagaya.util.SkpSusun.keJson(susunan)).apply() }
-    fun tambahRencana(tahun: Int) { aturSusunan(tahun, susun(tahun) + com.penagaya.util.SkpRencana()); susunKe = susun(tahun).lastIndex }
+    fun tambahRencana(tahun: Int) { aturSusunan(tahun, susun(tahun) + com.penagaya.util.SkpSusun.baru()); susunKe = susun(tahun).lastIndex }
     fun aturRencana(tahun: Int, ke: Int, r: com.penagaya.util.SkpRencana) { if (ke in susun(tahun).indices) aturSusunan(tahun, susun(tahun).toMutableList().also { it[ke] = r }) }
     fun hapusRencana(tahun: Int, ke: Int) { susunKe = null; aturSusunan(tahun, susun(tahun).filterIndexed { i, _ -> i != ke }) }
     /** Kembali ke daftar; yang belum diisi apa pun tidak disimpan. */

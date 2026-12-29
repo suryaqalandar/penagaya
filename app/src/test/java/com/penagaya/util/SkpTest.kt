@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -877,7 +878,10 @@ class SkpTest {
         assertEquals("tahun ini sudah ada: tahun depan", 2027, SkpSusun.tahun(data26(), hari)); assertEquals("belum pernah dibaca, akhir tahun", 2027, SkpSusun.tahun(SkpSemua(), hari)); assertEquals(2027, SkpSusun.tahun(SkpSemua(), t("2027-02-01")))
         assertEquals("masih Draf", 2027, SkpSusun.tahun(data27("DRAF"), t("2027-01-05"))); assertEquals(2027, SkpSusun.tahun(data26(), t("2027-01-05")))
         val l = listOf(SkpRencana(a1, false, mapOf("Kuantitas" to SkpIndikator("Jumlah", "49 dokumen"), "Kualitas" to SkpIndikator("Sesuai", "100%"), "Waktu" to SkpIndikator("Lama", "12 bulan"))), SkpRencana(a3, true, mapOf("Kuantitas" to SkpIndikator("Jumlah", "5 laporan"))), SkpRencana(a2))
-        assertEquals(mapOf(2027 to l), SkpSusun.dariJson(SkpSusun.keJson(mapOf(2027 to l)))); assertEquals(listOf("Setahun 49 dokumen", "Kualitas dan Waktu belum lengkap", "Indikator belum diisi"), l.map(SkpSusun::ket)); assertEquals("3 RHK, 2 belum lengkap", SkpSusun.ringkas(l))
+        val b = SkpSusun.dariJson(SkpSusun.keJson(mapOf(2027 to l))).getValue(2027); assertEquals(l[0], b[0]); assertEquals("susunan versi lama yang belum diisi mendapat indikator umum", SkpSusun.baru().copy(rhk = a2), b[2]); assertEquals(SkpIndikator("Jumlah", "5 laporan"), b[1].aspek("Kuantitas"))
+        val ganti = SkpSusun.baru().copy(rhk = a1).let { it.copy(indikator = it.indikator + ("Kuantitas" to SkpIndikator("Jumlah naskah", "")) + ("Waktu" to SkpIndikator())) }; assertEquals("yang diganti atau dikosongkan sendiri tidak dikembalikan", listOf(ganti), SkpSusun.dariJson(SkpSusun.keJson(mapOf(2027 to listOf(ganti))))[2027])
+        assertTrue("belum disentuh", SkpSusun.baru().kosong); assertFalse(SkpSusun.baru().copy(rhk = a1).kosong); assertEquals("Target belum diisi", SkpSusun.ket(SkpSusun.baru().copy(rhk = a1))); assertEquals(SkpSusun.ASPEK, SkpSusun.UMUM.keys.toList()); assertTrue(SkpSusun.UMUM.values.none { x -> listOf("RHK", "penyuluh", "bimbingan").any { it in x.lowercase() || it in x } })
+         assertEquals(listOf("Setahun 49 dokumen", "Kualitas dan Waktu belum lengkap", "Indikator belum diisi"), l.map(SkpSusun::ket)); assertEquals("3 RHK, 2 belum lengkap", SkpSusun.ringkas(l))
         assertEquals(emptyMap<Int, Any>(), SkpSusun.dariJson("rusak"))
     }
     private fun kembali() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
@@ -888,10 +892,10 @@ class SkpTest {
         kembali(); rule.onNodeWithText("Belum Ada RHK").assertExists(); assertTrue("formulir kosong tidak disimpan", k.susun(2027).isEmpty())
         rule.onNodeWithText("Tambah RHK").performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Rencana Hasil Kerja").performTextInput(a1); rule.waitForIdle()
         listOf("Kuantitas" to "49 dokumen", "Kualitas" to "100%", "Waktu" to "12 bulan").forEach { (a, v) ->
-            rule.onNodeWithText(a).performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Indikator $a").performTextInput("Contoh yang diukur"); rule.onNodeWithContentDescription("Target $a").performTextInput(v); rule.waitForIdle(); if (a == "Kuantitas") gambar("skp_susun_${n}_3_indikator"); rule.onNodeWithText(a).performScrollTo().performClick(); rule.waitForIdle() }
+            rule.onNodeWithText(a).performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Indikator $a").assertTextEquals(SkpSusun.UMUM.getValue(a)); if (a == "Kualitas") rule.onNodeWithContentDescription("Indikator $a").performTextReplacement("Contoh yang diukur"); rule.onNodeWithContentDescription("Target $a").performTextInput(v); rule.waitForIdle(); if (a == "Kuantitas") gambar("skp_susun_${n}_3_indikator"); rule.onNodeWithText(a).performScrollTo().performClick(); rule.waitForIdle() }
         rule.onNodeWithText("Rencana Hasil Kerja").performScrollTo(); gambar("skp_susun_${n}_4_terisi"); rule.onNodeWithText("Hapus RHK Ini").performScrollTo(); gambar("skp_susun_${n}_5_terisi_bawah"); rule.onNodeWithText("Selesai").performClick(); rule.waitForIdle()
-        assertEquals("49 dokumen", k.susun(2027).single().aspek("Kuantitas").target); rule.onNodeWithText("Setahun 49 dokumen").assertExists()
-        rule.runOnUiThread { k.tambahRencana(2027); k.aturRencana(2027, 1, SkpRencana(a3)); k.tutupRencana(2027); k.tambahRencana(2027); k.aturRencana(2027, 2, SkpRencana("Terlaksananya rapat koordinasi lintas sektor", true, mapOf("Kuantitas" to SkpIndikator("Jumlah rapat", "6 kali")))); k.tutupRencana(2027) }; rule.waitForIdle()
+        assertEquals("49 dokumen", k.susun(2027).single().aspek("Kuantitas").target); assertEquals(listOf(SkpSusun.UMUM["Kuantitas"], "Contoh yang diukur", SkpSusun.UMUM["Waktu"]), SkpSusun.ASPEK.map { k.susun(2027).single().aspek(it).indikator }); rule.onNodeWithText("Setahun 49 dokumen").assertExists()
+        rule.runOnUiThread { k.tambahRencana(2027); k.aturRencana(2027, 1, SkpSusun.baru().copy(rhk = a3)); k.tutupRencana(2027); k.tambahRencana(2027); k.aturRencana(2027, 2, SkpRencana("Terlaksananya rapat koordinasi lintas sektor", true, mapOf("Kuantitas" to SkpIndikator("Jumlah rapat", "6 kali")))); k.tutupRencana(2027) }; rule.waitForIdle()
         rule.onNodeWithText("3 RHK").assertExists(); gambar("skp_susun_${n}_6_daftar"); assertEquals("tersimpan di perangkat", 3, SkpKendali(RuntimeEnvironment.getApplication(), SkpSemua(), false).susun(2027).size)
         rule.onAllNodesWithText("Lengkapi")[0].performScrollTo().performClick(); rule.waitForIdle(); assertEquals(1, k.susunKe); rule.onNodeWithText("Hapus RHK Ini").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Hapus RHK 2?").assertExists(); gambar("skp_susun_${n}_7_hapus"); rule.onNodeWithText("Hapus").performClick(); rule.waitForIdle()
         rule.onNodeWithText("2 RHK").assertExists(); kembali(); assertNull(k.susunTahun); rule.runOnUiThread { k.hapusData() }; assertEquals("menghapus ringkasan tidak menghapus susunan", 2, k.susun(2027).size)

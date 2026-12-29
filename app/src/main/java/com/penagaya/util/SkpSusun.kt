@@ -12,7 +12,7 @@ data class SkpIndikator(val indikator: String = "", val target: String = "") {
 
 /** Satu RHK yang disusun pengguna sebelum diisikan ke e-Kinerja. [tambahan]: Jenis RHK Tambahan, bukan Utama. */
 data class SkpRencana(val rhk: String = "", val tambahan: Boolean = false, val indikator: Map<String, SkpIndikator> = emptyMap()) {
-    val kosong get() = rhk.isBlank() && indikator.values.all { it.kosong }
+    val kosong get() = rhk.isBlank() && indikator.all { (a, i) -> i.target.isBlank() && (i.indikator.isBlank() || i.indikator == SkpSusun.UMUM[a]) }
     /** Aspek yang indikator atau targetnya belum ada. */
     val kurang get() = SkpSusun.ASPEK.filter { indikator[it]?.lengkap != true }
     fun aspek(a: String) = indikator[a] ?: SkpIndikator()
@@ -23,6 +23,13 @@ data class SkpRencana(val rhk: String = "", val tambahan: Boolean = false, val i
 /** RHK tahun berikutnya yang disusun dari kosong. Tersimpan di perangkat; belum menyentuh e-Kinerja. */
 object SkpSusun {
     val ASPEK = listOf("Kuantitas", "Kualitas", "Waktu")
+    /** Indikator yang sudah terisi pada RHK baru: umum untuk semua jabatan, tidak menyebut RHK-nya, dan boleh diganti pengguna. Polanya menyebut ukurannya, seperti panduan BKN. */
+    val UMUM = mapOf(
+        "Kuantitas" to "Jumlah hasil kerja yang diselesaikan",
+        "Kualitas" to "Persentase kesesuaian hasil kerja dengan ketentuan yang berlaku",
+        "Waktu" to "Jangka waktu penyelesaian hasil kerja",
+    )
+    fun baru() = SkpRencana(indikator = UMUM.mapValues { SkpIndikator(it.value) })
 
     /** Tahun yang disusun: SKP yang masih Draf, atau tahun yang SKP-nya belum ada. Menjelang akhir tahun, yang belum pernah membaca SKP-nya menyiapkan tahun depan. */
     fun tahun(s: SkpSemua, hariIni: LocalDate): Int =
@@ -33,6 +40,7 @@ object SkpSusun {
     fun ket(r: SkpRencana): String = r.kurang.let { l -> when {
         l.isEmpty() -> "Setahun ${r.aspek("Kuantitas").target.trim()}"
         r.indikator.values.all { it.kosong } -> "Indikator belum diisi"
+        ASPEK.all { r.aspek(it).target.isBlank() } -> "Target belum diisi"
         else -> "${Skp.gabung(l)} belum lengkap"
     } }
     fun ringkas(l: List<SkpRencana>): String = l.count { it.kurang.isNotEmpty() }.let { n -> if (l.isEmpty()) "Belum ada RHK" else if (n == 0) "${l.size} RHK, semua lengkap" else "${l.size} RHK, $n belum lengkap" }
@@ -49,12 +57,13 @@ object SkpSusun {
     }
 
     fun keJson(x: Map<Int, List<SkpRencana>>): String = JSONObject().also { o -> x.filterValues { it.isNotEmpty() }.forEach { (y, l) ->
-        o.put("$y", JSONArray(l.map { r -> JSONObject().put("rhk", r.rhk).put("tambahan", r.tambahan).put("aspek", JSONObject().also { a -> r.indikator.filterValues { !it.kosong }.forEach { (n, i) -> a.put(n, JSONObject().put("indikator", i.indikator).put("target", i.target)) } }) }))
+        o.put("$y", JSONArray(l.map { r -> JSONObject().put("rhk", r.rhk).put("tambahan", r.tambahan).put("aspek", JSONObject().also { a -> r.indikator.forEach { (n, i) -> a.put(n, JSONObject().put("indikator", i.indikator).put("target", i.target)) } }) }))
     } }.toString()
     fun dariJson(s: String?): Map<Int, List<SkpRencana>> = try {
         JSONObject(s ?: "{}").let { o -> o.keys().asSequence().associate { y -> y.toInt() to o.getJSONArray(y).daftar { r ->
             val a = r.optJSONObject("aspek") ?: JSONObject()
-            SkpRencana(r.optString("rhk"), r.optBoolean("tambahan"), a.keys().asSequence().associateWith { n -> a.getJSONObject(n).let { SkpIndikator(it.optString("indikator"), it.optString("target")) } })
+            // Aspek yang belum pernah disentuh (susunan dari versi sebelumnya) memakai indikator umum; yang dikosongkan sendiri tetap kosong
+            SkpRencana(r.optString("rhk"), r.optBoolean("tambahan"), baru().indikator + a.keys().asSequence().associateWith { n -> a.getJSONObject(n).let { SkpIndikator(it.optString("indikator"), it.optString("target")) } })
         }.filterNot { it.kosong } } }
     } catch (_: Exception) { emptyMap() }
 }

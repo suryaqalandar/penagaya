@@ -149,7 +149,7 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
                 else if (i.kosong) Text("Belum diisi", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                 else {
                     Text(i.indikator.ifBlank { "Indikator belum diisi" }, color = if (i.indikator.isBlank()) w.kurang else w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
-                    Text(if (i.target.isBlank()) "Target belum diisi" else "Target ${i.target}", color = if (i.target.isBlank()) w.kurang else w.aksen, fontSize = 12.5.sp, lineHeight = 17.sp)
+                    Text(if (i.target.isBlank()) "Target belum diisi" else "Target ${i.target}", color = if (i.target.isNotBlank()) w.aksen else if (SkpSusun.ASPEK.all { r.aspek(it).target.isBlank() }) w.redup else w.kurang, fontSize = 12.5.sp, lineHeight = 17.sp)
                 }
             }
             PanahBuka(buka, w)
