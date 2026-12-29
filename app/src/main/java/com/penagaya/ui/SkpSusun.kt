@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -52,7 +53,7 @@ import java.time.LocalDate
 /** Menuju Susun RHK, dari halaman SKP yang belum ada atau masih Draf. */
 @Composable
 internal fun KartuSusun(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna, modifier: Modifier = Modifier) =
-    KartuSkp(w, modifier, dalam = PaddingValues(horizontal = 14.dp)) { BarisMenuju(Icons.Outlined.EditNote, "Susun RHK $tahun", SkpSusun.ringkas(k.susun(tahun)), isDark, w) { k.susunTahun = tahun } }
+    KartuSkp(w, modifier, dalam = PaddingValues(horizontal = 14.dp)) { BarisMenuju(Icons.Outlined.EditNote, "Susun RHK $tahun", SkpSusun.ringkas(k.susun(tahun), k.lampiran(tahun)), isDark, w) { k.susunTahun = tahun } }
 
 @Composable
 private fun BarisMenuju(ikon: ImageVector, judul: String, ket: String, isDark: Boolean, w: SkpWarna, aktif: Boolean = true, onClick: () -> Unit) =
@@ -109,7 +110,39 @@ internal fun SkpSusunDaftar(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWa
             else Row(Modifier.fillMaxWidth().then(ketuk), verticalAlignment = Alignment.CenterVertically) { kiri(Modifier.weight(1f)); if (kurang) TombolBaris("Lengkapi", isDark, onClick = buka) else PanahKanan(w) }
         }
     }
-    if (l.size > 1 && !k.susunUrut) TombolDatar({ k.susunUrut = true }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Ubah Urutan") }
+    if (k.susunUrut) return
+    if (l.size > 1) TombolDatar({ k.susunUrut = true }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Ubah Urutan") }
+    Spacer(Modifier.height(20.dp)); KotakLampiran(k, tahun, isDark, w)
+}
+
+/** Lampiran sekali untuk satu SKP, jadi tempatnya sesudah semua RHK, seperti di Detil SKP. */
+@Composable
+private fun KotakLampiran(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna) = KotakRhk(w) {
+    val x = k.lampiran(tahun); val kurang = SkpSusun.lampiranKurang(x).isNotEmpty(); val buka = { k.susunLampiran = true }
+    val ketuk = Modifier.clickable(role = Role.Button, onClickLabel = "Buka Lampiran", onClick = buka)
+    @Composable fun kiri(m: Modifier) = Row(m.heightIn(min = 62.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        KotakIkon(Icons.Outlined.AttachFile, w.aksen, isDark)
+        Column(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) { Text("Lampiran", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text(SkpSusun.ketLampiran(x), color = if (kurang) w.kurang else w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
+    }
+    if (kurang && hurufBesar()) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.End) { kiri(Modifier.fillMaxWidth().then(ketuk)); TombolBaris("Lengkapi", isDark, onClick = buka) }
+    else Row(Modifier.fillMaxWidth().then(ketuk), verticalAlignment = Alignment.CenterVertically) { kiri(Modifier.weight(1f)); if (kurang) TombolBaris("Lengkapi", isDark, onClick = buka) else PanahKanan(w) }
+}
+
+/** Isiannya sama dengan Edit Lampiran di e-Kinerja, dan dimulai dari kosong. Tersimpan sambil diketik. */
+@Composable
+internal fun SkpLampiranUbah(k: SkpKendali, tahun: Int, w: SkpWarna) {
+    val x = k.lampiran(tahun)
+    Kecil("Satu baris menjadi satu butir. Nomornya dibuat sendiri oleh e-Kinerja.", w, Modifier.padding(top = 4.dp))
+    SkpSusun.LAMPIRAN.zip(listOf("Yang diperlukan untuk bekerja", "Cara melaporkan hasil kerja", "Bila target tercapai atau tidak")).forEachIndexed { n, (bagian, petunjuk) ->
+        JudulBagian(bagian, w, if (n == 0) 16.dp else 20.dp)
+        Kolom(x[bagian].orEmpty(), { k.aturLampiran(tahun, bagian, it.take(2000)) }, w, petunjuk, false, uraian = bagian)
+    }
+}
+
+@Composable
+internal fun BilahLampiran(k: SkpKendali, isDark: Boolean, w: SkpWarna) = BilahBawah(w) {
+    TombolTimbul({ k.susunLampiran = false }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
+    KetBawah("Tersimpan di perangkat ini.", "", w)
 }
 
 @Composable
@@ -125,7 +158,9 @@ internal fun BilahSusun(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna)
         KetBawah("Nomor RHK mengikuti urutannya.", "", w); return@BilahBawah
     }
     TombolTimbul({ k.tambahRencana(tahun) }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Tambah RHK", timbul = true) }
-    KetBawah(if (k.susun(tahun).isEmpty()) "" else "Tersimpan di perangkat ini.", "", w)
+    // Lampirannya di bawah semua RHK dan bisa di luar layar, jadi disebut di sini begitu tinggal itu yang belum
+    val l = k.susun(tahun); val tinggalLampiran = l.isNotEmpty() && l.all { it.kurang.isEmpty() } && SkpSusun.lampiranKurang(k.lampiran(tahun)).isNotEmpty()
+    KetBawah(if (l.isEmpty() || tinggalLampiran) "" else "Tersimpan di perangkat ini.", if (tinggalLampiran) "Tinggal mengisi Lampiran." else "", w)
 }
 
 /** Formulir satu RHK; isiannya sama dengan Tambah RHK dan Tambah Indikator di e-Kinerja. Tersimpan sambil diketik. */

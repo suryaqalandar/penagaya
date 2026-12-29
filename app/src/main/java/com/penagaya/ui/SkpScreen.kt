@@ -208,6 +208,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
     val cocok = k.cocok.takeIf { tahun != null }
     // Dua halaman ini tidak bergantung pada SKP yang sudah dibaca
     val folder = k.folder; val susun = k.susunTahun; val rencana = susun?.let { y -> k.susunKe?.let { i -> k.susun(y).getOrNull(i) } }
+    val lampiran = susun != null && rencana == null && k.susunLampiran
     val lepas = folder != null || susun != null
     val diUtama = tahun != null && periode == null && buat == null && rancangan == null && cocok == null && !lepas
     val diRincian = diUtama && kosong == null && rincian
@@ -215,7 +216,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
     val diPembuka = tahun == null && rancangan == null && !lepas
     val kepala = if (diPembuka) tugasPembuka(k, hariIni) else if (!diUtama || diRincian) null else tugasUtama(k, tahun!!, kosong, hariIni)
     val mundur = {
-        if (folder != null) { if (!folder.jalan) k.folder = null } else if (susun != null) { if (k.susunKe != null) k.tutupRencana(susun) else if (k.susunUrut) k.susunUrut = false else k.susunTahun = null }
+        if (folder != null) { if (!folder.jalan) k.folder = null } else if (susun != null) { if (k.susunKe != null) k.tutupRencana(susun) else if (k.susunLampiran) k.susunLampiran = false else if (k.susunUrut) k.susunUrut = false else k.susunTahun = null }
         else if (cocok != null) k.cocok = null else if (rancangan != null) k.rancangan = null else if (k.buatPilih != null) k.buatPilih = null else if (rhk != null) k.rhkPilih = null else if (periode != null) k.periodePilih = null
         else if (diRincian) rincian = false else if (k.contoh != null) k.tutupContoh() else onKembali()
     }
@@ -234,7 +235,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
             // Tanpa panah: kembali lewat tombol bawaan perangkat (BackHandler di atas). Judulnya sejajar dengan isi halaman, juga di tablet
             else Box((if (kepala != null) Modifier.onSizeChanged { tinggiBilah = it.height }.background(WarnaKepala.atas(isDark)).motifSudut { 0 }.statusBarsPadding().amanSamping() else Modifier).fillMaxWidth(), contentAlignment = Alignment.TopCenter) { Row(Modifier.widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (folder != null) (if (folder.lengkap) "Folder di Drive" else "Buat Folder di Drive") else if (rencana != null) "RHK ${k.susunKe!! + 1}" else if (susun != null) (if (k.susunUrut) "Ubah Urutan RHK" else "Susun RHK $susun") else if (cocok != null) "Cocokkan Folder" else if (diRincian) "Rincian RHK" else if (rancangan != null) "Buat ${Skp.namaSkp(rancangan.awal, rancangan.akhir)}" else if (kosong != null) "SKP $kosong" else if (buat != null) (if (tahun?.periode.orEmpty().any { it.sama(buat.first, buat.second) }) "Rencana Aksi ${Skp.namaPeriode(buat.first, buat.second)}" else "Buat ${Skp.namaPeriode(buat.first, buat.second)}") else if (rhk != null) k.sebut(rhk) else periode?.nama ?: tahun?.let { "SKP ${it.nama}" } ?: "SKP",
+                    if (folder != null) (if (folder.lengkap) "Folder di Drive" else "Buat Folder di Drive") else if (rencana != null) "RHK ${k.susunKe!! + 1}" else if (lampiran) "Lampiran SKP $susun" else if (susun != null) (if (k.susunUrut) "Ubah Urutan RHK" else "Susun RHK $susun") else if (cocok != null) "Cocokkan Folder" else if (diRincian) "Rincian RHK" else if (rancangan != null) "Buat ${Skp.namaSkp(rancangan.awal, rancangan.akhir)}" else if (kosong != null) "SKP $kosong" else if (buat != null) (if (tahun?.periode.orEmpty().any { it.sama(buat.first, buat.second) }) "Rencana Aksi ${Skp.namaPeriode(buat.first, buat.second)}" else "Buat ${Skp.namaPeriode(buat.first, buat.second)}") else if (rhk != null) k.sebut(rhk) else periode?.nama ?: tahun?.let { "SKP ${it.nama}" } ?: "SKP",
                     color = diBilah, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp)
                 )
                 if (kepala != null && tahun != null && k.contoh == null) SkpMenu(k, tahun, kosong, hariIni, tahun.periode.sumOf { p -> Skp.catatanAtasan(p).count { kunciCatatan(p, it) !in terlihat } }, isDark, w, diBilah) { dialog = it }
@@ -244,7 +245,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
                 TeksKetuk(if (k.hariContoh != null) "Tutup Uji" else "Tutup Contoh", w, bening = kepala != null) { rincian = false; k.tutupContoh() }
             }
             // Tiap halaman punya posisi gulir sendiri
-            androidx.compose.runtime.key(k.periodePilih, k.rhkPilih, k.contoh != null, buat, rancangan != null, diRincian, cocok != null, folder != null, susun, k.susunKe) {
+            androidx.compose.runtime.key(k.periodePilih, k.rhkPilih, k.contoh != null, buat, rancangan != null, diRincian, cocok != null, folder != null, susun, k.susunKe, lampiran) {
                 val gulir = rememberScrollState()
                 if (kepala != null) Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(gulir).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                     SkpKepala(kepala, isDark, sempit = hurufBesar(), ringkas = pendek() && ruang() >= 480f) { tinggiBilah + if (k.contoh != null) tinggiContoh else 0 }
@@ -260,6 +261,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
                     when {
                         folder != null -> SkpFolder(k, folder, isDark, w)
                         rencana != null -> SkpRencanaUbah(k, susun!!, k.susunKe!!, rencana, isDark, w)
+                        lampiran -> SkpLampiranUbah(k, susun!!, w)
                         susun != null -> SkpSusunDaftar(k, susun, isDark, w)
                         cocok != null && tahun != null -> SkpCocokkan(k, tahun, cocok, isDark, w)
                         rancangan != null -> SkpBaru(k, rancangan, isDark, w, hariIni)
@@ -273,7 +275,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
                 // Selama mengetik, bilah bawah disembunyikan supaya ruangnya dipakai isian
                 Box(Modifier.fillMaxWidth().onSizeChanged { tinggiBawah = it.height }) { if (mengetik) Unit
                 else if (folder != null) BilahFolder(k, folder, isDark, w)
-                else if (rencana != null) BilahRencana(k, rencana, susun!!, k.susunKe == k.susun(susun).lastIndex, isDark, w) else if (susun != null) BilahSusun(k, susun, isDark, w)
+                else if (rencana != null) BilahRencana(k, rencana, susun!!, k.susunKe == k.susun(susun).lastIndex, isDark, w) else if (lampiran) BilahLampiran(k, isDark, w) else if (susun != null) BilahSusun(k, susun, isDark, w)
                 else if (cocok != null && tahun != null) BilahCocok(k, tahun, cocok, isDark, w)
                 else if (rancangan != null) BilahBaru(k, rancangan, isDark, w, hariIni)
                 else if (buat != null && tahun != null) BilahBuat(k, tahun, buat, isDark, w, hariIni) else if (periode != null && tahun != null && rhk == null) BilahIsi(k, tahun, periode, tetap, isDark, w, hariIni)
@@ -1436,7 +1438,7 @@ private fun SkpDisiapkan(k: SkpKendali, t: SkpTahun, x: SkpInduk, isDark: Boolea
     Kartu(w, dalam = PaddingValues(horizontal = 14.dp)) {
         listOf(
             "SKP ${t.nama} Dibuat" to listOf(x.pendekatan, if (t.awal.dayOfYear == 1 && t.akhir.dayOfMonth == 31 && t.akhir.monthValue == 12) "setahun penuh" else "").filter { it.isNotBlank() }.joinToString(", ").replaceFirstChar(Char::uppercase),
-            "Isi RHK dan Targetnya" to if (diajukan) "Sudah diajukan" else "Dikerjakan di e-Kinerja, tombol Detil SKP",
+            "Isi RHK, Target, dan Lampiran" to if (diajukan) "Sudah diajukan" else "Dikerjakan di e-Kinerja, tombol Detil SKP",
             "Persetujuan Atasan" to if (diajukan) "Sedang ditunggu" else "Sesudah Anda menekan Ajukan SKP",
             "Penilaian Triwulan" to "Penagaya membantu seperti biasa"
         ).forEachIndexed { n, (judul, ket) ->
@@ -1737,7 +1739,7 @@ private fun Isian(nilai: String, onUbah: (String) -> Unit, w: SkpWarna, petunjuk
         nilai, onUbah, modifier.onFocusChanged { diketik = it.isFocused }.semantics { contentDescription = uraian }, singleLine = sebaris, textStyle = gaya, cursorBrush = SolidColor(w.aksen),
         // Jaraknya di dalam, supaya mengetuk tepi kotaknya juga membuka papan ketik
         decorationBox = { isi -> Box(Modifier.padding(vertical = 12.dp)) {
-            if (nilai.isEmpty()) Text(petunjuk, color = w.redup, fontSize = 14.5.sp, lineHeight = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (nilai.isEmpty()) Text(petunjuk, color = w.redup, fontSize = 14.5.sp, lineHeight = 21.sp, maxLines = if (sebaris) 1 else 3, overflow = TextOverflow.Ellipsis)
             val ringkas = sebaris && !diketik && nilai.isNotEmpty()
             Box(if (ringkas) Modifier.graphicsLayer { alpha = 0f } else Modifier) { isi() }
             if (ringkas) Text(nilai, style = gaya, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics {})

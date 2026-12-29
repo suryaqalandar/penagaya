@@ -51,7 +51,25 @@ object SkpSusun {
         ASPEK.all { r.aspek(it).target.isBlank() } -> "Target belum diisi"
         else -> "${Skp.gabung(l)} belum lengkap"
     } }
-    fun ringkas(l: List<SkpRencana>): String = l.count { it.kurang.isNotEmpty() }.let { n -> if (l.isEmpty()) "Belum ada RHK" else if (n == 0) "${l.size} RHK, semua lengkap" else "${l.size} RHK, $n belum lengkap" }
+    fun ringkas(l: List<SkpRencana>, lampiran: Map<String, String>): String = l.count { it.kurang.isNotEmpty() }.let { n ->
+        if (l.isEmpty()) "Belum ada RHK" else if (n > 0) "${l.size} RHK, $n belum lengkap" else if (lampiranKurang(lampiran).isNotEmpty()) "${l.size} RHK lengkap, Lampiran belum" else "${l.size} RHK dan Lampiran lengkap"
+    }
+
+    /** Tiga bagian Lampiran di Detil SKP, sekali untuk satu SKP dan wajib diisi (diminta pemilik). Satu baris menjadi satu butir; nomornya dibuat e-Kinerja. */
+    val LAMPIRAN = listOf("Dukungan Sumber Daya", "Skema Pertanggungjawaban", "Konsekuensi")
+    fun lampiranKurang(x: Map<String, String>) = LAMPIRAN.filter { x[it].isNullOrBlank() }
+    fun ketLampiran(x: Map<String, String>): String = lampiranKurang(x).let { l -> if (l.isEmpty()) "Sudah lengkap" else if (l.size == LAMPIRAN.size) "Belum diisi" else "${LAMPIRAN.size - l.size} dari ${LAMPIRAN.size} bagian terisi" }
+
+    fun lampiranKeJson(x: Map<Int, Map<String, String>>): String = JSONObject().also { o -> x.forEach { (y, m) -> m.filterValues { it.isNotBlank() }.let { if (it.isNotEmpty()) o.put("$y", JSONObject(it)) } } }.toString()
+    fun lampiranDariJson(s: String?): Map<Int, Map<String, String>> = try {
+        JSONObject(s ?: "{}").let { o -> o.keys().asSequence().associate { y -> y.toInt() to o.getJSONObject(y).let { m -> LAMPIRAN.associateWith { m.optString(it) }.filterValues { it.isNotBlank() } } } }
+    } catch (_: Exception) { emptyMap() }
+    /** Dicadangkan terpisah dari RHK-nya, supaya cadangan baru tetap terbaca Penagaya versi lama. */
+    fun cadangkanLampiran(c: android.content.Context): String = c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE).getString("lampiran", null).orEmpty()
+    fun pulihkanLampiran(c: android.content.Context, isi: String) {
+        val baru = lampiranDariJson(isi).filterValues { it.isNotEmpty() }; if (baru.isEmpty()) return
+        c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE).edit().putString("lampiran", lampiranKeJson(lampiranDariJson(cadangkanLampiran(c)) + baru)).apply()
+    }
 
     /** RHK susunan sebagai SKP yang sudah disetujui dan sudah punya Triwulan 1. Hanya untuk uji coba; yang belum diisi memakai angka umum. */
     fun tiruan(l: List<SkpRencana>, tahun: Int): SkpSemua {

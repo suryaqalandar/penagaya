@@ -95,7 +95,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
      * persis dengan di rilis. Folder dibuat sungguhan di Drive, tetapi tidak ada yang disimpan ke data SKP atau e-Kinerja.
      */
     internal fun bukaUji(tahun: Int) {
-        tutupContoh(); susunTahun = null; susunKe = null; tahunPilih = null; utamaTahun = emptyMap(); folderRhk = emptyMap()
+        tutupContoh(); susunTahun = null; susunKe = null; susunLampiran = false; tahunPilih = null; utamaTahun = emptyMap(); folderRhk = emptyMap()
         contoh = com.penagaya.util.SkpSusun.tiruan(susun(tahun), tahun); hariContoh = LocalDate.of(tahun, 3, 25)
     }
     fun tutupContoh() {
@@ -239,6 +239,12 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** RHK yang disusun pengguna, per tahun. Disimpan tiap kali berubah. */
     private var susunan by mutableStateOf(com.penagaya.util.SkpSusun.dariJson(setelan.getString("susun", null)))
     val adaSusunan get() = susunan.values.any { it.isNotEmpty() }
+    /** Lampiran SKP yang disusun pengguna, per tahun; kuncinya nama bagiannya. */
+    private var lampiranSusunan by mutableStateOf(com.penagaya.util.SkpSusun.lampiranDariJson(setelan.getString("lampiran", null)))
+    /** Halaman Lampiran sedang terbuka, di dalam Susun RHK. */
+    var susunLampiran by mutableStateOf(false)
+    fun lampiran(tahun: Int) = lampiranSusunan[tahun].orEmpty()
+    fun aturLampiran(tahun: Int, bagian: String, isi: String) { lampiranSusunan = lampiranSusunan + (tahun to lampiran(tahun) + (bagian to isi)); setelan.edit().putString("lampiran", com.penagaya.util.SkpSusun.lampiranKeJson(lampiranSusunan)).apply() }
     /** Halaman Susun RHK yang terbuka, dan RHK yang sedang diubah di dalamnya. */
     var susunTahun by mutableStateOf<Int?>(null)
     var susunKe by mutableStateOf<Int?>(null)
