@@ -11,6 +11,18 @@ window.__pgSkp = window.__pgSkp || (function () {
   var S = '[\\s\\u0001]', TGL = '(\\d{1,2})' + S + '+(' + BLN.join('|') + ')';
   var RENTANG = TGL + '(?:' + S + '+(\\d{4}))?' + S + '*(?:s' + S + '*/' + S + '*d|-|–)' + S + '*' + TGL + S + '+(\\d{4})';
 
+  /*
+   * Masih memuat: halamannya, datanya (paling lama ditunggu 15 detik), atau baru saja selesai sehingga isinya mungkin menyusul.
+   * Berpindah halaman di tengahnya membuat e-Kinerja mengira sesinya habis lalu mengeluarkan pengguna. Hitungannya dari pantau.js;
+   * bila perangkat tidak mendukungnya, cukup diberi jeda lebih lama sesudah halaman dibuka.
+   */
+  var lahir = Date.now();
+  function memuat() {
+    var n = Date.now(), j = window.__pgJaring, akhir = j ? j.reda : 0;
+    try { performance.getEntriesByType('resource').forEach(function (r) { if (/fetch|xmlhttprequest/.test(r.initiatorType)) akhir = Math.max(akhir, performance.timeOrigin + r.responseEnd); }); } catch (e) {}
+    return document.readyState !== 'complete' || (j ? j.jalan.some(function (s) { return n - s.t < 15000; }) : n - lahir < 3500) || n - lahir < 800 || n - akhir < 700;
+  }
+
   function rapi(s) { return (s || '').replace(/\u0001/g, ' ').replace(/\s+/g, ' ').trim(); }
   function teks(e) { return rapi(sambung(e).isi); }
   function tampak(e) { return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }
@@ -251,10 +263,12 @@ window.__pgSkp = window.__pgSkp || (function () {
 
   return {
     baca: function () {
-      var h = { jenis: 'LUAR', sibuk: document.readyState !== 'complete', skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '', induk: [] };
+      var h = { jenis: 'LUAR', sibuk: memuat(), skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '', induk: [] };
       if (Array.prototype.some.call(document.querySelectorAll('input[type=password]'), tampak)) { h.jenis = 'MASUK'; return h; }
       /* Halaman pendek yang isinya memang menyatakan sesi habis; pengumuman panjang tidak dihitung. */
       var bd = document.body ? rapi(document.body.innerText || '') : '';
+      /* Halaman depan untuk yang belum masuk. Sebentar lagi e-Kinerja sendiri yang melemparnya ke ASN Digital. */
+      if (bd.length < 600 && /login melalui asn digital/i.test(bd)) { h.jenis = 'KELUAR'; return h; }
       if (bd.length < 600 && /(sesi|session)[^.]{0,40}(habis|berakhir|kedaluwarsa|kadaluarsa|expired)|page expired|unauthenticated/i.test(bd)) { h.jenis = 'SESI'; return h; }
       var t = semuaTombol().map(nama), ada = function (re) { return t.some(function (s) { return re.test(s); }); };
       var d = bacaRhk(), ak = d ? null : bacaAksi();

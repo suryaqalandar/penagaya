@@ -160,14 +160,14 @@ internal class SkpWarna(val gelap: Boolean) {
 
 /**
  * Fitur SKP dan portal ASN Digital dalam satu wadah. Portalnya tetap hidup di balik halaman SKP, supaya sesi masuk
- * tidak hilang saat berpindah. [dariPortal]: dibuka dari kotak ASN Digital, jadi yang tampil lebih dulu adalah portalnya.
+ * tidak hilang saat berpindah, juga saat portalnya ditinggalkan dengan tombol kembali. [dariPortal]: dibuka dari kotak ASN Digital, jadi yang tampil lebih dulu adalah portalnya.
  */
 @Composable
 internal fun SkpDanPortal(isDarkTheme: Boolean, dariPortal: Boolean, onKeluar: () -> Unit) {
     val context = LocalContext.current
     val k = remember { SkpKendali(context.applicationContext, SkpSimpanan.baca(context), dariPortal) }
     Box(Modifier.fillMaxSize()) {
-        if (k.portal) AsnDigitalWebScreen(isDarkTheme, onNavigateBack = { k.akhiri(); if (dariPortal) onKeluar() else { k.portal = false; k.lembar = true } }, skp = k)
+        if (k.portal) AsnDigitalWebScreen(isDarkTheme, onNavigateBack = { k.akhiri(); if (dariPortal) onKeluar() else k.lembar = true }, skp = k)
         if (k.lembar) SkpScreen(k, isDarkTheme, onKembali = { if (dariPortal) k.lembar = false else onKeluar() })
     }
 }

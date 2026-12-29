@@ -113,6 +113,16 @@ private fun TextAction(text: String, color: Color, bold: Boolean = false, onClic
     }
 }
 
+private val ISI_DIALOG = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+/** Tulisan tombol dialog: selalu satu baris; di huruf besar ukurannya mengecil, bukan turun baris. */
+@Composable
+private fun TeksDialog(s: String, warna: Color) = androidx.compose.foundation.layout.BoxWithConstraints(contentAlignment = Alignment.Center) {
+    val ukur = androidx.compose.ui.text.rememberTextMeasurer(); val gaya = androidx.compose.material3.LocalTextStyle.current.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
+    val lebar = constraints.maxWidth
+    val f = remember(s, lebar, gaya) { generateSequence(14f) { it - 0.5f }.takeWhile { it >= 8f }.firstOrNull { ukur.measure(s, gaya.copy(fontSize = it.sp), softWrap = false, maxLines = 1).size.width <= lebar } ?: 8f }
+    Text(s, color = warna, style = gaya, fontSize = f.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+}
+
 /** Dua tombol sama lebar di tengah: Batal (garis) dan tindakan (isi; merah bila [destructive]). */
 @Composable
 internal fun DialogButtons(confirm: String, isDark: Boolean, destructive: Boolean, enabled: Boolean = true, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -120,16 +130,16 @@ internal fun DialogButtons(confirm: String, isDark: Boolean, destructive: Boolea
         OutlinedButton(
             onClick = onDismiss, shape = RoundedCornerShape(12.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Pc.line(isDark)),
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-        ) { Text("Batal", color = Pc.text(isDark), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+            contentPadding = ISI_DIALOG, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+        ) { TeksDialog("Batal", Pc.text(isDark)) }
         Button(
             onClick = onConfirm, enabled = enabled, shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (destructive) Pc.danger(isDark) else LocalPortalAccent.current.button(isDark),
                 contentColor = if (destructive && isDark) Color(0xFF3B0A0A) else Color.White
             ),
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-        ) { Text(confirm, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+            contentPadding = ISI_DIALOG, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+        ) { TeksDialog(confirm, androidx.compose.material3.LocalContentColor.current) }
     }
 }
 

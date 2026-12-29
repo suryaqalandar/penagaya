@@ -123,12 +123,20 @@ class SkpTest {
         assertFalse(js.contains("submit()"))
     }
 
-    /** Tampilan ringkas hanya mengubah gaya: tidak menekan, memindah, atau menghapus isi halaman, dan hanya di e-Kinerja. */
-    @Test fun tampilanRingkasHanyaGaya() {
-        val js = RuntimeEnvironment.getApplication().assets.open("skp/hp.js").bufferedReader().readText()
-        listOf(".click(", "submit(", "fetch(", "XMLHttpRequest", ".value =", "removeChild", "outerHTML").forEach { assertFalse(it, it in js) }
-        assertTrue("max-width:${KinerjaRingkas.LEBAR}px" in js)
-        assertTrue(KinerjaRingkas.eKinerja("https://kinerja.bkn.go.id/skp?x=1")); listOf("https://asndigital.bkn.go.id/", "https://kinerja.contoh.id/bkn.go.id", "https://sso-siasn.bkn.go.id/", "", null).forEach { assertFalse("$it", KinerjaRingkas.eKinerja(it)) }
+    /** Tombol dialog portal selalu satu baris, juga di layar sempit dan huruf besar. */
+    private fun dialogMasuk(n: String) {
+        rule.setContent { PenagayaTheme(darkTheme = false) { com.penagaya.ui.PortalMasukUlangDialog("ASN Digital", true, false, {}, {}) } }; rule.waitForIdle()
+        val tinggi = listOf("Batal", "Masuk ulang").map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().size.height }
+        assertTrue("satu baris: $tinggi", kotlin.math.abs(tinggi[0] - tinggi[1]) <= tinggi[0] / 3); gambar("skp_dialog_masuk_$n")
+    }
+    @Test @Config(qualifiers = "w360dp-h800dp-xxhdpi") fun dialogMasukBiasa() = dialogMasuk("360")
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.6f) fun dialogMasukSempit() = dialogMasuk("320_huruf160")
+
+    /** Pemantau halaman hanya menghitung: tidak membaca, mencatat, atau mengirim apa pun. */
+    @Test fun pemantauHanyaMenghitung() {
+        val js = RuntimeEnvironment.getApplication().assets.open("skp/pantau.js").bufferedReader().readText()
+        listOf("response", "localStorage", "cookie", "console", ".url", ".click(", "arguments[").forEach { assertFalse(it, it in js) }
+        assertTrue(PantauHalaman.ASAL.all { it.endsWith("bkn.go.id") })
     }
 
     @Test fun setahunDanPekerjaan() {
@@ -470,6 +478,13 @@ class SkpTest {
         mesin().apply { var p = jalan(0, nilai, kosong("MASUK")); assertEquals(SkpMesin.Tahap.MASUK, tahap); assertTrue(terputus); assertTrue(pesan.startsWith("Sesi masuk habis")); p = jalan(p, nilai); assertFalse(terputus); assertEquals(SkpMesin.Tahap.JALAN, tahap) }
         mesin().apply { jalan(0, kosong("MASUK")); assertFalse("masuk pertama kali bukan terputus", terputus) }
         mesin().apply { jalan(0, nilai, kosong("SESI")); assertTrue(sesiHabis) }
+        // Kejadian 29 Des 2026: ASN Digital tampak masuk, tetapi e-Kinerja menolak lalu melempar kembali. Cukup sekali, jangan dibiarkan berputar
+        mesin().apply { jalan(0, kosong("LUAR"), kosong("KELUAR")); assertEquals(SkpMesin.Tahap.MASUK, tahap); assertFalse(sesiHabis) }
+        mesin().apply { jalan(0, kosong("LUAR"), kosong("KELUAR"), kosong("LUAR")); assertEquals(SkpMesin.Tahap.GAGAL, tahap); assertTrue(sesiHabis); assertTrue("Masuk ulang" in pesan) }
+        // Halaman itu juga lewat sekejap saat masuk yang wajar: tidak dianggap gagal
+        mesin().apply { val p = jalan(0, kosong("LUAR"), kosong("KELUAR"), nilai); assertEquals(SkpMesin.Tahap.JALAN, tahap); jalan(p, kosong("KELUAR"), kosong("LUAR")); assertEquals(SkpMesin.Tahap.MASUK, tahap); assertTrue(terputus) }
+        // Datanya masih dimuat: tidak ada yang ditekan
+        mesin().apply { val sibuk = SkpHalaman("PENILAIAN", true, nilai.skp, nilai.periode, null, emptyList(), null, ""); repeat(20) { assertTrue(terima(sibuk, it * 400L) is SkpPerintah.Tunggu) }; var ada = false; repeat(4) { if (terima(nilai, 8_000L + it * 400) is SkpPerintah.Js) ada = true }; assertTrue(ada) }
     }
     @Test fun penandaSesiHabis() {
         penanda(false, listOf(tp(SkpMesin.Tahap.GAGAL, "Halaman terus kembali dan tidak sampai ke tujuan. Sesi masuk Anda sepertinya habis.").copy(sesiHabis = true) to isi10), 0)

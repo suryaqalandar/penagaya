@@ -91,7 +91,9 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     private fun gagalSesi(s: String = "Halaman terus kembali dan tidak sampai ke tujuan. Sesi masuk Anda sepertinya habis."): SkpPerintah { sesiHabis = true; return gagal(s) }
 
     private var aksiJenis: String? = null; private var aksiPada = 0L; private var ulang = 0; private var tunda = 0L
-    private var sidik = ""; private var sidikPada = 0L
+    private var sidik = ""; private var sidikPada = 0L; private var sibukPada = -10_000L
+    /** Baru saja dikeluarkan e-Kinerja; halaman berikutnya adalah ASN Digital. */
+    private var dikeluarkan = false
     private var disorot = -1; private var mintaBuka = false; private var tahapPada = 0L; private var menunggu = false
 
     val jumlahPeriode get() = daftar.size
@@ -145,11 +147,12 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         if (h.pengumuman.isNotBlank()) pengumuman = h.pengumuman
         if (h.induk.isNotEmpty()) induk = h.induk
         // Halaman harus tenang dulu (dua kali baca sama), karena isinya sering menyusul sesudah kerangkanya tampil
-        val s = "${h.jenis}|${h.sibuk}|${h.skp.size}|${h.induk.hashCode()}|${h.periode.map { it.awal }}|${h.rhk?.hashCode()}|${h.aksi?.hashCode()}|${h.form}"
+        if (h.sibuk) sibukPada = pada
+        val s = "${h.jenis}|${h.skp.size}|${h.induk.hashCode()}|${h.periode.map { it.awal }}|${h.rhk?.hashCode()}|${h.aksi?.hashCode()}|${h.form}"
         if (s != sidik) { sidik = s; sidikPada = pada; return SkpPerintah.Tunggu }
-        if (h.sibuk && pada - sidikPada < 8_000) return SkpPerintah.Tunggu
+        if (h.sibuk && pada - sidikPada < 12_000) return SkpPerintah.Tunggu
         // Saat memuat, halaman sempat kosong atau hanya berisi menu: jangan buru-buru dianggap halaman lain
-        if (h.jenis in setOf("LUAR", "LAIN") && pada - sidikPada < 3_500) return SkpPerintah.Tunggu
+        if (h.jenis in setOf("LUAR", "LAIN") && (pada - sidikPada < 3_500 || pada - sidikPada < 10_000 && pada - sibukPada < 1_500)) return SkpPerintah.Tunggu
         if (h.jenis != "BUKTI" && h.jenis != "AKSI" && !(aksiJenis == "PENILAIAN" && h.jenis == "PENILAIAN")) periodeTerbuka = null
 
         // Sebuah tombol baru ditekan: tunggu halamannya berganti
@@ -162,14 +165,20 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
 
         when (h.jenis) {
             "SESI" -> return gagalSesi("Sesi masuk e-Kinerja sudah habis.")
+            "KELUAR" -> {
+                if (tahap != Tahap.MASUK && pernahMasuk && ++terlempar > 2) return gagalSesi()
+                dikeluarkan = true; terputus = pernahMasuk; tahap = Tahap.MASUK; pesan = "Memeriksa sesi e-Kinerja"; return SkpPerintah.Tunggu
+            }
             "MASUK", "LUAR" -> {
+                // Layanan Kinerja hanya bisa dibuka dari ASN Digital yang sudah masuk. Kalau tetap ditolak, sesinya tinggal separuh: jangan dibiarkan berputar
+                if (dikeluarkan) { dikeluarkan = false; if (h.jenis == "LUAR" && !pernahMasuk) return gagalSesi("e-Kinerja menolak sesi yang lama. Masuk ulang sekali, lalu Penagaya melanjutkan sendiri.") }
                 if (tahap != Tahap.MASUK && pernahMasuk && ++terlempar > 2) return gagalSesi()
                 terputus = pernahMasuk
-                tahap = Tahap.MASUK; pesan = (if (terputus) "Sesi masuk habis. " else "") + if (h.jenis == "MASUK") (if (terputus) "Masuk lagi dengan akun Anda" else "Masuk dulu dengan akun Anda") else if (terputus) "Buka lagi layanan e-Kinerja" else "Buka layanan e-Kinerja seperti biasa"; return SkpPerintah.Tunggu
+                tahap = Tahap.MASUK; pesan = (if (terputus) "Sesi masuk habis. " else "") + if (h.jenis == "MASUK") (if (terputus) "Masuk lagi dengan akun Anda" else "Masuk dulu dengan akun Anda") else if (terputus) "Buka lagi Layanan Individu ASN, lalu Kinerja" else "Buka Layanan Individu ASN, lalu Kinerja"; return SkpPerintah.Tunggu
             }
         }
         if (tahap == Tahap.MASUK) tahap = Tahap.JALAN
-        terputus = false; if (h.jenis != "LAIN") pernahMasuk = true
+        terputus = false; dikeluarkan = false; if (h.jenis != "LAIN") pernahMasuk = true
         return when (tugas) { is SkpTugas.Baca -> membaca(h, pada); is SkpTugas.Isi -> mengisi(tugas, h, pada); is SkpTugas.BuatPeriode -> membuat(tugas, h, pada); is SkpTugas.BuatSkp -> membuatSkp(tugas, h, pada); is SkpTugas.Buka -> membuka(tugas, h, pada) }
     }
 
