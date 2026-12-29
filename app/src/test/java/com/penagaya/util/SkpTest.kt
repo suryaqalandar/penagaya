@@ -140,6 +140,15 @@ class SkpTest {
         assertTrue(SesiPortal.BKN.all { java.net.URI(it).host.endsWith(".bkn.go.id") })
     }
 
+    /** e-PA: cache dibersihkan dulu, baru halamannya dimuat; sesi portal lain tidak tersentuh saat e-PA ditutup. */
+    @Test fun ePaDibukaSegar() {
+        val v = android.webkit.WebView(RuntimeEnvironment.getApplication()); val s = org.robolectric.Shadows.shadowOf(v)
+        SesiPortal.bukaSegar(v, "https://simpenais.kemenag.go.id/epa"); assertTrue(s.wasClearCacheCalled()); assertNull("belum dimuat", s.lastLoadedUrl)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); assertEquals("https://simpenais.kemenag.go.id/epa", s.lastLoadedUrl)
+        val cm = android.webkit.CookieManager.getInstance(); cm.setCookie("https://pusaka-v3.kemenag.go.id/", "SID=pusaka; Path=/")
+        SesiPortal.hapus("simpenais.kemenag.go.id", listOf("https://simpenais.kemenag.go.id/")); assertTrue("pusaka" in cm.getCookie("https://pusaka-v3.kemenag.go.id/").orEmpty())
+    }
+
     /** Pemantau halaman hanya menghitung: tidak membaca, mencatat, atau mengirim apa pun. */
     @Test fun pemantauHanyaMenghitung() {
         val js = RuntimeEnvironment.getApplication().assets.open("skp/pantau.js").bufferedReader().readText()

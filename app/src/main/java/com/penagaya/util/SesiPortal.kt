@@ -92,4 +92,14 @@ object SesiPortal {
         // Bila tidak ada kabar selesai, jangan sampai halamannya tidak pernah dibuka
         utama.postDelayed({ sekali() }, if (khusus) 3_000L else 400L)
     }
+
+    /**
+     * Membuka halaman dengan cache dan data skrip yang bersih, sama seperti menekan Hapus Cache lalu memuat ulang. Dibersihkan sebelum
+     * halamannya dimuat, bukan sesudahnya. Cookie tidak disentuh, jadi yang masih masuk tetap masuk.
+     */
+    fun bukaSegar(view: android.webkit.WebView, url: String) {
+        runCatching { view.clearCache(true); WebStorage.getInstance().deleteAllData() }
+        // Penghapusannya berjalan di belakang; beri waktu sebentar supaya tidak mengenai halaman yang baru
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { view.loadUrl(url) } }, 200L)
+    }
 }

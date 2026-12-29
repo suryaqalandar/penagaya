@@ -1286,7 +1286,8 @@ fun SimpenaisWebScreen(
             try {
                 WebStorage.getInstance().deleteAllData()
                 if (isIncognitoMode) {
-                    CookieManager.getInstance().removeAllCookies(null)
+                    // Hanya milik e-PA: sesi Pusaka, SSO, dan ASN Digital tidak ikut terhapus
+                    com.penagaya.util.SesiPortal.hapus("simpenais.kemenag.go.id", listOf(SIMPENAIS_URL, "https://simpenais.kemenag.go.id/"))
                     webView?.clearCache(true)
                     webView?.clearHistory()
                 }
@@ -1296,7 +1297,6 @@ fun SimpenaisWebScreen(
 
     LaunchedEffect(Unit) {
         try {
-            WebStorage.getInstance().deleteAllData()
             val legacyCache = File(context.cacheDir, "epa_static_cache")
             if (legacyCache.exists()) {
                 legacyCache.deleteRecursively()
@@ -2166,6 +2166,12 @@ val clearBrowserCache = {
                                 }, 600)
                             }
 
+                            // Kode halaman sudah kedaluwarsa (419): halamannya dimuat ulang sendiri, dan jangan sampai memakai salinan lama
+                            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: android.webkit.WebResourceResponse?) {
+                                super.onReceivedHttpError(view, request, errorResponse)
+                                if (errorResponse?.statusCode == 419) view?.clearCache(true)
+                            }
+
                             @SuppressLint("WebViewClientOnReceivedSslError")
                             override fun onReceivedSslError(
                                 view: WebView?,
@@ -2335,7 +2341,7 @@ val clearBrowserCache = {
                         }
 
                         webView = this
-                        loadUrl(SIMPENAIS_URL)
+                        com.penagaya.util.SesiPortal.bukaSegar(this, SIMPENAIS_URL)
                     })
                 }
             )
