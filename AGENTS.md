@@ -9,6 +9,10 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
   JANGAN menjalankan `build_type=release` atau `both` dari cabang (merusak rilis).
 - Rilis versi baru hanya setelah pemilik setuju.
 
+## Situs (GitHub Pages)
+- `docs/index.html`, `docs/privasi.html`, dan `docs/ketentuan.html` adalah beranda, kebijakan privasi, dan ketentuan layanan yang didaftarkan di Google Cloud. Alamat dan nama berkasnya jangan diubah.
+- Isinya harus sesuai dengan yang dilakukan kode. Bila ada data baru yang disimpan, dikirim, atau layanan baru yang dihubungi, perbarui `privasi.html` beserta tanggalnya; teksnya disetujui pemilik dulu.
+
 ## Larangan tetap
 - Jangan membuat kode presensi otomatis dalam bentuk apa pun. Pena AI tidak boleh mengaku bisa presensi.
 - Jangan pernah meminta atau menyimpan kata sandi pengguna.
