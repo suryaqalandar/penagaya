@@ -5051,6 +5051,7 @@ private fun CalendarDialog(
     val ym = remember(current) { YearMonth.from(current) }
     val w = remember(isDarkTheme) { SkpWarna(isDarkTheme) }
     val hariIni = remember { LocalDate.now() }
+    PapanKetikTanpaGeser()
 
     androidx.activity.compose.BackHandler {
         onDismiss()

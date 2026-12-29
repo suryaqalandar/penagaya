@@ -71,6 +71,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Foto kosong harus ditolak dengan pesan, dan tanda tangan lama tidak boleh ikut hilang.
 
 ## Banner bermotif
+- Halaman jendela utama yang memakai `imePadding()` wajib memanggil `PapanKetikTanpaGeser()` (`ui/PapanKetik.kt`), supaya Android tidak ikut menggeser layar dan jaraknya tidak dobel. Dialog dan lembar bawah tidak perlu, karena jendelanya sendiri.
 - Header lima portal dan kalender memakai `Modifier.banner` (`ui/MotifBanner.kt`): warna layanannya dan motif garis tipis yang berbeda (ASN Digital kawung, SSO bintang delapan, e-PA parang, Pusaka mega mendung, Pi7 anyaman, kalender falak). SKP memakai mandala beranda.
 - Tanpa garis emas; emas hanya di kubah beranda. Tinggi header portal tidak boleh bertambah, supaya halaman webnya tidak menyempit.
 - Pena AI, Catatan, Bukti Dukung, Kamera GPS, Aktivitas, dan Profil sengaja tetap polos atas keputusan pemilik: motif untuk halaman yang perlu dikenali sekilas, bukan tempat membaca atau mengisi.

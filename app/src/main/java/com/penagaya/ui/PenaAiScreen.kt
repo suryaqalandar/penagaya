@@ -374,23 +374,11 @@ fun PenaAiScreen(
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
-    // Keyboard: jangan biarkan sistem menggeser layar (adjustPan) karena jarak keyboard
-    // sudah diatur imePadding(). Kalau keduanya jalan, jaraknya dobel: judul hilang ke atas
-    // dan kotak ketik melayang di tengah layar.
+    PapanKetikTanpaGeser()
     val hostActivity = LocalContext.current.let { c ->
         var x: android.content.Context? = c
         while (x is android.content.ContextWrapper && x !is android.app.Activity) x = x.baseContext
         x as? android.app.Activity
-    }
-    androidx.compose.runtime.DisposableEffect(hostActivity) {
-        val w = hostActivity?.window
-        val prev = w?.attributes?.softInputMode
-        @Suppress("DEPRECATION")
-        w?.setSoftInputMode(
-            ((prev ?: 0) and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
-                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        )
-        onDispose { if (w != null && prev != null) w.setSoftInputMode(prev) }
     }
     // Ikon jam/baterai mengikuti tema: gelap di latar terang, terang di latar gelap
     androidx.compose.runtime.DisposableEffect(hostActivity, isDarkTheme) {

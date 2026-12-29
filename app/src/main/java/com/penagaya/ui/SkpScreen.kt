@@ -182,6 +182,7 @@ internal fun SkpScreen(k: SkpKendali, isDark: Boolean, hariIni: LocalDate = reme
 
 @Composable
 private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali: () -> Unit) {
+    PapanKetikTanpaGeser()
     val w = remember(isDark) { SkpWarna(isDark) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("skp", Context.MODE_PRIVATE) }

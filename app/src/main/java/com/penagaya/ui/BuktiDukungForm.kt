@@ -178,6 +178,7 @@ internal fun BuktiDukungForm(
     onPratinjau: () -> Unit
 ) {
     val w = remember(isDarkTheme) { WarnaForm(isDarkTheme) }
+    PapanKetikTanpaGeser()
     LaunchedEffect(userProfile) { isian.isiDariProfil(userProfile) }
     BackHandler(onBack = onDismiss)
     var simpanTemplate by remember { mutableStateOf(false) }
