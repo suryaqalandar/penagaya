@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import com.penagaya.ui.PortalQuickActions
 import com.penagaya.ui.PortalQuickTile
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Link
@@ -75,6 +76,7 @@ class PortalHeaderScreenshotTest {
         Box(Modifier.fillMaxSize().background(if (d) Color(0xFF0A0F1D) else Color(0xFFF1F5F9))) {
             Column { PortalHeader("ASN Digital", d, false, 1f, true, {}, {}, {}, accent = com.penagaya.ui.PortalAccents.Asn) {
                 PortalMenuRow(Icons.Outlined.Computer, "Tampilan desktop", d, status = "Mati", onClick = {})
+                PortalMenuRow(Icons.Outlined.ViewAgenda, "Tampilan ringkas", d, status = "Aktif", statusOn = true, onClick = {})
                 PortalMenuRow(Icons.Outlined.Password, "Bantuan kode OTP", d, status = "Aktif", statusOn = true, onClick = {})
                 PortalMenuRow(Icons.Outlined.Shield, "Mode privat", d, status = "Aktif", statusOn = true, onClick = {})
             } }

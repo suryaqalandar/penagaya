@@ -123,6 +123,14 @@ class SkpTest {
         assertFalse(js.contains("submit()"))
     }
 
+    /** Tampilan ringkas hanya mengubah gaya: tidak menekan, memindah, atau menghapus isi halaman, dan hanya di e-Kinerja. */
+    @Test fun tampilanRingkasHanyaGaya() {
+        val js = RuntimeEnvironment.getApplication().assets.open("skp/hp.js").bufferedReader().readText()
+        listOf(".click(", "submit(", "fetch(", "XMLHttpRequest", ".value =", "removeChild", "outerHTML").forEach { assertFalse(it, it in js) }
+        assertTrue("max-width:${KinerjaRingkas.LEBAR}px" in js)
+        assertTrue(KinerjaRingkas.eKinerja("https://kinerja.bkn.go.id/skp?x=1")); listOf("https://asndigital.bkn.go.id/", "https://kinerja.contoh.id/bkn.go.id", "https://sso-siasn.bkn.go.id/", "", null).forEach { assertFalse("$it", KinerjaRingkas.eKinerja(it)) }
+    }
+
     @Test fun setahunDanPekerjaan() {
         val c = contoh()
         assertEquals(listOf(SkpStatus.LENGKAP, SkpStatus.KURANG, SkpStatus.KURANG, SkpStatus.BELUM_ADA, SkpStatus.NANTI), Skp.setahun(c, hari).map { it.status })
@@ -941,13 +949,14 @@ class SkpTest {
         rule.onNodeWithText("SKP 2027").performClick(); rule.waitForIdle(); assertNull("belum ada RHK", k.contoh)
         rule.runOnUiThread { listOf(a1, a3, "Terlaksananya rapat koordinasi lintas sektor").forEachIndexed { i, x -> k.tambahRencana(2027); k.aturRencana(2027, i, SkpRencana(x, false, mapOf("Kuantitas" to SkpIndikator("Jumlah", "49 dokumen")))) }; k.tutupRencana(2027) }; rule.waitForIdle()
         rule.onNodeWithText("Anggap RHK-nya sudah disetujui atasan").performScrollTo(); gambar("skp_drive_${n}_1_siap"); rule.onNodeWithText("SKP 2027").performClick(); rule.waitForIdle(); rule.onNodeWithText("Uji coba dari RHK Anda").assertExists(); gambar("skp_drive_${n}_2_skp")
-        rule.onNodeWithText("3 RHK belum punya folder").performScrollTo().performClick(); rule.waitForIdle(); gambar("skp_drive_${n}_3_periksa")
+        rule.onNodeWithText("Lengkapi Sekarang").assertDoesNotExist(); rule.onNodeWithText("Buat Folder di Drive").assertDoesNotExist(); rule.onNodeWithText("3 RHK belum punya folder di Drive").assertExists()
+        rule.onNodeWithText("Buat Folder").performClick(); rule.waitForIdle(); gambar("skp_drive_${n}_3_periksa")
         rule.onNodeWithText("2. $a3").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Nama Folder").performTextReplacement("2. Bimluh 2027"); rule.waitForIdle(); gambar("skp_drive_${n}_4_nama")
         rule.onNodeWithText("Buat 4 Folder").performClick(); tunggu { rule.onNodeWithText("Lanjutkan").assertExists() }; rule.onNodeWithText("Tidak tersambung ke Google Drive. Periksa internet, lalu coba lagi.").assertExists(); gambar("skp_drive_${n}_5_putus")
         rule.onNodeWithText("Lanjutkan").performClick(); tunggu { rule.onNodeWithText("Bagikan ke Atasan").assertExists() }; gambar("skp_drive_${n}_6_jadi")
         assertEquals("tidak ada yang dobel", listOf("SKP 2027", "1. $a1", "2. Bimluh 2027", "3. Terlaksananya rapat koordinasi lintas sektor"), d.folder.values.map { it.first }); assertEquals(listOf(null, "contohId1", "contohId1", "contohId1"), d.folder.values.map { it.second })
         assertTrue("belum dibagikan tanpa diminta", d.izin.isEmpty()); rule.onNodeWithText("Bagikan ke Atasan").performClick(); tunggu { rule.onNodeWithText("Selesai").assertExists() }; assertEquals(1, d.izin.size); assertTrue(d.izin[0].startsWith("contohId1") && "reader" in d.izin[0] && "anyone" in d.izin[0]); gambar("skp_drive_${n}_7_dibagikan")
-        rule.onNodeWithText("Selesai").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Buat Folder di Drive").assertCountEquals(0); assertEquals(3, k.folderRhk.size); rule.runOnUiThread { val p = k.tampil.tahun[0].periode[0]; k.periodePilih = p.awal to p.akhir }; rule.waitForIdle(); rule.onAllNodesWithText("Pilih Folder").assertCountEquals(0); gambar("skp_drive_${n}_8_triwulan")
+        rule.onNodeWithText("Selesai").performClick(); rule.waitForIdle(); rule.onNodeWithText("Lengkapi Sekarang").assertExists(); gambar("skp_drive_${n}_7b_utama"); rule.onAllNodesWithText("Buat Folder di Drive").assertCountEquals(0); assertEquals(3, k.folderRhk.size); rule.runOnUiThread { val p = k.tampil.tahun[0].periode[0]; k.periodePilih = p.awal to p.akhir }; rule.waitForIdle(); rule.onAllNodesWithText("Pilih Folder").assertCountEquals(0); gambar("skp_drive_${n}_8_triwulan")
         kembali(); kembali(); assertNull(k.contoh); assertEquals("ditandai uji coba, tidak terpakai di SKP yang sebenarnya", setOf("uji2027"), d.tanda.values.map { it.first }.toSet()); assertEquals("uji coba tidak meninggalkan apa pun", "", k.folderUtama(thn(2027))); assertTrue(k.folderRhk.isEmpty()); assertEquals("", SkpKendali(RuntimeEnvironment.getApplication(), SkpSemua(), false).folderUtama(thn(2027))); assertEquals(3, k.susun(2027).size); rule.onNodeWithText("Baca SKP 2026").assertExists()
     }
     @Test fun folderDriveTerang() = alurFolder("terang", false)
@@ -1168,7 +1177,7 @@ class SkpTest {
         langkah(n) { rule.onAllNodesWithText("Lengkapi")[8].performScrollTo(); audit("ukuran_${n}_42_susun_bawah") }; u { k.susunKe = 1 }; audit("ukuran_${n}_43_susun_formulir"); langkah(n) { rule.onNodeWithText("Hapus RHK Ini").performScrollTo(); audit("ukuran_${n}_44_susun_formulir_bawah"); rule.onNodeWithText("Kualitas").performScrollTo().performClick(); rule.waitForIdle(); audit("ukuran_${n}_45_indikator") }
         u { k.susunKe = null; k.susunTahun = null; k.uji = true; k.folder = PembuatFolder("SKP 2027", berat().periode[0].rhk!!, berat()) }; audit("ukuran_${n}_46_folder"); u { k.folder!!.gagal = "Tidak tersambung ke Google Drive. Periksa internet, lalu coba lagi." }; audit("ukuran_${n}_47_folder_gagal"); langkah(n) { rule.onNodeWithText("Ketuk", substring = true).assertDoesNotExist(); rule.onNodeWithText("SKP 2027").performScrollTo().performClick(); rule.waitForIdle(); audit("ukuran_${n}_48_folder_nama") }
         u { k.folder = null; k.susunTahun = 2027; k.susunUrut = true }; audit("ukuran_${n}_51_urut"); u { k.tambahRencana(2027); k.aturRencana(2027, k.susun(2027).lastIndex, SkpSusun.baru().copy(rhk = "Terlaksananya rapat")) }; langkah(n) { audit("ukuran_${n}_52_tambah_lagi"); rule.onNodeWithText("3 bulan").performScrollTo(); audit("ukuran_${n}_53_target") }
-        u { k.folder = null; ganti(SkpSemua(), t("2026-12-28")); k.uji = true }; langkah(n) { rule.onNodeWithText("Anggap RHK-nya sudah disetujui atasan").performScrollTo(); audit("ukuran_${n}_49_uji") }; u { k.bukaUji(2027) }; langkah(n) { rule.onNodeWithText("Buat Folder di Drive").performScrollTo(); audit("ukuran_${n}_50_uji_skp") }
+        u { k.folder = null; ganti(SkpSemua(), t("2026-12-28")); k.uji = true }; langkah(n) { rule.onNodeWithText("Anggap RHK-nya sudah disetujui atasan").performScrollTo(); audit("ukuran_${n}_49_uji") }; u { k.bukaUji(2027) }; langkah(n) { rule.onNodeWithText("Buat Folder Dulu").assertExists(); audit("ukuran_${n}_50_uji_skp") }
         u { ganti(data27("PENGAJUAN", "Kualitatif"), t("2027-01-05")) }; audit("ukuran_${n}_37_diajukan"); lapor("${n}_baru")
     }
     @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi") fun baru320() = ukuranBaru("a320")

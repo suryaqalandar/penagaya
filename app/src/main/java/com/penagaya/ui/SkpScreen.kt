@@ -250,7 +250,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
                     Column(Modifier.amanSamping().widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 24.dp)) {
                         val induk = tahun?.let { Skp.disiapkan(d, it) }
                         if (tahun == null) SkpPembuka(k, isDark, w, hariIni) else if (kosong != null) SkpKosong(k, tahun, isDark, w, hariIni) else if (induk != null) SkpDisiapkan(k, tahun, induk, isDark, w, hariIni)
-                        else SkpUtama(k, tahun, terlihat, isDark, w, hariIni) { rincian = true }
+                        else SkpUtama(k, tahun, terlihat, isDark, w, hariIni, folderDiKepala = kepala?.tombol == BUAT_FOLDER) { rincian = true }
                     }
                 } else Column(
                     Modifier.weight(1f).widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().imePadding().verticalScroll(gulir)
@@ -705,9 +705,12 @@ private fun tugasUtama(k: SkpKendali, t: SkpTahun, kosong: Int?, hariIni: LocalD
         SkpStatus.BELUM_ADA -> SkpTugasUtama(if (q.tahunan) "Tinggal ${namaKotak(q)}" else "Buat ${namaKotak(q)}",
             if (batas.isBlank()) lengkap else if (batas == "sudah lewat") "Belum dibuat, periodenya sudah berakhir" else "Belum dibuat, berakhir $batas", maju, "Buat Sekarang") { bukaKotak(k, t, q, hariIni) }
         SkpStatus.BELUM_TERBACA -> SkpTugasUtama("Periksa ${namaKotak(q)}", "Isinya perlu dibaca dulu", maju, "Baca Sekarang") { bukaKotak(k, t, q, hariIni) }
-        else -> SkpTugasUtama("Lengkapi ${namaKotak(q)}", "${q.kurang} RHK belum lengkap" + if (batas.isBlank()) "" else ", batasnya $batas", maju, "Lengkapi Sekarang") { bukaKotak(k, t, q, hariIni) }
+        // Satu langkah berikutnya saja: tanpa folder, bukti dukungnya belum bisa diisi
+        else -> if (remember(t, k.folderRhk, k.folderUtama(t), k.uji) { k.folderBelumAda(t) }) SkpTugasUtama("Buat Folder Dulu", "${k.tanpaFolder(t).size} RHK belum punya folder di Drive", maju, BUAT_FOLDER) { k.siapkanFolder(t) }
+        else SkpTugasUtama("Lengkapi ${namaKotak(q)}", "${q.kurang} RHK belum lengkap" + if (batas.isBlank()) "" else ", batasnya $batas", maju, "Lengkapi Sekarang") { bukaKotak(k, t, q, hariIni) }
     }
 }
+private const val BUAT_FOLDER = "Buat Folder"
 private fun namaKotak(q: SkpKotak) = if (q.tahunan) "Tahunan (Final)" else q.nama
 private fun bukaKotak(k: SkpKendali, t: SkpTahun, q: SkpKotak, hariIni: LocalDate) { when (q.status) {
     SkpStatus.BELUM_ADA -> k.buatPilih = q.awal to q.akhir
@@ -717,12 +720,12 @@ private fun bukaKotak(k: SkpKendali, t: SkpTahun, q: SkpKotak, hariIni: LocalDat
 } }
 
 @Composable
-private fun SkpUtama(k: SkpKendali, t: SkpTahun, terlihat: Set<String>, isDark: Boolean, w: SkpWarna, hariIni: LocalDate, onRincian: () -> Unit) {
+private fun SkpUtama(k: SkpKendali, t: SkpTahun, terlihat: Set<String>, isDark: Boolean, w: SkpWarna, hariIni: LocalDate, folderDiKepala: Boolean, onRincian: () -> Unit) {
     UrutanSetahun(remember(t, hariIni) { Skp.setahun(t, hariIni) }, w) { bukaKotak(k, t, it, hariIni) }
 
     val baru = t.periode.sumOf { p -> Skp.catatanAtasan(p).count { kunciCatatan(p, it) !in terlihat } }
     val capai = remember(t) { Skp.capaian(t) }
-    KartuFolder(k, t, isDark, w, Modifier.padding(top = 14.dp))
+    if (!folderDiKepala) KartuFolder(k, t, isDark, w, Modifier.padding(top = 14.dp))
     Kartu(w, Modifier.padding(top = 14.dp), onClick = onRincian) {
         @Composable fun kabar(m: Modifier = Modifier) = Text("$baru Catatan Baru", color = w.kurang, fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, modifier = m)
         Row(Modifier.heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {

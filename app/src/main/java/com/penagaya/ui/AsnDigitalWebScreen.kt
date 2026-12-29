@@ -137,6 +137,7 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -181,6 +182,8 @@ fun AsnDigitalWebScreen(
     // Tampilan desktop: halaman dilebarkan sampai tabel (mis. SKP) tampil utuh. Pilihannya diingat.
     val tampilanPrefs = remember { context.getSharedPreferences("asn_digital_tampilan", Context.MODE_PRIVATE) }
     var tabelPenuh by remember { mutableStateOf(tampilanPrefs.getBoolean("tabel_penuh", false)) }
+    // e-Kinerja di layar HP dirapikan menjadi kartu; pengguna bisa kembali ke tampilan aslinya
+    var ringkas by remember { mutableStateOf(tampilanPrefs.getBoolean("ringkas", true)) }
     // Alamat e-Kinerja sesudah masuk juga memuat kata "auth", jadi tombol "Isi akun tersimpan" memastikan kolom sandinya ada
     var adaKolomSandi by remember { mutableStateOf(false) }
     val periksaKolomSandi = { v: WebView -> v.evaluateJavascript(com.penagaya.util.WebTampilanLebar.ADA_KOLOM_SANDI) { adaKolomSandi = it == "true" } }
@@ -516,6 +519,13 @@ fun AsnDigitalWebScreen(
                                         webView?.reload()
                                         PortalSnack.show(if (isDesktopMode) "Beralih ke Tampilan Desktop" else "Beralih ke Tampilan Ponsel")
                                     })
+                if (!isDesktopMode && com.penagaya.util.KinerjaRingkas.eKinerja(currentUrl) && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <= com.penagaya.util.KinerjaRingkas.LEBAR) PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.ViewAgenda, "Tampilan ringkas", isDarkTheme, status = if (ringkas) "Aktif" else "Mati", statusOn = ringkas, onClick = {
+                                        showMenu = false
+                                        ringkas = !ringkas
+                                        tampilanPrefs.edit().putBoolean("ringkas", ringkas).apply()
+                                        webView?.let { com.penagaya.util.KinerjaRingkas.atur(it, ringkas) }
+                                        PortalSnack.show(if (ringkas) "e-Kinerja dirapikan untuk layar HP" else "Kembali ke tampilan asli e-Kinerja")
+                                    })
                 if (isDesktopMode) PortalMenuRow(androidx.compose.material.icons.Icons.Outlined.TableChart, "Tabel penuh", isDarkTheme, status = if (tabelPenuh) "Aktif" else "Mati", statusOn = tabelPenuh, onClick = {
                                         showMenu = false
                                         tabelPenuh = !tabelPenuh
@@ -713,6 +723,7 @@ fun AsnDigitalWebScreen(
                                     if (webView === view && !isLoading) {
                                         periksaKolomSandi(view)
                                         if (isDesktopMode && tabelPenuh) com.penagaya.util.WebTampilanLebar.atur(view, true, true)
+                                        if (ringkas && !isDesktopMode) com.penagaya.util.KinerjaRingkas.atur(view, true)
                                     }
                                 }, 900)
                             }
@@ -728,6 +739,7 @@ fun AsnDigitalWebScreen(
                                 view?.evaluateJavascript(WebDownloadHelper.PRINT_INTERCEPTOR_SCRIPT, null)
 
                                 view?.let { com.penagaya.util.WebTampilanLebar.atur(it, isDesktopMode, tabelPenuh) }
+                                if (ringkas && !isDesktopMode) view?.let { com.penagaya.util.KinerjaRingkas.atur(it, true) }
                                 view?.let { v -> periksaKolomSandi(v); v.postDelayed({ periksaKolomSandi(v) }, 1200) }
 
                                 // Jalankan autofill otomatis jika kredensial sudah tersimpan
