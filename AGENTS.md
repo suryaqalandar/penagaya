@@ -15,6 +15,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## Larangan tetap
 - Jangan membuat kode presensi otomatis dalam bentuk apa pun. Pena AI tidak boleh mengaku bisa presensi.
+- Pengingat presensi (`util/PresensiReminder.kt`): jenisnya (datang atau pulang) dihitung dari jam saat notifikasi tampil (`dueSlot`), jangan dititipkan di extra PendingIntent. Titipan itu tertimpa jadwal berikutnya bila aplikasi hidup bersamaan dengan bunyinya alarm, dan pukul 16.00 pernah tampil "presensi datang".
 - Jangan pernah meminta atau menyimpan kata sandi pengguna.
 
 ## Aturan isi keagamaan Pena AI

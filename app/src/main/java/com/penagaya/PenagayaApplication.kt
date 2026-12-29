@@ -27,6 +27,7 @@ class PenagayaApplication : Application() {
         com.penagaya.util.ArabicText.init(this)
         com.penagaya.util.HolidayUtils.init(this) // Libur Nasional & Cuti Bersama (SKB 3 Menteri)
         com.penagaya.util.PresensiReminder.createChannel(this)
+        com.penagaya.util.PresensiReminder.deliver(this, dariAlarm = false) // jadwal yang baru lewat tidak boleh hilang tertimpa jadwal berikutnya
         com.penagaya.util.PresensiReminder.schedule(this) // pengingat presensi datang/pulang hari kerja
         Thread({
             com.penagaya.util.CalendarUtils.refreshFromNetwork(this)
