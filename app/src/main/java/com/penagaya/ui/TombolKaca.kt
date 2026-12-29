@@ -139,9 +139,9 @@ fun TombolTimbul(
 /** Tombol pendukung siap pakai; [hapus] hanya memerahkan tulisannya. */
 @Composable
 fun TombolDatar(
-    onClick: () -> Unit, gelap: Boolean, modifier: Modifier = Modifier, hapus: Boolean = false,
+    onClick: () -> Unit, gelap: Boolean, modifier: Modifier = Modifier, aktif: Boolean = true, hapus: Boolean = false,
     shape: Shape = PIL, isi: PaddingValues = PaddingValues(horizontal = 16.dp), content: @Composable RowScope.() -> Unit
-) = Tombol(onClick, modifier.tombolDatar(shape, gelap), true, isi, if (hapus) WarnaTombol.hapus(gelap) else WarnaTombol.teks(gelap), content)
+) = Tombol(onClick, modifier.tombolDatar(shape, gelap), aktif, isi, (if (hapus) WarnaTombol.hapus(gelap) else WarnaTombol.teks(gelap)).let { if (aktif) it else it.copy(alpha = 0.45f) }, content)
 
 /** Tombol utama di atas bidang biru laut (kepala halaman SKP): putih polos, karena [TombolTimbul] tidak terlihat di sana. */
 @Composable

@@ -1,6 +1,10 @@
 package com.penagaya.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,10 +75,10 @@ internal fun KartuUji(k: SkpKendali, isDark: Boolean, w: SkpWarna, hariIni: Loca
     }
 }
 
-/** Muncul di halaman utama selama SKP-nya baru dan belum satu pun RHK punya folder. */
+/** Muncul di halaman utama selama SKP-nya baru dan foldernya belum dibuat, atau pembuatannya belum selesai. */
 @Composable
 internal fun KartuFolder(k: SkpKendali, t: SkpTahun, isDark: Boolean, w: SkpWarna, modifier: Modifier = Modifier) {
-    val perlu = remember(t, k.folderRhk, k.folderUtama, k.uji) { if (k.folderBelumAda(t)) k.perluFolder(t).size else 0 }
+    val perlu = remember(t, k.folderRhk, k.folderUtama(t), k.uji) { if (k.folderBelumAda(t)) k.tanpaFolder(t).size else 0 }
     if (perlu > 0) KartuSkp(w, modifier, dalam = PaddingValues(horizontal = 14.dp)) { BarisMenuju(Icons.Outlined.FolderOpen, "Buat Folder di Drive", "$perlu RHK belum punya folder", isDark, w) { k.siapkanFolder(t) } }
 }
 
@@ -103,18 +107,36 @@ internal fun SkpSusunDaftar(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWa
                 NomorPastel(x.no, i, isDark)
                 Column(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) {
                     Text(nama[x.kunci] ?: r.rhk.ifBlank { "Belum Bernama" }, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
-                    Text(SkpSusun.ket(r), color = if (kurang) w.kurang else w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
+                    if (!k.susunUrut) Text(SkpSusun.ket(r), color = if (kurang) w.kurang else w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                 }
             }
             val ketuk = Modifier.clickable(role = Role.Button, onClickLabel = "Buka RHK ${x.no}", onClick = buka)
-            if (kurang && hurufBesar()) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.End) { kiri(Modifier.fillMaxWidth().then(ketuk)); TombolBaris("Lengkapi", isDark, onClick = buka) }
+            if (k.susunUrut) {
+                @Composable fun geser(m: Modifier) = Row(m, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TombolGeser(Icons.Outlined.KeyboardArrowUp, "Naikkan RHK ${x.no}", i > 0, isDark) { k.pindahRencana(tahun, i, -1) }
+                    TombolGeser(Icons.Outlined.KeyboardArrowDown, "Turunkan RHK ${x.no}", i < l.lastIndex, isDark) { k.pindahRencana(tahun, i, 1) }
+                }
+                if (hurufBesar()) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.End) { kiri(Modifier.fillMaxWidth()); geser(Modifier) }
+                else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { kiri(Modifier.weight(1f)); geser(Modifier) }
+            } else if (kurang && hurufBesar()) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.End) { kiri(Modifier.fillMaxWidth().then(ketuk)); TombolBaris("Lengkapi", isDark, onClick = buka) }
             else Row(Modifier.fillMaxWidth().then(ketuk), verticalAlignment = Alignment.CenterVertically) { kiri(Modifier.weight(1f)); if (kurang) TombolBaris("Lengkapi", isDark, onClick = buka) else PanahKanan(w) }
         }
     }
+    if (l.size > 1 && !k.susunUrut) TombolDatar({ k.susunUrut = true }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Ubah Urutan") }
 }
 
 @Composable
+private fun TombolGeser(ikon: ImageVector, uraian: String, aktif: Boolean, isDark: Boolean, onClick: () -> Unit) =
+    Box(Modifier.size(44.dp).tombolLembut(PIL, isDark).clickable(aktif, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(ikon, uraian, tint = WarnaTombol.teks(isDark).copy(alpha = if (aktif) 1f else 0.3f), modifier = Modifier.size(24.dp))
+    }
+
+@Composable
 internal fun BilahSusun(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna) = BilahBawah(w) {
+    if (k.susunUrut) {
+        TombolTimbul({ k.susunUrut = false }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
+        KetBawah("Nomor RHK mengikuti urutannya.", "", w); return@BilahBawah
+    }
     TombolTimbul({ k.tambahRencana(tahun) }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Tambah RHK", timbul = true) }
     KetBawah(if (k.susun(tahun).isEmpty()) "" else "Tersimpan di perangkat ini.", "", w)
 }
@@ -154,6 +176,14 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
             }
             PanahBuka(buka, w)
         }
+        /** Target yang lazim: cukup diketuk, tanpa membuka isiannya. */
+        @OptIn(ExperimentalLayoutApi::class)
+        @Composable fun cepat(m: Modifier) = SkpSusun.TARGET[a]?.let { l -> FlowRow(m, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { l.forEach { x ->
+            Box(Modifier.heightIn(min = 40.dp).tombolLembut(PIL, isDark).clickable(role = Role.Button, onClickLabel = "Pasang target $a") { atur(r.copy(indikator = r.indikator + (a to i.copy(target = x)))) }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                Text(x, color = WarnaTombol.teks(isDark), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.hurufTengah(14.sp))
+            }
+        } } }
+        if (!buka && i.target.isBlank()) cepat(Modifier.fillMaxWidth().padding(start = 40.dp, bottom = 14.dp))
         // Isiannya di dalam kartu, bukan di jendela tersendiri, supaya tidak terhimpit papan ketik
         if (buka) Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
             val contoh = when (a) { "Kuantitas" -> "Misalnya 12 laporan"; "Kualitas" -> "Misalnya 100%"; else -> "Misalnya 12 bulan" }
@@ -162,6 +192,7 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
             Kolom(i.indikator, { isi(i.copy(indikator = it.replace("\n", " ").take(300))) }, w, "Yang diukur", false, uraian = "Indikator $a")
             Kecil("Target Setahun", w, Modifier.padding(top = 12.dp, bottom = 6.dp))
             Kolom(i.target, { isi(i.copy(target = it.replace("\n", " ").take(60))) }, w, contoh, false, sebaris = true, uraian = "Target $a")
+            cepat(Modifier.fillMaxWidth().padding(top = 10.dp))
         }
     } }
     if (!r.kosong) TombolDatar({ hapus = true }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Hapus RHK Ini") }
@@ -171,9 +202,14 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
     }
 }
 
+/** [terakhir]: RHK yang baru ditambahkan, jadi bisa langsung dilanjutkan ke RHK berikutnya. */
 @Composable
-internal fun BilahRencana(k: SkpKendali, r: SkpRencana, tahun: Int, isDark: Boolean, w: SkpWarna) = BilahBawah(w) {
+internal fun BilahRencana(k: SkpKendali, r: SkpRencana, tahun: Int, terakhir: Boolean, isDark: Boolean, w: SkpWarna) = BilahBawah(w) {
     val bisa = r.rhk.isNotBlank()
-    TombolTimbul({ k.tutupRencana(tahun) }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), aktif = bisa, isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = bisa) }
+    @Composable fun selesai(m: Modifier) = TombolTimbul({ k.tutupRencana(tahun) }, isDark, m.setinggi(50.dp), aktif = bisa, isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = bisa) }
+    @Composable fun lagi(m: Modifier) = TombolDatar({ k.tutupRencana(tahun); k.tambahRencana(tahun) }, isDark, m.setinggi(50.dp), aktif = bisa, isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol("Tambah Lagi") }
+    if (!terakhir) selesai(Modifier.fillMaxWidth())
+    else if (hurufBesar()) { selesai(Modifier.fillMaxWidth()); Spacer(Modifier.height(10.dp)); lagi(Modifier.fillMaxWidth()) }
+    else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { lagi(Modifier.weight(1f)); selesai(Modifier.weight(1f)) }
     KetBawah(if (bisa) "Tersimpan di perangkat ini." else "Isi Rencana Hasil Kerja dulu.", "", w)
 }

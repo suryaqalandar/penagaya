@@ -29,6 +29,8 @@ object SkpSusun {
         "Kualitas" to "Persentase kesesuaian hasil kerja dengan ketentuan yang berlaku",
         "Waktu" to "Jangka waktu penyelesaian hasil kerja",
     )
+    /** Target yang lazim, dipasang dengan sekali ketuk. Kuantitas tidak punya, karena jumlahnya berbeda di tiap RHK. */
+    val TARGET = mapOf("Kualitas" to listOf("100%"), "Waktu" to listOf("12 bulan", "3 bulan"))
     fun baru() = SkpRencana(indikator = UMUM.mapValues { SkpIndikator(it.value) })
 
     /** Tahun yang disusun: SKP yang masih Draf, atau tahun yang SKP-nya belum ada. Menjelang akhir tahun, yang belum pernah membaca SKP-nya menyiapkan tahun depan. */
@@ -54,6 +56,13 @@ object SkpSusun {
             r.rhk(i + 1).copy(aksi = r.rhk, adaAksi = true, target = listOf(Skp.rapi(kotlin.math.ceil(setahun / 4))), aspek = target.map { (n, t) -> SkpAspek(n, t, emptyList(), "", "") })
         }
         return SkpSemua(listOf(SkpTahun(a, LocalDate.of(tahun, 12, 31), listOf(SkpPeriode(a, LocalDate.of(tahun, 3, 31), LocalDate.of(tahun, 4, 10), "", rhk)), dibaca)))
+    }
+
+    /** Untuk Backup & Restore. Susunan di cadangan menggantikan yang ada di perangkat, khusus tahun yang ada di cadangannya. */
+    fun cadangkan(c: android.content.Context): String = c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE).getString("susun", null).orEmpty()
+    fun pulihkan(c: android.content.Context, isi: String) {
+        val baru = dariJson(isi).filterValues { it.isNotEmpty() }; if (baru.isEmpty()) return
+        c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE).edit().putString("susun", keJson(dariJson(cadangkan(c)) + baru)).apply()
     }
 
     fun keJson(x: Map<Int, List<SkpRencana>>): String = JSONObject().also { o -> x.filterValues { it.isNotEmpty() }.forEach { (y, l) ->

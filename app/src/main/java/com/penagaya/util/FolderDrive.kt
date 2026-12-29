@@ -32,7 +32,8 @@ object FolderDrive {
     /** Aplikasinya sudah diterbitkan di Google Cloud (In production) sejak 29 Desember 2026, jadi semua akun Google bisa memberi izin. */
     const val TERBIT = true
 
-    data class Folder(val id: String, val nama: String) { val url get() = "https://drive.google.com/drive/folders/$id" }
+    /** [tanda]: untuk apa folder ini dibuat (lihat [tanda]); kosong bila tidak diketahui. */
+    data class Folder(val id: String, val nama: String, val tanda: String = "") { val url get() = "https://drive.google.com/drive/folders/$id" }
     /** [ulangi]: kunci masuknya sudah habis, cukup diminta lagi. */
     class Galat(pesan: String, val ulangi: Boolean = false) : Exception(pesan)
 
@@ -58,14 +59,30 @@ object FolderDrive {
         }
     }
 
+    const val UTAMA = "utama"
+    /** Penanda satu RHK di folder buatan Penagaya: ringkas, tidak memuat bunyinya. */
+    fun tanda(r: SkpRhk): String = java.security.MessageDigest.getInstance("SHA-256").digest(r.kunci.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+    /**
+     * Folder yang pernah dibuat Penagaya untuk [penanda] (tahun SKP) dan tidak sedang di Sampah, yang terlama lebih dulu. Penandanya
+     * tersimpan di Drive dan hanya terbaca oleh Penagaya, jadi tetap dikenali sesudah sambungan putus, ringkasan dihapus, atau ganti HP.
+     */
+    suspend fun cari(kunci: String, penanda: String): List<Folder> {
+        val q = "appProperties has { key='skp' and value='$penanda' } and mimeType='application/vnd.google-apps.folder' and trashed=false"
+        val h = minta("$API?q=${java.net.URLEncoder.encode(q, "UTF-8")}&orderBy=createdTime&pageSize=200&fields=files(id,name,appProperties)", null, kunci).optJSONArray("files") ?: return emptyList()
+        return List(h.length()) { h.getJSONObject(it) }.map { Folder(it.getString("id"), it.optString("name"), it.optJSONObject("appProperties")?.optString("rhk").orEmpty()) }
+    }
+    /** Masih ada dan tidak di Sampah. Folder milik akun lain juga dianggap tidak ada. */
+    suspend fun masihAda(kunci: String, id: String): Boolean = minta("$API/$id?fields=id,trashed", null, kunci, boleh = 404).let { it.has("id") && !it.optBoolean("trashed") }
+
     /** Nomor pengenal disiapkan dulu, supaya mencoba lagi sesudah sambungan putus tidak membuat folder dobel. */
     suspend fun siapkanId(kunci: String, jumlah: Int): List<String> =
         minta("$API/generateIds?count=$jumlah&space=drive&type=files", null, kunci).optJSONArray("ids")?.let { a -> List(a.length()) { a.getString(it) } }?.takeIf { it.size == jumlah } ?: throw Galat("Google Drive tidak menjawab dengan benar. Coba lagi.")
 
     /** [induk]: folder tempatnya; null berarti di Drive Saya. Jawaban 409 berarti folder ini sudah jadi pada percobaan sebelumnya. */
-    suspend fun buat(kunci: String, id: String, nama: String, induk: String?): Folder {
-        minta("$API?fields=id", JSONObject().put("id", id).put("name", nama).put("mimeType", "application/vnd.google-apps.folder").apply { if (induk != null) put("parents", JSONArray(listOf(induk))) }.toString(), kunci, boleh = 409)
-        return Folder(id, nama)
+    suspend fun buat(kunci: String, id: String, nama: String, induk: String?, penanda: String, tanda: String): Folder {
+        minta("$API?fields=id", JSONObject().put("id", id).put("name", nama).put("mimeType", "application/vnd.google-apps.folder").put("appProperties", JSONObject().put("skp", penanda).put("rhk", tanda)).apply { if (induk != null) put("parents", JSONArray(listOf(induk))) }.toString(), kunci, boleh = 409)
+        return Folder(id, nama, tanda)
     }
 
     /** Siapa pun yang punya linknya bisa melihat, tidak bisa mengubah. Folder di dalamnya ikut. */

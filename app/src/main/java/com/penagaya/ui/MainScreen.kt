@@ -855,7 +855,9 @@ fun MainScreen(
                     "profilePhoto" to ProfilePhoto.exportBase64(context),
                     "aiProviderOrder" to penaKeys.order.joinToString(",") { it.name },
                     // RT/RW Kamera GPS yang tersimpan per lokasi
-                    "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" }
+                    "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" },
+                    // RHK yang sedang disusun untuk SKP tahun baru; ringkasan SKP dari e-Kinerja tidak ikut
+                    "skpSusunan" to com.penagaya.util.SkpSusun.cadangkan(context)
                 )
                 val json = gson.toJson(backupData)
                 

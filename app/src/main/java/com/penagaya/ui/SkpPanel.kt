@@ -95,12 +95,12 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
      * persis dengan di rilis. Folder dibuat sungguhan di Drive, tetapi tidak ada yang disimpan ke data SKP atau e-Kinerja.
      */
     fun bukaUji(tahun: Int) {
-        tutupContoh(); susunTahun = null; susunKe = null; tahunPilih = null; folderUtama = ""; folderRhk = emptyMap()
+        tutupContoh(); susunTahun = null; susunKe = null; tahunPilih = null; utamaTahun = emptyMap(); folderRhk = emptyMap()
         contoh = com.penagaya.util.SkpSusun.tiruan(susun(tahun), tahun); hariContoh = LocalDate.of(tahun, 3, 25)
     }
     fun tutupContoh() {
         contoh = null; hariContoh = null; folder = null; periodePilih = null; rhkPilih = null; buatPilih = null; cocok = null; draf.clear(); drafAksi.clear()
-        folderUtama = setelan.getString("folder_utama", "").orEmpty(); folderRhk = petaSetelan("folder_rhk"); namaFolder = petaSetelan("folder_nama"); isiUtama = null
+        utamaTahun = petaSetelan("folder_utama_tahun"); folderRhk = petaSetelan("folder_rhk"); namaFolder = petaSetelan("folder_nama"); isi = null
     }
     /** Sebutan pendek tiap RHK, mis. "RKT/RKO". Yang dipakai bila RHK-nya ada di beberapa tahun: tahun terbaru. */
     private val sebutan by androidx.compose.runtime.derivedStateOf { tampil.tahun.asReversed().flatMap { com.penagaya.util.Skp.sebutan(it, tampil.khas).toList() }.toMap() }
@@ -145,7 +145,17 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** "Tetap Sama": folder terakhir dipakai lagi walau riwayatnya berganti, dan tidak ditanyakan lagi. */
     var folderTegas by mutableStateOf(setelan.getBoolean("folder_tegas", false)); private set
     /** Drive dibuka dari folder ini bila sudah ditentukan. */
-    var folderUtama by mutableStateOf(setelan.getString("folder_utama", "").orEmpty()); private set
+    private var utamaTahun by mutableStateOf(petaSetelan("folder_utama_tahun"))
+    /** Folder Utama milik tahun SKP itu saja: SKP tahun baru tidak memakai, dan tidak mengganti, milik tahun lalu. */
+    fun folderUtama(t: com.penagaya.util.SkpTahun?) = t?.let { utamaTahun["${it.awal.year}"] }.orEmpty()
+    private fun simpanUtama(tahun: Int, url: String) { utamaTahun = utamaTahun + ("$tahun" to url); simpanSetelan("folder_utama_tahun", org.json.JSONObject(utamaTahun).toString()) }
+    init {
+        // Versi sebelumnya menyimpan satu Folder Utama untuk semua tahun: itu milik SKP terakhir yang dibaca
+        setelan.getString("folder_utama", "").orEmpty().let { lama ->
+            if (lama.isNotBlank() && utamaTahun.isEmpty()) simpanUtama(awal.tahun.maxOfOrNull { it.awal.year } ?: LocalDate.now().year, lama)
+            if (setelan.contains("folder_utama")) setelan.edit().remove("folder_utama").apply()
+        }
+    }
     fun folderTetap(t: com.penagaya.util.SkpTahun?) = folderPilihan ?: t?.let(com.penagaya.util.Skp::tebakFolderTetap) ?: true
     /** Isian awal satu RHK. Folder lama tidak dipasang bila folder RHK itu biasa berganti, kecuali pengguna menegaskannya. */
     fun isianAwal(t: com.penagaya.util.SkpTahun, p: com.penagaya.util.SkpPeriode, r: com.penagaya.util.SkpRhk) =
@@ -172,12 +182,14 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var cocok by mutableStateOf<PencocokFolder?>(null)
     /** Folder Utama baru saja dipilih: dialog foldernya dibuka lagi, supaya pencocokannya langsung terlihat. */
     var bukaFolder by mutableStateOf(false)
-    /** Isi Folder Utama yang terakhir dibaca; dibaca ulang bila foldernya berganti. */
-    var isiUtama by mutableStateOf<com.penagaya.util.IsiDrive.Hasil?>(null)
-    suspend fun bacaUtama() {
-        val u = folderUtama; val h = com.penagaya.util.IsiDrive.baca(u); if (u != folderUtama) return
+    /** Isi Folder Utama yang terakhir dibaca, beserta alamatnya; dibaca ulang bila foldernya berganti. */
+    private var isi by mutableStateOf<Pair<String, com.penagaya.util.IsiDrive.Hasil>?>(null)
+    fun isiUtama(t: com.penagaya.util.SkpTahun?) = isi?.takeIf { it.first == folderUtama(t) }?.second
+    fun lupakanIsi() { isi = null }
+    suspend fun bacaUtama(t: com.penagaya.util.SkpTahun?) {
+        val u = folderUtama(t); val h = com.penagaya.util.IsiDrive.baca(u); if (u != folderUtama(t)) return
         if (h is com.penagaya.util.IsiDrive.Hasil.Ada && namaFolder(u).isBlank()) catatNama(com.penagaya.util.PilihDrive.Hasil(u, h.nama))
-        isiUtama = h
+        isi = u to h
     }
     /** Mengganti kebiasaan folder. Jumlah dan isian lain yang sudah disiapkan tidak hilang; hanya tautan yang belum diubah pengguna yang menyesuaikan. */
     fun aturFolder(tetap: Boolean, tegas: Boolean) = sesuaikanDraf {
@@ -196,20 +208,30 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** APK uji (build_type=release-uji): fitur yang belum terbit dinyalakan, beserta [bukaUji]. Selalu mati di rilis. */
     var uji by mutableStateOf(com.penagaya.BuildConfig.UJI)
     val bisaBuatFolder get() = uji || com.penagaya.util.FolderDrive.TERBIT
-    /** Belum ada satu pun RHK tahun ini yang punya folder, di triwulan mana pun: SKP-nya baru. */
-    fun folderBelumAda(t: com.penagaya.util.SkpTahun) = bisaBuatFolder && t.periode.all { p -> p.rhk.orEmpty().all { r -> r.aspek.all { a -> a.bukti.none { it.url.isNotBlank() } } } } && com.penagaya.util.Skp.rhkSetahun(t).let { l -> l.isNotEmpty() && perluFolder(t).size == l.size && l.all { folderCocok(t, it).isBlank() } }
+    /** RHK setahun yang belum punya tautan, juga belum dari hasil pencocokan atau buatan Penagaya. */
+    fun tanpaFolder(t: com.penagaya.util.SkpTahun) = perluFolder(t).filter { folderCocok(t, it).isBlank() }
+    /** Ditawari membuat folder: SKP-nya baru dan belum satu pun RHK punya folder, atau folder buatan Penagaya tahun itu belum lengkap. */
+    fun folderBelumAda(t: com.penagaya.util.SkpTahun) = bisaBuatFolder && tanpaFolder(t).let { l -> l.isNotEmpty() && (buatan(t.awal.year) != null ||
+        l.size == com.penagaya.util.Skp.rhkSetahun(t).size && t.periode.all { p -> p.rhk.orEmpty().all { r -> r.aspek.all { a -> a.bukti.none { it.url.isNotBlank() } } } }) }
     /** Halaman Buat Folder yang sedang terbuka. */
     var folder by mutableStateOf<PembuatFolder?>(null)
     /** Folder Utama buatan Penagaya, per tahun SKP. */
     private var buatan = emptyMap<Int, com.penagaya.util.FolderDrive.Folder>()
     private fun buatan(tahun: Int) = buatan[tahun] ?: setelan.getString("folder_buatan_$tahun", null)?.takeIf { contoh == null }?.let { com.penagaya.util.FolderDrive.Folder(it, namaFolder("https://drive.google.com/drive/folders/$it")) }
-    /** Hanya untuk RHK yang foldernya belum ada. */
-    fun siapkanFolder(t: com.penagaya.util.SkpTahun) { folder = PembuatFolder("SKP ${t.nama}", perluFolder(t).filter { folderCocok(t, it).isBlank() }, t, buatan(t.awal.year)) }
-    /** Semua folder sudah jadi: tautannya dipasang di RHK yang belum punya. Tautan tahun lain tidak berubah. */
+    /** Hanya untuk RHK yang foldernya belum ada. Folder dari uji coba ditandai lain, supaya tidak terpakai di SKP yang sebenarnya. */
+    fun siapkanFolder(t: com.penagaya.util.SkpTahun) { folder = PembuatFolder("SKP ${t.nama}", tanpaFolder(t), t, buatan(t.awal.year), if (contoh != null) "uji${t.awal.year}" else "${t.awal.year}") }
+    /** Folder yang sudah jadi dipasang di RHK yang belum punya, juga bila pembuatannya terhenti di tengah. Tautan tahun lain tidak berubah. */
     fun pasangBuatan(f: PembuatFolder) {
-        val t = f.tahun; val u = f.utama ?: return
-        if (contoh == null) { buatan = buatan + (t.awal.year to u); setelan.edit().putString("folder_buatan_${t.awal.year}", u.id).apply() }
-        folderUtama = u.url; isiUtama = null; simpanSetelan("folder_utama", u.url)
+        val t = f.tahun; val y = t.awal.year
+        if (f.hilang) {
+            // Folder Utama lama sudah tidak ada, jadi folder buatan Penagaya di dalamnya juga; pilihan pengguna sendiri tetap dipasang
+            f.hilang = false; val milik = setelan.getStringSet("folder_milik", emptySet()).orEmpty()
+            buatan = buatan - y; if (contoh == null) setelan.edit().remove("folder_buatan_$y").apply()
+            sesuaikanDraf { simpanFolderRhk(folderRhk.filterNot { (kunci, url) -> kunci.startsWith("${t.awal}|") && com.penagaya.util.Skp.kodeTautan(url) in milik }) }
+        }
+        val u = f.utama ?: return
+        buatan = buatan + (y to u); lupakanIsi(); simpanUtama(y, u.url)
+        if (contoh == null) setelan.edit().putString("folder_buatan_$y", u.id).putStringSet("folder_milik", setelan.getStringSet("folder_milik", emptySet()).orEmpty() + f.jadi.values.map { com.penagaya.util.Skp.kodeTautan(it.url) }).apply()
         (f.jadi.values + u).forEach { catatNama(com.penagaya.util.PilihDrive.Hasil(it.url, it.nama)) }
         sesuaikanDraf { simpanFolderRhk(folderRhk + f.rhk.mapNotNull { r -> f.jadi[r.kunci]?.let { kunciFolder(t, r) to it.url } }) }
     }
@@ -222,17 +244,22 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** Halaman Susun RHK yang terbuka, dan RHK yang sedang diubah di dalamnya. */
     var susunTahun by mutableStateOf<Int?>(null)
     var susunKe by mutableStateOf<Int?>(null)
+    /** Daftar RHK sedang diurutkan ulang. */
+    var susunUrut by mutableStateOf(false)
     fun susun(tahun: Int) = susunan[tahun].orEmpty()
     private fun aturSusunan(tahun: Int, l: List<com.penagaya.util.SkpRencana>) { susunan = susunan + (tahun to l); setelan.edit().putString("susun", com.penagaya.util.SkpSusun.keJson(susunan)).apply() }
-    fun tambahRencana(tahun: Int) { aturSusunan(tahun, susun(tahun) + com.penagaya.util.SkpSusun.baru()); susunKe = susun(tahun).lastIndex }
+    fun tambahRencana(tahun: Int) { aturSusunan(tahun, susun(tahun) + com.penagaya.util.SkpSusun.baru()); susunKe = susun(tahun).lastIndex; susunUrut = false }
     fun aturRencana(tahun: Int, ke: Int, r: com.penagaya.util.SkpRencana) { if (ke in susun(tahun).indices) aturSusunan(tahun, susun(tahun).toMutableList().also { it[ke] = r }) }
     fun hapusRencana(tahun: Int, ke: Int) { susunKe = null; aturSusunan(tahun, susun(tahun).filterIndexed { i, _ -> i != ke }) }
+    /** Menukar tempat dengan RHK di atasnya ([geser] -1) atau di bawahnya (1); nomornya mengikuti tempatnya. */
+    fun pindahRencana(tahun: Int, ke: Int, geser: Int) { val l = susun(tahun); if (ke in l.indices && ke + geser in l.indices) aturSusunan(tahun, l.toMutableList().also { it.add(ke + geser, it.removeAt(ke)) }) }
     /** Kembali ke daftar; yang belum diisi apa pun tidak disimpan. */
     fun tutupRencana(tahun: Int) { susunKe = null; if (susun(tahun).any { it.kosong }) aturSusunan(tahun, susun(tahun).filterNot { it.kosong }) }
 
-    fun aturFolderUtama(url: String) {
-        if (com.penagaya.util.Skp.kodeTautan(url) != com.penagaya.util.Skp.kodeTautan(folderUtama)) { isiUtama = null; if (folderRhk.isNotEmpty()) sesuaikanDraf { simpanFolderRhk(emptyMap()) } }
-        folderUtama = url; simpanSetelan("folder_utama", url)
+    fun aturFolderUtama(url: String, tahun: Int) {
+        // Pasangan folder dari Folder Utama yang lama gugur, khusus tahun itu
+        if (com.penagaya.util.Skp.kodeTautan(url) != com.penagaya.util.Skp.kodeTautan(utamaTahun["$tahun"].orEmpty())) { lupakanIsi(); if (folderRhk.keys.any { it.startsWith("$tahun-") }) sesuaikanDraf { simpanFolderRhk(folderRhk.filterKeys { !it.startsWith("$tahun-") }) } }
+        simpanUtama(tahun, url)
     }
     /** Nama folder yang pernah dipilih lewat Drive, supaya yang terbaca bukan hanya alamatnya. */
     private var namaFolder by mutableStateOf(petaSetelan("folder_nama"))
@@ -256,7 +283,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** Untuk apa folder yang sedang dipilih di Drive. */
     sealed interface Tujuan {
         data class Rhk(val periode: Pair<LocalDate, LocalDate>, val no: String, val rhk: String) : Tujuan
-        data object Utama : Tujuan
+        data class Utama(val tahun: Int) : Tujuan
     }
     var tujuan by mutableStateOf<Tujuan?>(null)
     /** Sejak kapan menunggu; tautan yang disalin sebelumnya tidak dibaca. */
@@ -265,7 +292,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         if (contoh != null) { PortalSnack.show(if (hariContoh != null) "Tidak dijalankan selama uji coba" else "Ini hanya contoh"); return }
         var a: Context? = c; while (a is android.content.ContextWrapper && a !is android.app.Activity) a = a.baseContext
         val layar = a as? android.app.Activity ?: return
-        val mulai = if (t is Tujuan.Rhk && folderUtama.isNotBlank()) folderUtama else com.penagaya.util.PilihDrive.BERANDA
+        val mulai = (t as? Tujuan.Rhk)?.let { utamaTahun["${it.periode.first.year}"] }?.ifBlank { null } ?: com.penagaya.util.PilihDrive.BERANDA
         tujuan = t; tujuanSejak = System.currentTimeMillis()
         if (aplikasi) com.penagaya.util.PilihDrive.bukaAplikasi(layar, mulai)
         else com.penagaya.util.PilihDrive.buka(layar, mulai, if (t is Tujuan.Rhk) "Buka folder untuk ${sebut(rhkLangkah(t.no, t.rhk))}" else "Buka folder yang memuat semua folder SKP Anda")

@@ -747,6 +747,9 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
                     }
                 }
 
+                // RHK yang disusun untuk SKP tahun baru
+                (backupData["skpSusunan"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore SKP plan", null, "PenagayaApp-ViewModel") } }
+
                 // Restore Hijri offset
                 val hijriOffset = when (val h = backupData["hijriOffset"]) {
                     is Number -> h.toInt()

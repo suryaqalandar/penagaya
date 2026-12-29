@@ -49,9 +49,10 @@ import kotlin.coroutines.resume
 
 /**
  * Folder Utama dan folder tiap RHK yang akan dibuat di Drive.
- * [utama]: Folder Utama yang dulu dibuat Penagaya, dipakai lagi. Yang sudah jadi tidak dibuat dua kali walau diulang.
+ * [utama]: Folder Utama yang dulu dibuat Penagaya, dipakai lagi. [penanda]: tahun SKP yang ditulis di foldernya, supaya yang sudah ada
+ * dikenali dan tidak dibuat dua kali, walau prosesnya pernah terputus.
  */
-class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: SkpTahun, utama: FolderDrive.Folder? = null) {
+class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: SkpTahun, utama: FolderDrive.Folder? = null, private val penanda: String = "${tahun.awal.year}") {
     var namaUtama by mutableStateOf(utama?.nama?.ifBlank { bawaanUtama } ?: bawaanUtama)
     val nama = mutableStateMapOf<String, String>().apply { rhk.forEach { put(it.kunci, FolderDrive.nama(it)) } }
     var utama by mutableStateOf(utama); private set
@@ -60,14 +61,24 @@ class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: S
     var jalan by mutableStateOf(false)
     var gagal by mutableStateOf("")
     var dibagikan by mutableStateOf(false)
-    val jumlah = rhk.size + if (utama == null) 1 else 0
-    val sudah get() = jadi.size + if (utama != null && jumlah > rhk.size) 1 else 0
+    /** Folder Utama ikut dibuat (atau dikenali lagi) pada kesempatan ini. */
+    private var denganUtama by mutableStateOf(utama == null)
+    /** Folder Utama yang lama sudah tidak ada di Drive; dibaca sekali oleh [SkpKendali.pasangBuatan]. */
+    var hilang = false
+    val jumlah get() = rhk.size + if (denganUtama) 1 else 0
+    val sudah get() = jadi.size + if (utama != null && denganUtama) 1 else 0
     val lengkap get() = utama != null && rhk.all { it.kunci in jadi }
 
     suspend fun buat(kunci: String) {
+        val ada = FolderDrive.cari(kunci, penanda)
+        // Folder Utama dihapus di Drive, atau akun yang dipilih berbeda: dibuat lagi dari awal, bukan buntu
+        utama?.let { u -> if (ada.none { it.id == u.id } && !FolderDrive.masihAda(kunci, u.id)) { utama = null; jadi.clear(); id = emptyList(); denganUtama = true; hilang = true } }
+        if (utama == null) utama = ada.firstOrNull { it.tanda == FolderDrive.UTAMA }?.also { namaUtama = it.nama }
+        rhk.forEach { r -> if (r.kunci !in jadi) ada.firstOrNull { it.tanda == FolderDrive.tanda(r) }?.let { jadi[r.kunci] = it; nama[r.kunci] = it.nama } }
+        if (lengkap) return
         if (id.isEmpty()) id = FolderDrive.siapkanId(kunci, rhk.size + 1)
-        val u = utama ?: FolderDrive.buat(kunci, id[0], namaUtama.trim().ifBlank { bawaanUtama }, null).also { utama = it }
-        rhk.forEachIndexed { i, r -> if (r.kunci !in jadi) jadi[r.kunci] = FolderDrive.buat(kunci, id[i + 1], nama.getValue(r.kunci).trim().ifBlank { FolderDrive.nama(r) }, u.id) }
+        val u = utama ?: FolderDrive.buat(kunci, id[0], namaUtama.trim().ifBlank { bawaanUtama }, null, penanda, FolderDrive.UTAMA).also { utama = it }
+        rhk.forEachIndexed { i, r -> if (r.kunci !in jadi) jadi[r.kunci] = FolderDrive.buat(kunci, id[i + 1], nama.getValue(r.kunci).trim().ifBlank { FolderDrive.nama(r) }, u.id, penanda, FolderDrive.tanda(r)) }
     }
     suspend fun bagikan(kunci: String) { FolderDrive.bagikan(kunci, utama!!.id); dibagikan = true }
 }
@@ -90,10 +101,9 @@ private fun penggerakDrive(k: SkpKendali, f: PembuatFolder): (suspend (String) -
             try {
                 val kunci = izin()
                 try { kerja(kunci) } catch (e: FolderDrive.Galat) { if (!e.ulangi) throw e; IzinDrive.lupakan(a, kunci); kerja(izin()) }
-                if (f.lengkap) k.pasangBuatan(f)
             } catch (e: FolderDrive.Galat) { f.gagal = e.message.orEmpty() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 com.penagaya.util.Logger.error("Folder Drive gagal dibuat: ${e.javaClass.simpleName}", null, "PenagayaApp-SKP"); f.gagal = "Folder belum bisa dibuat. Coba lagi."
-            } finally { f.jalan = false }
+            } finally { f.jalan = false; k.pasangBuatan(f) } // yang sudah jadi dicatat walau belum semuanya
         }
     }
 }
