@@ -652,7 +652,7 @@ class SkpTest {
         rule.runOnUiThread { k.aturFolderUtama(drive + "1IndukContoh"); k.bukaCocok(c) }; tunggu { rule.onNodeWithText("Semua RHK sudah punya tautan, jadi belum ada yang perlu dicocokkan.").assertExists() }; rule.onNodeWithText("3 RHK sudah punya tautan").assertExists(); gambar("skp_cocok_semua_punya")
         rule.onAllNodesWithText("Pasang", substring = true).assertCountEquals(0); assertEquals(drive + "folderSatu", k.isianAwal(c, p, p.rhk!![1]).url)
         // Kebiasaan "Baru Tiap Periode": triwulan 4 kosong, jadi ditawarkan
-        rule.runOnUiThread { k.cocok = null; k.aturFolder(false, false) }; assertEquals(3, k.perluFolder(c).size); rule.runOnUiThread { k.periodePilih = p.awal to p.akhir }; rule.waitForIdle(); rule.onNodeWithText("Cocokkan Folder untuk 3 RHK").assertExists(); gambar("skp_cocok_di_periode")
+        rule.runOnUiThread { k.cocok = null; k.aturFolder(false, false) }; assertEquals(3, k.perluFolder(c).size); rule.runOnUiThread { k.periodePilih = p.awal to p.akhir }; rule.waitForIdle(); rule.onNodeWithText("Cocokkan Folder untuk 3 RHK").assertExists(); gambar("skp_cocok_di_periode"); assertFalse("triwulan lain sudah punya folder: bukan SKP baru", k.folderBelumAda(c))
     }
     /** Cukup sekali setahun dan sudah dikerjakan di triwulan 2: triwulan 1 dan 3 yang kosong bukan alasan menawarkan folder. */
     @Test fun rhkYangSudahCukupTidakDitawarkan() {
@@ -933,7 +933,7 @@ class SkpTest {
     /** Sungguhan: hanya RHK yang belum punya folder, tautannya langsung terpasang, dan Folder Utama buatan Penagaya dipakai lagi. */
     @Test fun folderDriveTerpasang() {
         val d = DriveTiruan(); FolderDrive.kirim = d::jawab; IzinDrive.minta = { IzinDrive.Hasil.Ada("baru") }; val c = baru(); pasang(false, SkpSemua(listOf(c))); val perlu = k.perluFolder(c).size; assertTrue(perlu > 0)
-        rule.runOnUiThread { k.bukaFolder = true }; rule.waitForIdle(); rule.onAllNodesWithText("Buatkan Folder", substring = true).assertCountEquals(0); rule.runOnUiThread { k.uji = true }; rule.waitForIdle(); gambar("skp_drive_dialog"); rule.onNodeWithText("Buatkan Folder untuk $perlu RHK").performScrollTo().performClick(); rule.waitForIdle()
+        rule.runOnUiThread { k.bukaFolder = true }; rule.waitForIdle(); assertFalse("tersedia di rilis, bukan hanya di APK uji", k.uji); gambar("skp_drive_dialog"); rule.onNodeWithText("Buatkan Folder untuk $perlu RHK").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithText("Buat ${perlu + 1} Folder").performClick(); tunggu { rule.onNodeWithText("Bagikan ke Atasan").assertExists() }; gambar("skp_drive_terpasang")
         assertEquals(drive + "contohId1", k.folderUtama); assertEquals("SKP 2026", k.namaFolder(k.folderUtama)); assertEquals(perlu, k.folderRhk.size); assertTrue(k.folderRhk.values.all { it.startsWith(drive + "contohId") })
         rule.runOnUiThread { k.siapkanFolder(c) }; assertEquals("dipakai lagi", "contohId1", k.folder!!.utama?.id); rule.runOnUiThread { k.siapkanFolder(c.copy(awal = t("2027-01-01"), akhir = t("2027-12-31"))) }; assertNull("tahun berikutnya punya Folder Utama sendiri", k.folder!!.utama)

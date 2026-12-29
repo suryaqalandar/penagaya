@@ -196,8 +196,8 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     /** APK uji (build_type=release-uji): fitur yang belum terbit dinyalakan, beserta [bukaUji]. Selalu mati di rilis. */
     var uji by mutableStateOf(com.penagaya.BuildConfig.UJI)
     val bisaBuatFolder get() = uji || com.penagaya.util.FolderDrive.TERBIT
-    /** Belum ada satu pun RHK tahun ini yang punya folder: SKP-nya baru. */
-    fun folderBelumAda(t: com.penagaya.util.SkpTahun) = bisaBuatFolder && com.penagaya.util.Skp.rhkSetahun(t).let { l -> l.isNotEmpty() && perluFolder(t).size == l.size && l.all { folderCocok(t, it).isBlank() } }
+    /** Belum ada satu pun RHK tahun ini yang punya folder, di triwulan mana pun: SKP-nya baru. */
+    fun folderBelumAda(t: com.penagaya.util.SkpTahun) = bisaBuatFolder && t.periode.all { p -> p.rhk.orEmpty().all { r -> r.aspek.all { a -> a.bukti.none { it.url.isNotBlank() } } } } && com.penagaya.util.Skp.rhkSetahun(t).let { l -> l.isNotEmpty() && perluFolder(t).size == l.size && l.all { folderCocok(t, it).isBlank() } }
     /** Halaman Buat Folder yang sedang terbuka. */
     var folder by mutableStateOf<PembuatFolder?>(null)
     /** Folder Utama buatan Penagaya, per tahun SKP. */

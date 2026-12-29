@@ -29,8 +29,8 @@ import org.json.JSONObject
  * di Drive. Persetujuannya ditangani Google; kata sandi tidak pernah lewat Penagaya, dan kunci masuknya tidak disimpan maupun dicatat.
  */
 object FolderDrive {
-    /** Google hanya mengizinkan akun yang didaftarkan sebagai penguji sampai aplikasinya diterbitkan di Google Cloud. Ubah menjadi true sesudah itu. */
-    const val TERBIT = false
+    /** Aplikasinya sudah diterbitkan di Google Cloud (In production) sejak 29 Desember 2026, jadi semua akun Google bisa memberi izin. */
+    const val TERBIT = true
 
     data class Folder(val id: String, val nama: String) { val url get() = "https://drive.google.com/drive/folders/$id" }
     /** [ulangi]: kunci masuknya sudah habis, cukup diminta lagi. */

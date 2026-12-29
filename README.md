@@ -45,7 +45,7 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 | :---: | --- | --- |
 | 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** (dengan pratinjau) dan **Word** dengan tanda tangan Pegawai & Atasan (digambar di layar atau diambil dari foto). |
 | 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), dengan template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF. |
-| ✅ | **SKP e-Kinerja** | Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi beberapa RHK sekaligus dari HP. Juga membantu membuat periode triwulan, tahunan (final), dan SKP tahun baru, memilih folder Google Drive, serta mengingatkan sebelum batas waktu. Lihat [cara kerjanya](#cara-kerja-skp-e-kinerja). |
+| ✅ | **SKP e-Kinerja** | Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi beberapa RHK sekaligus dari HP. Juga membantu membuat periode triwulan, tahunan (final), dan SKP tahun baru, memilih atau membuat folder Google Drive, serta mengingatkan sebelum batas waktu. Lihat [cara kerjanya](#cara-kerja-skp-e-kinerja). |
 | 📷 | **Kamera GPS** | Tiga gaya bingkai foto: **Minimal Glass** (bawaan), **Editorial Clean**, dan **Compact Pro**, berisi jam, tanggal dan hari, alamat lengkap, koordinat, catatan, dan mini-map. Gaya terakhir yang dipilih diingat. Panel GPS menampilkan sinyal, akurasi, arah kompas, ketinggian, tanggal Hijriah, dan koordinat DD/DMS. |
 | 📅 | **Kalender 3-in-1** | Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
 | 🗒️ | **Catatan** | Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude. |
@@ -63,7 +63,7 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 
 1. Buka **Menu lainnya → SKP e-Kinerja**, lalu masuk ke ASN Digital dengan akun Anda sendiri, termasuk kode OTP.
 2. Penagaya membaca semua periode dan menunjukkan RHK yang belum lengkap.
-3. Tentukan jumlah berkas dan folder Google Drive-nya. Bila folder induknya dibagikan lewat link, Penagaya bisa mencocokkan folder tiap RHK untuk Anda periksa.
+3. Tentukan jumlah berkas dan folder Google Drive-nya. Bila folder induknya dibagikan lewat link, Penagaya bisa mencocokkan folder tiap RHK untuk Anda periksa. Bila foldernya belum ada, Penagaya bisa membuatkannya di Drive Anda sesuai nomor dan nama RHK.
 4. Penagaya membuka formulir e-Kinerja dan mengisinya; Anda memeriksa lalu menekan **OK**. Bila sakelar **OK Otomatis** dinyalakan, OK untuk isian yang sudah disiapkan ditekan oleh Penagaya.
 
 Yang tetap Anda lakukan sendiri: mengunggah berkas ke Google Drive, menekan OK saat membuat SKP atau periode baru, dan mengajukan SKP ke atasan. Ringkasan SKP hanya disimpan di perangkat dan tidak ikut di berkas backup.
@@ -144,6 +144,7 @@ docs/                # Ikon, tangkapan layar, data kalender NU & libur SKB, lise
 <details>
 <summary><b>Dokumentasi lain</b></summary>
 
+- [Kebijakan Privasi](https://suryaqalandar.github.io/penagaya/privasi.html) · [Ketentuan Layanan](https://suryaqalandar.github.io/penagaya/ketentuan.html)
 - [Changelog](CHANGELOG.md): riwayat perubahan
 - [Logging Guide](docs/dev/LOGGING_GUIDE.md): pencatatan log internal
 - [Responsiveness Guide](docs/dev/RESPONSIVENESS_GUIDE.md): panduan tata letak responsif
