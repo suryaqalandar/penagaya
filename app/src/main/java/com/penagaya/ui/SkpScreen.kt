@@ -261,7 +261,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
                     when {
                         folder != null -> SkpFolder(k, folder, isDark, w)
                         rencana != null -> SkpRencanaUbah(k, susun!!, k.susunKe!!, rencana, isDark, w)
-                        lampiran -> SkpLampiranUbah(k, susun!!, w)
+                        lampiran -> SkpLampiranUbah(k, susun!!, isDark, w)
                         susun != null -> SkpSusunDaftar(k, susun, isDark, w)
                         cocok != null && tahun != null -> SkpCocokkan(k, tahun, cocok, isDark, w)
                         rancangan != null -> SkpBaru(k, rancangan, isDark, w, hariIni)

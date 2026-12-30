@@ -57,6 +57,12 @@ object SkpSusun {
 
     /** Tiga bagian Lampiran di Detil SKP, sekali untuk satu SKP dan wajib diisi (diminta pemilik). Satu baris menjadi satu butir; nomornya dibuat e-Kinerja. */
     val LAMPIRAN = listOf("Dukungan Sumber Daya", "Skema Pertanggungjawaban", "Konsekuensi")
+    /** Template dari Lampiran SKP pemilik, dibuat umum supaya cocok untuk semua jabatan. Dipasang hanya bila pengguna mengetuk Pakai Template. */
+    val TEMPLATE_LAMPIRAN = mapOf(
+        "Dukungan Sumber Daya" to "Rekan kerja yang solid dan kompeten dalam menjalankan program kerja\nAparatur kantor yang memadai\nSarana dan prasarana yang memadai",
+        "Skema Pertanggungjawaban" to "Laporan mingguan\nLaporan bulanan",
+        "Konsekuensi" to "Apabila memenuhi ekspektasi pimpinan, diberi penghargaan sesuai kewenangan pimpinan dan aturan yang berlaku\nApabila tidak memenuhi ekspektasi pimpinan, diberi pembinaan dan sanksi sesuai aturan yang berlaku, serta wajib melaporkan hasil kegiatan yang belum memenuhi target"
+    )
     fun lampiranKurang(x: Map<String, String>) = LAMPIRAN.filter { x[it].isNullOrBlank() }
     fun ketLampiran(x: Map<String, String>): String = lampiranKurang(x).let { l -> if (l.isEmpty()) "Sudah lengkap" else if (l.size == LAMPIRAN.size) "Belum diisi" else "${LAMPIRAN.size - l.size} dari ${LAMPIRAN.size} bagian terisi" }
 

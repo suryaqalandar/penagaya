@@ -130,13 +130,16 @@ private fun KotakLampiran(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarn
 
 /** Isiannya sama dengan Edit Lampiran di e-Kinerja, dan dimulai dari kosong. Tersimpan sambil diketik. */
 @Composable
-internal fun SkpLampiranUbah(k: SkpKendali, tahun: Int, w: SkpWarna) {
+internal fun SkpLampiranUbah(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna) {
     val x = k.lampiran(tahun)
     Kecil("Satu baris menjadi satu butir. Nomornya dibuat sendiri oleh e-Kinerja.", w, Modifier.padding(top = 4.dp))
     SkpSusun.LAMPIRAN.zip(listOf("Yang diperlukan untuk bekerja", "Cara melaporkan hasil kerja", "Bila target tercapai atau tidak")).forEachIndexed { n, (bagian, petunjuk) ->
         JudulBagian(bagian, w, if (n == 0) 16.dp else 20.dp)
         Kolom(x[bagian].orEmpty(), { k.aturLampiran(tahun, bagian, it.take(2000)) }, w, petunjuk, false, uraian = bagian)
     }
+    // Hanya mengisi bagian yang masih kosong, jadi tulisan pengguna tidak pernah tertimpa
+    val kosong = SkpSusun.lampiranKurang(x)
+    if (kosong.isNotEmpty()) TombolDatar({ kosong.forEach { k.aturLampiran(tahun, it, SkpSusun.TEMPLATE_LAMPIRAN.getValue(it)) } }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Pakai Template") }
 }
 
 @Composable
