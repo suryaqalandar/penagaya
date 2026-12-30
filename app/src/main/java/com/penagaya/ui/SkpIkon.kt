@@ -72,7 +72,7 @@ internal fun KotakRhk(w: SkpWarna, dalam: PaddingValues = PaddingValues(horizont
 
 /** Nomor RHK persis seperti di SKP, di atas warna pastel miliknya; sama di semua halaman dan semua periode. */
 @Composable
-internal fun NomorRhk(k: SkpKendali, r: SkpRhk, gelap: Boolean, siap: Boolean = false) = NomorPastel(r.no, k.warna(r), gelap, siap)
+internal fun NomorRhk(k: SkpKendali, r: SkpRhk, gelap: Boolean, siap: Boolean = false) = NomorPastel(k.nomor(r), k.warna(r), gelap, siap)
 
 /** [siap]: isiannya lengkap dan ikut diisikan; ditandai centang kecil di sudut, di luar angkanya. */
 @Composable

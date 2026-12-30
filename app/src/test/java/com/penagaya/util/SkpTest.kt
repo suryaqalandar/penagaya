@@ -217,7 +217,7 @@ class SkpTest {
         assertEquals(3, Skp.langkahBuat(t("2026-10-01"), t("2026-12-31"), u.map { if (it.rhk.no == "2") it.copy(aksi = "") else it }).size)
         // Periodenya sudah ada dan sebagian rencana aksinya terisi: hanya yang kosong diusulkan
         val c = contoh().let { it.copy(periode = it.periode + tw4().copy(rhk = listOf(rhk("1", a1, "13"), rhk("2", a2, "", aksi = false)))) }
-        assertEquals(listOf("2"), Skp.usulAksi(c, t("2026-10-01"), t("2026-12-31"), hari).map { it.rhk.no })
+        assertEquals("yang belum ada di periodenya ditawarkan, menunggu dipilih", listOf("2" to false, "3" to true), Skp.usulAksi(c, t("2026-10-01"), t("2026-12-31"), hari).map { it.rhk.no to it.lewat })
         assertTrue("tahunan tidak punya usulan rencana aksi", Skp.usulAksi(contoh(), t("2026-01-01"), t("2026-12-31"), hari).isEmpty())
     }
 
@@ -247,7 +247,7 @@ class SkpTest {
         pasang(gelap); rule.onNodeWithText("Tahunan (Final)").assertExists(); rule.onNodeWithText("Kurang 2").assertExists(); rule.onNodeWithText("Buat").performScrollTo().performClick(); gambar("skp_buat_${n}_1_tw4")
         rule.onAllNodesWithText("Buat Triwulan 4").assertCountEquals(2); rule.onNodeWithText("4 formulir, Anda tinggal menekan OK.").assertExists()
         rule.onAllNodesWithContentDescription("Kurangi target")[0].performScrollTo().performClick(); rule.onNodeWithText("12").assertExists()
-        rule.onNodeWithText("Data/Bahan Bimbingan").performScrollTo().performClick(); rule.onNodeWithText("Lewati").performScrollTo().performClick(); rule.onNodeWithText("Dilewati").assertExists(); rule.onNodeWithText("Ikutkan").assertExists()
+        rule.onNodeWithText("Data/Bahan Bimbingan").performScrollTo().performClick(); rule.onNodeWithText("Lewati").performScrollTo().performClick(); rule.onNodeWithText("Dilewati", substring = true).assertExists(); rule.onNodeWithText("Ambil").assertExists(); rule.onNodeWithText("2 dari 3 RHK diambil").assertExists()
         rule.onNodeWithText("3 formulir, Anda tinggal menekan OK.").assertExists()
         // Mengosongkan tulisan bukan berarti melewati: kotaknya tetap terbuka untuk diketik ulang
         rule.onNodeWithText("RKT/RKO").performScrollTo().performClick(); rule.onNodeWithText("Ubah Tulisan").performScrollTo().performClick()
@@ -397,6 +397,59 @@ class SkpTest {
         val kurang = th.copy(periode = tiga + q("2026-10-01", "2026-12-31", tetap)); assertEquals(listOf(dua to 1.0), Skp.targetSetahun(kurang, h)!!.isi.map { it.rhk.rhk to it.sisa }); assertEquals(1.0, Skp.capaian(kurang)[1].sisa, 0.0)
         assertNull("tidak ada di mana pun", Skp.jumlahSetahun(kurang, x("9", "RHK lain contoh", "1", "1 kegiatan"), "Kuantitas"))
     }
+    // ---------- Semua RHK di Detil SKP ----------
+
+    private val rhkLain = listOf("Terpetakannya isu aktual contoh", "Terlaksananya kerja sama lintas sektor contoh", "Terlaksananya forum ilmiah contoh")
+    private fun asli(no: Int, s: String, n: String, bagian: String = "Utama") = SkpRhk("$no", bagian, s, "", false, emptyList(), listOf(SkpAspek("Kuantitas", n, emptyList(), "", ""), SkpAspek("Kualitas", "100%", emptyList(), "", ""), SkpAspek("Waktu", "12 Bulan", emptyList(), "", "")))
+    /** Detil SKP bernomor lain dari triwulannya: e-Kinerja menomori ulang yang diambil. */
+    private val susunan = listOf(asli(1, a1, "49"), asli(2, rhkLain[0], "1"), asli(3, a2, "4"), asli(4, a3, "24"), asli(5, rhkLain[1], "2"), asli(6, rhkLain[2], "8", "Tambahan"))
+    private fun denganSusunan(c: SkpTahun = contoh()) = c.copy(susunan = susunan)
+
+    @Test fun semuaRhkDitawarkan() {
+        val c = denganSusunan(); assertEquals("tersimpan", c, Skp.dariJson(Skp.keJson(SkpSemua(listOf(c)))).tahun[0]); assertEquals(susunan.map { it.kunci }, Skp.rhkSetahun(c).map { it.kunci })
+        assertEquals(listOf("2", "5", "6"), Skp.belumDiambil(c).map { it.no }); assertTrue("triwulan terakhir belum ada: belum perlu diingatkan", Skp.terlewat(c, hari).isEmpty())
+        assertTrue("belum pernah membaca Detil SKP", Skp.belumDiambil(contoh()).isEmpty()); assertTrue(Skp.belumDiambil(c.copy(periode = c.periode.map { it.copy(rhk = null) })).isEmpty())
+        // Triwulan baru: semuanya ditawarkan, urut nomor SKP, yang belum pernah diambil memakai sisa setahunnya
+        val u = Skp.usulAksi(c, t("2026-10-01"), t("2026-12-31"), hari); assertEquals(listOf("1", "2", "3", "4", "5", "6"), u.map { it.rhk.no }); assertTrue(u.none { it.lewat }); assertEquals(listOf("1", "2", "8"), u.filter { it.rhk.rhk in rhkLain }.map { it.target }); assertEquals(rhkLain[0], u[1].aksi)
+        // Belum ada triwulan satu pun: target setahun dibagi rata
+        val baru = SkpTahun(t("2026-01-01"), t("2026-12-31"), emptyList(), 1L, susunan); assertEquals(listOf("13", "1", "1", "6", "1", "2"), Skp.usulAksi(baru, t("2026-01-01"), t("2026-03-31"), t("2026-02-01")).map { it.target })
+        // Triwulan yang sudah berisi: tambahannya menunggu dipilih, dan yang sudah ada tidak dobel
+        val q = c.periode[2]; assertEquals(rhkLain, Skp.bisaDiambil(c, q).map { it.rhk }); val l = Skp.usulAksi(c, q.awal, q.akhir, hari); assertEquals(rhkLain, l.map { it.rhk.rhk }); assertTrue(l.all { it.lewat && !it.cukup })
+        val ambil = Skp.langkahBuat(q.awal, q.akhir, l.map { if (it.rhk.no == "5") it.copy(lewat = false) else it }); assertEquals(listOf("periode", "aksi"), ambil.map { it.jenis }); assertEquals(rhkLain[1], ambil[1].rhk)
+        assertTrue(Skp.bisaDiambil(c, SkpPeriode(t("2026-01-01"), t("2026-12-31"), null, "", emptyList())).isEmpty())
+        // Bacaan berikutnya yang gagal membuka Detil SKP tidak menghapus yang sudah diketahui
+        assertEquals(susunan, SkpSemua(listOf(c)).gabung(contoh(), "").tahun[0].susunan); assertEquals(susunan, SkpSemua(listOf(c)).gabung(SkpTahun(c.awal, c.akhir, listOf(q), 0L), "").tahun[0].susunan)
+    }
+    /** Detil SKP dibaca paling akhir, dan kegagalannya tidak merusak bacaan yang sudah jadi. */
+    @Test fun mesinMembacaDetilSkp() {
+        val c = contoh(); val rentang = listOf(t("2026-01-01") to t("2026-12-31"))
+        fun hal(j: String, p: List<SkpPeriode> = emptyList(), r: List<SkpRhk>? = null, z: Pair<java.time.LocalDate, java.time.LocalDate>? = null, s: List<SkpRhk>? = null) = SkpHalaman(j, false, if (j == "DAFTAR" || j == "PENILAIAN") rentang else emptyList(), p, r, listOfNotNull(z), null, "", susunan = s)
+        class Uji { val js = mutableListOf<String>(); var hasil: SkpTahun? = null; var pada = 0L; val m = SkpMesin(SkpTugas.Baca(t("2026-01-01")), hari) { x, _ -> hasil = x }
+            fun jalan(h: SkpHalaman, n: Int = 12) = repeat(n) { pada += 400; val x = m.terima(h, pada); if (x is SkpPerintah.Js) { js += x.js; m.jawaban(x, "ok", pada) } }
+            fun sampaiDetil(): Uji { c.periode.forEach { p -> jalan(hal("PENILAIAN", c.periode)); jalan(hal("BUKTI", r = p.rhk, z = p.awal to p.akhir)) }; assertNotEquals("masih membaca Detil SKP", SkpMesin.Tahap.SELESAI, m.tahap); assertEquals(3, hasil!!.periode.count { it.rhk != null }); assertEquals("menu()", js.last()); jalan(hal("DAFTAR")); assertEquals("bukaDetil('2026-01-01','2026-12-31')", js.last()); return this } }
+        Uji().sampaiDetil().apply { jalan(hal("DETIL", s = susunan)); assertEquals(SkpMesin.Tahap.SELESAI, m.tahap); assertEquals(susunan, hasil!!.susunan); assertEquals(c.periode.map { it.rhk }, hasil!!.periode.map { it.rhk }) }
+        Uji().sampaiDetil().apply { jalan(hal("DETIL", s = listOf(asli(1, "RHK milik SKP lain", "1")))); assertEquals(SkpMesin.Tahap.SELESAI, m.tahap); assertTrue("bukan SKP ini", hasil!!.susunan.isEmpty()) }
+        listOf("SESI", "KELUAR", "MASUK").forEach { j -> Uji().sampaiDetil().apply { jalan(hal(j)); assertEquals(j, SkpMesin.Tahap.SELESAI, m.tahap); assertFalse(m.sesiHabis); assertEquals(3, hasil!!.periode.count { it.rhk != null }) } }
+        Uji().sampaiDetil().apply { jalan(hal("DAFTAR"), 200); assertEquals("tidak pernah terbuka", SkpMesin.Tahap.SELESAI, m.tahap); assertFalse(m.sesiHabis) }
+        // Tugas lain yang dimulai dari Detil SKP tetap menemukan jalannya
+        val js = mutableListOf<String>(); val m = SkpMesin(SkpTugas.BuatPeriode(t("2026-01-01"), t("2026-12-31"), t("2026-10-01"), t("2026-12-31"), listOf(SkpLangkah("", "", "", "periode", "Triwulan 4", ""))), hari) { _, _ -> }
+        (1..12).forEach { val x = m.terima(hal("DETIL", s = susunan), it * 400L); if (x is SkpPerintah.Js) js += x.js }; assertEquals("menu()", js.last())
+    }
+    private fun alurSemuaRhk(n: String, gelap: Boolean) {
+        val x = denganSusunan(); pasang(gelap, SkpSemua(listOf(x))); rule.runOnUiThread { k.buatPilih = t("2026-10-01") to t("2026-12-31") }; rule.waitForIdle()
+        rule.onNodeWithText("6 dari 6 RHK diambil").assertExists(); rule.onNodeWithText("7 formulir, Anda tinggal menekan OK.").assertExists(); gambar("skp_semua_${n}_1_buat")
+        rule.onNodeWithText("Lewati Semua").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("0 dari 6 RHK diambil").assertExists(); rule.onNodeWithText("Ambil paling sedikit satu RHK.").assertExists(); gambar("skp_semua_${n}_2_kosong")
+        rule.onNodeWithText("Ambil Semua").assertExists(); listOf(1, 3).forEach { rule.onAllNodesWithText("Ambil")[it].performScrollTo().performClick(); rule.waitForIdle() }; rule.onNodeWithText("2 dari 6 RHK diambil").assertExists(); rule.onNodeWithText("3 formulir, Anda tinggal menekan OK.").assertExists(); rule.onNodeWithText("Lewati Semua").performScrollTo(); gambar("skp_semua_${n}_3_dua")
+        assertEquals("nomor asli di Detil SKP", "4", k.nomor(contoh().periode[0].rhk!![2])); assertEquals("nomor di halamannya tidak diubah", "3", x.periode[0].rhk!![2].no)
+        // Semua triwulan ada, tetapi tiga RHK belum pernah diambil: diingatkan sebelum Tahunan (Final)
+        val penuh = lengkap().copy(susunan = susunan); rule.runOnUiThread { k.buatPilih = null; k.drafAksi.clear(); ganti(SkpSemua(listOf(penuh)), hari) }; rule.waitForIdle()
+        rule.onNodeWithText("Ambil RHK yang Terlewat").assertExists(); rule.onNodeWithText("3 RHK belum diambil").assertExists(); gambar("skp_semua_${n}_4_terlewat"); rule.onNodeWithText("Rincian RHK").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Belum diambil, setahun 8").performScrollTo(); gambar("skp_semua_${n}_5_rincian"); kembali()
+        rule.onNodeWithText("Pilih RHK").performScrollTo().performClick(); rule.waitForIdle(); assertEquals(t("2026-10-01") to t("2026-12-31"), k.buatPilih); rule.onNodeWithText("0 dari 3 RHK diambil").assertExists(); rule.onNodeWithText("Isi Rencana Aksi").assertExists(); gambar("skp_semua_${n}_6_ambil"); rule.onNodeWithText("Ambil Semua").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Isi 3 Rencana Aksi").assertExists()
+        rule.runOnUiThread { k.buatPilih = null; k.periodePilih = t("2026-10-01") to t("2026-12-31") }; rule.waitForIdle(); rule.onNodeWithText("Ambil 3 RHK Lain").performScrollTo(); gambar("skp_semua_${n}_7_periode"); rule.onNodeWithText("Ambil 3 RHK Lain").performClick(); rule.waitForIdle(); assertEquals(t("2026-10-01") to t("2026-12-31"), k.buatPilih)
+        rule.runOnUiThread { k.buatPilih = null; k.periodePilih = null; k.buatPilih = t("2026-01-01") to t("2026-12-31") }; rule.waitForIdle(); rule.onNodeWithText("Belum diambil di triwulan mana pun", substring = true).assertExists(); rule.onNodeWithText("Buat Tahunan (Final)").assertExists(); gambar("skp_semua_${n}_8_tahunan")
+    }
+    @Test fun semuaRhkTerang() = alurSemuaRhk("terang", false)
+    @Test @Config(fontScale = 1.6f) fun semuaRhkHurufBesar() = alurSemuaRhk("huruf160", true)
     @Test fun jumlahSetahunMelewatiYangTidakPerluDiisi() {
         val c = lengkap().let { c -> c.copy(periode = c.periode.mapIndexed { i, p -> p.copy(rhk = p.rhk!! + if (i == 1) sekali("1 berkas", target = "1") else sekali()) }) }
         assertEquals("1 berkas", Skp.jumlahSetahun(c, sekali(), "Kuantitas")); assertEquals("sekali jadi, bukan 12 bulan", "3 bulan", Skp.jumlahSetahun(c, sekali(), "Waktu")); assertTrue(Skp.setahun(c, hari).filter { !it.tahunan }.all { it.status == SkpStatus.LENGKAP })
@@ -409,7 +462,7 @@ class SkpTest {
         rule.onNodeWithText("1 RHK sudah memenuhi target setahun").performScrollTo().performClick(); rule.onNodeWithText("Pendampingan/Mediasi").performScrollTo().assertExists(); gambar("skp_cukup_1_isi")
         rule.runOnUiThread { k.periodePilih = null; k.buatPilih = t("2026-10-01") to t("2026-12-31") }; rule.waitForIdle()
         rule.onNodeWithText("4 formulir, Anda tinggal menekan OK.").assertExists(); rule.onNodeWithText("1 RHK sudah memenuhi target setahun").performScrollTo().performClick(); rule.onNodeWithText("Pendampingan/Mediasi").performScrollTo().performClick(); rule.onNodeWithText(sekali().rhk).assertExists(); gambar("skp_cukup_2_buat")
-        rule.onNodeWithText("Ikutkan").performScrollTo().performClick(); rule.onNodeWithText("5 formulir, Anda tinggal menekan OK.").assertExists()
+        rule.onNodeWithText("Ambil").performScrollTo().performClick(); rule.onNodeWithText("5 formulir, Anda tinggal menekan OK.").assertExists()
     }
 
     // ---------- OK Otomatis ----------
@@ -890,7 +943,7 @@ class SkpTest {
         val sah = d.denganInduk(listOf(induk("PERSETUJUAN", "2027-01-01", "2027-12-31"), induk())); assertNull(Skp.disiapkan(sah, b)); assertEquals(2, sah.tahun.size)
         // Rencana Aksi tahun baru boleh diusulkan dari tahun lalu, bila RHK-nya sama
         val baru = b.copy(periode = listOf(SkpPeriode(t("2027-01-01"), t("2027-03-31"), null, "", listOf(rhk("1", a1, "", url = kosong, aksi = false)))))
-        assertEquals(listOf("Menyusun contoh" to "12"), Skp.usulAksi(baru, t("2027-01-01"), t("2027-03-31"), t("2027-02-01"), contoh()).map { it.aksi to it.target }); assertEquals("", Skp.usulAksi(baru, t("2027-01-01"), t("2027-03-31"), t("2027-02-01")).single().target)
+        assertEquals(listOf("Menyusun contoh" to "12"), Skp.usulAksi(baru, t("2027-01-01"), t("2027-03-31"), t("2027-02-01"), contoh()).map { it.aksi to it.target }); assertEquals("tanpa tahun lalu: target setahun dibagi rata", "13", Skp.usulAksi(baru, t("2027-01-01"), t("2027-03-31"), t("2027-02-01")).single().target)
     }
 
     @Test fun pengingatSkpBaru() {
@@ -1254,7 +1307,7 @@ class SkpTest {
         u { k.periodePilih = q.awal to q.akhir }; audit("ukuran_${n}_10_isi"); u { q.rhk!!.drop(4).forEach { r -> k.isianAwal(b, q, r).let { i -> k.draf[Triple(q.awal, q.akhir, r)] = i.copy(url = drive + "baruContoh", realisasi = i.realisasi + ("Kuantitas" to "${r.target[0]} berkas")) } } }; audit("ukuran_${n}_11_isi_siap")
         langkah(n) { rule.onNodeWithText("4 RHK sudah lengkap").performScrollTo(); audit("ukuran_${n}_12_isi_bawah") }
         u { k.rhkPilih = "8" to q.rhk!![7].rhk }; audit("ukuran_${n}_13_rhk"); langkah(n) { rule.onNodeWithText("Keterangan Bukti").performScrollTo(); audit("ukuran_${n}_14_rhk_bawah") }
-        u { k.rhkPilih = null; k.periodePilih = null; k.buatPilih = t("2026-10-01") to t("2026-12-31") }; audit("ukuran_${n}_15_buat"); langkah(n) { rule.onAllNodesWithContentDescription("Nomor 1")[0].performClick(); audit("ukuran_${n}_16_buat_rinci") }
+        u { k.rhkPilih = null; k.periodePilih = null; k.buatPilih = t("2026-10-01") to t("2026-12-31") }; audit("ukuran_${n}_15_buat"); langkah(n) { rule.onAllNodesWithContentDescription("Nomor 1")[0].performClick(); audit("ukuran_${n}_16_buat_rinci"); rule.onNodeWithText("Lewati Semua").performScrollTo().performClick(); audit("ukuran_${n}_16b_buat_lewati") }
         val l = q.rhk!!.flatMap { r -> r.aspek.flatMap { a -> listOf(SkpLangkah(r.no, r.rhk, a.aspek, "bukti", "x", drive), SkpLangkah(r.no, r.rhk, a.aspek, "realisasi", "1", "")) } }
         u { k.buatPilih = null; k.laporan = SkpLaporan(SkpTugas.Isi(b.awal, b.akhir, q.awal, q.akhir, l), (0..40).toSet() - (12..15).toSet() - (30..33).toSet(), (12..15).toSet(), 41) }; audit("ukuran_${n}_17_laporan")
         u { k.laporan = null; k.hapusData() }; audit("ukuran_${n}_18_pembuka")

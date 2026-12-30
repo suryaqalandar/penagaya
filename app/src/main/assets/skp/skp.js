@@ -100,7 +100,8 @@ window.__pgSkp = window.__pgSkp || (function () {
           else if (/^target/.test(s)) kol.target = x; else if (/^bukti dukung/.test(s)) kol.bukti = x;
           else if (/^realisasi/.test(s)) kol.realisasi = x; else if (/^(feedback|umpan balik|catatan)/.test(s)) kol.feedback = x;
         }
-        if (untukAksi ? kol.rhk != null && kol.aksi != null && kol.bukti == null && kol.realisasi == null && kol.aspek == null : kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
+        if (untukAksi === 'detil') { if (kol.rhk != null && kol.aspek != null && kol.target != null && kol.bukti == null && kol.realisasi == null && kol.aksi == null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; } }
+        else if (untukAksi ? kol.rhk != null && kol.aksi != null && kol.bukti == null && kol.realisasi == null && kol.aspek == null : kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
       }
     });
     return ada;
@@ -149,6 +150,19 @@ window.__pgSkp = window.__pgSkp || (function () {
       var b = t.kisi[i]; if (!b || !b[k.rhk] || b[k.aksi] === b[k.rhk]) continue;
       var s = rapi(isiSel(b[k.rhk]).split(/Indikator[\s\u0001]*:/i)[0]).replace(/\s+(individu|tim kerja|bersama)$/i, ''); if (!s || h.some(function (x) { return x._sel === b[k.aksi]; })) continue;
       h.push({ no: k.no != null && b[k.no] ? teks(b[k.no]) : '', rhk: s, rencana: butirAksi(isiSel(b[k.aksi])), _sel: b[k.aksi] });
+    }
+    return h;
+  }
+  /* Halaman Detil SKP: semua RHK setahun dengan nomor aslinya. Hanya dibaca; tombol di sini tidak pernah ditekan. */
+  function bacaDetil() {
+    var t = tabelBukti('detil'); if (!t) return null;
+    var k = t.kol, h = [], kini = null, bag = '';
+    for (var i = t.mulai; i < t.kisi.length; i++) {
+      var b = t.kisi[i]; if (!b || !b[k.rhk]) continue;
+      if (b[k.aspek] === b[k.rhk] || b[k.target] === b[k.rhk]) { bag = teks(b[k.rhk]) || bag; continue; }
+      var sel = b[k.rhk], isi = rapi(isiSel(sel)).replace(/\s+(individu|tim kerja|bersama)$/i, ''); if (!isi) continue;
+      if (!kini || kini._sel !== sel) { kini = { _sel: sel, no: k.no != null && b[k.no] ? teks(b[k.no]) : '', bagian: bag, rhk: isi, aspek: [] }; h.push(kini); }
+      if (b[k.aspek] !== b[k.target] && teks(b[k.aspek])) kini.aspek.push({ aspek: teks(b[k.aspek]), target: rapi(isiSel(b[k.target])) });
     }
     return h;
   }
@@ -271,8 +285,9 @@ window.__pgSkp = window.__pgSkp || (function () {
       if (bd.length < 600 && /login melalui asn digital/i.test(bd)) { h.jenis = 'KELUAR'; return h; }
       if (bd.length < 600 && /(sesi|session)[^.]{0,40}(habis|berakhir|kedaluwarsa|kadaluarsa|expired)|page expired|unauthenticated/i.test(bd)) { h.jenis = 'SESI'; return h; }
       var t = semuaTombol().map(nama), ada = function (re) { return t.some(function (s) { return re.test(s); }); };
-      var d = bacaRhk(), ak = d ? null : bacaAksi();
+      var d = bacaRhk(), ak = d ? null : bacaAksi(), dt = d || ak ? null : bacaDetil();
       if (d) h.jenis = 'BUKTI'; else if (ak) h.jenis = 'AKSI';
+      else if (dt) h.jenis = 'DETIL';
       else if (ada(/^tambah periode penilaian$/i) || ada(BUKTI)) h.jenis = 'PENILAIAN';
       else if (ada(/^deta?il skp$/i) || (menuSkp() && ada(/^tambah periode skp$/i))) h.jenis = 'DAFTAR';
       else if (menuSkp()) h.jenis = 'LAIN';
@@ -297,6 +312,7 @@ window.__pgSkp = window.__pgSkp || (function () {
         h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; });
       }
       if (ak) { h.aksi = ak.map(function (x) { return { no: x.no, rhk: x.rhk, rencana: x.rencana }; }); h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; }); }
+      if (dt) h.susunan = dt.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aspek: x.aspek }; });
       if (f) h.form = { judul: f.judul, jenis: f.jenis };
       return h;
     },

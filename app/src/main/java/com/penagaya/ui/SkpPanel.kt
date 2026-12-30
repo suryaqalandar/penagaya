@@ -109,6 +109,9 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     fun sebut(r: com.penagaya.util.SkpRhk) = "RHK ${nama(r)}"
     /** Sebutan bawaan, sebelum diganti pengguna. */
     fun bawaan(r: com.penagaya.util.SkpRhk): String = tampil.tahun.firstNotNullOfOrNull { com.penagaya.util.Skp.sebutan(it)[r.kunci] } ?: com.penagaya.util.Skp.sebutan(listOf(r)).getValue(r.kunci)
+    private val nomorAsli by androidx.compose.runtime.derivedStateOf { tampil.tahun.asReversed().flatMap { t -> t.susunan.map { it.kunci to it.no } }.toMap() }
+    /** Nomor di Detil SKP. e-Kinerja menomori ulang RHK di tiap triwulan, jadi nomor periodenya hanya dipakai untuk mencari barisnya. */
+    fun nomor(r: com.penagaya.util.SkpRhk): String = nomorAsli[r.kunci]?.takeIf { it.isNotBlank() } ?: r.no
     /** Nomor warna pastel RHK ini, sama di semua periode. */
     fun warna(r: com.penagaya.util.SkpRhk): Int = warna[r.kunci] ?: 0
     /** Nama pilihan pengguna; kosong berarti kembali ke bawaan. Hanya di Penagaya, tidak dikirim ke e-Kinerja. */
@@ -176,7 +179,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     private fun simpanFolderRhk(x: Map<String, String>) { folderRhk = x; simpanSetelan("folder_rhk", org.json.JSONObject(x).toString()) }
     /** RHK setahun yang di salah satu periodenya belum punya tautan, tanpa menghitung hasil pencocokan. Periode yang memang tidak perlu diisi (target setahunnya sudah tercapai di periode lain) dilewati. */
     fun perluFolder(t: com.penagaya.util.SkpTahun): List<com.penagaya.util.SkpRhk> = com.penagaya.util.Skp.rhkSetahun(t).filter { x ->
-        t.periode.any { p -> p.rhk.orEmpty().any { r -> r.kunci == x.kunci && r.aspek.any { it.bukti.isEmpty() } && !com.penagaya.util.Skp.cukup(t.periode, p, r) && isianTanpaCocok(t, p, r).url.isBlank() && (draf[Triple(p.awal, p.akhir, r)]?.url.orEmpty().let { it.isBlank() || it == folderCocok(t, r) }) } }
+        t.periode.none { p -> p.rhk.orEmpty().any { it.kunci == x.kunci } } || t.periode.any { p -> p.rhk.orEmpty().any { r -> r.kunci == x.kunci && r.aspek.any { it.bukti.isEmpty() } && !com.penagaya.util.Skp.cukup(t.periode, p, r) && isianTanpaCocok(t, p, r).url.isBlank() && (draf[Triple(p.awal, p.akhir, r)]?.url.orEmpty().let { it.isBlank() || it == folderCocok(t, r) }) } }
     }
     /** Halaman Cocokkan Folder yang sedang terbuka. */
     var cocok by mutableStateOf<PencocokFolder?>(null)
