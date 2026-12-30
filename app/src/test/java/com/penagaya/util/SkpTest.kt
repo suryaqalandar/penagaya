@@ -379,6 +379,24 @@ class SkpTest {
         assertEquals("3 bulan", Skp.isianAwal(c, p, k, true).realisasi["Waktu"]); assertEquals("12 bulan", Skp.jumlahSetahun(c, r, "Waktu")); assertEquals("4 kali 2 bulan", "8 bulan", Skp.jumlahSetahun(ubah(lengkap(), "2 bulan"), r, "Waktu"))
         val th = SkpPeriode(t("2026-01-01"), z, null, "", listOf(k)); assertEquals("12 bulan", Skp.usul(c, th, k, k.aspek.first { it.aspek == "Waktu" })); assertEquals("12 bulan", Skp.isianAwal(c, th, k, true).realisasi["Waktu"])
     }
+    /** Tiap triwulan boleh mengambil sebagian RHK saja, asal setahun terpenuhi semua. */
+    @Test fun triwulanBolehMengambilSebagianRhk() {
+        fun x(no: String, s: String, setahun: String, isi: String) = SkpRhk(no, "Utama", s, "Melaksanakan $s", true, listOf(isi.substringBefore(" ")), listOf("Kuantitas" to isi, "Kualitas" to "100%", "Waktu" to "3 bulan").mapIndexed { i, (n, v) -> SkpAspek(n, listOf(setahun, "100%", "12 Bulan")[i], listOf(SkpBukti("Contoh", "https://drive.google.com/drive/folders/contohFolder")), v, "Bukti Dukung") })
+        fun q(a: String, z: String, vararg l: SkpRhk) = SkpPeriode(t(a), t(z), null, "", l.toList())
+        val tetap = x("1", "Bimbingan contoh", "40", "10 kegiatan"); val dua = "Bimbingan perkawinan contoh"; val akhir = "Kerja sama contoh"
+        val tiga = listOf(q("2026-01-01", "2026-03-31", tetap, x("2", dua, "2", "1 kegiatan")), q("2026-04-01", "2026-06-30", tetap), q("2026-07-01", "2026-09-30", tetap))
+        val th = SkpTahun(t("2026-01-01"), t("2026-12-31"), tiga, 0L); val h = t("2026-12-29"); val r2 = tiga[0].rhk!![1]
+        // Triwulan 4 belum dibuat: yang hanya ada di Triwulan 1 tetap ditawarkan, dengan sisa setahunnya
+        assertEquals(listOf("Bimbingan contoh" to "10", dua to "1"), Skp.usulAksi(th, t("2026-10-01"), t("2026-12-31"), h).map { it.rhk.rhk to it.target })
+        assertEquals(listOf(10.0, 1.0), Skp.targetSetahun(th, h)!!.isi.map { it.sisa })
+        val penuh = th.copy(periode = tiga + q("2026-10-01", "2026-12-31", tetap, x("2", dua, "2", "1 kegiatan"), x("3", akhir, "1", "1 kegiatan")))
+        assertEquals("2 kegiatan", Skp.jumlahSetahun(penuh, r2, "Kuantitas")); assertEquals("6 bulan", Skp.jumlahSetahun(penuh, r2, "Waktu")); assertEquals("40 kegiatan", Skp.jumlahSetahun(penuh, tetap, "Kuantitas"))
+        assertEquals("hanya di triwulan terakhir", "1 kegiatan", Skp.jumlahSetahun(penuh, penuh.periode[3].rhk!![2], "Kuantitas")); assertNull(Skp.targetSetahun(penuh, h)); assertTrue(Skp.setahun(penuh, h).filter { !it.tahunan }.all { it.status == SkpStatus.LENGKAP })
+        // Yang belum dibaca tetap tidak ditebak, dan yang kurang tetap diberitahukan
+        assertNull(Skp.jumlahSetahun(penuh.copy(periode = penuh.periode.mapIndexed { i, p -> if (i == 1) p.copy(rhk = null) else p }), r2, "Kuantitas"))
+        val kurang = th.copy(periode = tiga + q("2026-10-01", "2026-12-31", tetap)); assertEquals(listOf(dua to 1.0), Skp.targetSetahun(kurang, h)!!.isi.map { it.rhk.rhk to it.sisa }); assertEquals(1.0, Skp.capaian(kurang)[1].sisa, 0.0)
+        assertNull("tidak ada di mana pun", Skp.jumlahSetahun(kurang, x("9", "RHK lain contoh", "1", "1 kegiatan"), "Kuantitas"))
+    }
     @Test fun jumlahSetahunMelewatiYangTidakPerluDiisi() {
         val c = lengkap().let { c -> c.copy(periode = c.periode.mapIndexed { i, p -> p.copy(rhk = p.rhk!! + if (i == 1) sekali("1 berkas", target = "1") else sekali()) }) }
         assertEquals("1 berkas", Skp.jumlahSetahun(c, sekali(), "Kuantitas")); assertEquals("sekali jadi, bukan 12 bulan", "3 bulan", Skp.jumlahSetahun(c, sekali(), "Waktu")); assertTrue(Skp.setahun(c, hari).filter { !it.tahunan }.all { it.status == SkpStatus.LENGKAP })

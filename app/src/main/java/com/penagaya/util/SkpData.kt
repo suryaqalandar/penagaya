@@ -170,12 +170,12 @@ object Skp {
         return if (batas > 0 && (angka(m.groupValues[1]) ?: 0.0) > batas) "$batas${m.groupValues[2]}" else s
     }
 
-    /** Jumlah realisasi [aspek] dari semua triwulan (atau bulan) untuk periode tahunan. Null bila ada periode yang belum terisi angkanya; periode yang memang tidak perlu diisi dilewati. */
+    /** Jumlah realisasi [aspek] dari semua triwulan (atau bulan) untuk periode tahunan. Null bila ada periode yang belum dibaca atau belum terisi angkanya. Tiap triwulan boleh mengambil sebagian RHK saja, jadi triwulan yang tidak memuat RHK ini dilewati. */
     fun jumlahSetahun(t: SkpTahun, r: SkpRhk, aspek: String): String? {
         val bagian = t.periode.filter { !tahunan(it.awal, it.akhir) }.sortedBy { it.awal }; if (bagian.isEmpty()) return null
         if (bagian.zipWithNext().any { (a, b) -> a.akhir.plusDays(1) != b.awal } || bagian.first().awal != maxOf(t.awal, LocalDate.of(t.akhir.year, 1, 1)) || bagian.last().akhir != t.akhir) return null
         val nilai = bagian.mapNotNull { p ->
-            val x = p.rhk?.firstOrNull { it.kunci == r.kunci } ?: return null
+            val x = (p.rhk ?: return null).firstOrNull { it.kunci == r.kunci } ?: return@mapNotNull null
             x.aspek.firstOrNull { it.aspek.equals(aspek, true) }?.realisasi?.takeIf { it.isNotBlank() && "%" !in it }?.let { if (aspek.equals("Waktu", true)) waktuWajar(it, p.awal, p.akhir) else it } ?: if (cukup(t.periode, p, x)) null else return null
         }.ifEmpty { return null }
         val satuan = nilai.last().replace(Regex("^[\\d.,\\s]+"), "").trim()
@@ -219,7 +219,8 @@ object Skp {
         if (tahunan(a, z)) return emptyList()
         val ini = t.periode.firstOrNull { it.sama(a, z) }?.rhk
         val dulu = t.periode.filter { it.akhir.isBefore(a) && !tahunan(it.awal, it.akhir) }.sortedByDescending { it.awal }
-        val rhk = ini ?: dulu.firstOrNull { !it.rhk.isNullOrEmpty() }?.rhk ?: return emptyList()
+        // Tiap triwulan boleh mengambil RHK yang berbeda, jadi yang tidak ada di triwulan terakhir pun ditawarkan
+        val rhk = ini ?: dulu.flatMap { it.rhk.orEmpty() }.distinctBy { it.kunci }.ifEmpty { return emptyList() }
         val tahunLalu = lalu?.periode.orEmpty().filter { !tahunan(it.awal, it.akhir) }.sortedWith(compareBy({ it.awal.dayOfYear != a.dayOfYear && it.awal.monthValue != a.monthValue }, { -it.awal.toEpochDay() }))
         val sisa = targetSetahun(t, hariIni)?.takeIf { it.untuk?.awal == a && it.untuk.akhir == z }?.isi.orEmpty()
         return rhk.filter { ini == null || it.daftarAksi.isEmpty() && it.aksi.isBlank() }.flatMap { r ->
@@ -251,7 +252,8 @@ object Skp {
     fun targetSetahun(t: SkpTahun, hariIni: LocalDate): SkpTargetSetahun? {
         val kotak = setahun(t, hariIni).filter { lama(it.awal, it.akhir) != 12 }
         if (t.awal.dayOfYear != 1 || kotak.any { it.status == SkpStatus.BELUM_TERBACA }) return null
-        fun target(p: SkpPeriode?, k: String) = p?.rhk?.firstOrNull { it.kunci == k }?.let { if (it.target.isEmpty() && it.aksi.isBlank()) 0.0 else if (it.target.size == 1) jumlahTarget(it) else null }
+        // RHK yang tidak diambil di satu triwulan berarti targetnya di situ nol, bukan tidak diketahui
+        fun target(p: SkpPeriode?, k: String) = if (p?.rhk != null && p.rhk.none { it.kunci == k }) 0.0 else p?.rhk?.firstOrNull { it.kunci == k }?.let { if (it.target.isEmpty() && it.aksi.isBlank()) 0.0 else if (it.target.size == 1) jumlahTarget(it) else null }
         val semua = kotak.flatMap { it.periode?.rhk.orEmpty() }.distinctBy { it.kunci }
         val kosong = kotak.filter { q -> q.periode?.rhk.orEmpty().none { jumlahTarget(it) != null } }
         if (kosong.size > 1) return null
