@@ -289,7 +289,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
 
     /** Untuk apa folder yang sedang dipilih di Drive. */
     sealed interface Tujuan {
-        data class Rhk(val periode: Pair<LocalDate, LocalDate>, val no: String, val rhk: String) : Tujuan
+        data class Rhk(val periode: Pair<LocalDate, LocalDate>, val no: String, val rhk: String, val ulang: Int = 0) : Tujuan
         data class Utama(val tahun: Int) : Tujuan
     }
     var tujuan by mutableStateOf<Tujuan?>(null)
@@ -302,7 +302,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         val mulai = (t as? Tujuan.Rhk)?.let { utamaTahun["${it.periode.first.year}"] }?.ifBlank { null } ?: com.penagaya.util.PilihDrive.BERANDA
         tujuan = t; tujuanSejak = System.currentTimeMillis()
         if (aplikasi) com.penagaya.util.PilihDrive.bukaAplikasi(layar, mulai)
-        else com.penagaya.util.PilihDrive.buka(layar, mulai, if (t is Tujuan.Rhk) "Buka folder untuk ${sebut(rhkLangkah(t.no, t.rhk))}" else "Buka folder yang memuat semua folder SKP Anda")
+        else com.penagaya.util.PilihDrive.buka(layar, mulai, if (t is Tujuan.Rhk) "Buka folder untuk ${sebut(rhkLangkah(t.no, t.rhk, t.ulang))}" else "Buka folder yang memuat semua folder SKP Anda")
     }
 
     /**
@@ -318,7 +318,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
 
     /** Sesudah pengisian: [tanpa] adalah langkah yang tombolnya tidak ada; RHK lain yang ikut diisi berarti tombolnya ada. */
     fun catatTombol(t: SkpTugas.Isi, tanpa: List<com.penagaya.util.SkpLangkah>) {
-        fun kunci(l: List<com.penagaya.util.SkpLangkah>) = l.map { x -> Triple(t.awal, t.akhir, com.penagaya.util.SkpRhk(x.no, "", x.rhk, "", false, emptyList(), emptyList()).kunci) }.toSet()
+        fun kunci(l: List<com.penagaya.util.SkpLangkah>) = l.map { x -> Triple(t.awal, t.akhir, x.milik.kunci) }.toSet()
         tanpaTombol = tanpaTombol - kunci(t.langkah) + kunci(tanpa); dicoba = dicoba - kunci(tanpa)
     }
 
@@ -352,7 +352,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     fun segarkan() {
         val lama = tampilan
         tampilan = mesin?.let { m ->
-            val rhk = m.kini?.takeIf { it.rhk.isNotBlank() }?.let { rhkLangkah(it.no, it.rhk) }
+            val rhk = m.kini?.takeIf { it.rhk.isNotBlank() }?.let { rhkLangkah(it.no, it.rhk, it.ulang) }
             SkpTampilan(m.tahap, m.pesan, m.indeks, m.langkah.size, m.kini, m.manual, m.tersimpan.size, m.jeda, m.jumlahTerbaca, m.jumlahPeriode, rhk?.let(::nama).orEmpty(), m.akanMenekan, m.sesiHabis, m.terputus, rhk?.let(::warna) ?: 0)
         }
         // Keterangan terbuka sendiri hanya saat ada yang gagal; selebihnya cukup penanda kecil supaya halaman tidak tertutup
@@ -360,7 +360,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
         if (perlu(tampilan) != perlu(lama)) infoBuka = perlu(tampilan)
     }
     /** RHK milik satu langkah, cukup untuk nama, nomor, dan warnanya. */
-    fun rhkLangkah(no: String, rhk: String) = com.penagaya.util.SkpRhk(no, "", rhk, "", false, emptyList(), emptyList())
+    fun rhkLangkah(no: String, rhk: String, ulang: Int = 0) = com.penagaya.util.SkpRhk(no, "", rhk, "", false, emptyList(), emptyList(), ulang = ulang)
     /** Daftar periode yang kebetulan terbuka di portal: periode yang baru dibuat langsung dikenali. */
     fun amati(h: SkpHalaman) {
         val (d, baru) = data.tambahPeriode(h.skp.firstOrNull(), h.periode); if (baru.isEmpty()) return

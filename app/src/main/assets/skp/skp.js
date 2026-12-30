@@ -96,11 +96,11 @@ window.__pgSkp = window.__pgSkp || (function () {
           var s = kisi[i][x] ? teks(kisi[i][x]).toLowerCase() : '';
           if (/^no\b/.test(s)) kol.no = x; else if (/pimpinan|diintervensi/.test(s)) kol.pimpinan = x;
           else if (/^rencana hasil kerja/.test(s)) kol.rhk = x; else if (/^rencana aksi/.test(s)) kol.aksi = x;
-          else if (/^aspek/.test(s)) kol.aspek = x; else if (/^indikator/.test(s)) kol.indikator = x;
+          else if (/^aspek/.test(s)) kol.aspek = x; else if (/^(indikator|ukuran keberhasilan)/.test(s)) kol.indikator = x;
           else if (/^target/.test(s)) kol.target = x; else if (/^bukti dukung/.test(s)) kol.bukti = x;
           else if (/^realisasi/.test(s)) kol.realisasi = x; else if (/^(feedback|umpan balik|catatan)/.test(s)) kol.feedback = x;
         }
-        if (untukAksi === 'detil') { if (kol.rhk != null && kol.aspek != null && kol.target != null && kol.bukti == null && kol.realisasi == null && kol.aksi == null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; } }
+        if (untukAksi === 'detil') { if (kol.rhk != null && (kol.aspek != null && kol.target != null || kol.pimpinan != null && kol.indikator != null) && kol.bukti == null && kol.realisasi == null && kol.aksi == null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; } }
         else if (untukAksi ? kol.rhk != null && kol.aksi != null && kol.bukti == null && kol.realisasi == null && kol.aspek == null : kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
       }
     });
@@ -148,7 +148,7 @@ window.__pgSkp = window.__pgSkp || (function () {
     var k = t.kol, h = [];
     for (var i = t.mulai; i < t.kisi.length; i++) {
       var b = t.kisi[i]; if (!b || !b[k.rhk] || b[k.aksi] === b[k.rhk]) continue;
-      var s = rapi(isiSel(b[k.rhk]).split(/Indikator[\s\u0001]*:/i)[0]).replace(/\s+(individu|tim kerja|bersama)$/i, ''); if (!s || h.some(function (x) { return x._sel === b[k.aksi]; })) continue;
+      var s = tanpaJenis(isiSel(b[k.rhk]).split(/Indikator[\s\u0001]*:/i)[0]); if (!s || h.some(function (x) { return x._sel === b[k.aksi]; })) continue;
       h.push({ no: k.no != null && b[k.no] ? teks(b[k.no]) : '', rhk: s, rencana: butirAksi(isiSel(b[k.aksi])), _sel: b[k.aksi] });
     }
     return h;
@@ -159,14 +159,24 @@ window.__pgSkp = window.__pgSkp || (function () {
     var k = t.kol, h = [], kini = null, bag = '';
     for (var i = t.mulai; i < t.kisi.length; i++) {
       var b = t.kisi[i]; if (!b || !b[k.rhk]) continue;
-      if (b[k.aspek] === b[k.rhk] || b[k.target] === b[k.rhk]) { bag = teks(b[k.rhk]) || bag; continue; }
-      var sel = b[k.rhk], isi = rapi(isiSel(sel)).replace(/\s+(individu|tim kerja|bersama)$/i, ''); if (!isi) continue;
-      if (!kini || kini._sel !== sel) { kini = { _sel: sel, no: k.no != null && b[k.no] ? teks(b[k.no]) : '', bagian: bag, rhk: isi, aspek: [] }; h.push(kini); }
-      if (b[k.aspek] !== b[k.target] && teks(b[k.aspek])) kini.aspek.push({ aspek: teks(b[k.aspek]), target: rapi(isiSel(b[k.target])) });
+      if (b[k.aspek] === b[k.rhk] || b[k.target] === b[k.rhk] || b[k.indikator] === b[k.rhk]) { bag = teks(b[k.rhk]) || bag; continue; }
+      var sel = b[k.rhk], isi = tanpaJenis(isiSel(sel)), no = k.no != null && b[k.no] ? teks(b[k.no]) : ''; if (!isi) continue;
+      if (!kini || (kini._sel !== sel && (kini.rhk !== isi || kini.no !== no))) { kini = { _sel: sel, no: no, bagian: bag, rhk: isi, aspek: [] }; h.push(kini); }
+      if (k.aspek != null) { if (b[k.aspek] !== b[k.target] && teks(b[k.aspek])) kini.aspek.push({ aspek: teks(b[k.aspek]), target: rapi(isiSel(b[k.target])) }); }
+      // Pendekatan kualitatif: tanpa aspek, targetnya uraian. Penamaannya sama dengan di halaman bukti
+      else { var u = rapi(isiSel(b[k.indikator])); if (u && !/^tambah indikator$/i.test(u)) kini.aspek.push({ aspek: kini.aspek.length ? 'Indikator ' + (kini.aspek.length + 1) : '', target: u }); }
     }
+    h.forEach(function (r) { if (r.aspek.length > 1 && !r.aspek[0].aspek) r.aspek[0].aspek = 'Indikator 1'; });
     return h;
   }
-  function selAksi(rhk) { var c = kunci(rhk), x = (bacaAksi() || []).filter(function (x) { return kunci(x.rhk) === c; })[0]; return x && x._sel; }
+  /* Lencana jenis RHK (Individu, Tim Kerja, Bersama) ditulis di elemennya sendiri. Kata yang sama di ujung kalimat RHK tidak dibuang. */
+  function tanpaJenis(s) { return rapi(s.replace(/\u0001\s*(individu|tim kerja|bersama)[\s\u0001]*$/i, '')); }
+  function dasar(s) { return kunci(rapi(s).replace(/\s+(individu|tim kerja|bersama)$/i, '')); }
+  /* ke: urutan di antara RHK yang bunyinya sama persis. */
+  function selAksi(rhk, ke) {
+    var l = bacaAksi() || [], x = l.filter(function (x) { return kunci(x.rhk) === kunci(rhk); }); if (!x.length) x = l.filter(function (x) { return dasar(x.rhk) === dasar(rhk); });
+    return (x[ke || 0] || {})._sel;
+  }
 
   /* Formulir yang sedang terbuka, dikenali dari judulnya. */
   function formulir() {
@@ -328,11 +338,11 @@ window.__pgSkp = window.__pgSkp || (function () {
     sorotTambahSkp: function () { var b = semuaTombol().filter(function (b) { return /^tambah periode skp$/i.test(nama(b)); })[0]; if (!b) return 'tidak ada'; b.style.outline = '4px solid #1E6FB8'; b.style.outlineOffset = '4px'; b.scrollIntoView({ block: 'center' }); return 'ok'; },
     bukaDetil: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, /^deta?il skp$/i); })[0]; return x ? klik(punya(x, /^deta?il skp$/i)) : 'tidak ada'; },
     bukaProfil: function () { return klik(semuaTombol().filter(function (b) { return /^profil$/i.test(nama(b)); })[0]); },
-    formAksi: function (rhk) {
-      if (formulir()) return 'formulir lain terbuka'; var c = selAksi(rhk); if (!c) return 'tidak ada';
+    formAksi: function (rhk, ke) {
+      if (formulir()) return 'formulir lain terbuka'; var c = selAksi(rhk, ke); if (!c) return 'tidak ada';
       return klikDi(c, /^tambah$/i);
     },
-    sorotAksi: function (rhk) { var c = selAksi(rhk); if (!c) return 'tidak ada'; sorotSel(c); return 'ok'; },
+    sorotAksi: function (rhk, ke) { var c = selAksi(rhk, ke); if (!c) return 'tidak ada'; sorotSel(c); return 'ok'; },
     /* Buka formulir satu aspek. ganti = ubah bukti yang sudah ada, bukan menambah. */
     bukaForm: function (no, rhk, aspek, jenis, ganti) {
       if (formulir()) return 'formulir lain terbuka';

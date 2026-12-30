@@ -420,6 +420,26 @@ class SkpTest {
         // Bacaan berikutnya yang gagal membuka Detil SKP tidak menghapus yang sudah diketahui
         assertEquals(susunan, SkpSemua(listOf(c)).gabung(contoh(), "").tahun[0].susunan); assertEquals(susunan, SkpSemua(listOf(c)).gabung(SkpTahun(c.awal, c.akhir, listOf(q), 0L), "").tahun[0].susunan)
     }
+    /** Jumlah dan bunyi RHK berbeda di tiap pengguna: satu saja, puluhan, berbunyi kembar, dan berakhiran seperti jenis RHK. */
+    @Test fun rhkPenggunaLain() {
+        val mulai = t("2026-01-01") to t("2026-12-31"); val q4 = t("2026-10-01") to t("2026-12-31")
+        listOf(1, 4, 38).forEach { n ->
+            val x = SkpTahun(mulai.first, mulai.second, emptyList(), 1L, (1..n).map { asli(it, "Terlaksananya asuhan keperawatan ruang contoh $it", "${it * 4}") })
+            val u = Skp.usulAksi(x, q4.first, q4.second, hari); assertEquals(n, u.size); assertEquals("nama tidak kembar", n, Skp.sebutan(x).values.distinct().size); assertEquals(n, Skp.warna(x).values.distinct().size); assertEquals(n + 1, Skp.langkahBuat(q4.first, q4.second, u).size)
+        }
+        // Dua RHK berbunyi sama: tetap dua, di penyimpanan, usulan, langkah, dan folder
+        val nilai = "Terlaksananya penilaian belajar contoh"; val bersama = "Terlaksananya latihan upacara bersama"
+        val sus = Skp.dariJson(Skp.keJson(SkpSemua(listOf(SkpTahun(mulai.first, mulai.second, emptyList(), 1L, listOf(asli(1, nilai, "2"), asli(2, bersama, "4"), asli(3, nilai, "24").copy(ulang = 1))))))).tahun[0].susunan
+        assertEquals(listOf(0, 0, 1), sus.map { it.ulang }); assertEquals(3, sus.map { it.kunci }.distinct().size); assertEquals(3, sus.map { FolderDrive.tanda(it) }.distinct().size)
+        // Triwulan 1 hanya mengambil yang kedua: dikenali dari target setahunnya
+        val p = SkpPeriode(t("2026-01-01"), t("2026-03-31"), null, "", listOf(asli(1, bersama, "4").copy(target = listOf("1"), aksi = "x", adaAksi = true), asli(2, nilai, "24").copy(target = listOf("6"), aksi = "y", adaAksi = true)))
+        val g = SkpSemua().gabung(SkpTahun(mulai.first, mulai.second, listOf(p), 1L, sus), "").tahun[0]; assertEquals(listOf(0, 1), g.periode[0].rhk!!.map { it.ulang }); assertEquals(listOf("1"), Skp.belumDiambil(g).map { it.no })
+        assertEquals(g, Skp.dariJson(Skp.keJson(SkpSemua(listOf(g)))).tahun[0]); assertEquals("nama dibedakan", 3, Skp.sebutan(g).values.distinct().size)
+        val l = Skp.langkahBuat(q4.first, q4.second, Skp.usulAksi(g, q4.first, q4.second, hari)); assertEquals(listOf(0, 0, 0, 1), l.map { it.ulang })
+        val aksi = listOf(asli(1, nilai, "2").copy(rencana = listOf(SkpAksi(nilai, "2"))), asli(3, nilai, "24").copy(ulang = 1)); assertTrue(l[1].tersimpan(aksi)); assertFalse("yang kedua belum", l[3].copy(satu = nilai).tersimpan(aksi))
+        // "bersama" di ujung kalimat bukan jenis RHK; bila di Detil SKP jenisnya ikut tertulis, disamakan dengan periodenya
+        assertEquals(listOf(bersama, nilai), Skp.samakan(listOf(asli(1, bersama, "4"), asli(2, "$nilai Individu", "24")), listOf(asli(1, bersama, "4"), asli(2, nilai, "24"))).map { it.rhk })
+    }
     /** Detil SKP dibaca paling akhir, dan kegagalannya tidak merusak bacaan yang sudah jadi. */
     @Test fun mesinMembacaDetilSkp() {
         val c = contoh(); val rentang = listOf(t("2026-01-01") to t("2026-12-31"))

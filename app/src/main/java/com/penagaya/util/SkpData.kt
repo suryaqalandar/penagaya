@@ -18,11 +18,15 @@ data class SkpAspek(val aspek: String, val target: String, val bukti: List<SkpBu
 data class SkpAksi(val aksi: String, val target: String)
 
 data class SkpRhk(
-    val no: String, val bagian: String, val rhk: String, val aksi: String, val adaAksi: Boolean, val target: List<String>, val aspek: List<SkpAspek>, val rencana: List<SkpAksi> = emptyList()
+    val no: String, val bagian: String, val rhk: String, val aksi: String, val adaAksi: Boolean, val target: List<String>, val aspek: List<SkpAspek>, val rencana: List<SkpAksi> = emptyList(),
+    /** Urutan di antara RHK yang bunyinya sama persis di satu SKP; 0 untuk yang pertama. */ val ulang: Int = 0
 ) {
     val daftarAksi get() = rencana.ifEmpty { if (aksi.isNotBlank() && target.size == 1) listOf(SkpAksi(aksi, target[0])) else emptyList() }
     /** RHK yang sama di periode lain dikenali dari tulisannya, bukan nomornya. */
-    val kunci get() = rhk.lowercase().filter { it.isLetterOrDigit() }
+    val kunci get() = Skp.kunciTulisan(rhk) + if (ulang > 0) "#${ulang + 1}" else ""
+    /** Tanpa jenis RHK di ujungnya, yang di sebagian halaman ikut tertulis. */
+    val dasar get() = Skp.kunciTulisan(rhk.trim().replace(JENIS, "")) + if (ulang > 0) "#${ulang + 1}" else ""
+    private companion object { val JENIS = Regex("\\s+(individu|tim kerja|bersama)$", RegexOption.IGNORE_CASE) }
 }
 
 /** [rhk] null berarti periodenya sudah terlihat di daftar, tetapi isinya belum dibaca. */
@@ -257,7 +261,7 @@ object Skp {
 
     /** Langkah membuat periode: periodenya dulu, lalu rencana aksi tiap RHK. */
     fun langkahBuat(a: LocalDate, z: LocalDate, aksi: List<SkpUsulAksi>): List<SkpLangkah> =
-        listOf(SkpLangkah("", "", "", "periode", namaPeriode(a, z), "")) + aksi.filter { !it.lewat && it.aksi.isNotBlank() && it.target.isNotBlank() }.map { SkpLangkah(it.rhk.no, it.rhk.rhk, "", "aksi", it.aksi.trim(), it.target.trim()) }
+        listOf(SkpLangkah("", "", "", "periode", namaPeriode(a, z), "")) + aksi.filter { !it.lewat && it.aksi.isNotBlank() && it.target.isNotBlank() }.map { SkpLangkah(it.rhk.no, it.rhk.rhk, "", "aksi", it.aksi.trim(), it.target.trim(), ulang = it.rhk.ulang) }
 
     /** Yang perlu dikerjakan, yang paling mendesak lebih dulu. Periode yang sudah dinilai di belakang, karena mungkin sudah terkunci. */
     fun pekerjaan(t: SkpTahun, hariIni: LocalDate): List<SkpKotak> = setahun(t, hariIni)
@@ -590,9 +594,9 @@ object Skp {
         val l = mutableListOf<SkpLangkah>()
         val url = i.url.trim(); val nama = i.nama.trim()
         val sama = a.bukti.any { it.url.isNotBlank() && kodeTautan(it.url) == kodeTautan(url) }
-        if (url.isNotBlank() && nama.isNotBlank() && !sama && (a.bukti.isEmpty() || a.aspek in i.ganti)) l += SkpLangkah(r.no, r.rhk, a.aspek, "bukti", nama, url, ganti = a.bukti.isNotEmpty())
+        if (url.isNotBlank() && nama.isNotBlank() && !sama && (a.bukti.isEmpty() || a.aspek in i.ganti)) l += SkpLangkah(r.no, r.rhk, a.aspek, "bukti", nama, url, ganti = a.bukti.isNotEmpty(), ulang = r.ulang)
         val v = i.realisasi[a.aspek].orEmpty().trim()
-        if (v.isNotBlank() && (!v.equals(a.realisasi.trim(), true) || i.sumber.trim() != awal.sumber.trim())) l += SkpLangkah(r.no, r.rhk, a.aspek, "realisasi", v, i.sumber.trim())
+        if (v.isNotBlank() && (!v.equals(a.realisasi.trim(), true) || i.sumber.trim() != awal.sumber.trim())) l += SkpLangkah(r.no, r.rhk, a.aspek, "realisasi", v, i.sumber.trim(), ulang = r.ulang)
         l
     }
 
@@ -618,17 +622,36 @@ object Skp {
 
     // ---------- Bacaan dari skp.js ----------
 
+    fun kunciTulisan(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    /** Dua RHK dalam satu SKP boleh berbunyi sama (misalnya untuk RHK atasan yang berbeda): dibedakan dari urutannya. */
+    private fun List<SkpRhk>.denganUlang(): List<SkpRhk> { val n = mutableMapOf<String, Int>(); return map { r -> val x = kunciTulisan(r.rhk); val i = n[x] ?: 0; n[x] = i + 1; if (r.ulang >= 0) r else r.copy(ulang = i) } }
+    /** RHK kembar di satu periode dipasangkan dengan yang di Detil SKP lewat target setahunnya, karena yang diambil bisa hanya yang kedua. */
+    fun luruskanUlang(l: List<SkpRhk>, susunan: List<SkpRhk>): List<SkpRhk> {
+        val kembar = susunan.groupBy { kunciTulisan(it.rhk) }.filterValues { it.size > 1 }; if (kembar.isEmpty()) return l
+        fun sasaran(r: SkpRhk) = r.aspek.map { kunciTulisan(it.target) }
+        val pakai = mutableSetOf<Pair<String, Int>>(); val hasil = arrayOfNulls<SkpRhk>(l.size)
+        fun pasang(i: Int, x: SkpRhk) { pakai += kunciTulisan(x.rhk) to x.ulang; hasil[i] = l[i].copy(ulang = x.ulang) }
+        // Yang targetnya cocok didahulukan, sisanya menurut urutan
+        listOf(true, false).forEach { pas -> l.forEachIndexed { i, r -> if (hasil[i] == null) kembar[kunciTulisan(r.rhk)]?.firstOrNull { x -> (kunciTulisan(x.rhk) to x.ulang) !in pakai && (!pas || sasaran(x) == sasaran(r)) }?.let { pasang(i, it) } } }
+        return l.mapIndexed { i, r -> hasil[i] ?: r }
+    }
+    /** Tulisan RHK di Detil SKP disamakan dengan yang di halaman periode, bila bedanya hanya jenis RHK di ujungnya. */
+    fun samakan(susunan: List<SkpRhk>, periode: List<SkpRhk>): List<SkpRhk> {
+        val ada = periode.map { it.kunci }.toSet()
+        return susunan.map { r -> if (r.kunci in ada) r else periode.firstOrNull { it.dasar == r.dasar && susunan.none { x -> x.kunci == it.kunci } }?.let { r.copy(rhk = it.rhk) } ?: r }
+    }
+
     fun rhkDari(a: JSONArray): List<SkpRhk> = a.daftar { o ->
         SkpRhk(o.optString("no"), o.optString("bagian"), o.optString("rhk"), o.optString("aksi"), o.optBoolean("adaAksi"),
             o.optJSONArray("target")?.let { t -> List(t.length()) { t.optString(it) } }.orEmpty(),
             (o.optJSONArray("aspek") ?: JSONArray()).daftar { s ->
                 SkpAspek(s.optString("aspek"), s.optString("target"), (s.optJSONArray("bukti") ?: JSONArray()).daftar { b -> SkpBukti(b.optString("nama"), b.optString("url")) },
                     s.optString("realisasi"), s.optString("sumber"), s.optString("catatan"), s.optBoolean("tombol", true))
-            }, (o.optJSONArray("rencana") ?: JSONArray()).daftar { x -> SkpAksi(x.optString("aksi"), x.optString("target")) })
-    }
+            }, (o.optJSONArray("rencana") ?: JSONArray()).daftar { x -> SkpAksi(x.optString("aksi"), x.optString("target")) }, o.optInt("ulang", -1))
+    }.denganUlang()
 
     private fun rhkKe(l: List<SkpRhk>) = JSONArray(l.map { r ->
-        JSONObject().put("no", r.no).put("bagian", r.bagian).put("rhk", r.rhk).put("aksi", r.aksi).put("adaAksi", r.adaAksi).put("target", JSONArray(r.target)).put("rencana", JSONArray(r.rencana.map { JSONObject().put("aksi", it.aksi).put("target", it.target) }))
+        JSONObject().put("no", r.no).put("ulang", r.ulang).put("bagian", r.bagian).put("rhk", r.rhk).put("aksi", r.aksi).put("adaAksi", r.adaAksi).put("target", JSONArray(r.target)).put("rencana", JSONArray(r.rencana.map { JSONObject().put("aksi", it.aksi).put("target", it.target) }))
             .put("aspek", JSONArray(r.aspek.map { a ->
                 JSONObject().put("aspek", a.aspek).put("target", a.target).put("realisasi", a.realisasi).put("sumber", a.sumber).put("catatan", a.catatan).also { if (!a.tombol) it.put("tombol", false) }
                     .put("bukti", JSONArray(a.bukti.map { JSONObject().put("nama", it.nama).put("url", it.url) }))

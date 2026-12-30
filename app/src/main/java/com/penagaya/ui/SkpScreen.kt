@@ -1050,7 +1050,7 @@ private fun BarisIsi(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, isian
             when (kendali) {
                 Kendali.AKSI, Kendali.ISI -> TombolBaris("Isi", isDark, onClick = ::bukaRhk)
                 Kendali.TOMBOL -> TombolBaris("Coba Lagi", isDark) { k.cobaTombol(p, r) }
-                Kendali.FOLDER -> TombolBaris("Pilih Folder", isDark) { k.pilihFolder(context, SkpKendali.Tujuan.Rhk(p.awal to p.akhir, r.no, r.rhk)) }
+                Kendali.FOLDER -> TombolBaris("Pilih Folder", isDark) { k.pilihFolder(context, SkpKendali.Tujuan.Rhk(p.awal to p.akhir, r.no, r.rhk, r.ulang)) }
                 Kendali.LENGKAPI -> TombolBaris("Lengkapi", isDark, onClick = ::bukaRhk)
                 Kendali.PAKAI -> TombolBaris("Pakai ${Skp.angka(usul!!)?.let(Skp::rapi)}", isDark) { pakai(usul) }
                 Kendali.JUMLAH -> if (a != null) Penghitung(Skp.rapi(a), "jumlah", isDark, w, { pakai(Skp.gantiAngka(v, it)) }) { pakai(Skp.ubahAngka(v, it)) }
@@ -1334,7 +1334,7 @@ private fun LembarLaporan(k: SkpKendali, l: SkpLaporan, isDark: Boolean, w: SkpW
                         if (belum.isNotEmpty()) {
                             Kecil("Belum Terisi", w, Modifier.padding(top = 18.dp))
                             belum.forEach { b ->
-                                val r = k.rhkLangkah(b.no, b.rhk)
+                                val r = k.rhkLangkah(b.no, b.rhk, b.ulang)
                                 Spacer(Modifier.height(8.dp))
                                 KotakRhk(w, PaddingValues(horizontal = 12.dp)) { BarisRhk(k, r, w, null, "", b.keterangan, turun = false) }
                             }
@@ -1682,7 +1682,7 @@ private fun SkpUbah(k: SkpKendali, t: SkpTahun, p: SkpPeriode, r: SkpRhk, tetap:
         }
         GarisTipis(w)
         AksiKartu(w, listOfNotNull(
-            AksiKecil(Icons.Outlined.FolderOpen, if (i.url.isBlank()) "Pilih di Drive" else "Pilih Lagi") { k.pilihFolder(context, SkpKendali.Tujuan.Rhk(p.awal to p.akhir, r.no, r.rhk)) },
+            AksiKecil(Icons.Outlined.FolderOpen, if (i.url.isBlank()) "Pilih di Drive" else "Pilih Lagi") { k.pilihFolder(context, SkpKendali.Tujuan.Rhk(p.awal to p.akhir, r.no, r.rhk, r.ulang)) },
             AksiKecil(Icons.Outlined.ContentPaste, "Tempel") {
                 val teks = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
                 val u = Regex("https?://\\S+").find(teks)?.value
