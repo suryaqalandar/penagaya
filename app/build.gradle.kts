@@ -21,8 +21,8 @@ configure<ApplicationExtension> {
         applicationId = "com.penagaya"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "3.0.0"
+        versionCode = 7
+        versionName = "3.1.0"
         // Hanya build_type=release-uji yang menyalakannya; rilis dan debug selalu false. Dipakai untuk mencoba unduhan pembaruan.
         buildConfigField("boolean", "UJI", (System.getenv("PENAGAYA_UJI") == "true").toString())
 
