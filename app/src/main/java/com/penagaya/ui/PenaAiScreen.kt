@@ -280,6 +280,14 @@ fun PenaAiScreen(
                         return@launch
                     }
                 }
+                // "Betulkan bahasanya": naskah yang sudah ada disunting; tidak menulis baru dan tidak mencari sumber lagi
+                com.penagaya.util.PenaRevisi.naskah(thread.dropLast(1), question)?.let { naskah ->
+                    if (com.penagaya.util.PenaRevisi.diminta(context, key, question, naskah)) {
+                        sb.append(com.penagaya.util.PenaRevisi.kerjakan(context, key, thread, naskah) { if (version == replyVersion) stage = it } ?: com.penagaya.util.PenaRevisi.TIDAK_BERUBAH)
+                        checkedAnswer = true
+                        return@launch
+                    }
+                }
                 prepared = try {
                     previousEvidence?.takeIf { it.first == previousAnswer }?.second
                         ?.let { PenaAi.reuseEvidence(question, it) }
