@@ -302,7 +302,7 @@ object PenaAi {
         append("\n\n").append(GEMINI_APP_MARK).append(" tulis langsung naskahnya, diawali judul pada baris pertama, tanpa kalimat pengantar (\"Berikut…\") dan tanpa tawaran atau pertanyaan di akhir.")
         if (prepared?.mode == Mode.KHUTBAH || Regex("""(?i)\bkhutbah\b""").containsMatchIn(prompt.takeLast(600)))
             append("\n\nKHUTBAH KEDUA seluruhnya berbahasa Arab, tanpa uraian atau terjemahan dalam bahasa lain. Pakai teks ini:\n").append(PenaKhutbah.secondForGemini())
-        prepared?.bahasa?.takeIf { it != PenaBahasa.ID }?.let { append("\n\nBAHASA NASKAH: $it, dengan tata bahasa dan rasa bahasa penutur asli yang terpelajar.") }
+        prepared?.bahasa?.takeIf { it != PenaBahasa.ID }?.let { append(if (it == PenaBahasa.JAWA) "\n\nBAHASA NASKAH: Jawa krama sehari-hari yang langsung dimengerti jamaah umum, tanpa kata sastra atau kuna." else "\n\nBAHASA NASKAH: $it, dengan tata bahasa dan rasa bahasa penutur asli yang terpelajar.") }
     }
 
     internal class ConnectionFailure(message: String) : Exception(message)
@@ -1906,16 +1906,23 @@ object PenaAi {
         }
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
-        // Naskah yang dibacakan: nukilan diberi harakat dan krama Jawanya dibaca ulang, bersamaan karena menyentuh baris yang berbeda
+        // Naskah yang dibacakan: nukilan diberi harakat. Semua jawaban berbahasa Jawa dibaca ulang supaya mudah dimengerti.
+        // Keduanya bersamaan karena menyentuh baris yang berbeda.
         var berharakat = false
-        if (!arabicAnswer && (prepared?.mode == Mode.KHUTBAH || prepared?.mode == Mode.KULTUM)) {
+        val lisan = prepared?.mode == Mode.KHUTBAH || prepared?.mode == Mode.KULTUM
+        val krama = bahasa == PenaBahasa.JAWA && prepared?.mode != Mode.RAPIKAN && !PenaNaskah.ngoko(prepared?.sourceTexts?.firstOrNull().orEmpty())
+        if (!arabicAnswer && (lisan || krama)) {
             onStage("Merapikan naskah…")
-            val naskah = clean; val krama = bahasa == PenaBahasa.JAWA && !PenaNaskah.ngoko(prepared.sourceTexts.firstOrNull().orEmpty())
-            val h = async { timed(until, skipped, "harakat nukilan", emptyList<Pair<String, String>>()) { PenaNaskah.harakat(context, keys, naskah) } }
+            val naskah = clean
+            val h = if (!lisan) null else async { timed(until, skipped, "harakat nukilan", emptyList<Pair<String, String>>()) { PenaNaskah.harakat(context, keys, naskah) } }
             val j = if (krama) async { timed(until, skipped, "baca ulang bahasa Jawa", emptyList<Pair<String, String>>()) { PenaNaskah.bacaUlangJawa(context, keys, naskah) } } else null
-            h.await().let { if (it.isNotEmpty()) { berharakat = true; clean = PenaNaskah.pasang(clean, it) } }
+            h?.await()?.let { if (it.isNotEmpty()) { berharakat = true; clean = PenaNaskah.pasang(clean, it) } }
             j?.await()?.let { clean = PenaNaskah.pasang(clean, it) }
-            if (krama) clean = PenaNaskah.rapikanJawa(clean)
+            if (krama) {
+                clean = PenaNaskah.rapikanJawa(clean)
+                onStage("Mengganti kata yang sulit…")
+                clean = clean.let { c -> PenaNaskah.gantiSulit(c, timed(until, skipped, "kata sulit", emptyList()) { PenaNaskah.kataSulit(context, keys, c) }) }
+            }
         }
         val akhir = if (berharakat) sources?.copy(harakatAi = true) else sources
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
@@ -2185,10 +2192,10 @@ object PenaAi {
                 SKIPPED_NOTE to "Note: the AI server is slow, so the accuracy of some quotations could not be assessed yet. Please check the references again.",
                 BUSY_NOTE to "Note: the book sites are limiting requests, so the book references for this answer are incomplete. Please ask again in a few minutes.")
             PenaBahasa.JAWA -> mapOf(
-                RULING_NOTE to "Cathetan: dudutan hukum menika dereng sedaya saged dipuncocogaken kaliyan pethikan rujukan ingkang dipunpriksa. Kagem kaputusan ingkang praktis, mangga dipunpastekaken dhumateng kiai utawi lembaga bahtsul masail ing papan panjenengan.",
-                UNCHECKED_NOTE to "Cathetan: sawetawis kutipan dipunendhegaken amargi pencocokan sumberipun dereng rampung.",
-                SKIPPED_NOTE to "Cathetan: server AI saweg alon, saengga leresipun sawetawis nukilan dereng sempat dipunbiji. Mangga rujukanipun dipunpriksa malih.",
-                BUSY_NOTE to "Cathetan: situs kitab saweg mbatesi panyuwunan, saengga rujukan kitab kagem wangsulan menika dereng jangkep. Mangga dipuntakenaken malih sawetawis menit malih.")
+                RULING_NOTE to "Cathetan: hukum menika dereng sedaya saged dipuncocogaken kaliyan kitab rujukanipun. Kagem kaputusan ingkang praktis, mangga dipuntangletaken dhumateng kiai utawi lembaga bahtsul masail ing daerah panjenengan.",
+                UNCHECKED_NOTE to "Cathetan: sebagian kutipan dereng dipuntampilaken amargi sumberipun dereng rampung dipunpriksa.",
+                SKIPPED_NOTE to "Cathetan: server AI saweg alon, dados sebagian kutipan dereng sempat dipunpriksa. Mangga rujukanipun dipunpriksa malih.",
+                BUSY_NOTE to "Cathetan: situs kitab saweg rame, dados rujukan kitab kagem wangsulan menika dereng lengkap. Mangga dipuntangletaken malih sekedhap malih.")
             else -> return text
         }
         return map.entries.fold(text) { t, (id, local) -> t.replace(id, local) }

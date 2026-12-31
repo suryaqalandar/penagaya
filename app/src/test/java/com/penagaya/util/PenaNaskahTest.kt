@@ -69,4 +69,18 @@ class PenaNaskahTest {
         assertTrue("sakniki" in s && "winates" in s && "sira padha syukur" in s)
         assertFalse("sakniki" in PenaAi.systemFor(PenaAi.Mode.KHUTBAH, PenaBahasa.ID))
     }
+
+    @Test fun kataSulitDiganti() {
+        assertEquals("Papan ingkang sae kagem nindakaken ibadah, dados tameng rohani lan bab ingkang penting.", N.rapikanJawa("Papan ingkang sae kanggo nggilut ibadah, dados tamper rohani tuwin bab ingkang wigati."))
+        val t = "Nyambut Ramadhan\n\nPara jamaah, takwa menika pepadhang sumrambah.\nImam Sumrambah ngendika “sumrambah” makaten.\n{{AYAT 14:7 ARAB}}\nArtinya: Nikmat-Ku sumrambah marang sira."
+        val s = N.saringSulit(t, listOf("sumrambah" to "nyebar", "Ramadhan" to "Pasa", "takwa" to "تقوى", "tidakada" to "x", "pepadhang" to "cahya ingkang madhangi manah kita"))
+        assertEquals(listOf("sumrambah" to "nyebar"), s)
+        val h = N.gantiSulit(t, s)
+        assertTrue(h, "pepadhang nyebar." in h && "Imam Sumrambah" in h && "“sumrambah”" in h && "Nikmat-Ku sumrambah" in h && "{{AYAT 14:7 ARAB}}" in h)
+    }
+
+    @Test fun pedomanJawaMementingkanKemudahan() {
+        for (m in listOf(PenaAi.Mode.KHUTBAH, PenaAi.Mode.JAWAB, PenaAi.Mode.ARTIKEL)) PenaAi.systemFor(m, PenaBahasa.JAWA).let { assertTrue("sekali dengar" in it && "bukan nggilut" in it); assertFalse("penutur asli yang terpelajar" in it) }
+        assertTrue("penutur asli yang terpelajar" in PenaAi.systemFor(PenaAi.Mode.JAWAB, PenaBahasa.INGGRIS))
+    }
 }

@@ -77,6 +77,17 @@ object PenaNaskah {
 
     // ---------- Krama Jawa ----------
 
+    /** Patokan utama bahasa Jawa: mudah dimengerti sekali dengar, bukan indah tetapi asing. */
+    val JAWA_GAMPANG = """
+        PATOKAN UTAMA: krama yang langsung dimengerti orang Jawa zaman sekarang, termasuk yang muda, dalam sekali dengar.
+        - Pakai hanya kata krama yang lazim diucapkan sehari-hari di pengajian dan hajatan. Jangan memakai kata Kawi, kata pewayangan, kata sastra, atau kata kuna.
+        - Bila ada dua pilihan, ambil yang paling dikenal: nindakaken (bukan nggilut), nglatih (bukan nggegulang), penting (bukan wigati/wigatos), lan (bukan tuwin), supados (bukan murih/mrih), kanthi (bukan linambaran), jelas (bukan cetha wela-wela), manfaat (bukan paedah/piguna), kesimpulan (bukan dudutan), penjelasan (bukan andharan), sedaya (bukan saindenging), tameng (bukan tamer/tamper).
+        - Istilah agama yang sudah biasa didengar dipakai apa adanya: ibadah, taubat, takwa, sabar, ikhlas, syukur, istiqamah, amal, dosa, ganjaran, maksiat, nikmat, rezeki, sedekah.
+        - Kata serapan yang sudah lazim lebih baik daripada padanan Jawa yang asing.
+        - Kalimat pendek, paling banyak sekitar 18 kata, satu gagasan satu kalimat. Hindari kiasan bertumpuk; satu perumpamaan sederhana dari kehidupan desa sudah cukup.
+        - Bila ragu sebuah kata dikenal atau tidak, ganti dengan kata yang pasti dikenal. Jangan mengarang kata.
+    """.trimIndent()
+
     /** Pelajaran dari suntingan pemilik (31 Desember 2026): kiri yang ditulis AI, kanan yang benar. */
     val PELAJARAN_JAWA = """
         - Judul langsung menyebut pokok bahasannya, tanpa kata pembuka yang tidak bermakna (keliru: "Nyuwun Ngaso Nyiapaken Mental …"; benar: "Nyiapaken Mental lan Amal Sae Wiwit Sasi Rajab Kagem Nyambut Ramadhan").
@@ -92,7 +103,10 @@ object PenaNaskah {
     private val KRAMA = listOf(
         "saiki" to "sakniki", "biyen" to "rumiyin", "besuk" to "benjing", "kanggo" to "kagem", "kangge" to "kagem", "menawa" to "menawi", "bakal" to "badhe", "wis" to "sampun",
         "ora" to "boten", "bisa" to "saged", "maneh" to "malih", "dadi" to "dados", "sing" to "ingkang", "ngarep-arep" to "ngajeng-ajeng", "kemuliaan" to "kamulyan", "bertaubat" to "taubat",
-        "karana" to "krana", "dawahipun" to "dawuhipun"
+        "karana" to "krana", "dawahipun" to "dawuhipun",
+        // Kata yang jarang dikenal → kata sehari-hari
+        "nggilut" to "nindakaken", "nggegulang" to "nglatih", "wigati" to "penting", "wigatos" to "penting", "tuwin" to "lan", "murih" to "supados", "mrih" to "supados", "linambaran" to "kanthi",
+        "sinartan" to "sarta", "hanggayuh" to "nggayuh", "tamer" to "tameng", "tamper" to "tameng", "dudutan" to "kesimpulan", "andharan" to "penjelasan"
     ).map { (a, b) -> Regex("""(?i)(?<![\p{L}-])$a(?![\p{L}-])""") to b }
     private val PUJIAN = listOf(Regex("""\bSubhanahuma\b""") to "Subhanahu", Regex("""(?<=\bAllah )Taala\b|(?<=\bwa )Taala\b""") to "Ta’ala", Regex("""(?i)(?<=\bjamaah )jumah\b""") to "Jumat")
     private val PETIK = Regex("""[“"][^”"\n]*[”"]""")
@@ -152,9 +166,9 @@ object PenaNaskah {
                 async {
                     try {
                         val isi = JSONArray(daftar.map { JSONObject().put("jenis", it.jenis).put("teks", it.teks) })
-                        val raw = PenaAi.generate(context, keys, "Kamu penyunting naskah khutbah bahasa Jawa krama alus. Baca ulang setiap butir di bawah: betulkan kata yang salah, tidak bermakna, atau rancu; " +
-                            "ngoko dan Indonesia yang tercampur; unggah-ungguh; serta ejaan. Maknanya tetap, jangan menambah atau membuang gagasan, dan butir yang sudah benar disalin apa adanya. " +
-                            "Awalan \"Artinya:\", nama orang, dan nama kitab jangan diubah.\nPEDOMAN:\n$PELAJARAN_JAWA\n\n" +
+                        val raw = PenaAi.generate(context, keys, "Kamu penyunting naskah bahasa Jawa krama untuk jamaah umum. Baca ulang setiap butir di bawah: betulkan kata yang salah, tidak bermakna, atau rancu; " +
+                            "ngoko dan Indonesia yang tercampur; unggah-ungguh; serta ejaan. Kata yang asing bagi jamaah biasa diganti dengan kata sehari-hari, dan kalimat yang panjang atau berbelit dibuat lebih sederhana. Maknanya tetap, jangan menambah atau membuang gagasan, dan butir yang sudah benar disalin apa adanya. " +
+                            "Awalan \"Artinya:\", nama orang, dan nama kitab jangan diubah.\nPEDOMAN:\n$JAWA_GAMPANG\n$PELAJARAN_JAWA\n\n" +
                             "Balas HANYA JSON {\"baris\": [\"…\"]} dengan jumlah dan urutan yang sama.\n" + JSONObject().put("butir", isi), json = true)
                         val hasil = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).getJSONArray("baris")
                         if (hasil.length() != daftar.size) emptyList() else daftar.indices.map { daftar[it].teks to hasil.optString(it).trim() }.filter { terimaJawa(it.first, it.second) }
@@ -162,6 +176,52 @@ object PenaNaskah {
                 }
             }.awaitAll().flatten()
         }
+    }
+
+    private val KATA = Regex("""[\p{L}’'-]+""")
+    private val NAMA_ILMIAH = Regex("""[āīūḥṣḍṭẓʿʾ]""", RegexOption.IGNORE_CASE)
+
+    /** Kalimat yang diperiksa kata sulitnya: terjemah ayat (ngoko luhur) dan petikan tidak ikut. */
+    private fun barisJawa(text: String) = butirJawa(text).filter { it.jenis != "terjemah ayat" }.map { it.teks }
+
+    /** Pasangan (kata sulit, ganti) yang aman: satu kata biasa di naskah, bukan nama, diganti paling banyak tiga kata yang bukan bahasa Arab. */
+    internal fun saringSulit(text: String, usulan: List<Pair<String, String>>): List<Pair<String, String>> {
+        val baris = barisJawa(text); val kata = baris.flatMap { b -> KATA.findAll(PETIK.replace(b, "")).map { it.value } }.toSet()
+        return usulan.map { it.first.trim() to it.second.trim() }.filter { (a, b) ->
+            a.length >= 4 && b.isNotEmpty() && !a.equals(b, true) && b.split(' ').size <= 3 && KATA.matches(a) && !NAMA_ILMIAH.containsMatchIn(a) && b.none { it in '\u0621'..'\u064A' || it.isDigit() } &&
+                // Kata yang di naskah selalu berhuruf besar adalah nama orang, kitab, atau bulan
+                a.lowercase() in kata
+        }.distinctBy { it.first.lowercase() }.take(40)
+    }
+
+    /** Ganti kata sulit di kalimat Jawa saja; judul, ayat, nama, dan petikan langsung aman. */
+    internal fun gantiSulit(text: String, ganti: List<Pair<String, String>>): String {
+        if (ganti.isEmpty()) return text
+        val sasaran = barisJawa(text).toSet()
+        val aturan = ganti.map { (a, b) -> Regex("(?i)(?<![\\p{L}’'-])" + Regex.escape(a) + "(?![\\p{L}’'-])") to b }
+        return text.lines().joinToString("\n") { l ->
+            if (l.trim() !in sasaran) l else aturan.fold(l) { s, (r, b) ->
+                val petik = PETIK.findAll(s).map { it.range }.toList()
+                r.replace(s) { m ->
+                    val besar = m.value[0].isUpperCase(); val awal = s.substring(0, m.range.first).trimEnd().let { it.isEmpty() || it.last() in ".!?:" }
+                    // Huruf besar di tengah kalimat menandakan nama
+                    if (petik.any { m.range.first in it } || besar && !awal) m.value else if (besar) b.replaceFirstChar(Char::uppercase) else b
+                }
+            }
+        }
+    }
+
+    /** Pembaca kedua: AI diminta membaca sebagai jamaah biasa dan menunjuk kata yang tidak ia kenal beserta gantinya. */
+    internal suspend fun kataSulit(context: Context, keys: PenaAi.Keys, text: String): List<Pair<String, String>> {
+        val baris = barisJawa(text); if (baris.isEmpty()) return emptyList()
+        return try {
+            val raw = PenaAi.generate(context, keys, "Kamu jamaah masjid desa di Jawa Timur, umur 30 tahun. Sehari-hari kamu berbahasa Jawa dan Indonesia, tetapi tidak membaca sastra Jawa. " +
+                "Baca naskah di bawah. Tunjuk SETIAP kata yang tidak kamu kenal, jarang kamu dengar, terasa kuna, atau tidak pas maknanya di kalimat itu, lalu beri ganti berupa kata krama sehari-hari yang maknanya sama dan pas di kalimat itu. " +
+                "Bentuk dan imbuhannya disesuaikan supaya bisa langsung menggantikan. Kata krama yang umum (ingkang, dhumateng, saged, sampun, badhe, panjenengan, nindakaken), istilah agama, dan nama jangan ditunjuk. " +
+                "Balas HANYA JSON {\"kata\": [{\"sulit\": \"…\", \"ganti\": \"…\"}]}; kosong bila semuanya mudah.\n\n" + baris.joinToString("\n").take(9000), json = true)
+            val a = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).getJSONArray("kata")
+            saringSulit(text, List(a.length()) { i -> a.getJSONObject(i).let { it.optString("sulit") to it.optString("ganti") } })
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
     }
 
     /** Pasang pengganti baris utuh; baris lain tidak tersentuh. */
