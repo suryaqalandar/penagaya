@@ -26,7 +26,9 @@ object UpdateChecker {
     private const val CHANGELOG_URL = "https://raw.githubusercontent.com/$REPO/main/CHANGELOG.md"
     private const val PREFS = "update_checker_prefs"
     private const val KEY_LAST_CHECK = "last_check_ms"
-    private const val KEY_SKIPPED = "skipped_release_key"
+    private const val KEY_TUNDA = "tunda_sampai_ms"
+    /** Sesudah "Nanti", pemberitahuannya muncul lagi enam jam kemudian (keputusan pemilik; tidak ada pilihan melewati versi). */
+    const val JEDA_NANTI_MS = 6L * 60 * 60 * 1000
     // Cek otomatis setiap aplikasi dibuka/kembali ke layar, paling sering tiap 30 menit
     private const val AUTO_CHECK_INTERVAL_MS = 30L * 60 * 1000
     private const val REBUILD_MARGIN_MS = 30L * 60 * 1000
@@ -42,7 +44,9 @@ object UpdateChecker {
         val publishedLabel: String,
         val releaseKey: String,
         /** Sidik jari berkas dari GitHub; kosong bila tidak dicantumkan. */
-        val apkSha256: String = ""
+        val apkSha256: String = "",
+        /** Hanya di APK uji dan debug: rilis yang sama ditawarkan supaya alurnya bisa dicoba. */
+        val percobaan: Boolean = false
     )
 
     sealed class Result {
@@ -53,14 +57,13 @@ object UpdateChecker {
     }
 
     /**
-     * @param manual true bila pengguna menekan "Cek Pembaruan": abaikan jeda 12 jam & versi yang dilewati.
+     * @param manual true bila pengguna menekan "Cek Pembaruan": abaikan jeda pemeriksaan dan "Nanti".
      */
     suspend fun check(context: Context, manual: Boolean): Result = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (!manual && now - prefs.getLong(KEY_LAST_CHECK, 0L) < AUTO_CHECK_INTERVAL_MS) {
-            return@withContext Result.Skipped
-        }
+        val tunda = prefs.getLong(KEY_TUNDA, 0L)
+        if (!manual && !waktunyaMemeriksa(now, prefs.getLong(KEY_LAST_CHECK, 0L), tunda)) return@withContext Result.Skipped
 
         try {
             val release = JSONObject(httpGet(API_LATEST))
@@ -73,22 +76,17 @@ object UpdateChecker {
             val releaseKey = "$tag@${asset.optString("updated_at")}"
 
             val newer = isNewer(context, tag, body, assetUpdatedMs)
-            // Build debug dan APK uji: "Cek Pembaruan" selalu menampilkan dialog agar unduhannya bisa dicoba
-            val debugPreview = !newer && manual && (isDebugBuild(context) || com.penagaya.BuildConfig.UJI)
+            // Build debug dan APK uji: "Cek Pembaruan" selalu menampilkan dialog, juga enam jam sesudah "Nanti", agar bisa dicoba
+            val debugPreview = !newer && (manual || tunda > 0) && (isDebugBuild(context) || com.penagaya.BuildConfig.UJI)
             if (!newer && !debugPreview) {
                 UnduhPembaruan.bersihkan(context)
                 return@withContext Result.UpToDate(tag)
             }
-            if (!manual && prefs.getString(KEY_SKIPPED, null) == releaseKey) {
-                return@withContext Result.Skipped
-            }
-
             val notes = fetchChangelogSection() ?: cleanMarkdown(body)
             Result.Available(
                 UpdateInfo(
                     tag = tag,
-                    title = release.optString("name").ifBlank { "Penagaya $tag" } +
-                        if (debugPreview) " (percobaan)" else "",
+                    title = release.optString("name").ifBlank { "Penagaya $tag" },
                     notes = notes,
                     pageUrl = release.optString("html_url"),
                     apkUrl = asset.optString("browser_download_url"),
@@ -96,7 +94,8 @@ object UpdateChecker {
                     apkSizeBytes = asset.optLong("size"),
                     publishedLabel = formatDate(assetUpdatedMs),
                     releaseKey = releaseKey,
-                    apkSha256 = asset.optString("digest").substringAfter("sha256:", "")
+                    apkSha256 = asset.optString("digest").substringAfter("sha256:", ""),
+                    percobaan = debugPreview
                 )
             )
         } catch (e: Exception) {
@@ -105,10 +104,18 @@ object UpdateChecker {
         }
     }
 
-    fun skip(context: Context, info: UpdateInfo) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_SKIPPED, info.releaseKey).apply()
+    /** Selama ditunda tidak ada pemeriksaan otomatis; begitu habis, langsung diperiksa tanpa menunggu jeda 30 menit. */
+    internal fun waktunyaMemeriksa(kini: Long, terakhir: Long, tunda: Long): Boolean {
+        if (tunda - kini in 1..JEDA_NANTI_MS) return false
+        return (tunda > 0 && terakhir < tunda) || kini - terakhir !in 0 until AUTO_CHECK_INTERVAL_MS
     }
+
+    fun nanti(context: Context) { prefs(context).edit().putLong(KEY_TUNDA, System.currentTimeMillis() + JEDA_NANTI_MS).apply() }
+
+    /** Pemberitahuannya sudah tampil, jadi penundaannya selesai. */
+    fun tampil(context: Context) { prefs(context).edit().remove(KEY_TUNDA).remove("skipped_release_key").apply() }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun isDebugBuild(context: Context): Boolean =
         (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0

@@ -42,7 +42,7 @@ object UnduhPembaruan {
 
     private val lingkup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var kerja: Job? = null
-    private val _keadaan = MutableStateFlow<Keadaan>(Keadaan.Diam)
+    internal val _keadaan = MutableStateFlow<Keadaan>(Keadaan.Diam)
     val keadaan: StateFlow<Keadaan> = _keadaan
 
     private fun folder(c: Context) = File(c.cacheDir, "pembaruan")
@@ -76,6 +76,12 @@ object UnduhPembaruan {
                 _keadaan.value = Keadaan.Gagal(if ((folder(c).usableSpace) < info.apkSizeBytes + 5_000_000) "Penyimpanan HP penuh. Kosongkan sedikit ruang, lalu coba lagi." else "Unduhan terputus. Periksa internet, lalu ketuk Coba Lagi. Unduhan akan diteruskan.")
             }
         }
+    }
+
+    /** Berkas yang siap dipasang hanya berlaku untuk rilis yang sedang ditawarkan, dan selama berkasnya masih ada. */
+    fun sesuaikan(context: Context, info: UpdateChecker.UpdateInfo) {
+        val k = _keadaan.value
+        if (k is Keadaan.Gagal || k is Keadaan.Siap && (k.berkas.name != berkas(context, info).name || !k.berkas.exists())) _keadaan.value = Keadaan.Diam
     }
 
     fun batal() { kerja?.cancel(); kerja = null; _keadaan.value = Keadaan.Diam }

@@ -489,35 +489,14 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
 
     // ===== Pemberitahuan pembaruan dari GitHub Releases =====
-    var availableUpdate by remember { mutableStateOf<com.penagaya.util.UpdateChecker.UpdateInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
-    // Cek otomatis setiap kali aplikasi dibuka atau kembali ke layar (dibatasi tiap 30 menit di UpdateChecker)
-    val updateLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    DisposableEffect(updateLifecycleOwner) {
-        var job: kotlinx.coroutines.Job? = null
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_START && availableUpdate == null) {
-                job?.cancel()
-                job = scope.launch {
-                    kotlinx.coroutines.delay(3000) // beri waktu aplikasi selesai tampil dulu
-                    val result = com.penagaya.util.UpdateChecker.check(context, manual = false)
-                    if (result is com.penagaya.util.UpdateChecker.Result.Available) availableUpdate = result.info
-                }
-            }
-        }
-        updateLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            job?.cancel()
-            updateLifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
     val checkUpdateManually: () -> Unit = {
         if (!isCheckingUpdate) {
             isCheckingUpdate = true
             Toast.makeText(context, "Memeriksa pembaruan…", Toast.LENGTH_SHORT).show()
             scope.launch {
                 when (val result = com.penagaya.util.UpdateChecker.check(context, manual = true)) {
-                    is com.penagaya.util.UpdateChecker.Result.Available -> availableUpdate = result.info
+                    is com.penagaya.util.UpdateChecker.Result.Available -> PembaruanLayar.tawarkan(context, result.info, langsung = true)
                     is com.penagaya.util.UpdateChecker.Result.UpToDate ->
                         Toast.makeText(context, "Anda sudah memakai versi terbaru (${result.latestTag}).", Toast.LENGTH_LONG).show()
                     is com.penagaya.util.UpdateChecker.Result.Failed ->
@@ -528,18 +507,6 @@ fun MainScreen(
             }
         }
     }
-    availableUpdate?.let { info ->
-        UpdateDialog(
-            info = info,
-            isDarkTheme = isDarkTheme,
-            onTutup = { availableUpdate = null },
-            onSkip = {
-                com.penagaya.util.UpdateChecker.skip(context, info)
-                availableUpdate = null
-            }
-        )
-    }
-    
     val focusManager = LocalFocusManager.current
     // Reminders persistence
     val remindersJson by ReminderPreferences.getRemindersJson(context).collectAsState(initial = null)
@@ -4687,6 +4654,12 @@ fun MainScreen(
             profileImageUri = profileImageUri
         )
     } }
+    // Pembaruan ditawarkan di tengah layar, hanya saat pengguna di beranda
+    Isolated { PemberitahuanPembaruan(
+        diBeranda = !(showDialog || showCalendarDialog || showAktivitas || showBuktiDukungDialog || showNotesScreen || showNoteDialog || showSheet || showBackup || isUserProfileVisible ||
+            showPdfMergeDialog || showPdfPreview || showExportDialog || showInfoDialog || showSimpenaisScreen || showPenaAiScreen || showPi7Screen || showPusakaScreen || showAsnDigitalScreen || showSkpScreen || showSsoKemenagScreen || showCameraScreen),
+        isDarkTheme = isDarkTheme
+    ) }
 }
 
 /**
