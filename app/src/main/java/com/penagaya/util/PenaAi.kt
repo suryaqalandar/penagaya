@@ -1913,15 +1913,17 @@ object PenaAi {
         val krama = bahasa == PenaBahasa.JAWA && prepared?.mode != Mode.RAPIKAN && !PenaNaskah.ngoko(prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (!arabicAnswer && (lisan || krama)) {
             onStage("Merapikan naskah…")
+            // Waktu tersendiri: pemeriksaan sumber yang lama tidak boleh membuat bahasanya luput dibaca ulang
+            val batas = maxOf(until, android.os.SystemClock.elapsedRealtime() + 40_000L)
             val naskah = clean
-            val h = if (!lisan) null else async { timed(until, skipped, "harakat nukilan", emptyList<Pair<String, String>>()) { PenaNaskah.harakat(context, keys, naskah) } }
-            val j = if (krama) async { timed(until, skipped, "baca ulang bahasa Jawa", emptyList<Pair<String, String>>()) { PenaNaskah.bacaUlangJawa(context, keys, naskah) } } else null
+            val h = if (!lisan) null else async { timed(batas, skipped, "harakat nukilan", emptyList<Pair<String, String>>()) { PenaNaskah.harakat(context, keys, naskah) } }
+            val j = if (krama) async { timed(batas, skipped, "baca ulang bahasa Jawa", emptyList<Pair<String, String>>()) { PenaNaskah.bacaUlangJawa(context, keys, naskah) } } else null
             h?.await()?.let { if (it.isNotEmpty()) { berharakat = true; clean = PenaNaskah.pasang(clean, it) } }
             j?.await()?.let { clean = PenaNaskah.pasang(clean, it) }
             if (krama) {
                 clean = PenaNaskah.rapikanJawa(clean)
                 onStage("Mengganti kata yang sulit…")
-                clean = clean.let { c -> PenaNaskah.gantiSulit(c, timed(until, skipped, "kata sulit", emptyList()) { PenaNaskah.kataSulit(context, keys, c) }) }
+                clean = clean.let { c -> PenaNaskah.gantiSulit(c, timed(maxOf(batas, android.os.SystemClock.elapsedRealtime() + 20_000L), skipped, "kata sulit", emptyList()) { PenaNaskah.kataSulit(context, keys, c) }) }
             }
         }
         val akhir = if (berharakat) sources?.copy(harakatAi = true) else sources
