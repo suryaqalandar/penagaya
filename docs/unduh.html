@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unduh Penagaya</title>
+<meta name="description" content="Unduh Penagaya versi terbaru untuk Android.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<link rel="stylesheet" href="gaya.css">
+</head>
+<body>
+<style>
+.unduh{padding-block:24px 44px;text-align:center}.unduh h1{font-size:32px;margin-inline:auto}.unduh p{margin:12px auto 0;font-size:17px;color:#d9eeea;max-width:40ch}
+.unduh .ambil{display:inline-flex;align-items:center;justify-content:center;min-height:56px;margin-top:26px;padding:0 32px;border-radius:28px;background:#fff;color:var(--dalam);font-size:17px;font-weight:500;text-decoration:none}
+.langkah{max-width:560px;padding-block:36px}.langkah ol{margin:16px 0 0;padding:0;list-style:none;counter-reset:n}
+.langkah li{counter-increment:n;display:grid;grid-template-columns:36px 1fr;gap:14px;padding-block:14px;border-top:1px solid var(--garis)}
+.langkah li:before{content:counter(n);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--muda);color:var(--dalam);font-weight:500}
+.langkah li p{margin:0;align-self:center}.langkah .lain{margin-top:20px;color:var(--redup)}
+</style>
+<header class="laut"><div class="isi atas"><a class="merek" href="index.html"><img src="icon.png" alt="">Penagaya</a></div>
+<div class="isi unduh"><h1>Unduh Penagaya</h1><p id="ket" aria-live="polite">Menyiapkan versi terbaru…</p>
+<a class="ambil" id="ambil" href="https://github.com/suryaqalandar/penagaya/releases/latest">Unduh Sekarang</a></div></header>
+<main><section class="isi langkah"><h2>Cara memasang</h2><ol>
+<li><p>Tunggu unduhannya selesai. Kalau belum mulai, ketuk Unduh Sekarang.</p></li>
+<li><p>Buka berkas Penagaya dari pemberitahuan atau folder Unduhan.</p></li>
+<li><p>Bila Android meminta izin memasang dari peramban, izinkan, lalu ketuk Pasang.</p></li></ol>
+<p class="lain">Versi lain dan riwayat perubahannya ada di <a href="https://github.com/suryaqalandar/penagaya/releases">GitHub</a>.</p></section></main>
+<script>
+// Alamat ini dipakai barcode yang sudah dicetak: jangan diganti namanya. Berkas terbaru dicari di GitHub Releases.
+(async function () {
+  var ket = document.getElementById('ket'), ambil = document.getElementById('ambil'), repo = 'suryaqalandar/penagaya', versi = '', alamat = '', besar = 0;
+  async function minta(u) { var b = new AbortController(), t = setTimeout(function () { b.abort(); }, 8000); try { var r = await fetch(u, { signal: b.signal }); if (!r.ok) throw r.status; return r; } finally { clearTimeout(t); } }
+  try {
+    var rilis = await (await minta('https://api.github.com/repos/' + repo + '/releases/latest')).json();
+    var a = rilis.assets.find(function (x) { return /universal\.apk$/.test(x.name); }) || rilis.assets.find(function (x) { return /\.apk$/.test(x.name); });
+    versi = rilis.tag_name.replace(/^v/i, ''); alamat = a.browser_download_url; besar = a.size;
+  } catch (e) {
+    // Batas permintaan GitHub bisa habis bila banyak orang memindai dari Wi-Fi yang sama
+    try {
+      versi = (await (await minta('https://raw.githubusercontent.com/' + repo + '/main/app/build.gradle.kts')).text()).match(/versionName\s*=\s*"([\d.]+)"/)[1];
+      alamat = 'https://github.com/' + repo + '/releases/download/v' + versi + '/Penagaya-v' + versi + '-universal.apk';
+    } catch (e2) { ket.textContent = 'Ketuk tombol di bawah, lalu pilih berkas berakhiran universal.apk.'; return; }
+  }
+  ambil.href = alamat;
+  var info = 'Versi ' + versi + (besar ? ', ' + (besar / 1048576).toFixed(1).replace('.', ',') + ' MB' : '');
+  if (/Android/i.test(navigator.userAgent)) { ket.textContent = info + '. Unduhan dimulai sendiri.'; location.href = alamat; }
+  else ket.textContent = info + '. Penagaya hanya untuk HP dan tablet Android.';
+})();
+</script>
+</body>
+</html>

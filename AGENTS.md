@@ -11,6 +11,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## Situs (GitHub Pages)
 - `docs/index.html`, `docs/privasi.html`, dan `docs/ketentuan.html` adalah beranda, kebijakan privasi, dan ketentuan layanan yang didaftarkan di Google Cloud. Alamat dan nama berkasnya jangan diubah.
+- `docs/unduh.html` adalah tujuan barcode unduh yang dicetak (`suryaqalandar.github.io/penagaya/unduh`): berkas universal terbaru langsung terunduh di Android. Jangan mengganti namanya, menghapusnya, atau mengubah pola nama APK di rilis tanpa menyesuaikannya. Situsnya terbit dari cabang `feat/pena-ai`; bila cabang itu akan dihapus sesudah digabung, pindahkan dulu sumber GitHub Pages ke `main`.
 - Isinya harus sesuai dengan yang dilakukan kode. Bila ada data baru yang disimpan, dikirim, atau layanan baru yang dihubungi, perbarui `privasi.html` beserta tanggalnya; teksnya disetujui pemilik dulu.
 
 ## Larangan tetap
