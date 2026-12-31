@@ -172,7 +172,7 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
     fun atur(x: SkpRencana) = k.aturRencana(tahun, ke, x)
     var aspek by remember { mutableStateOf<String?>(null) }; var hapus by remember { mutableStateOf(false) }
     JudulBagian("Rencana Hasil Kerja", w, 4.dp)
-    Kolom(r.rhk, { atur(r.copy(rhk = it.replace("\n", " ").take(500))) }, w, "Tulis RHK Anda", false, uraian = "Rencana Hasil Kerja")
+    Kolom(r.rhk, { atur(SkpSusun.gantiRhk(r, it.replace("\n", " ").take(500))) }, w, "Tulis RHK Anda", false, uraian = "Rencana Hasil Kerja")
     JudulBagian("Jenis RHK", w, 20.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(false to "Utama", true to "Tambahan").forEach { (tambahan, s) ->
@@ -183,6 +183,7 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
             }
         }
     }
+    val usul = remember(r.rhk) { SkpSusun.indikator(r.rhk) }
     JudulBagian("Indikator dan Target Setahun", w, 20.dp)
     KartuSkp(w, dalam = PaddingValues(horizontal = 14.dp)) { SkpSusun.ASPEK.forEachIndexed { n, a ->
         val i = r.aspek(a); val ikon = when (a) { "Kuantitas" -> Icons.Outlined.Tag; "Kualitas" -> Icons.Outlined.Verified; else -> Icons.Outlined.Schedule }
@@ -215,11 +216,14 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
             fun isi(x: SkpIndikator) = atur(r.copy(indikator = r.indikator + (a to x)))
             Kecil("Indikator", w, Modifier.padding(bottom = 6.dp))
             Kolom(i.indikator, { isi(i.copy(indikator = it.replace("\n", " ").take(300))) }, w, "Yang diukur", false, uraian = "Indikator $a")
+            // Yang sudah diubah tidak lagi mengikuti bunyi RHK; dengan ini bisa dikembalikan
+            if (i.indikator != usul[a]) TeksKetuk("Ikuti RHK", w, Modifier.padding(top = 10.dp)) { isi(i.copy(indikator = usul.getValue(a))) }
             Kecil("Target Setahun", w, Modifier.padding(top = 12.dp, bottom = 6.dp))
             Kolom(i.target, { isi(i.copy(target = it.replace("\n", " ").take(60))) }, w, contoh, false, sebaris = true, uraian = "Target $a")
             cepat(Modifier.fillMaxWidth().padding(top = 10.dp))
         }
     } }
+    if (r.rhk.isNotBlank()) Kecil(if (usul == SkpSusun.UMUM) "Indikator memakai kalimat umum. Ketuk untuk mengubahnya." else "Indikator disusun dari bunyi RHK. Ketuk untuk mengubahnya.", w, Modifier.padding(top = 10.dp))
     if (!r.kosong) TombolDatar({ hapus = true }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Hapus RHK Ini") }
 
     if (hapus) Lembar("Hapus RHK ${ke + 1}?", isDark, w, { hapus = false }, tutup = "Batal", utama = "Hapus", onUtama = { hapus = false; k.hapusRencana(tahun, ke) }) {

@@ -23,15 +23,51 @@ data class SkpRencana(val rhk: String = "", val tambahan: Boolean = false, val i
 /** RHK tahun berikutnya yang disusun dari kosong. Tersimpan di perangkat; belum menyentuh e-Kinerja. */
 object SkpSusun {
     val ASPEK = listOf("Kuantitas", "Kualitas", "Waktu")
-    /** Indikator yang sudah terisi pada RHK baru: umum untuk semua jabatan, tidak menyebut RHK-nya, dan boleh diganti pengguna. Polanya menyebut ukurannya, seperti panduan BKN. */
+    /** Indikator bila bunyi RHK-nya kosong atau polanya tidak dikenali: umum untuk semua jabatan. */
     val UMUM = mapOf(
         "Kuantitas" to "Jumlah hasil kerja yang diselesaikan",
-        "Kualitas" to "Persentase kesesuaian hasil kerja dengan ketentuan yang berlaku",
+        "Kualitas" to "Persentase hasil kerja yang sesuai ketentuan",
         "Waktu" to "Jangka waktu penyelesaian hasil kerja",
     )
     /** Target yang lazim, dipasang dengan sekali ketuk. Kuantitas tidak punya, karena jumlahnya berbeda di tiap RHK. */
     val TARGET = mapOf("Kualitas" to listOf("100%"), "Waktu" to listOf("12 bulan", "3 bulan"))
     fun baru() = SkpRencana(indikator = UMUM.mapValues { SkpIndikator(it.value) })
+
+    /** Kata pembuka RHK dan kata kerjanya di indikator: "Tersusunnya laporan" menjadi "Jumlah laporan yang disusun". Hanya yang hasilnya bisa dihitung. */
+    private val KERJA: Map<String, String> = mapOf(
+        "disusun" to "tersusun penyusunan menyusun", "dilaksanakan" to "terlaksana terlaksanakan pelaksanaan melaksanakan", "diselenggarakan" to "terselenggara terselenggarakan penyelenggaraan menyelenggarakan",
+        "dibuat" to "terbuat pembuatan membuat", "dikumpulkan" to "terkumpul terkumpulkan pengumpulan mengumpulkan", "disediakan" to "tersedia tersediakan penyediaan menyediakan", "diterbitkan" to "terbit terbitkan penerbitan menerbitkan",
+        "disampaikan" to "tersampaikan penyampaian menyampaikan", "dipetakan" to "terpetakan pemetaan memetakan", "didata" to "terdata pendataan mendata", "diselesaikan" to "terselesaikan selesai penyelesaian menyelesaikan",
+        "dibentuk" to "terbentuk pembentukan membentuk", "dikelola" to "terkelola pengelolaan mengelola", "dilayani" to "terlayani melayani", "dicatat" to "tercatat pencatatan mencatat", "dibina" to "terbina pembinaan membina",
+        "didokumentasikan" to "terdokumentasi terdokumentasikan pendokumentasian mendokumentasikan", "dipublikasikan" to "terpublikasi terpublikasikan mempublikasikan memublikasikan", "difasilitasi" to "terfasilitasi memfasilitasi",
+        "disosialisasikan" to "tersosialisasi tersosialisasikan menyosialisasikan mensosialisasikan", "diinventarisasi" to "terinventarisasi menginventarisasi", "diidentifikasi" to "teridentifikasi mengidentifikasi", "diverifikasi" to "terverifikasi memverifikasi",
+        "dilaporkan" to "terlaporkan terlapor melaporkan", "didistribusikan" to "terdistribusi terdistribusikan pendistribusian mendistribusikan", "disalurkan" to "tersalur tersalurkan penyaluran menyalurkan", "dipelihara" to "terpelihara pemeliharaan memelihara",
+        "diperiksa" to "terperiksa pemeriksaan memeriksa", "diarsipkan" to "terarsip terarsipkan pengarsipan mengarsipkan", "dirumuskan" to "terumuskan perumusan merumuskan", "diproses" to "terproses pemrosesan memproses",
+        "ditangani" to "tertangani penanganan menangani", "dipantau" to "terpantau pemantauan memantau", "dievaluasi" to "terevaluasi mengevaluasi", "dikembangkan" to "terkembangkan pengembangan mengembangkan"
+    ).flatMap { (di, l) -> l.split(' ').map { it to di } }.toMap()
+    private val BATAS = Regex("\\s+(?=(?:pada|di|bagi|kepada|untuk|dalam|melalui|tentang|mengenai|terkait|dengan|oleh|terhadap|berdasarkan|sesuai|secara|sebagai|guna|agar|yang)\\s)", RegexOption.IGNORE_CASE)
+
+    /**
+     * Indikator yang disusun dari bunyi RHK, tanpa AI (diminta pemilik). Kuantitas menyebut hasilnya utuh; Kualitas dan Waktu cukup intinya.
+     * Bunyi yang polanya tidak dikenali memakai [UMUM], lebih baik daripada kalimat yang janggal.
+     */
+    fun indikator(rhk: String): Map<String, String> {
+        val s = rhk.replace(Regex("\\s+"), " ").trim().trimEnd('.', ',', ';').trim(); val kata = s.substringBefore(' ').lowercase()
+        val pokok = kata.removeSuffix("nya"); val isi = s.substringAfter(' ', "").replace(Regex("^\\d+\\s+(?:\\([^)]*\\)\\s+)?"), "")
+        val di = (if (kata.endsWith("nya") && Regex("di\\p{L}{4,}").matches(pokok)) pokok else KERJA[pokok]) ?: return UMUM
+        val inti = isi.split(BATAS).first().trim().trimEnd(',')
+        // "Tersusun dan terlaksananya ..." atau "Terlaksananya dengan baik ...": hasilnya tidak bisa ditentukan
+        if (inti.length < 3 || Regex("(?:dan|atau|serta|dan/atau|pada|di|bagi|kepada|untuk|dalam|melalui|dengan|secara|yang)\\b.*", RegexOption.IGNORE_CASE).matches(inti)) return UMUM
+        val utuh = "Jumlah $isi yang $di".takeIf { it.length <= 300 && !Regex("\\byang\\b", RegexOption.IGNORE_CASE).containsMatchIn(isi) } ?: "Jumlah $inti yang $di"
+        return mapOf("Kuantitas" to utuh, "Kualitas" to "Persentase $inti yang sesuai ketentuan", "Waktu" to "Jangka waktu penyelesaian $inti").takeIf { m -> m.values.all { it.length <= 300 } } ?: UMUM
+    }
+    /** Kalimat bawaan versi sebelumnya, supaya susunan yang sudah tersimpan ikut menyesuaikan. */
+    private val LAMA = mapOf("Kualitas" to "Persentase kesesuaian hasil kerja dengan ketentuan yang berlaku")
+    /** Bunyi RHK diganti: indikator yang masih bawaan ikut menyesuaikan, yang sudah diubah atau dikosongkan pengguna tidak disentuh. */
+    fun gantiRhk(r: SkpRencana, rhk: String): SkpRencana {
+        val dulu = indikator(r.rhk); val kini = indikator(rhk)
+        return r.copy(rhk = rhk, indikator = r.indikator.mapValues { (a, i) -> if (i.indikator.isNotBlank() && i.indikator in listOf(dulu[a], UMUM[a], LAMA[a])) i.copy(indikator = kini[a] ?: i.indikator) else i })
+    }
 
     /** Tahun yang disusun: SKP yang masih Draf, atau tahun yang SKP-nya belum ada. Menjelang akhir tahun, yang belum pernah membaca SKP-nya menyiapkan tahun depan. */
     fun tahun(s: SkpSemua, hariIni: LocalDate): Int =
@@ -102,7 +138,7 @@ object SkpSusun {
         JSONObject(s ?: "{}").let { o -> o.keys().asSequence().associate { y -> y.toInt() to o.getJSONArray(y).daftar { r ->
             val a = r.optJSONObject("aspek") ?: JSONObject()
             // Aspek yang belum pernah disentuh (susunan dari versi sebelumnya) memakai indikator umum; yang dikosongkan sendiri tetap kosong
-            SkpRencana(r.optString("rhk"), r.optBoolean("tambahan"), baru().indikator + a.keys().asSequence().associateWith { n -> a.getJSONObject(n).let { SkpIndikator(it.optString("indikator"), it.optString("target")) } })
+            SkpRencana(r.optString("rhk"), r.optBoolean("tambahan"), baru().indikator + a.keys().asSequence().associateWith { n -> a.getJSONObject(n).let { SkpIndikator(it.optString("indikator"), it.optString("target")) } }).let { x -> gantiRhk(x, x.rhk) }
         }.filterNot { it.kosong } } }
     } catch (_: Exception) { emptyMap() }
 }
