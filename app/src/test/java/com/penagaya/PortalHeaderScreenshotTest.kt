@@ -51,7 +51,7 @@ class PortalHeaderScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val out = File("build/screenshots").apply { mkdirs() }
 
-    @Test fun samaranNip() = assertEquals("1991 •••• •••• 1027", maskNip("199108142023211027"))
+    @Test fun samaranNip() = assertEquals("1990 •••• •••• 1001", maskNip("199001012020121001"))
 
     @Test fun menuTerang() = shot("portal_header_1_menu-terang", dark = false, menu = true)
     @Test fun menuGelap() = shot("portal_header_2_menu-gelap", dark = true, menu = true)
@@ -84,15 +84,15 @@ class PortalHeaderScreenshotTest {
     @Test fun kodeOtpTerang() = kodeOtp("portal_otp_1_terang", false)
     @Test @Config(fontScale = 1.5f) fun kodeOtpHurufBesar() = kodeOtp("portal_otp_2_huruf150", true)
 
-    @Test fun akun() = shotOf("portal_inner_1_akun") { d -> Base(d) { com.penagaya.ui.PortalAccountDialog("e-PA", "199108142023211027", "rahasia", d, {}, { _, _ -> }, { _, _ -> }, {}) } }
+    @Test fun akun() = shotOf("portal_inner_1_akun") { d -> Base(d) { com.penagaya.ui.PortalAccountDialog("e-PA", "199001012020121001", "rahasia", d, {}, { _, _ -> }, { _, _ -> }, {}) } }
     @Test fun template() = shotOf("portal_inner_2_template") { d -> Base(d) {
         com.penagaya.ui.EpaTemplateSheet(
             listOf("Bimbingan Tatap Muka:::Melaksanakan bimbingan dan penyuluhan agama Islam kepada jamaah binaan.", "Konsultasi Agama:::Memberikan layanan konsultasi keagamaan.", "Bimwin Catin"),
-            listOf("Masjid Al-Falah, RT 019 RW 005, Ngares, Trenggalek", "KUA Kecamatan Trenggalek"),
+            listOf("Masjid Contoh, RT 001 RW 002, Desa Contoh", "KUA Contoh"),
             { r -> val p = r.split(":::", limit = 2); p[0] to p.getOrElse(1) { p[0] } }, d, {}, {}, {}
         ) } }
     @Test fun lokasi() = shotOf("portal_inner_3_lokasi") { d -> Base(d) {
-        com.penagaya.ui.EpaLocationSheet(listOf("Masjid Al-Falah, RT 019 RW 005, Ngares, Trenggalek", "KUA Kecamatan Trenggalek"), "Masjid Al-Falah, RT 019 RW 005, Ngares, Trenggalek", d, {}, {}, {}, {}, {})
+        com.penagaya.ui.EpaLocationSheet(listOf("Masjid Contoh, RT 001 RW 002, Desa Contoh", "KUA Contoh"), "Masjid Contoh, RT 001 RW 002, Desa Contoh", d, {}, {}, {}, {}, {})
     } }
     @Test fun keluarGelap() = shotOf("portal_inner_4_keluar-gelap", dark = true) { d -> Base(d) { com.penagaya.ui.ModernExitDialog(d, "SSO Kemenag", {}, {}) } }
     @Test fun gagalMuat() = shotOf("portal_inner_5_gagal") { d -> Base(d) {
@@ -125,7 +125,7 @@ class PortalHeaderScreenshotTest {
                     title = if (epa) "e-PA" else "SSO Kemenag", isDark = dark, isLoading = !menu, progress = 0.45f, menuOpen = menu,
                     onBack = {}, onMenu = {}, onDismissMenu = {}, accent = accent
                 ) {
-                    PortalMenuAccount("199108142023211027", dark) {}
+                    PortalMenuAccount("199001012020121001", dark) {}
                     PortalMenuDivider(dark)
                     PortalQuickActions {
                         PortalQuickTile(Icons.Outlined.Refresh, "Muat ulang", dark) {}

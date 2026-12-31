@@ -348,7 +348,7 @@ fun PortalMasukUlangDialog(portal: String, terdeteksi: Boolean, isDark: Boolean,
     )
 }
 
-/** Samarkan bagian tengah NIP/nama pengguna: 1991 •••• •••• 1027. */
+/** Samarkan bagian tengah NIP/nama pengguna: 1990 •••• •••• 1001. */
 fun maskNip(value: String): String {
     val v = value.trim()
     if (v.contains('@')) return v.take(2) + "•••@" + v.substringAfter('@')
