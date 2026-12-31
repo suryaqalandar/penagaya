@@ -106,7 +106,7 @@ fun ModernDatePickerDialog(
     val todayCalendar = remember { Calendar.getInstance() }
 
     // Theme Colors
-    val cardBackground = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.95f) else Color.White.copy(alpha = 0.95f)
+    val cardBackground = if (isDarkTheme) Color(0xFF1E293B) else Color.White
     val cardBorder = WarnaTombol.garis(isDarkTheme)
     val textColorPrimary = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
     val textColorSecondary = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
@@ -123,14 +123,8 @@ fun ModernDatePickerDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.65f))
-                .clickable { onDismissRequest() },
-            contentAlignment = Alignment.Center
-        ) {
-            // Glassmorphic Modal Card
+        // Latar gelapnya dari sistem, supaya menutup layar sampai ke belakang bilah status dan navigasi
+        Box(contentAlignment = Alignment.Center) {
             Surface(
                 modifier = Modifier
                     .padding(horizontal = if (isNarrowScreen) 12.dp else 20.dp, vertical = if (isShortScreen) 12.dp else 20.dp)
@@ -312,7 +306,7 @@ fun ModernDatePickerDialog(
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(if (pendek) 2.dp else 6.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (!pendek) 6.dp else if (totalCells > 35) 2.dp else 9.dp)
                         ) {
                             for (row in 0 until (totalCells / 7)) {
                                 Row(
@@ -431,7 +425,15 @@ fun ModernDatePickerDialog(
                     }
                 }
                 if (pendek) Row(Modifier.fillMaxWidth().padding(dialogPadding).height((configuration.screenHeightDp - 56).coerceIn(160, 252).dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) { kepala(); tombol() }
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+                        kepala()
+                        val pilihan = selectedCalendar.time; val id = Locale("id", "ID")
+                        Column(Modifier.padding(start = 14.dp)) {
+                            Text(SimpleDateFormat("EEEE", id).format(pilihan).replace("Minggu", "Ahad"), color = textColorSecondary, fontSize = cappedSp(14f, 1.1f), maxLines = 1)
+                            Text(SimpleDateFormat("d MMMM yyyy", id).format(pilihan), color = textColorPrimary, fontSize = cappedSp(20f, 1.1f), fontWeight = FontWeight.Medium, maxLines = 1)
+                        }
+                        tombol()
+                    }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { isi() }
                 } else Column(
                     modifier = Modifier

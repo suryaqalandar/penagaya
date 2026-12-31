@@ -204,6 +204,11 @@ class ScreenshotTest {
                     composeRule.onNodeWithText("Mar").performClick(); composeRule.waitForIdle()
                     composeRule.onNodeWithText("Terapkan").performClick()
                 }
+                // Bulan enam minggu (Januari 2027 dan sejenisnya) harus tetap utuh di HP mendatar
+                capture(device, "o2_kalender-bulan-berikutnya", failures) {
+                    bukaAktivitas(); composeRule.onNodeWithContentDescription(context.getString(R.string.filter_by_date)).performClick()
+                    composeRule.waitForIdle(); composeRule.onNodeWithContentDescription("Bulan Berikutnya").performClick()
+                }
                 // Dialog Aktivitas lainnya: kalender, tanda tangan, tandai lalu hapus massal, tambah template
                 capture(device, "o_kalender-saring", failures) {
                     bukaAktivitas(); composeRule.onNodeWithContentDescription(context.getString(R.string.filter_by_date)).performClick()
