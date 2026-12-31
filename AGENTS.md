@@ -168,6 +168,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 ## Font Arab, Mode Mimbar, dan pembaruan aplikasi
 
-- `amiri_regular.ttf` dan `amiri_bold.ttf` bukan Amiri 1.000 apa adanya: tanda waqaf, madd di atas alif kecil, dan sambungan `يَٰٓ` diperbaiki dengan `tools/perbaiki_amiri.py`. Kalau font diganti, jalankan skrip itu lagi pada berkas aslinya dan lihat `amiri-ayat.png`.
+- `amiri_regular.ttf` dan `amiri_bold.ttf` bukan Amiri 1.000 apa adanya; dibuat dengan `python3 tools/perbaiki_amiri.py asli.ttf hasil.ttf` (dibantu `tools/jarak_harakat.py`): tanda waqaf dan madd, huruf berharakat tidak ditumpuk, jarak antarharakat, dan koma Arab biasa di HP berbahasa Indonesia (aslinya memakai koma Melayu yang mirip mim). Kalau font diganti, jalankan lagi dan lihat `amiri-ayat.png`.
 - Mode Mimbar (`ui/PenaMimbar.kt`) dipakai Pena AI dan Catatan. Layar wajib tetap menyala selama terbuka dan kembali normal sesudah ditutup.
 - Pembaruan diunduh di dalam aplikasi (`util/UnduhPembaruan.kt`, `ui/UpdateDialog.kt`), bukan lewat peramban. Berkasnya diperiksa (ukuran, SHA-256, paket, tanda tangan) sebelum dibuka ke pemasang Android. Di APK uji, Cek Pembaruan selalu menawarkan rilis resmi supaya alurnya bisa dicoba.
+- Naskah lisan (`util/PenaNaskah.kt`): nukilan gundul diberi harakat hanya bila hurufnya sama persis, ayat memakai ejaan imla'i, bait per larik, rujukan kitab pindah ke daftar sumber. `PELAJARAN_JAWA` berasal dari suntingan pemilik atas khutbah Jawa; tambah di sana bila ada koreksi baru. Terjemah firman Allah memakai ngoko luhur (sira, -Ku).

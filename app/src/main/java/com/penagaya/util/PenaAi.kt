@@ -1251,6 +1251,8 @@ object PenaAi {
         val bahasa: String = PenaBahasa.ID,
         /** Khutbah hari raya (Idul Fitri/Idul Adha): pedoman dan takbirnya berbeda dari khutbah Jumat. */
         val khutbahId: Boolean = false,
+        /** Nukilan kitab yang gundul sudah diberi harakat oleh AI; dicantumkan di daftar sumber. */
+        val harakatAi: Boolean = false,
         /** Catatan diagnosis (untuk uji mutu): hasil perencanaan dan jumlah sumber. */
         val note: String = ""
     ) {
@@ -1904,11 +1906,23 @@ object PenaAi {
         }
         clean = PenaAiPiss.dropMentions(clean, prepared?.sourceTexts?.firstOrNull().orEmpty())
         if (prepared?.mode == Mode.JAWAB) clean = PenaNukilan.answerFirst(clean)
+        // Naskah yang dibacakan: nukilan diberi harakat dan krama Jawanya dibaca ulang, bersamaan karena menyentuh baris yang berbeda
+        var berharakat = false
+        if (!arabicAnswer && (prepared?.mode == Mode.KHUTBAH || prepared?.mode == Mode.KULTUM)) {
+            onStage("Merapikan naskah…")
+            val naskah = clean; val krama = bahasa == PenaBahasa.JAWA && !PenaNaskah.ngoko(prepared.sourceTexts.firstOrNull().orEmpty())
+            val h = async { timed(until, skipped, "harakat nukilan", emptyList<Pair<String, String>>()) { PenaNaskah.harakat(context, keys, naskah) } }
+            val j = if (krama) async { timed(until, skipped, "baca ulang bahasa Jawa", emptyList<Pair<String, String>>()) { PenaNaskah.bacaUlangJawa(context, keys, naskah) } } else null
+            h.await().let { if (it.isNotEmpty()) { berharakat = true; clean = PenaNaskah.pasang(clean, it) } }
+            j?.await()?.let { clean = PenaNaskah.pasang(clean, it) }
+            if (krama) clean = PenaNaskah.rapikanJawa(clean)
+        }
+        val akhir = if (berharakat) sources?.copy(harakatAi = true) else sources
         // Pemeriksa klaim membaca kalimat Indonesia; keterangannya tidak disisipkan ke naskah berbahasa lain
         val note = (if ("ketepatan nukilan" in skipped && sources?.mode?.religious == true) "\n\n$SKIPPED_NOTE" else "").let { if (it.isEmpty()) rulingNote else it }
         val found = claims?.await()
-        if (found == null) return@coroutineScope clean + note to sources
-        PenaEvidence.apply(clean, found) + note to sources.withKitab(found.added)
+        if (found == null) return@coroutineScope clean + note to akhir
+        PenaEvidence.apply(clean, found) + note to akhir.withKitab(found.added)
     }
 
     private val USER_DATA = Regex("""(?i)\b\d{1,2}[.:]\d{2}\b|\bRp\s?[\d.]+(?:,\d+)?|\b\d{1,2}\s+(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)(\s+\d{4})?""")
@@ -2171,10 +2185,10 @@ object PenaAi {
                 SKIPPED_NOTE to "Note: the AI server is slow, so the accuracy of some quotations could not be assessed yet. Please check the references again.",
                 BUSY_NOTE to "Note: the book sites are limiting requests, so the book references for this answer are incomplete. Please ask again in a few minutes.")
             PenaBahasa.JAWA -> mapOf(
-                RULING_NOTE to "Cathetan: dudutan hukum menika dereng sedaya saged dipuncocogaken kaliyan pethikan rujukan ingkang dipunpriksa. Kangge kaputusan ingkang praktis, mangga dipunpastekaken dhumateng kiai utawi lembaga bahtsul masail ing papan panjenengan.",
+                RULING_NOTE to "Cathetan: dudutan hukum menika dereng sedaya saged dipuncocogaken kaliyan pethikan rujukan ingkang dipunpriksa. Kagem kaputusan ingkang praktis, mangga dipunpastekaken dhumateng kiai utawi lembaga bahtsul masail ing papan panjenengan.",
                 UNCHECKED_NOTE to "Cathetan: sawetawis kutipan dipunendhegaken amargi pencocokan sumberipun dereng rampung.",
                 SKIPPED_NOTE to "Cathetan: server AI saweg alon, saengga leresipun sawetawis nukilan dereng sempat dipunbiji. Mangga rujukanipun dipunpriksa malih.",
-                BUSY_NOTE to "Cathetan: situs kitab saweg mbatesi panyuwunan, saengga rujukan kitab kangge wangsulan menika dereng jangkep. Mangga dipuntakenaken malih sawetawis menit malih.")
+                BUSY_NOTE to "Cathetan: situs kitab saweg mbatesi panyuwunan, saengga rujukan kitab kagem wangsulan menika dereng jangkep. Mangga dipuntakenaken malih sawetawis menit malih.")
             else -> return text
         }
         return map.entries.fold(text) { t, (id, local) -> t.replace(id, local) }
@@ -2482,20 +2496,25 @@ object PenaAi {
         val religious = prepared?.mode?.religious == true && prepared.mode != Mode.KHUTBAH
         val general = prepared?.mode in setOf(Mode.UMUM, Mode.NASKAH, Mode.LAPKIN)
         val tidiedNotes = localizedNotes(tidied, bahasa)
+        val lisan = prepared?.mode == Mode.KHUTBAH || prepared?.mode == Mode.KULTUM
         val plain = if (general) withoutDalil(tidiedNotes) else if (religious && !PenaBahasa.arabicScript(bahasa)) dropQuoteHeadings(tidiedNotes) else tidiedNotes
         val marked = cleanProse(PenaBahasa.localize(if (religious) addCitations(dropOrphans(PenaBahasa.unifyLabels(plain)), prepared!!.labeled) else plain, bahasa), bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")
         val p = prepared ?: return marked
-        if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.piss.isEmpty() && p.nuTopic.isBlank()) return marked
+        val naskah = if (!lisan) marked else PenaNaskah.larik(PenaAiSources.imla(marked)).let { if (p.mode == Mode.KHUTBAH) PenaNaskah.tanpaRujukanKitab(it, p.labeled.filterKeys { k -> k.startsWith("K") }.values.map { k -> k.citation }) else it }
+        if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.piss.isEmpty() && p.nuTopic.isBlank()) return naskah
         return buildString {
-            append(marked)
+            append(naskah)
             append("\n\n").append(SOURCES_HEADER)
             p.piss.forEach { append("\n• ").append(it.source) }
             p.tafsirUsed.forEach { append("\n• ").append(it) }
             p.kitab.forEach { k -> append("\n• ").append(k.citation).append(" — ").append(k.url) }
             PenaAiNuOnline.sourceLine(p.nuTopic)?.let { append("\n• ").append(it) }
+            if (p.harakatAi) append("\n• ").append(HARAKAT_NOTE)
         }
     }
+
+    private const val HARAKAT_NOTE = "Harakat nukilan kitab ditambahkan Pena AI. Periksa kembali sebelum dibacakan."
 
     // ---------- Riwayat obrolan ----------
 

@@ -7,15 +7,18 @@ memikul alif kecil (yaa ayyuhaa, haa-ulaa') diberi sambungan pendek seperti di m
 
 Pakai: python3 tools/perbaiki_amiri.py asli.ttf hasil.ttf
 """
-import copy
 import sys
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables as ot
 from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.transformPen import TransformPen
+import jarak_harakat
 
 SKALA = 0.78          # tanda waqaf dikecilkan sedikit supaya tidak menyita jarak baris
 CELAH = 70            # jarak tanda waqaf dari harakat di bawahnya
+# Harakat dirampingkan sedikit terhadap titik sambungnya, supaya lebih lega di huruf yang sempit
+RAMPING = {0x064E: 0.88, 0x0650: 0.88, 0x064F: 0.9, 0x0652: 0.88, 0x06E1: 0.9, 0x0651: 0.9, 0x064B: 0.92, 0x064C: 0.92, 0x064D: 0.92}
 DASAR = 860           # tinggi tanda waqaf yang berdiri sendiri setelah spasi
 
 
@@ -55,8 +58,64 @@ def sambungan(f, awal, fatha, alif, madd, pendek, panjang):
     for x in fitur: x.LookupListIndex = x.LookupListIndex + [len(daftar) - 1]; x.LookupCount = len(x.LookupListIndex)
 
 
+def rampingkan(f, peta, glif, gl):
+    look = f['GPOS'].table.LookupList.Lookup; pusat = {}
+    for l in look:
+        if l.LookupType != 4: continue
+        for s in l.SubTable:
+            for n, m in zip(s.MarkCoverage.glyphs, s.MarkArray.MarkRecord): pusat.setdefault(n, (m.MarkAnchor.XCoordinate, m.MarkAnchor.YCoordinate))
+    for u, k in RAMPING.items():
+        n = peta.get(u)
+        if n not in pusat: continue
+        x, y = pusat[n]; pena = TTGlyphPen(None); rekam = DecomposingRecordingPen(glif); glif[n].draw(rekam); rekam.replay(TransformPen(pena, (k, 0, 0, k, x - k * x, y - k * y)))
+        g = pena.glyph(); g.recalcBounds(gl); gl[n] = g; f['hmtx'][n] = (f['hmtx'][n][0], g.xMin)
+        for l in look:                      # tanda yang menumpang di atas atau di bawahnya ikut merapat
+            if l.LookupType != 6: continue
+            for s in l.SubTable:
+                for n2, m in zip(s.Mark2Coverage.glyphs, s.Mark2Array.Mark2Record):
+                    if n2 == n:
+                        for a in m.Mark2Anchor:
+                            if a is not None: a.XCoordinate = round(x + k * (a.XCoordinate - x)); a.YCoordinate = round(y + k * (a.YCoordinate - y))
+
+
+# Akhiran bentuk huruf bertumpuk (mis. lam di atas ha di atas mim): indah tanpa harakat, tetapi harakatnya berdesakan
+TUMPUK = ('BaaHaaInit', 'BaaRaaFina', 'BaaNonFina', 'BaaMemFina', 'BaaBaaIsol', 'BaaBaaInit', 'High', 'BaaHehInit', 'BaaHehMedi', 'BaaBaaHeh', 'BaaYaaFina', 'AynYaaFina', 'AynMemInit',
+          'AynHaaInit', 'AboveHaa', 'HaaMemInit', 'FaaMemInit', 'LamYaaFina', 'KafYaaFina', 'LamHaaMemInit', 'BaaMemHaaInit', 'HehHaaInit', 'BaaMemInit', 'BaaSenInit')
+
+
+def lebarkan(f):
+    """Huruf berharakat tidak ditumpuk: aturan tumpukan tidak lagi melompati harakat. Teks gundul tetap seperti aslinya."""
+    g = f['GSUB'].table; daftar = g.LookupList.Lookup; diubah = []
+    def hasil(l, sudah):
+        n = set()
+        for s in l.SubTable:
+            s = getattr(s, 'ExtSubTable', s)
+            if l.LookupType == 1: n |= set(s.mapping.values())
+            for t in _rujukan(s):
+                if t not in sudah: n |= hasil(daftar[t], sudah | {t})
+        return n
+    calt = sorted({i for x in g.FeatureList.FeatureRecord if x.FeatureTag == 'calt' for i in x.Feature.LookupListIndex})
+    for i in calt:
+        l = daftar[i]
+        if l.LookupType in (5, 6) and l.LookupFlag & 8 and any(n.rsplit('.', 1)[-1] in TUMPUK for n in hasil(l, {i})): l.LookupFlag &= ~8; diubah.append(i)
+    return diubah
+
+
+def _rujukan(s):
+    t = {r.LookupListIndex for r in getattr(s, 'SubstLookupRecord', None) or []}
+    for a, b in (('SubRuleSet', 'SubRule'), ('SubClassSet', 'SubClassRule'), ('ChainSubRuleSet', 'ChainSubRule'), ('ChainSubClassSet', 'ChainSubClassRule')):
+        for h in getattr(s, a, None) or []:
+            for r in (getattr(h, b, None) or []) if h else []: t |= {x.LookupListIndex for x in r.SubstLookupRecord}
+    return t
+
+
 def main(asal, hasil):
     f = TTFont(asal); urut = f.getReverseGlyphMap(); peta = f.getBestCmap(); glif = f.getGlyphSet(); gl = f['glyf']
+    # HP berbahasa Indonesia memakai aturan Melayu di font ini: komanya berekor ke bawah sehingga لَهُ، terbaca mirip لَهُمْ
+    for x in f['GSUB'].table.ScriptList.ScriptRecord:
+        if x.ScriptTag == 'arab': x.Script.LangSysRecord = [b for b in x.Script.LangSysRecord if b.LangSysTag != 'MLY ']; x.Script.LangSysCount = len(x.Script.LangSysRecord)
+    print('tidak ditumpuk bila berharakat:', lebarkan(f))
+    rampingkan(f, peta, glif, gl); glif = f.getGlyphSet()
     waqaf = [peta[u] for u in range(0x06D6, 0x06DD) if u in peta]
     for n in waqaf:
         # Yang ditulis setelah spasi tidak menempel pada huruf, jadi letak bawaannya sendiri juga harus pas:
@@ -96,6 +155,7 @@ def main(asal, hasil):
     awal = [n for n in ('yeh-ar.init', 'yeh-ar.init.Wide', 'heh-ar.init') if n in urut]
     sambungan(f, awal, peta[0x064E], alif, madd, peta[0x0640], next(n for n in ('kashida-ar.3', 'kashida-ar.2') if n in urut))
     assert dasar and atas and kecil, 'susunan font tidak dikenali'
+    jarak_harakat.pasang(f)
     f.save(hasil); print(hasil, len(waqaf), 'tanda waqaf')
 
 
