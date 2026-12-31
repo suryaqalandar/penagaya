@@ -165,3 +165,9 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Berkas lama yang isinya lebih banyak daripada data di HP tidak boleh langsung dipakai (akan tertimpa); pulihkan dulu. Selama `MainViewModel.memulihkan`, backup otomatis menunggu.
 - Susunan menu (pilihan pemilik): Bukti Dukung, Catatan, Kamera GPS, Pena AI; ASN Digital, SSO Kemenag, e-PA, Pusaka; Pi7 Image, Backup, Restore, Info. Semua labelnya satu ukuran.
 - Dialog harus utuh di HP mendatar: isinya bergulir, tombolnya tetap di bawah (`layarPendek()`). Hari dimulai Ahad; yang merah hanya Ahad dan libur nasional, Sabtu tidak.
+
+## Font Arab, Mode Mimbar, dan pembaruan aplikasi
+
+- `amiri_regular.ttf` dan `amiri_bold.ttf` bukan Amiri 1.000 apa adanya: tanda waqaf, madd di atas alif kecil, dan sambungan `يَٰٓ` diperbaiki dengan `tools/perbaiki_amiri.py`. Kalau font diganti, jalankan skrip itu lagi pada berkas aslinya dan lihat `amiri-ayat.png`.
+- Mode Mimbar (`ui/PenaMimbar.kt`) dipakai Pena AI dan Catatan. Layar wajib tetap menyala selama terbuka dan kembali normal sesudah ditutup.
+- Pembaruan diunduh di dalam aplikasi (`util/UnduhPembaruan.kt`, `ui/UpdateDialog.kt`), bukan lewat peramban. Berkasnya diperiksa (ukuran, SHA-256, paket, tanda tangan) sebelum dibuka ke pemasang Android. Di APK uji, Cek Pembaruan selalu menawarkan rilis resmi supaya alurnya bisa dicoba.

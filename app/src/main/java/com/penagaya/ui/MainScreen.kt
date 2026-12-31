@@ -532,18 +532,7 @@ fun MainScreen(
         UpdateDialog(
             info = info,
             isDarkTheme = isDarkTheme,
-            onDownload = {
-                availableUpdate = null
-                try {
-                    context.startActivity(
-                        android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(info.apkUrl))
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Tidak ada browser untuk mengunduh pembaruan.", Toast.LENGTH_LONG).show()
-                }
-            },
-            onLater = { availableUpdate = null },
+            onTutup = { availableUpdate = null },
             onSkip = {
                 com.penagaya.util.UpdateChecker.skip(context, info)
                 availableUpdate = null
@@ -6422,6 +6411,7 @@ fun NoteFullScreenInterface(
     val defaultNoteColor = if (isDarkTheme) "#E0E3EB" else "#3F3A3C"
     val context = LocalContext.current
     var showFormattingOptions by rememberSaveable { mutableStateOf(false) }
+    var showMimbar by rememberSaveable { mutableStateOf(false) }
     var showFab by rememberSaveable { mutableStateOf(false) }
     var showEditedText by rememberSaveable { mutableStateOf(false) }
     var title by rememberSaveable { mutableStateOf(note?.title ?: "") }
@@ -6673,6 +6663,7 @@ fun NoteFullScreenInterface(
         )
     ) {
         val innerContext = LocalContext.current
+        val focusManagerNote = LocalFocusManager.current
         val screenBgGradient = if (isDarkTheme) {
             Brush.verticalGradient(
                 listOf(Color(0xFF0F172A), Color(0xFF0B1120), Color(0xFF070B14))
@@ -7451,65 +7442,46 @@ fun NoteFullScreenInterface(
                             )
                         )
 
-                        // Tanggal & Jumlah Karakter Badges
+                        // Tanggal, jumlah karakter, dan Mode Mimbar
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (isDarkTheme) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f),
-                                border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                            val redup = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .background(if (isDarkTheme) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f), RoundedCornerShape(50))
+                                    .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f), RoundedCornerShape(50))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Default.Schedule,
-                                        contentDescription = null,
-                                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = dateFormat.format(java.util.Date(note?.updatedAt ?: System.currentTimeMillis())),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = cappedSp(MaterialTheme.typography.labelSmall.fontSize.value, 1.1f),
-                                        maxLines = 1,
-                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                                Icon(Icons.Default.Schedule, contentDescription = null, tint = redup, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                AutoSizeText(
+                                    text = "${dateFormat.format(java.util.Date(note?.updatedAt ?: System.currentTimeMillis()))}, ${content.text.length} karakter",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = cappedSp(MaterialTheme.typography.labelSmall.fontSize.value, 1.1f),
+                                    color = redup,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (isDarkTheme) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f),
-                                border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
-                            ) {
+                            if (content.text.isNotBlank()) {
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .tombolLembut(RoundedCornerShape(50), isDarkTheme)
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Buka Mode Mimbar") { focusManagerNote.clearFocus(); showMimbar = true }
+                                        .height(36.dp)
+                                        .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    AutoSizeText(
-                                        text = "${content.text.length} karakter",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = cappedSp(MaterialTheme.typography.labelSmall.fontSize.value, 1.1f),
-                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                    Icon(IKON_MIMBAR, contentDescription = null, tint = WarnaTombol.teks(isDarkTheme), modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Text("Mimbar", color = WarnaTombol.teks(isDarkTheme), fontSize = cappedSp(13f, 1.1f), fontWeight = FontWeight.Medium, maxLines = 1)
                                 }
                             }
                         }
@@ -7622,6 +7594,8 @@ fun NoteFullScreenInterface(
                         Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars)))
                     }
                 }
+
+                if (showMimbar) MimbarPage(remember(title, content.text) { naskahCatatan(title, content.text) }, isDarkTheme) { showMimbar = false }
 
                 // Text Settings Modal (Overlay Bottom Sheet)
                 if (showFormattingOptions) {

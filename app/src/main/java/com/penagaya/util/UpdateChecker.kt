@@ -40,7 +40,9 @@ object UpdateChecker {
         val apkName: String,
         val apkSizeBytes: Long,
         val publishedLabel: String,
-        val releaseKey: String
+        val releaseKey: String,
+        /** Sidik jari berkas dari GitHub; kosong bila tidak dicantumkan. */
+        val apkSha256: String = ""
     )
 
     sealed class Result {
@@ -71,9 +73,10 @@ object UpdateChecker {
             val releaseKey = "$tag@${asset.optString("updated_at")}"
 
             val newer = isNewer(context, tag, body, assetUpdatedMs)
-            // Build debug: "Cek Pembaruan" selalu menampilkan dialog agar tampilannya bisa diuji
-            val debugPreview = !newer && manual && isDebugBuild(context)
+            // Build debug dan APK uji: "Cek Pembaruan" selalu menampilkan dialog agar unduhannya bisa dicoba
+            val debugPreview = !newer && manual && (isDebugBuild(context) || com.penagaya.BuildConfig.UJI)
             if (!newer && !debugPreview) {
+                UnduhPembaruan.bersihkan(context)
                 return@withContext Result.UpToDate(tag)
             }
             if (!manual && prefs.getString(KEY_SKIPPED, null) == releaseKey) {
@@ -85,14 +88,15 @@ object UpdateChecker {
                 UpdateInfo(
                     tag = tag,
                     title = release.optString("name").ifBlank { "Penagaya $tag" } +
-                        if (debugPreview) " (pratinjau debug)" else "",
+                        if (debugPreview) " (percobaan)" else "",
                     notes = notes,
                     pageUrl = release.optString("html_url"),
                     apkUrl = asset.optString("browser_download_url"),
                     apkName = asset.optString("name"),
                     apkSizeBytes = asset.optLong("size"),
                     publishedLabel = formatDate(assetUpdatedMs),
-                    releaseKey = releaseKey
+                    releaseKey = releaseKey,
+                    apkSha256 = asset.optString("digest").substringAfter("sha256:", "")
                 )
             )
         } catch (e: Exception) {

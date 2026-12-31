@@ -161,6 +161,19 @@ class ScreenshotTest {
                 composeRule.mainClock.advanceTimeBy(1000)
                 composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
             }
+            // Mode Mimbar dari Catatan: layar tetap menyala selama terbuka, dan padam seperti biasa sesudah ditutup
+            capture(device, "f2_catatan-mimbar", failures) {
+                bukaMenu(); klikMenu("Catatan"); composeRule.waitForIdle(); composeRule.mainClock.advanceTimeBy(1000)
+                composeRule.onAllNodesWithText("Makna Sabar")[0].performClick(); composeRule.waitForIdle()
+                composeRule.onNodeWithText("Mimbar").performClick(); composeRule.waitForIdle()
+                composeRule.onNodeWithText("Mode Mimbar").assertIsDisplayed()
+                val nyala = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                fun jendela() = aktivitas!!.window.attributes.flags and nyala != 0
+                check(jendela()) { "layar bisa padam di Mode Mimbar" }
+                composeRule.onNodeWithContentDescription("Tutup").performClick(); composeRule.waitForIdle()
+                check(!jendela()) { "layar terus menyala sesudah Mode Mimbar ditutup" }
+                composeRule.onNodeWithText("Mimbar").performClick()
+            }
             if (device.name.startsWith("2_") || device.name.startsWith("L")) {
                 capture(device, "n_kamera-gps", failures) {
                     bukaMenu()
@@ -358,9 +371,12 @@ class ScreenshotTest {
         if (salah.isNotEmpty()) throw AssertionError(salah.joinToString("\n"))
     }
 
+    private var aktivitas: android.app.Activity? = null
+
     private fun capture(device: Device, screen: String, failures: MutableList<String>, navigate: () -> Unit) {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            scenario.onActivity { aktivitas = it }
             composeRule.waitForIdle()
             // Tutup dialog izin notifikasi yang muncul saat pertama dibuka
             runCatching { composeRule.onAllNodesWithText("Nanti")[0].performClick(); composeRule.waitForIdle() }
