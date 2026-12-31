@@ -7,15 +7,13 @@
 **Asisten kerja harian di HP untuk Penyuluh Agama dan ASN.**<br/>
 Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil foto bertanda GPS, dan buka portal dinas dari satu aplikasi.
 
+<a href="https://github.com/suryaqalandar/penagaya/releases/latest"><img src="docs/unduh.webp" alt="Unduh Penagaya, gratis untuk Android 8.0 ke atas" width="520" /></a>
+
 [![Rilis terbaru](https://img.shields.io/github/v/release/suryaqalandar/penagaya?label=Rilis&color=0f9d76)](https://github.com/suryaqalandar/penagaya/releases/latest)
 [![Build APK](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml/badge.svg)](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml)
 [![Jumlah unduhan](https://img.shields.io/github/downloads/suryaqalandar/penagaya/total?label=Unduhan&color=0f6b52)](https://github.com/suryaqalandar/penagaya/releases)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white)
-
-<a href="https://github.com/suryaqalandar/penagaya/releases/latest">
-  <img src="https://img.shields.io/badge/Unduh%20APK-Rilis%20Terbaru-0f9d76?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK" height="44" />
-</a>
 
 </div>
 
@@ -29,11 +27,13 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/beranda_terang.webp" alt="Beranda mode terang" width="200" /> | <img src="docs/screenshots/beranda_gelap.webp" alt="Beranda mode gelap" width="200" /> | <img src="docs/screenshots/menu_utama.webp" alt="Menu dan layanan" width="200" /> |
 | **Aktivitas** | **SKP e-Kinerja** | **Pengisian SKP** |
-| <img src="docs/screenshots/aktivitas.webp" alt="Daftar aktivitas" width="200" /> | <img src="docs/screenshots/skp.webp" alt="Ringkasan SKP setahun" width="200" /> | <img src="docs/screenshots/skp_isi.webp" alt="Menyiapkan isian SKP triwulan" width="200" /> |
-| **Kalender 3-in-1** | **Kamera GPS** | **Pena AI** |
-| <img src="docs/screenshots/kalender.webp" alt="Kalender 3-in-1" width="200" /> | <img src="docs/screenshots/kamera_gps.webp" alt="Tiga gaya bingkai Kamera GPS" width="200" /> | <img src="docs/screenshots/pena_ai.webp" alt="Pena AI" width="200" /> |
+| <img src="docs/screenshots/aktivitas.webp" alt="Daftar aktivitas" width="200" /> | <img src="docs/screenshots/skp.webp" alt="Halaman utama SKP setahun" width="200" /> | <img src="docs/screenshots/skp_isi.webp" alt="Menyiapkan isian SKP triwulan" width="200" /> |
+| **Pilih RHK** | **Susun RHK** | **Kalender 3-in-1** |
+| <img src="docs/screenshots/skp_rhk.webp" alt="Memilih RHK yang diambil di satu triwulan" width="200" /> | <img src="docs/screenshots/skp_susun.webp" alt="Menyusun RHK dan Lampiran SKP tahun baru" width="200" /> | <img src="docs/screenshots/kalender.webp" alt="Kalender Masehi, Hijriah, dan pasaran Jawa" width="200" /> |
+| **Bukti Dukung** | **Kamera GPS** | **Pena AI** |
+| <img src="docs/screenshots/bukti_dukung.webp" alt="Formulir Bukti Dukung" width="200" /> | <img src="docs/screenshots/kamera_gps.webp" alt="Tiga gaya bingkai Kamera GPS" width="200" /> | <img src="docs/screenshots/pena_ai.webp" alt="Pena AI" width="200" /> |
 
-<sub>Nama, angka, dan lokasi di gambar adalah data contoh.</sub>
+<sub>Nama, angka, dan lokasi di gambar adalah data contoh. Tampilan SKP dan Kalender di gambar mengikuti <a href="#segera-di-versi-berikutnya">versi berikutnya</a>.</sub>
 
 </div>
 
@@ -59,6 +59,21 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 
 ---
 
+## Segera di Versi Berikutnya
+
+Sudah selesai dibuat dan sedang diuji, belum ada di APK yang bisa diunduh sekarang.
+
+| | Fitur | Yang baru |
+| :---: | --- | --- |
+| ✅ | **Halaman SKP** | Menunjukkan satu langkah berikutnya yang perlu dikerjakan, dengan urutan triwulan sampai Tahunan (Final) di bawahnya. |
+| 🔢 | **Pilih RHK** | Semua RHK di SKP ditawarkan saat membuat triwulan, dan Anda bebas mengambil atau melewatinya. RHK yang belum pernah diambil akan diingatkan. |
+| 📁 | **Folder RHK** | Folder di Google Drive dibuatkan sesuai nomor dan nama RHK. Folder yang sudah ada bisa dicocokkan sekaligus. |
+| 📝 | **Susun RHK** | Siapkan RHK, Indikator, Target, dan Lampiran untuk SKP tahun baru. Susunannya ikut Backup & Restore. |
+| 📅 | **Kalender** | Tampilan berkotak seperti kalender dinding: tanggal Masehi, Hijriah, dan pasaran di setiap kotak. |
+| 🔧 | **Perbaikan** | Pengingat presensi datang dan pulang tidak tertukar lagi, ASN Digital dan e-PA lebih lancar dibuka, dan PDF dari e-PA dinamai sesuai tanggal kegiatannya. |
+
+---
+
 ## Cara Kerja SKP e-Kinerja
 
 1. Buka **Menu lainnya → SKP e-Kinerja**, lalu masuk ke ASN Digital dengan akun Anda sendiri, termasuk kode OTP.
@@ -74,8 +89,8 @@ Yang tetap Anda lakukan sendiri: mengunggah berkas ke Google Drive, menekan OK s
 
 ## Cara Memasang di HP
 
-1. Buka halaman **[Rilis Terbaru](https://github.com/suryaqalandar/penagaya/releases/latest)**.
-2. Unduh salah satu APK:
+1. Ketuk tombol **Unduh Penagaya** di atas, atau buka halaman **[Rilis Terbaru](https://github.com/suryaqalandar/penagaya/releases/latest)**.
+2. Di bagian **Assets**, unduh salah satu APK:
    - `Penagaya-vX.X-universal.apk`: **disarankan**, cocok untuk semua HP.
    - `Penagaya-vX.X-arm64-v8a.apk`: lebih kecil, untuk HP 64-bit (hampir semua HP sekarang).
    - `Penagaya-vX.X-armeabi-v7a.apk`: untuk HP 32-bit lama.
@@ -144,6 +159,7 @@ docs/                # Ikon, tangkapan layar, data kalender NU & libur SKB, lise
 <details>
 <summary><b>Dokumentasi lain</b></summary>
 
+- [Kebijakan Privasi](https://suryaqalandar.github.io/penagaya/privasi.html) · [Ketentuan Layanan](https://suryaqalandar.github.io/penagaya/ketentuan.html)
 - [Changelog](CHANGELOG.md): riwayat perubahan
 - [Logging Guide](docs/dev/LOGGING_GUIDE.md): pencatatan log internal
 - [Responsiveness Guide](docs/dev/RESPONSIVENESS_GUIDE.md): panduan tata letak responsif
