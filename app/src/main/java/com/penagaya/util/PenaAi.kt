@@ -1925,6 +1925,8 @@ object PenaAi {
                 clean = PenaNaskah.rapikanJawa(clean)
                 onStage("Mengganti kata yang sulit…")
                 clean = clean.let { c -> PenaNaskah.gantiSulit(c, timed(maxOf(batas, android.os.SystemClock.elapsedRealtime() + 20_000L), skipped, "kata sulit", emptyList()) { PenaNaskah.kataSulit(context, keys, c) }) }
+                // Kata pengganti dari AI bisa saja ngoko lagi
+                clean = PenaNaskah.rapikanJawa(clean)
             }
         }
         val akhir = if (berharakat) sources?.copy(harakatAi = true) else sources

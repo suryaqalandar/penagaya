@@ -55,6 +55,19 @@ class PenaKhutbahTahunBaruTest {
         assertEquals(f, PenaNaskah.rapikanJawa(f))
     }
 
+    /** Usulan DeepSeek yang disetujui, beserta pengecualiannya. */
+    @Test fun usulanKramaDenganPengecualian() {
+        assertEquals("Khatib ngajak dhiri pribadi lan panjenengan sami, amargi dinten menika taun enggal ingkang sae.", PenaNaskah.rapikanJawa("Khatib ngaturi dhiri pribadi lan sliramu podho, krana dina menika taun anyar kang sae."))
+        assertEquals("Ngibadah krana Allah manfaatipun ageng.", PenaNaskah.rapikanJawa("Ngibadah krana Allah mupangate ageng."))
+        assertEquals("Mbak Dina saking Bali badhe wangsul.", PenaNaskah.rapikanJawa("Mbak Dina saking Bali bakal bali."))
+        // Terjemah ayat tetap lugas; hanya ejaan Pangeran yang diluruskan
+        val a = "{{AYAT 14:7 TEKS}}\n\nTegesipun: Nalika Pengeranira paring pawarta ing dina kang agung, sira padha syukura krana nikmat."
+        assertEquals(a.replace("Pengeranira", "Pangeranira"), PenaNaskah.rapikanJawa(a))
+        listOf("krama andhap", "hadis qudsi", "Pangeranira").forEach { assertTrue(it, it in PenaNaskah.PELAJARAN_JAWA) }
+        // Yang sengaja tidak dipasang
+        assertEquals("Tiyang ingkang boten kiyat siyam.", PenaNaskah.rapikanJawa("Tiyang ingkang boten kiyat siyam."))
+    }
+
     @Test fun sumberYangDinukilSaja() {
         val a = PenaAiSources.Labeled("الزهد الكبير", "باب الورع. أصل الطاعة الورع، وأصل الورع التقى، وأصل التقى محاسبة النفس. انتهى", null)
         val b = PenaAiSources.Labeled("مقالات الإسلاميين", "واختلفوا في الإرجاء على مقالات كثيرة ليس هذا موضعها", null)

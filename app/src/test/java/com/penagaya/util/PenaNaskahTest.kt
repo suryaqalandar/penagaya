@@ -34,7 +34,7 @@ class PenaNaskahTest {
         assertEquals("Para jamaah Jumat ingkang dipun rahmati Allah.", N.rapikanJawa("Para jamaah jumah ingkang dipun rahmati Allah."))
         assertEquals("Sasi Rajab ingkang sakniki lumampah, sowan dhumateng Allah Subhanahu wa Ta’ala.", N.rapikanJawa("Sasi Rajab ingkang saiki lumampah, sowan dhumateng Allah Subhanahuma wa Taala."))
         assertEquals("Para ulama salaf rumiyin sampun biasa ndedonga kagem bekal benjing.", N.rapikanJawa("Para ulama salaf biyen sampun biasa ndedonga kanggo bekal besuk."))
-        assertEquals("Artinya: Dina kepungkur ingkang sampun liwat boten badhe saged bali malih.", N.rapikanJawa("Artinya: Dina kepungkur sing wis liwat ora bakal bisa bali maneh."))
+        assertEquals("Artinya: Dina kepungkur ingkang sampun liwat boten badhe saged wangsul malih.", N.rapikanJawa("Artinya: Dina kepungkur sing wis liwat ora bakal bisa bali maneh."))
         // Firman Allah kepada hamba-Nya memakai ngoko luhur, dan petikan langsung tidak diubah
         val ayat = "{{AYAT 14:7 ARAB}}\nArtinya: Satuhune menawa sira padha syukur, Gusti Allah bakal nambahi nikmat marang sira."
         assertEquals(ayat, N.rapikanJawa(ayat))

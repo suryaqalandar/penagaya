@@ -164,6 +164,9 @@ object PenaNaskah {
         - Seluruh terjemah AYAT memakai satu ragam itu dari awal sampai akhir, termasuk ayat yang bercerita: "saka, marang, iku, kang, mangkono uga, ayat-ayate", jangan tercampur "saking, dhumateng, menika, ingkang, mekaten ugi, ayat-ayatipun".
         - Penerjemahan yang pernah keliru → yang benar: تَأَذَّنَ = "paring pawarta" (bukan "mamerangi", itu berarti berperang); ضِيَاء = "sumunar/padhang" (bukan "aji"); kufur nikmat = "ngingkari/ngufuri" (bukan "mbesel"); لسان = "lisan" (bukan "lesan"); petungan wekdal (bukan "petangan wedal"); niti priksa dhiri (bukan "ngintun koreksi", itu berarti mengirim).
         - "Ngendika" hanya untuk Allah, Nabi, dan ulama; untuk lisan kita sendiri "ngucapaken".
+        - Untuk diri sendiri jangan memakai krama inggil (ngendika, kersa, dhahar, ngaturi dhiri); pakai krama biasa atau krama andhap (kula, matur, nyuwun, sowan, ngajak dhiri pribadi). Untuk jamaah pakai krama inggil yang lazim, dan sapaannya selalu "panjenengan", tidak dicampur "sliramu" atau "sampeyan".
+        - Terjemah HADIS memakai krama seperti qaul ulama, kecuali hadis qudsi: firman Allah di dalamnya memakai "sira" dan "-Ku". Begitu juga tafsir yang menguraikan firman Allah kepada hamba-Nya.
+        - Tulis "Pangeran" dan "Pangeranira" (bukan "Pengeran"). "Amargi" untuk "karena", tetapi "krana Allah" tetap.
         - Imbuhan disambung tanpa tanda hubung: hidayahipun, perintahipun, laranganipun, ridhanipun.
         - Terjemah qaul ulama dan syair memakai krama, sama dengan kalimat di sekitarnya, jangan tiba-tiba ngoko.
         - Pujian ditulis utuh: "Allah Subhanahu wa Ta'ala", "Allah Ta'ala". Huruf besar hanya untuk nama dan awal kalimat.
@@ -177,12 +180,19 @@ object PenaNaskah {
         "ngedohi" to "nebihi", "wedi" to "ajrih", "pangarep-arep" to "pangajeng-ajeng", "ngelmu" to "ilmu", "pokoking" to "pokokipun", "kito" to "kita", "bejo" to "begja", "lesaning" to "lisanipun", "mbesel" to "ngingkari",
         "saiki" to "sakniki", "biyen" to "rumiyin", "besuk" to "benjing", "kanggo" to "kagem", "kangge" to "kagem", "menawa" to "menawi", "bakal" to "badhe", "wis" to "sampun",
         "ora" to "boten", "bisa" to "saged", "maneh" to "malih", "dadi" to "dados", "sing" to "ingkang", "ngarep-arep" to "ngajeng-ajeng", "kemuliaan" to "kamulyan", "bertaubat" to "taubat",
-        "karana" to "krana", "dawahipun" to "dawuhipun",
+        "dawahipun" to "dawuhipun",
         // Kata yang jarang dikenal → kata sehari-hari
         "nggilut" to "nindakaken", "nggegulang" to "nglatih", "wigati" to "penting", "wigatos" to "penting", "tuwin" to "lan", "murih" to "supados", "mrih" to "supados", "linambaran" to "kanthi",
-        "sinartan" to "sarta", "hanggayuh" to "nggayuh", "tamer" to "tameng", "tamper" to "tameng", "dudutan" to "kesimpulan", "andharan" to "penjelasan"
-    ).map { (a, b) -> Regex("""(?i)(?<![\p{L}-])$a(?![\p{L}-])""") to b }
-    private val PUJIAN = listOf(Regex("""\bSubhanahuma\b""") to "Subhanahu", Regex("""(?<=\bAllah )Taala\b|(?<=\bwa )Taala\b""") to "Ta’ala", Regex("""(?i)(?<=\bjamaah )jumah\b""") to "Jumat")
+        "sinartan" to "sarta", "hanggayuh" to "nggayuh", "tamer" to "tameng", "tamper" to "tameng", "dudutan" to "kesimpulan", "andharan" to "penjelasan",
+        // Usulan yang disetujui pemilik (1 Januari 2027). "Krana Allah" (lillah) tetap.
+        "k(?:a)?rana(?! (?:Allah|Gusti|Pangeran))" to "amargi", "sliramu" to "panjenengan", "anyar" to "enggal", "disusul" to "dipun susul", "mupangate" to "manfaatipun", "mupangatipun" to "manfaatipun", "mupangat" to "manfaat",
+        "dipun utamaake" to "dipun utamakaken", "wasis" to "pinter", "nembe purun" to "nembe kersa", "ngaturi dhiri" to "ngajak dhiri", "podho" to "sami"
+    ).map { (a, b) -> Regex("""(?i)(?<![\p{L}-])$a(?![\p{L}-])""") to b } +
+        // Hanya yang berhuruf kecil: Dina, Bali, dan Kang bisa berarti nama
+        listOf("dina" to "dinten", "bali" to "wangsul", "kang" to "ingkang").map { (a, b) -> Regex("""(?<![\p{L}-])$a(?![\p{L}-])""") to b }
+    private val PUJIAN = listOf(Regex("""\bSubhanahuma\b""") to "Subhanahu", Regex("""(?<=\bAllah )Taala\b|(?<=\bwa )Taala\b""") to "Ta’ala", Regex("""(?i)(?<=\bjamaah )jumah\b""") to "Jumat",
+        // Ejaannya Pangeran walaupun diucapkan "Pengeran"; berlaku juga di terjemah ayat
+        Regex("""\bPengeran(?=\b|ira\b|ipun\b|mu\b|e\b|ku\b)""") to "Pangeran")
     private val IMBUHAN = Regex("""(\p{L}{2,})-n?ipun\b""")
     private val FIRMAN = Regex("""(?<=\p{L})-Ku\b|(?i:\bsira\b|\bIngsun\b)""")
     private val PETIK = Regex("""[“"][^”"\n]*[”"]""")
