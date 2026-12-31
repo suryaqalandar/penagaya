@@ -268,6 +268,7 @@ object PenaAi {
         }
         if (mode == Mode.ARTIKEL || mode == Mode.NASKAH || mode == Mode.KHUTBAH || mode == Mode.KULTUM) append("\n\n").append(WRITING_RULES)
         append("\n\n").append(modeRules(mode, minQaul, khutbahId))
+        if (mode == Mode.KHUTBAH || mode == Mode.KULTUM) append("\n\n").append(PenaNaskah.ATURAN_LISAN)
         if (mode == Mode.TERJEMAH) append("\nBAHASA SASARAN: $bahasa.")
         panjang.rule(mode).takeIf { it.isNotEmpty() }?.let { append("\n\n").append(it) }
     }
@@ -2119,10 +2120,17 @@ object PenaAi {
             val meaning = latinOnly(o.optString("artinya").replace('\n', ' ').trim().removePrefix("Artinya:"))
             if (meaning.length < 15) { reasons += "terjemah kosong"; return@mapNotNull null }
             if (!used.add(src.citation)) { reasons += "kitab yang sama"; return@mapNotNull null }
-            "${intro.trimEnd('.', ':', ' ')}:\n\n" + PenaAiSources.placeCitation(arabic, meaning, src.citation)
+            src.citation to "${intro.trimEnd('.', ':', ' ')}:\n\n" + PenaAiSources.placeCitation(arabic, meaning, src.citation)
         }.take(need)
         lastInsertReasons = reasons
-        return if (blocks.isEmpty()) text else insertAfterQuotes(text, blocks.joinToString("\n\n"))
+        // Tafsir dipasang di bawah ayat yang ditafsirkannya; nukilan lain sesudah nukilan terakhir
+        var hasil = text; val lain = mutableListOf<String>()
+        for ((citation, block) in blocks) {
+            val baris = hasil.lines(); val at = PenaTafsir.sesudahAyat(baris, citation)
+            if (at == null) lain += block
+            else hasil = (baris.take(at) + listOf("", block.trim(), "") + baris.drop(at)).joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+        }
+        return if (lain.isEmpty()) hasil else insertAfterQuotes(hasil, lain.joinToString("\n\n"))
     }
 
     /** Sisipkan [block] sesudah nukilan terakhir (bukan di ujung, agar penutup dan salam tetap di akhir). */
@@ -2331,7 +2339,7 @@ object PenaAi {
 
     /** Rapikan sisa tanda tulis model: tanda miring dan tebal, penanda ayat di tengah kalimat, dan potongan kata yang menempel pada penanda. */
     internal fun tidyFormat(text: String): String {
-        val plain = text.replace(Regex("""(?<![\p{L}\p{N}*])\*{1,2}(?=\S)([^*\n]{1,160}?)(?<=\S)\*{1,2}(?![\p{L}\p{N}*])"""), "$1")
+        val plain = PenaTafsir.betulkanJalalain(text).replace(Regex("""(?<![\p{L}\p{N}*])\*{1,2}(?=\S)([^*\n]{1,160}?)(?<=\S)\*{1,2}(?![\p{L}\p{N}*])"""), "$1")
             .replace(Regex("""(?m)^\p{L}{1,4}(?=\{\{\s*AYAT)"""), "")
             // Kurung berisi potongan kata Arab yang terputus di depan penanda ("penyerahan diri (تَف{{AYAT 2:156}}"): kalimatnya ditutup
             .replace(Regex("""(\S?)[ \t]*\([ \t]*[\u0600-\u06FF]{0,15}[ \t]*(?=\{\{\s*AYAT)""")) { m ->
@@ -2342,7 +2350,6 @@ object PenaAi {
             .replace(Regex("""(?m)^([ \t]*)[-*] (?=[^\s\u0600-\u06FF])"""), "$1• ")
             .replace(Regex("""(?m)^[ \t]*[-*] (?=[\u0600-\u06FF])"""), "")
             .replace(Regex("""(?<=[\u0600-\u06FF]) \* (?=[\u0600-\u06FF])"""), " ")
-            .replace(Regex("""(?i)\b(?:Imam|Syekh|Syaikh)\s+(?:al-)?Jal[aā]lain\b"""), "Imam al-Mahalli dan Imam as-Suyuthi")
             .replace(Regex("""\{\{[^{}\n]*$"""), "").trimEnd()
         if ("{{" !in plain) return plain
         val own = plain.lines().map { it.trim() }.filter { PenaAiSources.AYAT_TAG.matches(it) }.toSet()
@@ -2510,14 +2517,17 @@ object PenaAi {
         val marked = cleanProse(PenaBahasa.localize(if (religious) addCitations(dropOrphans(PenaBahasa.unifyLabels(plain)), prepared!!.labeled) else plain, bahasa), bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")
         val p = prepared ?: return marked
-        val naskah = if (!lisan) marked else PenaNaskah.larik(PenaAiSources.imla(marked)).let { if (p.mode == Mode.KHUTBAH) PenaNaskah.tanpaRujukanKitab(it, p.labeled.filterKeys { k -> k.startsWith("K") }.values.map { k -> k.citation }) else it }
+        val naskah = if (!lisan) marked else PenaNaskah.tanpaSanad(PenaNaskah.larik(PenaAiSources.imla(marked))).let { if (p.mode == Mode.KHUTBAH) PenaNaskah.tanpaRujukanKitab(it, p.labeled.filterKeys { k -> k.startsWith("K") || k.startsWith("T") }.values.map { k -> k.citation }) else it }
         if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.piss.isEmpty() && p.nuTopic.isBlank()) return naskah
         return buildString {
             append(naskah)
             append("\n\n").append(SOURCES_HEADER)
             p.piss.forEach { append("\n• ").append(it.source) }
-            p.tafsirUsed.forEach { append("\n• ").append(it) }
-            p.kitab.forEach { k -> append("\n• ").append(k.citation).append(" — ").append(k.url) }
+            // Naskah yang dibacakan cukup mencantumkan sumber yang benar-benar dinukil
+            val dipakai = if (lisan) PenaNaskah.sumberDinukil(naskah, p.labeled.values) else null
+            fun ikut(c: String) = dipakai.isNullOrEmpty() || dipakai.any { PenaNaskah.samaSumber(it, c) }
+            p.tafsirUsed.filter { ikut(it.substringBefore(" — ")) }.forEach { append("\n• ").append(it) }
+            p.kitab.filter { ikut(it.readerCitation) }.forEach { k -> append("\n• ").append(k.citation).append(" — ").append(k.url) }
             PenaAiNuOnline.sourceLine(p.nuTopic)?.let { append("\n• ").append(it) }
             if (p.harakatAi) append("\n• ").append(HARAKAT_NOTE)
         }

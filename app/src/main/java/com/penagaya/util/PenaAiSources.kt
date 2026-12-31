@@ -307,7 +307,7 @@ object PenaAiSources {
     fun expand(text: String): String = spaceQuotationParagraphs(onOwnLines(AYAT_TAG.replace(previewNukil(PenaKhutbah.expand(text))) { m ->
         val ref = parseRef(m.groupValues[1]) ?: return@replace "(rujukan ayat tidak valid: ${m.groupValues[1].trim()})"
         val v = cachedVerse(ref) ?: return@replace "⏳ Memuat ${ref.label} dari mushaf…"
-        val arab = if (m.groupValues[3].isNotEmpty() && v.imla.isNotBlank()) v.imla else v.arabic
+        val arab = if (m.groupValues[3].isNotEmpty() && v.imla.isNotBlank()) v.imla.replace(Regex("[۞۩]"), "").trim() else v.arabic
         when (m.groupValues[2].uppercase()) {
             "TEKS" -> "$BLOCK_START$arab$BLOCK_END"
             "ARAB" -> "$BLOCK_START$arab\n(${ref.label})$BLOCK_END"
