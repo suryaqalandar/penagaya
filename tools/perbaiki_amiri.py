@@ -94,6 +94,18 @@ def lebarkan(f):
             for t in _rujukan(s):
                 if t not in sudah: n |= hasil(daftar[t], sudah | {t})
         return n
+    # Lam-alif (لا) wajib menyilang, juga bila berharakat: aturannya dipindah ke lookup lam-alif yang tetap melompati harakat
+    wadah = next(l for l in daftar if l.LookupType == 5 and l.LookupFlag & 8 and {n.rsplit('.', 1)[-1] for n in hasil(l, set())} == {'LamAlfFina'})
+    pindah = 0
+    for l in list(daftar):
+        if l.LookupType != 6 or not l.LookupFlag & 8: continue
+        for s in l.SubTable:
+            s = getattr(s, 'ExtSubTable', s)
+            if s.Format != 3 or s.BacktrackCoverage or s.LookAheadCoverage: continue
+            if {n.rsplit('.', 1)[-1] for t in _rujukan(s) for n in hasil(daftar[t], {t})} != {'LamAlfIsol'}: continue
+            c = ot.ContextSubst(); c.Format = 3; c.Coverage = s.InputCoverage; c.SubstLookupRecord = s.SubstLookupRecord
+            c.GlyphCount, c.SubstCount = len(c.Coverage), len(c.SubstLookupRecord); wadah.SubTable.append(c); pindah += 1
+    wadah.SubTableCount = len(wadah.SubTable); assert pindah, 'aturan lam-alif tidak ditemukan'
     calt = sorted({i for x in g.FeatureList.FeatureRecord if x.FeatureTag == 'calt' for i in x.Feature.LookupListIndex})
     for i in calt:
         l = daftar[i]

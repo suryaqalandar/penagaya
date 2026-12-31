@@ -33,7 +33,7 @@ import java.io.File
 /** Tangkapan jendela pembaruan di setiap keadaan, dan huruf Amiri untuk ayat (tanda waqaf dan madd). */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "in-rID-w360dp-h700dp-notnight-xhdpi", application = PenagayaApplication::class)
+@Config(sdk = [34], qualifiers = "in-rID-w360dp-h900dp-notnight-xhdpi", application = PenagayaApplication::class)
 class PembaruanScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val info = UpdateChecker.UpdateInfo("v3.1.0", "Penagaya v3.1.0", "• Status backup selalu terlihat\n• Catatan bisa dibaca di Mode Mimbar\n• Pembaruan diunduh di dalam aplikasi", "", "", "", 6_790_696, "2 Januari 2027", "k")
@@ -62,6 +62,7 @@ class PembaruanScreenshotTest {
             Column(Modifier.fillMaxSize().background(Color.White).padding(20.dp)) {
                 for (t in listOf("إِنَّ ٱللَّهَ وَمَلَٰٓئِكَتَهُۥ يُصَلُّونَ عَلَى ٱلنَّبِيِّۚ يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُواْ صَلُّواْ عَلَيۡهِ وَسَلِّمُواْ تَسۡلِيمًا",
                     "إِنَّ ٱللَّهَ يَأۡمُرُ بِٱلۡعَدۡلِ وَٱلۡإِحۡسَٰنِ وَإِيتَآيِٕ ذِي ٱلۡقُرۡبَىٰ وَيَنۡهَىٰ عَنِ ٱلۡفَحۡشَآءِ وَٱلۡمُنكَرِ وَٱلۡبَغۡيِۚ يَعِظُكُمۡ لَعَلَّكُمۡ تَذَكَّرُونَ",
+                    "أَشْهَدُ أَنْ لَا إِلٰهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، الْأَرْضِ وَالْآخِرَةِ",
                     "اَلْحَمْدُ لِلّٰهِ نَحْمَدُهُ وَنَسْتَعِينُهُ وَنَسْتَغْفِرُهُ، وَأَشْهَدُ أَنَّ سَيِّدَنَا مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ، عِبَادَ اللهِ، ثَنَاؤُهُ عَلَيْهِ بِذِكْرِ إِحْسَانِهِ إِلَيْهِ"))
                     Text(t, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = (23 * 1.35f).sp, lineHeight = (23 * 2.7f).sp, color = Color(0xFF0B1220), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             }
