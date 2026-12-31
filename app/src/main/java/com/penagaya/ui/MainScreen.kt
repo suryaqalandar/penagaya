@@ -574,6 +574,14 @@ fun MainScreen(
     }
     // sharedPreferences moved up
     var backupFileUriString by remember { mutableStateOf(sharedPreferences.getString("backup_uri", null)) }
+    var statusBackup by remember { mutableStateOf(com.penagaya.util.StatusBackup.baca(context, backupFileUriString)) }
+    var backupBerjalan by remember { mutableStateOf(false) }
+    var showBackup by rememberSaveable { mutableStateOf(false) }
+    /** Berkas lama yang isinya lebih banyak daripada data di HP, menunggu dipulihkan. */
+    var berkasLama by remember { mutableStateOf<Triple<Uri, com.penagaya.util.IsiBackup, BerkasLebihLengkap>?>(null) }
+    // Satu per satu, supaya dua backup tidak menulis berkas yang sama bersamaan
+    val antreBackup = com.penagaya.util.StatusBackup.antre
+    val backupMenunggu = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     var showNotificationPermissionDialog by remember { mutableStateOf(false) }
     
@@ -677,8 +685,12 @@ fun MainScreen(
 
     // Fungsi untuk melakukan backup
     fun performBackup(uri: Uri, silent: Boolean = false) {
+        // Yang sedang mengantre membaca data saat gilirannya, jadi perubahan ini pasti ikut
+        if (silent && (viewModel.memulihkan || backupMenunggu.getAndSet(true))) return
         scope.launch {
+            antreBackup.lock(); backupMenunggu.set(false)
             try {
+                backupBerjalan = true
                 Logger.info("Starting backup operation to uri: $uri", "PenagayaApp-UI")
                 if (!silent) {
                     AppMonitor.trackButtonClick("MainScreen", "Backup")
@@ -865,9 +877,12 @@ fun MainScreen(
                 // Log informasi backup untuk debugging
                 Logger.info("Backup data: ${allActivities.size} activities, ${allNotes.size} notes", "PenagayaApp-UI")
                 
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    outputStream.write(json.toByteArray())
+                withContext(Dispatchers.IO) {
+                    // "wt": isi lama dipotong dulu, karena berkas yang mengecil bisa menyisakan ekor data lama
+                    val aliran = try { context.contentResolver.openOutputStream(uri, "wt") } catch (_: IllegalArgumentException) { context.contentResolver.openOutputStream(uri) } catch (_: UnsupportedOperationException) { context.contentResolver.openOutputStream(uri) }
+                    (aliran ?: throw java.io.FileNotFoundException("berkas backup tidak bisa dibuka")).use { it.write(json.toByteArray()) }
                 }
+                if (backupFileUriString == uri.toString()) statusBackup = statusBackup.copy(uri = backupFileUriString).berhasil(System.currentTimeMillis(), allActivities.size, allNotes.size).also { it.simpan(context) }
                 if (!silent) {
                     withContext(Dispatchers.Main) {
                         val monthCount = activitiesByMonth.size
@@ -887,12 +902,15 @@ fun MainScreen(
             } catch (e: Exception) {
                 Logger.error("Backup failed", e, "PenagayaApp-UI")
                 AppMonitor.trackFileOperation("BACKUP", "JSON", false, System.currentTimeMillis())
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Backup gagal: ${e.message}", Toast.LENGTH_LONG).show()
-                    // Hapus URI yang tidak valid
-                    sharedPreferences.edit().remove("backup_uri").apply()
-                    backupFileUriString = null
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // Lokasinya tetap diingat: dicoba lagi di perubahan berikutnya, dan keadaannya tampil di menu
+                val pertama = statusBackup.gagalSejak == 0L
+                if (backupFileUriString == uri.toString()) statusBackup = statusBackup.copy(uri = backupFileUriString).gagal(System.currentTimeMillis(), e).also { it.simpan(context) }
+                if (!silent || pertama) withContext(Dispatchers.Main) {
+                    Toast.makeText(context, if (silent) "Backup terhenti. Buka Menu lainnya, lalu Backup." else if (statusBackup.lokasiHilang) "Backup gagal. Berkasnya tidak bisa dibuka, pilih lokasi lagi." else "Backup gagal. Periksa internet atau ruang penyimpanan, lalu coba lagi.", Toast.LENGTH_LONG).show()
                 }
+            } finally {
+                backupBerjalan = false; antreBackup.unlock()
             }
         }
     }
@@ -1031,48 +1049,42 @@ fun MainScreen(
         }
     }
 
-    // Launcher untuk memilih file backup pertama kali
-    // Launcher untuk memilih file backup pertama kali
-    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
-        uri?.let {
-            try {
-                val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                context.contentResolver.takePersistableUriPermission(it, takeFlags)
-                sharedPreferences.edit().putString("backup_uri", it.toString()).apply()
-                backupFileUriString = it.toString()
-                performBackup(it, silent = false)
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, "Lokasi backup berhasil disimpan", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: SecurityException) {
-                Logger.error("Failed to get persistable permission for backup URI", e, "PenagayaApp-UI")
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, "Gagal menyimpan lokasi backup, izin ditolak.", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Logger.error("Failed to save backup location", e, "PenagayaApp-UI")
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, "Gagal menyimpan lokasi backup: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+    fun pakaiLokasiBackup(uri: Uri) {
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            sharedPreferences.edit().putString("backup_uri", uri.toString()).apply()
+            backupFileUriString = uri.toString()
+            statusBackup = com.penagaya.util.StatusBackup(uri.toString()).also { it.simpan(context) }
+            performBackup(uri, silent = false)
+        } catch (e: Exception) {
+            Logger.error("Failed to save backup location", e, "PenagayaApp-UI")
+            Toast.makeText(context, "Lokasi itu tidak mengizinkan Penagaya menulis. Pilih tempat lain.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Berkas backup baru
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? -> uri?.let { pakaiLokasiBackup(it) } }
+
+    // Berkas backup lama: diperiksa dulu, supaya data yang tidak ada di HP tidak tertimpa
+    val openBackupFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            val isi = withContext(Dispatchers.IO) { com.penagaya.util.IsiBackup.baca(context, uri) }
+            val a = viewModel.getAllActivitiesForBackup().size; val c = viewModel.getAllNotesForBackup().size
+            when {
+                isi == null -> Toast.makeText(context, "Itu bukan berkas backup Penagaya. Pilih berkas lain.", Toast.LENGTH_LONG).show()
+                isi.lebihLengkap(a, c) -> { berkasLama = Triple(uri, isi, BerkasLebihLengkap(isi.aktivitas, isi.catatan, a, c)); showBackup = true }
+                else -> pakaiLokasiBackup(uri)
             }
         }
     }
 
-    // Launcher untuk memilih file backup lama jika belum ada
-    val openBackupFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            context.contentResolver.takePersistableUriPermission(it, takeFlags)
-            sharedPreferences.edit().putString("backup_uri", it.toString()).apply()
-            backupFileUriString = it.toString()
-            // Setelah memilih file backup lama, lakukan backup ke file tersebut
-            performBackup(it, silent = false)
-            scope.launch(Dispatchers.Main) {
-                Toast.makeText(context, "File backup lama berhasil dipilih", Toast.LENGTH_SHORT).show()
-            }
-        } ?: run {
-            // Jika user batal memilih, beri opsi untuk membuat file backup baru
-            backupLauncher.launch("backup_penagaya.txt")
+    /** Data di berkas lama dimasukkan ke HP dulu; berkasnya baru dipakai sesudah semuanya masuk. */
+    fun pulihkanLaluPakai(uri: Uri, isi: com.penagaya.util.IsiBackup) {
+        berkasLama = null
+        scope.launch {
+            viewModel.restoreFromBackup(isi.data ?: return@launch).join()
+            if (isi.lebihLengkap(viewModel.getAllActivitiesForBackup().size, viewModel.getAllNotesForBackup().size)) Toast.makeText(context, "Sebagian data belum masuk, jadi berkasnya belum dipakai. Coba lagi.", Toast.LENGTH_LONG).show()
+            else pakaiLokasiBackup(uri)
         }
     }
 
@@ -1462,13 +1474,17 @@ fun MainScreen(
                 ),
                 shadowElevation = 28.dp,
                 modifier = Modifier
+                    .widthIn(max = 560.dp)
                     .fillMaxWidth(0.90f)
                     .wrapContentHeight()
             ) {
+                val pendek = layarPendek()
                 Column(
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 24.dp),
+                    modifier = if (pendek) Modifier.padding(horizontal = 20.dp, vertical = 16.dp) else Modifier.padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Yang bergulir hanya isinya; Batal selalu utuh di bawah
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Row with "T.T. Atasan" and "T.T. Pegawai" pill buttons
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1485,7 +1501,7 @@ fun MainScreen(
                         ) {
                             Text(
                                 text = "T.T. Atasan",
-                                fontSize = 13.sp,
+                                fontSize = cappedSp(13f, 1.1f),
                                 fontWeight = if (hasAtasanSignature) FontWeight.SemiBold else FontWeight.Medium,
                                 color = WarnaTombol.teks(isDarkTheme)
                             )
@@ -1502,14 +1518,14 @@ fun MainScreen(
                         ) {
                             Text(
                                 text = "T.T. Pegawai",
-                                fontSize = 13.sp,
+                                fontSize = cappedSp(13f, 1.1f),
                                 fontWeight = if (hasPegawaiSignature) FontWeight.SemiBold else FontWeight.Medium,
                                 color = WarnaTombol.teks(isDarkTheme)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(if (pendek) 10.dp else 20.dp))
 
                     // Row with glowing circular checkboxes: "Atasan" and "Pegawai"
                     Row(
@@ -1549,7 +1565,7 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "Atasan",
-                                fontSize = 14.sp,
+                                fontSize = cappedSp(14f, 1.1f),
                                 fontWeight = FontWeight.Medium,
                                 color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
                             )
@@ -1585,20 +1601,20 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "Pegawai",
-                                fontSize = 14.sp,
+                                fontSize = cappedSp(14f, 1.1f),
                                 fontWeight = FontWeight.Medium,
                                 color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(if (pendek) 12.dp else 24.dp))
 
+                    @Composable fun eksporPdf(m: Modifier) {
                     // Ekspor ke PDF
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
+                        modifier = m
+                            .height(if (pendek) 48.dp else 54.dp)
                             .tombolTimbul(PIL, isDarkTheme)
                             .clickable {
                                 showExportDialog = false
@@ -1622,19 +1638,17 @@ fun MainScreen(
                                 "Ekspor ke PDF",
                                 style = teksTimbul(),
                                 color = Color.White,
-                                fontSize = 16.sp,
+                                fontSize = cappedSp(16f, 1.1f),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
+                    }
+                    @Composable fun eksporWord(m: Modifier) {
                     // Ekspor ke Word
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
+                        modifier = m
+                            .height(if (pendek) 48.dp else 54.dp)
                             .tombolTimbul(PIL, isDarkTheme)
                             .clickable {
                                 showExportDialog = false
@@ -1657,7 +1671,8 @@ fun MainScreen(
                                 Text(
                                     text = "W",
                                     color = WarnaTombol.DALAM,
-                                    fontSize = 13.sp,
+                                    fontSize = cappedSp(13f, 1.1f),
+                                    lineHeight = cappedSp(15f, 1.1f),
                                     fontWeight = FontWeight.Black
                                 )
                             }
@@ -1666,13 +1681,17 @@ fun MainScreen(
                                 "Ekspor ke Word",
                                 style = teksTimbul(),
                                 color = Color.White,
-                                fontSize = 16.sp,
+                                fontSize = cappedSp(16f, 1.1f),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
+                    }
+                    if (pendek) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { eksporPdf(Modifier.weight(1f)); eksporWord(Modifier.weight(1f)) }
+                    else { eksporPdf(Modifier.fillMaxWidth()); Spacer(modifier = Modifier.height(14.dp)); eksporWord(Modifier.fillMaxWidth()) }
+                    }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(if (pendek) 12.dp else 18.dp))
 
                     // Batal
                     Row(
@@ -1682,7 +1701,7 @@ fun MainScreen(
                         Text(
                             text = "Batal",
                             color = WarnaTombol.hapus(isDarkTheme),
-                            fontSize = 14.sp,
+                            fontSize = cappedSp(14f, 1.1f),
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .tombolDatar(PIL, isDarkTheme)
@@ -2072,19 +2091,22 @@ fun MainScreen(
                     shape = RoundedCornerShape(28.dp),
                     color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFFFFFFF)
                 ) {
+                    val pendek = layarPendek()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 22.dp, vertical = 20.dp),
+                            .padding(horizontal = if (pendek) 16.dp else 22.dp, vertical = if (pendek) 14.dp else 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        // Yang bergulir hanya isinya; Batal dan Terapkan selalu utuh di bawah
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         // Year Selector (Elevated floating card - clean solid)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .tombolDatar(RoundedCornerShape(16.dp), isDarkTheme)
                                 .clickable { expandedYear = !expandedYear }
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(horizontal = 16.dp, vertical = if (pendek) 9.dp else 12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2100,7 +2122,7 @@ fun MainScreen(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
+                                        if (!pendek) Text(
                                             text = "Tahun",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -2170,21 +2192,22 @@ fun MainScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(if (pendek) 10.dp else 18.dp))
 
-                        // Month Grid (3x4 Micro-cards)
+                        // Month Grid: 3 kolom, atau 4 kolom saat HP mendatar
+                        val kolom = if (pendek) 4 else 3
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            for (row in 0 until 4) {
+                            for (row in 0 until 12 / kolom) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    for (col in 0 until 3) {
-                                        val monthIdx = row * 3 + col
-                                        val monthShort = java.text.DateFormatSymbols().shortMonths.getOrNull(monthIdx)?.replace(".", "") ?: ""
+                                    for (col in 0 until kolom) {
+                                        val monthIdx = row * kolom + col
+                                        val monthShort = java.text.DateFormatSymbols(java.util.Locale("id", "ID")).shortMonths.getOrNull(monthIdx)?.replace(".", "") ?: ""
                                         val isSelected = tempMonth == monthIdx
 
                                         Box(
@@ -2209,7 +2232,9 @@ fun MainScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                        }
+
+                        Spacer(modifier = Modifier.height(if (pendek) 12.dp else 24.dp))
 
                         // Action Buttons: Batal & Terapkan
                         Row(
@@ -3679,6 +3704,16 @@ fun MainScreen(
     }
 
 
+    Isolated { if (showBackup) LembarBackup(
+        statusBackup, backupBerjalan, berkasLama?.third, isDarkTheme,
+        onSekarang = { backupFileUriString?.let { performBackup(Uri.parse(it), silent = false) } },
+        onBuat = { backupLauncher.launch("backup_penagaya.txt") },
+        onPakaiLama = { openBackupFileLauncher.launch(arrayOf("text/plain", "application/json")) },
+        onPulihkan = { berkasLama?.let { pulihkanLaluPakai(it.first, it.second) } },
+        onBatalLama = { berkasLama = null },
+        onTutup = { showBackup = false; berkasLama = null }
+    ) }
+
     Isolated { if (showSheet) {
         val isCompactScreen = configuration.screenHeightDp < 860 || configuration.screenWidthDp < 400
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -3743,7 +3778,8 @@ fun MainScreen(
                                     Logger.info("Found ${activities.size} activities in backup data", "PenagayaApp-UI")
                                 }
                                 
-                                viewModel.restoreFromBackup(backupData)
+                                val pulih = viewModel.restoreFromBackup(backupData)
+                                scope.launch { pulih.join(); backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) } }
                                 withContext(Dispatchers.Main) {
                                     val activityCount = (backupData["activities"] as? List<*>)?.size ?: 0
                                     val noteCount = (backupData["notes"] as? List<*>)?.size ?: 0
@@ -3771,10 +3807,12 @@ fun MainScreen(
                     })
                     Spacer(modifier = Modifier.height(10.dp))
                     SkpBaris(isDarkTheme) { showSkpScreen = true; showSheet = false }
+                    BarisBackupTerhenti(statusBackup, isDarkTheme) { showBackup = true; showSheet = false }
                     
                     Spacer(modifier = Modifier.height(14.dp))
                     
-                    // Bagian 2: Grid Menu Fitur (Baris 1: Info, Backup, Restore, Catatan)
+                    // Bagian 2: fitur kerja, lalu portal, lalu sisanya
+                    val ukuranLabel = ukuranLabelMenu(listOf("Bukti Dukung", "Catatan", "Kamera GPS", "Pena AI", "ASN Digital", "SSO Kemenag", "e-PA", "Pusaka", "Pi7 Image", "Backup", "Restore", "Info"), if (isCompactScreen) 10.5f else 11.5f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3784,47 +3822,17 @@ fun MainScreen(
                     ) {
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
-                            title = "Info",
-                            iconRes = R.drawable.icon_info,
-                            contentDescription = "Information",
+                            title = "Bukti Dukung",
+                            iconRes = R.drawable.icon_bukti_dukung,
+                            contentDescription = "Bukti Dukung",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.22f) else Color(0xFFE0F2FE),
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF075985).copy(alpha = 0.22f) else Color(0xFFF0F9FF),
                             containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
                             onClick = {
-                                showInfoDialog = true
+                                showBuktiDukungDialog = true
                                 showSheet = false
-                            }
-                        )
-                        ModernFeatureGridItem(
-                            modifier = Modifier.weight(1f),
-                            title = "Backup",
-                            iconRes = R.drawable.icon_backup,
-                            contentDescription = "Backup Data",
-                            isDarkTheme = isDarkTheme,
-                            isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFFB45309).copy(alpha = 0.22f) else Color(0xFFFEF3C7),
-                            containerBorder = if (isDarkTheme) Color(0xFFFBBF24).copy(alpha = 0.35f) else Color(0xFFFDE68A),
-                            onClick = {
-                                if (backupFileUriString != null) {
-                                    performBackup(Uri.parse(backupFileUriString), silent = false)
-                                } else {
-                                    openBackupFileLauncher.launch(arrayOf("text/plain", "application/json"))
-                                }
-                                showSheet = false
-                            }
-                        )
-                        ModernFeatureGridItem(
-                            modifier = Modifier.weight(1f),
-                            title = "Restore",
-                            iconRes = R.drawable.icon_restore,
-                            contentDescription = "Restore Data",
-                            isDarkTheme = isDarkTheme,
-                            isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF4338CA).copy(alpha = 0.22f) else Color(0xFFEEF2FF),
-                            containerBorder = if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.35f) else Color(0xFFC7D2FE),
-                            onClick = {
-                                restoreLauncher.launch(arrayOf("text/plain", "application/json"))
                             }
                         )
                         ModernFeatureGridItem(
@@ -3834,6 +3842,7 @@ fun MainScreen(
                             contentDescription = "Catatan",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             containerBg = if (isDarkTheme) Color(0xFFA16207).copy(alpha = 0.22f) else Color(0xFFFEF9C3),
                             containerBorder = if (isDarkTheme) Color(0xFFFACC15).copy(alpha = 0.35f) else Color(0xFFFEF08A),
                             onClick = {
@@ -3841,11 +3850,40 @@ fun MainScreen(
                                 showSheet = false
                             }
                         )
+                        ModernFeatureGridItem(
+                            modifier = Modifier.weight(1f),
+                            title = "Kamera GPS",
+                            iconRes = R.drawable.ic_camera_3d,
+                            contentDescription = "Kamera GPS",
+                            isDarkTheme = isDarkTheme,
+                            isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF831843).copy(alpha = 0.25f) else Color(0xFFFDF2F8),
+                            containerBorder = if (isDarkTheme) Color(0xFFF472B6).copy(alpha = 0.35f) else Color(0xFFFBCFE8),
+                            onClick = {
+                                showCameraScreen = true
+                                showSheet = false
+                            }
+                        )
+                        ModernFeatureGridItem(
+                            modifier = Modifier.weight(1f),
+                            title = "Pena AI",
+                            iconRes = R.drawable.ic_pena_ai_3d,
+                            contentDescription = "Pena AI",
+                            isDarkTheme = isDarkTheme,
+                            isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF134E4A).copy(alpha = 0.35f) else Color(0xFFF0FDFA),
+                            containerBorder = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF99F6E4),
+                            onClick = {
+                                showPenaAiScreen = true
+                                showSheet = false
+                            }
+                        )
                     }
-                    
+
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Bagian 2: Grid Menu Fitur (Baris 2: ASN Digital, SSO Kemenag, e-PA, Pusaka)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3860,6 +3898,7 @@ fun MainScreen(
                             contentDescription = "ASN Digital - BKN",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             containerBg = if (isDarkTheme) Color(0xFF1E3A8A).copy(alpha = 0.25f) else Color(0xFFEFF6FF),
                             containerBorder = if (isDarkTheme) Color(0xFF60A5FA).copy(alpha = 0.35f) else Color(0xFFBFDBFE),
                             onClick = {
@@ -3874,6 +3913,7 @@ fun MainScreen(
                             contentDescription = "SSO Kemenag",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             isWideLogo = true,
                             containerBg = if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.22f) else Color(0xFFE0F2FE),
                             containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
@@ -3889,6 +3929,7 @@ fun MainScreen(
                             contentDescription = "e-PA",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             isWideLogo = true,
                             containerBg = if (isDarkTheme) Color(0xFF262E55) else Color(0xFFE7EBFB),
                             containerBorder = if (isDarkTheme) Color(0xFF4B5899) else Color(0xFFCCD5F4),
@@ -3904,6 +3945,7 @@ fun MainScreen(
                             contentDescription = "Pusaka KEMENAG",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             containerBg = if (isDarkTheme) Color(0xFF115E59).copy(alpha = 0.22f) else Color(0xFFF0FDFA),
                             containerBorder = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF99F6E4),
                             onClick = {
@@ -3912,10 +3954,9 @@ fun MainScreen(
                             }
                         )
                     }
-                    
+
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Bagian 2: Grid Menu Fitur (Baris 3: Bukti Dukung, Pi7 Image, Kamera GPS, Placeholder)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3925,25 +3966,12 @@ fun MainScreen(
                     ) {
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
-                            title = "Bukti Dukung",
-                            iconRes = R.drawable.icon_bukti_dukung,
-                            contentDescription = "Bukti Dukung",
-                            isDarkTheme = isDarkTheme,
-                            isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF075985).copy(alpha = 0.22f) else Color(0xFFF0F9FF),
-                            containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
-                            onClick = {
-                                showBuktiDukungDialog = true
-                                showSheet = false
-                            }
-                        )
-                        ModernFeatureGridItem(
-                            modifier = Modifier.weight(1f),
                             title = "Pi7 Image",
                             iconRes = R.drawable.ic_pi7_logo,
                             contentDescription = "Pi7 Image Tool",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             containerBg = if (isDarkTheme) Color(0xFF581C87).copy(alpha = 0.25f) else Color(0xFFF5F3FF),
                             containerBorder = if (isDarkTheme) Color(0xFFA855F7).copy(alpha = 0.35f) else Color(0xFFDDD6FE),
                             onClick = {
@@ -3953,29 +3981,46 @@ fun MainScreen(
                         )
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
-                            title = "Kamera GPS",
-                            iconRes = R.drawable.ic_camera_3d,
-                            contentDescription = "Kamera GPS",
+                            title = "Backup",
+                            iconRes = R.drawable.icon_backup,
+                            contentDescription = "Backup Data",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF831843).copy(alpha = 0.25f) else Color(0xFFFDF2F8),
-                            containerBorder = if (isDarkTheme) Color(0xFFF472B6).copy(alpha = 0.35f) else Color(0xFFFBCFE8),
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFFB45309).copy(alpha = 0.22f) else Color(0xFFFEF3C7),
+                            containerBorder = if (isDarkTheme) Color(0xFFFBBF24).copy(alpha = 0.35f) else Color(0xFFFDE68A),
+                            lencana = statusBackup.keadaan,
                             onClick = {
-                                showCameraScreen = true
+                                showBackup = true
                                 showSheet = false
                             }
                         )
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
-                            title = "Pena AI",
-                            iconRes = R.drawable.ic_pena_ai_3d,
-                            contentDescription = "Pena AI",
+                            title = "Restore",
+                            iconRes = R.drawable.icon_restore,
+                            contentDescription = "Restore Data",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF134E4A).copy(alpha = 0.35f) else Color(0xFFF0FDFA),
-                            containerBorder = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF99F6E4),
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF4338CA).copy(alpha = 0.22f) else Color(0xFFEEF2FF),
+                            containerBorder = if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.35f) else Color(0xFFC7D2FE),
                             onClick = {
-                                showPenaAiScreen = true
+                                restoreLauncher.launch(arrayOf("text/plain", "application/json"))
+                            }
+                        )
+                        ModernFeatureGridItem(
+                            modifier = Modifier.weight(1f),
+                            title = "Info",
+                            iconRes = R.drawable.icon_info,
+                            contentDescription = "Information",
+                            isDarkTheme = isDarkTheme,
+                            isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.22f) else Color(0xFFE0F2FE),
+                            containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
+                            onClick = {
+                                showInfoDialog = true
                                 showSheet = false
                             }
                         )
@@ -4672,7 +4717,9 @@ private fun ModernFeatureGridItem(
     isCompactScreen: Boolean,
     containerBg: Color,
     containerBorder: Color,
+    ukuranLabel: androidx.compose.ui.unit.TextUnit,
     isWideLogo: Boolean = false,
+    lencana: com.penagaya.util.KeadaanBackup? = null,
     onClick: () -> Unit
 ) {
     Column(
@@ -4682,6 +4729,7 @@ private fun ModernFeatureGridItem(
         val squircleSize = if (isCompactScreen) 54.dp else 58.dp
         val squircleShape = RoundedCornerShape(18.dp)
 
+        Box {
         Box(
             modifier = Modifier
                 .size(squircleSize)
@@ -4721,20 +4769,30 @@ private fun ModernFeatureGridItem(
                 )
             }
         }
+        if (lencana != null) LencanaBackup(lencana, isDarkTheme, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp))
+        }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Label mengecil otomatis agar tidak terpotong ("ASN Digi…") saat huruf HP diperbesar
-        AutoSizeText(
-            text = title,
-            fontSize = if (isCompactScreen) 10.5.sp else 11.5.sp,
+        // Semua label sama besar; yang tidak muat turun ke baris kedua, bukan mengecil sendiri
+        Text(
+            text = if (title.contains("Pena AI")) penaAiText(title, isDarkTheme) else androidx.compose.ui.text.AnnotatedString(title),
+            fontSize = ukuranLabel,
+            lineHeight = ukuranLabel * 1.25f,
             fontWeight = FontWeight.SemiBold,
             color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF334155),
             textAlign = TextAlign.Center,
-            minScale = 0.55f,
-            annotated = if (title.contains("Pena AI")) penaAiText(title, isDarkTheme) else null
+            maxLines = 2
         )
     }
+}
+
+/** Ukuran label menu yang membuat kata terpanjangnya muat di kolomnya, dipakai sama oleh semua label. */
+@Composable
+private fun ukuranLabelMenu(label: List<String>, dasar: Float): androidx.compose.ui.unit.TextUnit {
+    val lebar = with(LocalDensity.current) { ((LocalConfiguration.current.screenWidthDp.coerceAtMost(640) - 28) / 4 - 2).dp.toPx() }
+    val ukur = androidx.compose.ui.text.rememberTextMeasurer(); val gaya = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = dasar.sp, fontWeight = FontWeight.SemiBold)
+    return remember(label, lebar, gaya) { label.flatMap { it.split(' ') }.maxOf { ukur.measure(it, gaya, softWrap = false).size.width }.let { if (it > lebar) (dasar * lebar / it).sp else dasar.sp } }
 }
 
 @Composable
@@ -5493,6 +5551,7 @@ private fun CalendarDialog(
         ) {
             Surface(
                 modifier = Modifier
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth(0.92f)
                     .clip(RoundedCornerShape(24.dp)),
                 shape = RoundedCornerShape(24.dp),
@@ -5500,14 +5559,16 @@ private fun CalendarDialog(
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp
             ) {
+                val pendek = layarPendek()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
+                        .padding(if (pendek) 16.dp else 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Icon Header
-                    Box(
+                    if (!pendek) Box(
                         modifier = Modifier
                             .size(52.dp)
                             .background(primaryTeal.copy(alpha = 0.12f), CircleShape),
@@ -5521,7 +5582,7 @@ private fun CalendarDialog(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    if (!pendek) Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
                         text = "Pengaturan Kalender",
@@ -5684,7 +5745,9 @@ private fun CalendarDialog(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(22.dp))
+                    }
+
+                    Spacer(modifier = Modifier.height(if (pendek) 12.dp else 22.dp))
 
                     // Action Buttons (Batal & Simpan)
                     Row(
@@ -6255,13 +6318,12 @@ fun NoteCard(
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (note.title.isNotBlank()) {
-                        Text(
+                        TeksKataUtuh(
                             text = note.title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = noteColor,
                             maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -7415,6 +7477,8 @@ fun NoteFullScreenInterface(
                                     Text(
                                         text = dateFormat.format(java.util.Date(note?.updatedAt ?: System.currentTimeMillis())),
                                         style = MaterialTheme.typography.labelSmall,
+                                        fontSize = cappedSp(MaterialTheme.typography.labelSmall.fontSize.value, 1.1f),
+                                        maxLines = 1,
                                         color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
                                         fontWeight = FontWeight.Medium
                                     )
@@ -7439,9 +7503,10 @@ fun NoteFullScreenInterface(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
+                                    AutoSizeText(
                                         text = "${content.text.length} karakter",
                                         style = MaterialTheme.typography.labelSmall,
+                                        fontSize = cappedSp(MaterialTheme.typography.labelSmall.fontSize.value, 1.1f),
                                         color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
                                         fontWeight = FontWeight.Medium
                                     )

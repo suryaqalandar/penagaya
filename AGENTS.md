@@ -158,3 +158,10 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Halaman e-Kinerja tampil apa adanya di semua layar. Tampilan ringkas (kartu) pernah dicoba dan dihapus atas permintaan pemilik karena membingungkan; jangan ditambahkan lagi.
 - Sesi e-Kinerja: portal tetap hidup selama halaman SKP terbuka, juga sesudah tombol kembali (`SkpDanPortal`). Pembersihannya harus tuntas untuk bkn.go.id lewat `SesiPortal.bersihkan` (cookie, cache, dan localStorage; `deleteOrigin` tidak menyentuh localStorage), saat portal dibuka dalam mode privat, saat Masuk Ulang, dan saat ditutup. Halaman "login melalui ASN Digital" (`KELUAR`) berarti e-Kinerja menolak sesinya; tawarkan Masuk Ulang sekali, jangan dibiarkan berputar. Mesin tidak berpindah halaman selama data halaman itu masih dimuat (`memuat` di skp.js, dengan hitungan dari `pantau.js` yang dipasang `PantauHalaman` sebelum halamannya jalan; hanya menghitung, tidak membaca isinya).
 - Pendekatan kualitatif tidak punya Kuantitas: target dan realisasinya uraian, kolomnya boleh lebih dari satu baris, dan isinya tidak dikarang.
+
+## Backup dan Menu lainnya
+
+- Keadaan backup (`util/StatusBackup.kt`, `ui/BackupLembar.kt`): Belum, Nyala, atau Terhenti; tampil sebagai lencana di ikon Backup, dan sebagai baris jingga di menu hanya saat terhenti. Kegagalan tidak pernah menghapus `backup_uri`; backup dicoba lagi di perubahan berikutnya. Statusnya di berkas prefs sendiri supaya tidak ikut ke berkas backup.
+- Berkas lama yang isinya lebih banyak daripada data di HP tidak boleh langsung dipakai (akan tertimpa); pulihkan dulu. Selama `MainViewModel.memulihkan`, backup otomatis menunggu.
+- Susunan menu (pilihan pemilik): Bukti Dukung, Catatan, Kamera GPS, Pena AI; ASN Digital, SSO Kemenag, e-PA, Pusaka; Pi7 Image, Backup, Restore, Info. Semua labelnya satu ukuran.
+- Dialog harus utuh di HP mendatar: isinya bergulir, tombolnya tetap di bawah (`layarPendek()`). Hari dimulai Ahad; yang merah hanya Ahad dan libur nasional, Sabtu tidak.

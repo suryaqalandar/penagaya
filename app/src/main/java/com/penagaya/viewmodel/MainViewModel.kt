@@ -424,8 +424,13 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
     }
 
     // Fungsi restore data dari backup
-    fun restoreFromBackup(backupData: Map<*, *>) {
-        viewModelScope.launch {
+    /** Selama data sedang dimasukkan, backup otomatis menunggu: berkasnya tidak boleh terisi data yang baru separuh masuk. */
+    @Volatile var memulihkan = false
+        private set
+
+    fun restoreFromBackup(backupData: Map<*, *>): kotlinx.coroutines.Job {
+        memulihkan = true
+        return viewModelScope.launch {
             try {
                 Logger.info("Starting restore from backup", "PenagayaApp-ViewModel")
                 
@@ -793,6 +798,8 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
             } catch (e: Exception) {
                 Logger.error("Restore failed", e, "PenagayaApp-ViewModel")
                 ErrorHandler.handleError(null, "MainViewModel", "restoreFromBackup", e)
+            } finally {
+                memulihkan = false
             }
         }
     }

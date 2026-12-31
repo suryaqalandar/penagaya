@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -61,7 +64,7 @@ import java.util.Locale
 /**
  * Modern, premium, glassmorphic calendar dialog modal (Date Picker)
  * Featuring tactile circular badges, 3D gradient glowing selection,
- * weekend highlights, subtle activity indicator dots, and sleek action buttons.
+ * Sunday highlight, subtle activity indicator dots, and sleek action buttons.
  */
 @Composable
 fun ModernDatePickerDialog(
@@ -111,6 +114,9 @@ fun ModernDatePickerDialog(
     val configuration = LocalConfiguration.current
     val isShortScreen = configuration.screenHeightDp < 680
     val isNarrowScreen = configuration.screenWidthDp < 360
+    // HP mendatar: judul dan tombol di kiri, tanggalnya di kanan, supaya minggu terakhir dan tombol OK tidak hilang
+    val pendek = layarPendek()
+    val sel = if (pendek) 32.dp else 38.dp
     val dialogPadding = if (isShortScreen || isNarrowScreen) 14.dp else 20.dp
 
     Dialog(
@@ -128,7 +134,7 @@ fun ModernDatePickerDialog(
             Surface(
                 modifier = Modifier
                     .padding(horizontal = if (isNarrowScreen) 12.dp else 20.dp, vertical = if (isShortScreen) 12.dp else 20.dp)
-                    .widthIn(max = 380.dp)
+                    .widthIn(max = if (pendek) 620.dp else 380.dp)
                     .fillMaxWidth()
                     .wrapContentHeight()
                     .clickable(enabled = false) { }
@@ -141,11 +147,7 @@ fun ModernDatePickerDialog(
                 color = cardBackground,
                 border = BorderStroke(1.2.dp, cardBorder)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(dialogPadding)
-                ) {
+                @Composable fun kepala() {
                     // --- TOP HEADER (Month/Year Picker + Pagination) ---
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -166,11 +168,12 @@ fun ModernDatePickerDialog(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val monthYearFormat = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+                                val monthYearFormat = SimpleDateFormat("MMMM yyyy", Locale("id", "ID"))
                                 Text(
                                     text = monthYearFormat.format(displayCalendar.time),
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 15.5.sp,
+                                    fontSize = cappedSp(if (pendek) 14.5f else 15.5f, 1.05f),
+                                    maxLines = 1,
                                     color = textColorPrimary
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -235,9 +238,8 @@ fun ModernDatePickerDialog(
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
+                }
+                @Composable fun isi() {
                     // --- YEAR SELECTOR OR CALENDAR GRID ---
                     if (showYearSelector) {
                         // Quick Year Selector Grid
@@ -247,7 +249,7 @@ fun ModernDatePickerDialog(
                             columns = GridCells.Fixed(3),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp),
+                                .height(if (pendek) 236.dp else 260.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -277,27 +279,27 @@ fun ModernDatePickerDialog(
                             }
                         }
                     } else {
-                        // --- DAY HEADERS (S M T W T F S) ---
-                        val dayHeaders = listOf("S", "M", "T", "W", "T", "F", "S")
+                        // --- NAMA HARI, dimulai Ahad seperti di Kalender ---
+                        val dayHeaders = listOf("Ahd", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceAround
                         ) {
                             dayHeaders.forEachIndexed { index, day ->
-                                // Weekend highlight (Sunday index 0 and Saturday index 6)
-                                val isWeekend = index == 0 || index == 6
                                 Text(
                                     text = day,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isWeekend) Color(0xFFEF4444) else textColorSecondary,
-                                    modifier = Modifier.width(36.dp),
+                                    fontSize = cappedSp(12.5f, 1.1f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (index == 0) (if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)) else textColorSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.width(38.dp),
                                     textAlign = TextAlign.Center
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(if (pendek) 4.dp else 10.dp))
 
                         // --- NUMERICAL DATES GRID ---
                         val cal = Calendar.getInstance().apply {
@@ -310,7 +312,7 @@ fun ModernDatePickerDialog(
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (pendek) 2.dp else 6.dp)
                         ) {
                             for (row in 0 until (totalCells / 7)) {
                                 Row(
@@ -332,7 +334,9 @@ fun ModernDatePickerDialog(
                                                     todayCalendar.get(Calendar.MONTH) == displayCalendar.get(Calendar.MONTH) &&
                                                     todayCalendar.get(Calendar.DAY_OF_MONTH) == dayOfMonth
 
-                                            val isWeekend = col == 0 || col == 6
+                                            val tanggal = java.time.LocalDate.of(displayCalendar.get(Calendar.YEAR), displayCalendar.get(Calendar.MONTH) + 1, dayOfMonth)
+                                            // Merah: Ahad dan libur nasional, sama seperti di Kalender; Sabtu tidak
+                                            val merah = col == 0 || com.penagaya.util.HolidayUtils.holidayFor(tanggal)?.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
 
                                             // Check indicator dot
                                             val dateKey = String.format(
@@ -350,7 +354,7 @@ fun ModernDatePickerDialog(
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(38.dp)
+                                                        .size(sel)
                                                         .then(
                                                             when {
                                                                 isSelected -> Modifier.tombolTimbul(CircleShape, isDarkTheme)
@@ -373,14 +377,14 @@ fun ModernDatePickerDialog(
                                                         fontSize = 14.5.sp,
                                                         color = when {
                                                             isSelected -> Color.White
-                                                            isWeekend -> if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
+                                                            merah -> if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
                                                             else -> textColorPrimary
                                                         }
                                                     )
                                                 }
 
                                                 // Tiny subtle visual indicator dot below date
-                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Spacer(modifier = Modifier.height(if (pendek) 0.dp else 2.dp))
                                                 if (hasDot && !isSelected) {
                                                     Box(
                                                         modifier = Modifier
@@ -401,9 +405,8 @@ fun ModernDatePickerDialog(
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
+                }
+                @Composable fun tombol() {
                     // --- ACTION BUTTONS (Batal & OK) ---
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -427,6 +430,14 @@ fun ModernDatePickerDialog(
                         }
                     }
                 }
+                if (pendek) Row(Modifier.fillMaxWidth().padding(dialogPadding).height((configuration.screenHeightDp - 56).coerceIn(160, 252).dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) { kepala(); tombol() }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { isi() }
+                } else Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(dialogPadding)
+                ) { kepala(); Spacer(modifier = Modifier.height(18.dp)); isi(); Spacer(modifier = Modifier.height(20.dp)); tombol() }
             }
         }
     }
