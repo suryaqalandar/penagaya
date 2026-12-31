@@ -80,3 +80,18 @@ fun effectiveWidthDp(): Float {
     val widthDp = LocalConfiguration.current.screenWidthDp.toFloat()
     return widthDp / LocalDensity.current.fontScale.coerceAtLeast(1f)
 }
+
+/** HP mendatar atau jendela pendek: dialog harus lebih ringkas supaya tombolnya tetap muat. */
+@Composable
+fun layarPendek(): Boolean = LocalConfiguration.current.screenHeightDp < 480
+
+/** Teks beberapa baris yang tidak pernah memenggal kata di tengah ("Koordinas-i"): hurufnya mengecil sampai kata terpanjangnya muat. */
+@Composable
+fun TeksKataUtuh(text: String, modifier: Modifier = Modifier, style: TextStyle, color: Color, fontWeight: FontWeight? = null, maxLines: Int = Int.MAX_VALUE, minScale: Float = 0.7f) {
+    var skala by remember(text, style.fontSize) { mutableStateOf(1f) }; var siap by remember(text, style.fontSize) { mutableStateOf(false) }
+    Text(text, modifier.drawWithContent { if (siap) drawContent() }, color = color, fontWeight = fontWeight, style = style, fontSize = style.fontSize * skala, lineHeight = style.lineHeight * skala, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { h ->
+            val terpenggal = (0 until h.lineCount - 1).any { b -> h.getLineEnd(b).let { it in 1 until text.length && text[it - 1].isLetterOrDigit() && text[it].isLetterOrDigit() } }
+            if (terpenggal && skala > minScale) skala = (skala * 0.94f).coerceAtLeast(minScale) else siap = true
+        })
+}

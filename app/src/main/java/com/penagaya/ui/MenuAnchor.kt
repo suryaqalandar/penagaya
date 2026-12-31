@@ -49,6 +49,8 @@ fun AnchoredDropdownMenu(
     border: BorderStroke? = null,
     /** Dibuka di samping tombol dan boleh setinggi layar; untuk tombol mengambang di layar yang pendek. */
     diSamping: Boolean = false,
+    /** Menu hampir selebar layar: ditaruh di tengah, jarak kiri dan kanannya sama. */
+    diTengah: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!expanded) return
@@ -57,9 +59,9 @@ fun AnchoredDropdownMenu(
     // Ruang di sekeliling menu di dalam jendela popup, supaya bayangan menu tidak terpotong kotak
     // (jendela popup memotong semua yang digambar di luar batasnya).
     // Bawah dan samping diberi ruang penuh (bayangan jatuh ke bawah); atas hanya sedikit agar tidak menutupi tombol titik tiga.
-    val shadowRoom = 24.dp
+    val shadowRoom = if (diTengah) 8.dp else 24.dp
     val shadowRoomTop = 4.dp
-    val provider = remember(density, diSamping) {
+    val provider = remember(density, diSamping, diTengah) {
         val gap = with(density) { 6.dp.roundToPx() }
         val edge = with(density) { 8.dp.roundToPx() }
         val room = with(density) { shadowRoom.roundToPx() }
@@ -86,7 +88,7 @@ fun AnchoredDropdownMenu(
                 if (available != maxHeightPx) maxHeightPx = available
                 val menuWidth = popupContentSize.width - room * 2
                 val maxX = (windowSize.width - menuWidth - edge).coerceAtLeast(edge)
-                val x = (anchorBounds.right - menuWidth).coerceIn(edge, maxX)
+                val x = if (diTengah && menuWidth + edge * 6 > windowSize.width) (windowSize.width - menuWidth) / 2 else (anchorBounds.right - menuWidth).coerceIn(edge, maxX)
                 return IntOffset(x - room, top - roomTop)
             }
         }

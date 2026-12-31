@@ -424,8 +424,13 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
     }
 
     // Fungsi restore data dari backup
-    fun restoreFromBackup(backupData: Map<*, *>) {
-        viewModelScope.launch {
+    /** Selama data sedang dimasukkan, backup otomatis menunggu: berkasnya tidak boleh terisi data yang baru separuh masuk. */
+    @Volatile var memulihkan = false
+        private set
+
+    fun restoreFromBackup(backupData: Map<*, *>): kotlinx.coroutines.Job {
+        memulihkan = true
+        return viewModelScope.launch {
             try {
                 Logger.info("Starting restore from backup", "PenagayaApp-ViewModel")
                 
@@ -747,6 +752,10 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
                     }
                 }
 
+                // RHK yang disusun untuk SKP tahun baru
+                (backupData["skpSusunan"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore SKP plan", null, "PenagayaApp-ViewModel") } }
+                (backupData["skpLampiran"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkanLampiran(context, raw) }.onFailure { Logger.error("Failed to restore SKP attachment", null, "PenagayaApp-ViewModel") } }
+
                 // Restore Hijri offset
                 val hijriOffset = when (val h = backupData["hijriOffset"]) {
                     is Number -> h.toInt()
@@ -789,6 +798,8 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
             } catch (e: Exception) {
                 Logger.error("Restore failed", e, "PenagayaApp-ViewModel")
                 ErrorHandler.handleError(null, "MainViewModel", "restoreFromBackup", e)
+            } finally {
+                memulihkan = false
             }
         }
     }

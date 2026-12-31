@@ -111,18 +111,20 @@ fun SignatureDialog(
                 .fillMaxWidth(0.90f)
                 .wrapContentHeight()
         ) {
+            val pendek = layarPendek()
             Column(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 26.dp),
+                modifier = Modifier.padding(horizontal = if (pendek) 18.dp else 24.dp, vertical = if (pendek) 14.dp else 26.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
+                // HP mendatar: judulnya mengalah, supaya kanvas dan tombolnya tetap utuh
+                if (!pendek) Text(
                     text = "Tanda Tangan Digital",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = if (isDarkTheme) Color.White else Color(0xFF1E293B),
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                if (!pendek) Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = when {
                         isDrawingMode -> "Gambar tanda tangan di kanvas atau impor dari galeri"
@@ -133,12 +135,13 @@ fun SignatureDialog(
                     color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(if (pendek) 8.dp else 20.dp))
                 
                 // Recessed canvas box with realistic inner shadow bevel
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .height(230.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC))
@@ -250,33 +253,31 @@ fun SignatureDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(if (pendek) 10.dp else 20.dp))
 
                 if (isDrawingMode) {
+                    val canSave = !isEmpty && !memproses
                     // Bersihkan & Impor
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    @Composable fun alat(m: Modifier) = Row(modifier = m, horizontalArrangement = Arrangement.spacedBy(if (pendek) 8.dp else 12.dp)) {
                         val tombol = Modifier.weight(1f).height(42.dp)
                         val isi = PaddingValues(horizontal = 8.dp)
                         TombolDatar(onClick = { path = Path(); isEmpty = true; galat = null }, gelap = isDarkTheme, modifier = tombol, isi = isi) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Bersihkan", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text("Bersihkan", fontSize = cappedSp(13f, 1.1f), fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                         TombolDatar(onClick = { if (!memproses) imagePickerLauncher.launch("image/*") }, gelap = isDarkTheme, modifier = tombol, isi = isi) {
                             Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Impor Foto", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text("Impor Foto", fontSize = cappedSp(13f, 1.1f), fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    val canSave = !isEmpty && !memproses
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    @Composable fun simpan(m: Modifier) = Row(modifier = m, horizontalArrangement = Arrangement.spacedBy(if (pendek) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TombolDatar(
                             onClick = { if (file.exists()) isDrawingMode = false else onDismiss() },
                             gelap = isDarkTheme, modifier = Modifier.weight(1f).height(46.dp)
-                        ) { Text("Batal", fontWeight = FontWeight.Medium, fontSize = 14.sp) }
+                        ) { Text("Batal", fontWeight = FontWeight.Medium, fontSize = cappedSp(14f, 1.1f)) }
                         TombolTimbul(
                             onClick = {
                                 scope.launch {
@@ -288,8 +289,10 @@ fun SignatureDialog(
                                 }
                             },
                             gelap = isDarkTheme, aktif = canSave, modifier = Modifier.weight(1.3f).height(46.dp)
-                        ) { Text("Simpan", style = teksTimbul(canSave), fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                        ) { Text("Simpan", style = teksTimbul(canSave), fontWeight = FontWeight.SemiBold, fontSize = cappedSp(15f, 1.1f)) }
                     }
+                    if (pendek) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { alat(Modifier.weight(1f)); simpan(Modifier.weight(1f)) }
+                    else { alat(Modifier.fillMaxWidth()); Spacer(modifier = Modifier.height(14.dp)); simpan(Modifier.fillMaxWidth()) }
                 } else {
                     // Tanda tangan tersimpan: Hapus, Tutup, Ubah
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

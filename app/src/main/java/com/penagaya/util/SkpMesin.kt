@@ -6,17 +6,19 @@ import java.time.LocalDate
 
 /** Satu formulir e-Kinerja yang akan diisi. [jenis]: "bukti" (nama, tautan), "realisasi" (realisasi, sumber data), "aksi" (rencana aksi, target), atau "periode" (nama periode). */
 data class SkpLangkah(
-    val no: String, val rhk: String, val aspek: String, val jenis: String, val satu: String, val dua: String, val ganti: Boolean = false
+    val no: String, val rhk: String, val aspek: String, val jenis: String, val satu: String, val dua: String, val ganti: Boolean = false, val ulang: Int = 0
 ) {
     val judul get() = when (jenis) { "periode", "skp" -> "membuat $satu"; "aksi" -> "Rencana Aksi"; else -> (if (aspek.isBlank()) "" else "$aspek: ") + (if (jenis == "bukti") "Bukti Dukung" else "Realisasi") }
     /** Isian ini sudah tersimpan di e-Kinerja? */
     fun tersimpan(l: List<SkpRhk>): Boolean {
-        if (jenis == "aksi") return l.firstOrNull { it.kunci == kunci(rhk) }?.rencana?.any { kunci(it.aksi) == kunci(satu) } == true
+        if (jenis == "aksi") return barisAksi(l)?.rencana?.any { Skp.kunciTulisan(it.aksi) == Skp.kunciTulisan(satu) } == true
         val a = l.firstOrNull { it.rhk == rhk && it.no == no }?.aspek?.firstOrNull { it.aspek == aspek } ?: return false
         return if (jenis == "bukti") a.bukti.any { b -> if (b.url.isBlank()) b.nama.trim() == satu.trim() else Skp.kodeTautan(b.url) == Skp.kodeTautan(dua) }
         else a.realisasi.trim().equals(satu.trim(), true) && (dua.isBlank() || a.sumber.trim().equals(dua.trim(), true))
     }
-    private fun kunci(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    val milik get() = SkpRhk(no, "", rhk, "", false, emptyList(), emptyList(), ulang = ulang)
+    /** Baris RHK ini di halaman Rencana Aksi. */
+    fun barisAksi(l: List<SkpRhk>) = milik.let { m -> l.firstOrNull { it.kunci == m.kunci } ?: l.firstOrNull { it.dasar == m.dasar } }
 }
 
 sealed interface SkpTugas {
@@ -41,14 +43,15 @@ sealed interface SkpPerintah {
 class SkpHalaman(val jenis: String, val sibuk: Boolean, val skp: List<Pair<LocalDate, LocalDate>>, val periode: List<SkpPeriode>, val rhk: List<SkpRhk>?,
     val rentang: List<Pair<LocalDate, LocalDate>>, val form: String?, val pengumuman: String,
     /** Isi halaman Rencana Aksi; hanya nomor, RHK, dan rencananya yang terisi. */ val aksi: List<SkpRhk>? = null,
-    /** Semua SKP di daftar, termasuk yang masih disusun. */ val induk: List<SkpInduk> = emptyList()) {
+    /** Semua SKP di daftar, termasuk yang masih disusun. */ val induk: List<SkpInduk> = emptyList(),
+    /** Semua RHK di halaman Detil SKP. */ val susunan: List<SkpRhk>? = null) {
     companion object {
         fun dari(s: String?): SkpHalaman? = try {
             val o = JSONObject(s ?: "")
             fun pasangan(n: String) = (o.optJSONArray(n) ?: JSONArray()).daftar { x -> Skp.tgl(x.optString("a"))?.let { a -> Skp.tgl(x.optString("z"))?.let { a to it } } }.filterNotNull()
             SkpHalaman(o.getString("jenis"), o.optBoolean("sibuk"), pasangan("skp"),
                 (o.optJSONArray("periode") ?: JSONArray()).daftar { x -> Skp.tgl(x.optString("a"))?.let { a -> Skp.tgl(x.optString("z"))?.let { z -> SkpPeriode(a, z, Skp.tgl(x.optString("batas")), x.optString("nilai"), null) } } }.filterNotNull(),
-                o.optJSONArray("rhk")?.let(Skp::rhkDari), pasangan("rentang"), o.optJSONObject("form")?.optString("jenis"), o.optString("pengumuman"), o.optJSONArray("aksi")?.let(Skp::rhkDari), Skp.indukDari(o))
+                o.optJSONArray("rhk")?.let(Skp::rhkDari), pasangan("rentang"), o.optJSONObject("form")?.optString("jenis"), o.optString("pengumuman"), o.optJSONArray("aksi")?.let(Skp::rhkDari), Skp.indukDari(o), o.optJSONArray("susunan")?.let(Skp::rhkDari))
         } catch (_: Exception) { null }
     }
 }
@@ -88,10 +91,12 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
     /** Berapa kali tujuan yang sama dibuka sejak kemajuan terakhir. */
     private val dituju = mutableMapOf<String, Int>()
     private fun adaKemajuan() { dituju.clear(); terlempar = 0; gagalBuka = 0 }
-    private fun gagalSesi(s: String = "Halaman terus kembali dan tidak sampai ke tujuan. Sesi masuk Anda sepertinya habis."): SkpPerintah { sesiHabis = true; return gagal(s) }
+    private fun gagalSesi(s: String = "Halaman terus kembali dan tidak sampai ke tujuan. Sesi masuk Anda sepertinya habis."): SkpPerintah { sesiHabis = detilSejak < 0; return gagal(s) }
 
     private var aksiJenis: String? = null; private var aksiPada = 0L; private var ulang = 0; private var tunda = 0L
-    private var sidik = ""; private var sidikPada = 0L
+    private var sidik = ""; private var sidikPada = 0L; private var sibukPada = -10_000L
+    /** Baru saja dikeluarkan e-Kinerja; halaman berikutnya adalah ASN Digital. */
+    private var dikeluarkan = false
     private var disorot = -1; private var mintaBuka = false; private var tahapPada = 0L; private var menunggu = false
 
     val jumlahPeriode get() = daftar.size
@@ -142,14 +147,16 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
 
     fun terima(h: SkpHalaman, pada: Long): SkpPerintah {
         if (tahap == Tahap.SELESAI || tahap == Tahap.GAGAL) return SkpPerintah.Tunggu
+        if (detilSejak >= 0 && pada - detilSejak > 45_000) return selesaiBaca()
         if (h.pengumuman.isNotBlank()) pengumuman = h.pengumuman
         if (h.induk.isNotEmpty()) induk = h.induk
         // Halaman harus tenang dulu (dua kali baca sama), karena isinya sering menyusul sesudah kerangkanya tampil
-        val s = "${h.jenis}|${h.sibuk}|${h.skp.size}|${h.induk.hashCode()}|${h.periode.map { it.awal }}|${h.rhk?.hashCode()}|${h.aksi?.hashCode()}|${h.form}"
+        if (h.sibuk) sibukPada = pada
+        val s = "${h.jenis}|${h.skp.size}|${h.induk.hashCode()}|${h.periode.map { it.awal }}|${h.rhk?.hashCode()}|${h.aksi?.hashCode()}|${h.susunan?.hashCode()}|${h.form}"
         if (s != sidik) { sidik = s; sidikPada = pada; return SkpPerintah.Tunggu }
-        if (h.sibuk && pada - sidikPada < 8_000) return SkpPerintah.Tunggu
+        if (h.sibuk && pada - sidikPada < 12_000) return SkpPerintah.Tunggu
         // Saat memuat, halaman sempat kosong atau hanya berisi menu: jangan buru-buru dianggap halaman lain
-        if (h.jenis in setOf("LUAR", "LAIN") && pada - sidikPada < 3_500) return SkpPerintah.Tunggu
+        if (h.jenis in setOf("LUAR", "LAIN") && (pada - sidikPada < 3_500 || pada - sidikPada < 10_000 && pada - sibukPada < 1_500)) return SkpPerintah.Tunggu
         if (h.jenis != "BUKTI" && h.jenis != "AKSI" && !(aksiJenis == "PENILAIAN" && h.jenis == "PENILAIAN")) periodeTerbuka = null
 
         // Sebuah tombol baru ditekan: tunggu halamannya berganti
@@ -160,16 +167,24 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         }
         if (pada < tunda) return SkpPerintah.Tunggu
 
+        // Semua periodenya sudah tersimpan: jangan minta masuk lagi hanya untuk Detil SKP
+        if (detilSejak >= 0 && h.jenis in setOf("SESI", "KELUAR", "MASUK", "LUAR")) return selesaiBaca()
         when (h.jenis) {
             "SESI" -> return gagalSesi("Sesi masuk e-Kinerja sudah habis.")
+            "KELUAR" -> {
+                if (tahap != Tahap.MASUK && pernahMasuk && ++terlempar > 2) return gagalSesi()
+                dikeluarkan = true; terputus = pernahMasuk; tahap = Tahap.MASUK; pesan = "Memeriksa sesi e-Kinerja"; return SkpPerintah.Tunggu
+            }
             "MASUK", "LUAR" -> {
+                // Layanan Kinerja hanya bisa dibuka dari ASN Digital yang sudah masuk. Kalau tetap ditolak, sesinya tinggal separuh: jangan dibiarkan berputar
+                if (dikeluarkan) { dikeluarkan = false; if (h.jenis == "LUAR" && !pernahMasuk) return gagalSesi("e-Kinerja menolak sesi yang lama. Masuk ulang sekali, lalu Penagaya melanjutkan sendiri.") }
                 if (tahap != Tahap.MASUK && pernahMasuk && ++terlempar > 2) return gagalSesi()
                 terputus = pernahMasuk
-                tahap = Tahap.MASUK; pesan = (if (terputus) "Sesi masuk habis. " else "") + if (h.jenis == "MASUK") (if (terputus) "Masuk lagi dengan akun Anda" else "Masuk dulu dengan akun Anda") else if (terputus) "Buka lagi layanan e-Kinerja" else "Buka layanan e-Kinerja seperti biasa"; return SkpPerintah.Tunggu
+                tahap = Tahap.MASUK; pesan = (if (terputus) "Sesi masuk habis. " else "") + if (h.jenis == "MASUK") (if (terputus) "Masuk lagi dengan akun Anda" else "Masuk dulu dengan akun Anda") else if (terputus) "Buka lagi Layanan Individu ASN, lalu Kinerja" else "Buka Layanan Individu ASN, lalu Kinerja"; return SkpPerintah.Tunggu
             }
         }
         if (tahap == Tahap.MASUK) tahap = Tahap.JALAN
-        terputus = false; if (h.jenis != "LAIN") pernahMasuk = true
+        terputus = false; dikeluarkan = false; if (h.jenis != "LAIN") pernahMasuk = true
         return when (tugas) { is SkpTugas.Baca -> membaca(h, pada); is SkpTugas.Isi -> mengisi(tugas, h, pada); is SkpTugas.BuatPeriode -> membuat(tugas, h, pada); is SkpTugas.BuatSkp -> membuatSkp(tugas, h, pada); is SkpTugas.Buka -> membuka(tugas, h, pada) }
     }
 
@@ -179,12 +194,12 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         if (!tuju.startsWith("bukaPeriode(")) { dituju[tuju] = (dituju[tuju] ?: 0) + 1; if (dituju.getValue(tuju) > 3) return gagalSesi() }
         aksiJenis = h.jenis; aksiPada = pada; sidik = ""; return p
     }
-    private fun gagal(s: String): SkpPerintah { tahap = Tahap.GAGAL; pesan = s; return SkpPerintah.Tunggu }
+    private fun gagal(s: String): SkpPerintah { if (detilSejak >= 0) return selesaiBaca(); tahap = Tahap.GAGAL; pesan = s; return SkpPerintah.Tunggu }
     private fun q(s: String) = JSONObject.quote(s)
 
     /** Menuju halaman Penilaian SKP yang benar. Null bila sudah di sana. */
     private fun kePenilaian(h: SkpHalaman, pada: Long): SkpPerintah? = when (h.jenis) {
-        "LAIN" -> { pesan = "Membuka menu SKP"; aksi(h, pada, SkpPerintah.Js("menu()")) }
+        "LAIN", "DETIL" -> { pesan = "Membuka menu SKP"; aksi(h, pada, SkpPerintah.Js("menu()")) }
         "DAFTAR" -> {
             if (h.skp.isNotEmpty()) daftarTahun = h.skp
             val t = pilihTahun(h.skp)
@@ -205,15 +220,34 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
 
     private fun simpanBacaan() {
         val t = tahun ?: return
-        terbaca(SkpTahun(t.first, t.second, daftar.map { p -> p.copy(rhk = isi[p.awal to p.akhir]?.takeIf { it.isNotEmpty() }) }.sortedBy { it.awal }, System.currentTimeMillis()), pengumuman)
+        terbaca(SkpTahun(t.first, t.second, daftar.map { p -> p.copy(rhk = isi[p.awal to p.akhir]?.takeIf { it.isNotEmpty() }) }.sortedBy { it.awal }, System.currentTimeMillis(), susunan), pengumuman)
+    }
+
+    // Detil SKP dibaca paling akhir, sesudah semua periode tersimpan: bila halamannya tidak terbuka, bacaannya tetap utuh
+    private var susunan = emptyList<SkpRhk>(); private var detilSejak = -1L; private var detilDibuka = 0
+    private fun selesaiBaca(): SkpPerintah { detilSejak = -1; tahap = Tahap.SELESAI; pesan = "Selesai dibaca"; return SkpPerintah.Tunggu }
+    private fun membacaDetil(h: SkpHalaman, pada: Long): SkpPerintah {
+        val t = tahun ?: return selesaiBaca(); pesan = "Membaca semua RHK"
+        if (h.jenis == "DETIL") {
+            val r = Skp.samakan(h.susunan.orEmpty(), isi.values.flatten()); if (r.isEmpty() && pada - sidikPada < 6_000) return SkpPerintah.Tunggu
+            // RHK di periodenya harus dikenali di sini; bila tidak, halamannya bukan milik SKP ini
+            val ada = isi.values.flatten().map { it.kunci }.toSet(); val kenal = r.map { it.kunci }.toSet()
+            if (r.isNotEmpty() && ada.count { it in kenal } * 2 >= ada.size) { susunan = r; simpanBacaan() }
+            return selesaiBaca()
+        }
+        if (h.jenis != "DAFTAR") return aksi(h, pada, SkpPerintah.Js("menu()"))
+        return if (++detilDibuka > 2) selesaiBaca() else aksi(h, pada, SkpPerintah.Js("bukaDetil('${t.first}','${t.second}')"))
     }
 
     private fun membaca(h: SkpHalaman, pada: Long): SkpPerintah {
         tahap = Tahap.JALAN
+        if (detilSejak >= 0) return membacaDetil(h, pada)
         // SKP yang masih disusun belum punya penilaian: cukup statusnya yang dicatat
         if (h.jenis == "DAFTAR") h.induk.firstOrNull { !it.nilai && ((tugas as SkpTugas.Baca).awal == it.awal || (tugas.awal == null && h.skp.isEmpty())) }?.let {
             tahun = it.awal to it.akhir; daftarTahun = h.skp; daftar = emptyList(); simpanBacaan(); tahap = Tahap.SELESAI; pesan = "Selesai dibaca"; return SkpPerintah.Tunggu
         }
+        // Mulai dari halaman bukti yang masih terbuka (mis. sesudah mengisi): ke daftar periode dulu, jangan dianggap sudah selesai
+        if (h.jenis == "BUKTI" && daftar.isEmpty()) { pesan = "Kembali ke daftar periode"; return aksi(h, pada, mundur()) }
         if (h.jenis == "BUKTI") {
             val p = periodeTerbuka
             if (p != null && p !in isi && daftar.isNotEmpty()) {
@@ -232,7 +266,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
             if (isi.isEmpty()) simpanBacaan()
         }
         val sisa = daftar.firstOrNull { (it.awal to it.akhir) !in isi && !it.awal.isAfter(hariIni) }
-        if (sisa == null) { simpanBacaan(); tahap = Tahap.SELESAI; pesan = "Selesai dibaca"; return SkpPerintah.Tunggu }
+        if (sisa == null) { simpanBacaan(); adaKemajuan(); detilSejak = pada; return membacaDetil(h, pada) }
         if (h.jenis == "BUKTI") return aksi(h, pada, mundur())
         pesan = "Membaca ${sisa.nama}"
         // Halamannya tidak pernah menampilkan tabel: lewati, ditandai belum terbaca
@@ -324,8 +358,9 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
         if (salahPeriode(h, p)) return gagal("Periode yang terbuka tidak sesuai. Pengisian dihentikan.")
         val r = h.aksi.orEmpty()
         if (r.isEmpty()) return if (pada - sidikPada < 6_000) SkpPerintah.Tunggu else gagal("Tabel Rencana Aksi belum terbaca.")
-        val kini = r.firstOrNull { x -> x.kunci == l.rhk.lowercase().filter { it.isLetterOrDigit() } }?.rencana?.toString()
-        return isiLangkah(h, pada, l.tersimpan(r), kini, "sorotAksi(${q(l.rhk)})", "formAksi(${q(l.rhk)})", "isi('aksi',{aksi:${q(l.satu)},target:${q(l.dua)}})") {}
+        val kini = l.barisAksi(r)?.rencana?.toString()
+        val ke = if (l.ulang > 0) ",${l.ulang}" else ""
+        return isiLangkah(h, pada, l.tersimpan(r), kini, "sorotAksi(${q(l.rhk)}$ke)", "formAksi(${q(l.rhk)}$ke)", "isi('aksi',{aksi:${q(l.satu)},target:${q(l.dua)}})") {}
     }
 
     /**
@@ -405,7 +440,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
             p.js.startsWith("isi(") -> { menunggu = false; if (ok) { okDitekan = false; okSendiri = false; tahapPada = pada; tahap = Tahap.TERISI; pesan = "Sudah terisi. Periksa, lalu tekan OK" } else kembaliSiap(if ("pilihan tidak ada" in jawab) "${if (kini?.jenis == "skp") "Pendekatan ${kini?.dua}" else kini?.satu} tidak ada di pilihan. Mungkin belum dibuka admin instansi Anda." else "Kolomnya tidak bisa diisi otomatis. Salin isiannya.") }
             p.js.startsWith("bukaForm(") || p.js.startsWith("form") -> { menunggu = false; if ("tombol" in jawab) tombolTidakAda("tersembunyi" in jawab, pada) else if (!ok) kembaliSiap("Tombolnya tidak ditemukan. Buka formulirnya sendiri, lalu salin isiannya.") }
             p.js.startsWith("sorot") -> {}
-            (p.js.startsWith("bukaProfil(") || p.js.startsWith("bukaDetil(")) && ok -> { tahap = Tahap.SELESAI; pesan = "" }
+            tugas is SkpTugas.Buka && (p.js.startsWith("bukaProfil(") || p.js.startsWith("bukaDetil(")) && ok -> { tahap = Tahap.SELESAI; pesan = "" }
             // Tombol tidak ada: langsung coba cara lain, tidak perlu menunggu halaman berpindah
             !ok -> { aksiPada = pada - 60_000; tunda = pada + 700 }
         }
@@ -418,7 +453,7 @@ class SkpMesin(val tugas: SkpTugas, private val hariIni: LocalDate, private val 
  */
 data class SkpLaporan(val tugas: SkpTugas.Isi, val tersimpan: Set<Int>, val tanpaTombol: Set<Int>, val sampai: Int, val sebab: String = "") {
     /** Satu RHK yang belum terisi seluruhnya padahal sudah dilalui. */
-    data class Belum(val no: String, val rhk: String, val keterangan: String)
+    data class Belum(val no: String, val rhk: String, val keterangan: String, val ulang: Int = 0)
     private val langkah get() = tugas.langkah
     private val perRhk get() = langkah.indices.groupBy { langkah[it].no to langkah[it].rhk }
     val jumlah get() = langkah.size
@@ -431,7 +466,7 @@ data class SkpLaporan(val tugas: SkpTugas.Isi, val tersimpan: Set<Int>, val tanp
         val lewat = l.filter { it < sampai && it !in tersimpan }.ifEmpty { return@mapNotNull null }
         fun apa(x: List<Int>) = Skp.gabung(x.map { langkah[it].aspek.ifBlank { "Realisasi" } }.distinct())
         val (tanpa, lain) = lewat.partition { it in tanpaTombol }
-        Belum(r.first, r.second, listOfNotNull(if (tanpa.isEmpty()) null else "${apa(tanpa)}, tombolnya tidak ada di e-Kinerja", if (lain.isEmpty()) null else "${apa(lain)}, dilewati").joinToString(". "))
+        Belum(r.first, r.second, ulang = langkah[l.first()].ulang, keterangan = listOfNotNull(if (tanpa.isEmpty()) null else "${apa(tanpa)}, tombolnya tidak ada di e-Kinerja", if (lain.isEmpty()) null else "${apa(lain)}, dilewati").joinToString(". "))
     }
     /** Sisa pekerjaan bila dilanjutkan. Yang tersimpan, tidak punya tombol, atau dilewati pengguna tidak diulang. */
     val sisa get() = tugas.copy(langkah = langkah.drop(sampai).filterIndexed { i, _ -> sampai + i !in tersimpan })
@@ -459,8 +494,9 @@ fun SkpSemua.denganInduk(l: List<SkpInduk>): SkpSemua {
 /** Gabungkan bacaan baru ke ringkasan. [SkpTahun.dibaca] 0 berarti hanya periode yang ada di [t] yang diganti. */
 fun SkpSemua.gabung(t: SkpTahun, p: String): SkpSemua {
     val lama = tahun.firstOrNull { it.awal == t.awal && it.akhir == t.akhir }
-    val baru = if (t.dibaca != 0L) t.copy(periode = t.periode.map { x -> if (x.rhk != null) x else x.copy(rhk = lama?.periode?.firstOrNull { it.sama(x.awal, x.akhir) }?.rhk) })
+    val baru = if (t.dibaca != 0L) t.copy(susunan = t.susunan.ifEmpty { lama?.susunan.orEmpty() }, periode = t.periode.map { x -> if (x.rhk != null) x else x.copy(rhk = lama?.periode?.firstOrNull { it.sama(x.awal, x.akhir) }?.rhk) })
     else (lama ?: t.copy(dibaca = System.currentTimeMillis())).let { l -> l.copy(periode = (l.periode.filter { x -> t.periode.none { it.sama(x.awal, x.akhir) } } + t.periode.map { x ->
         val d = l.periode.firstOrNull { it.sama(x.awal, x.akhir) }; x.copy(batas = x.batas ?: d?.batas, nilai = x.nilai.ifBlank { d?.nilai.orEmpty() }) }).sortedBy { it.awal }) }
-    return copy(tahun = (tahun.filter { it !== lama } + baru).sortedByDescending { it.akhir }, pengumuman = p)
+    val lurus = baru.copy(periode = baru.periode.map { x -> x.copy(rhk = x.rhk?.let { Skp.luruskanUlang(it, baru.susunan) }) })
+    return copy(tahun = (tahun.filter { it !== lama } + lurus).sortedByDescending { it.akhir }, pengumuman = p)
 }

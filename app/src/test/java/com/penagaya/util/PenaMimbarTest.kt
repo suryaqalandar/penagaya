@@ -46,4 +46,13 @@ class PenaMimbarTest {
         assertEquals(android.content.Intent.ACTION_SENDTO, i.action); assertEquals("mailto", i.data?.scheme)
         assertEquals("[Pena AI] Lainnya", i.getStringExtra(android.content.Intent.EXTRA_SUBJECT))
     }
+
+    @Test fun catatanMenjadiNaskah() {
+        val n = com.penagaya.ui.naskahCatatan("Makna Sabar", "**Sabar** ada _tiga_.\n\n---\n## Pertama\n۞إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ")
+        org.junit.Assert.assertEquals("Makna Sabar\n\nSabar ada tiga.\n\nPertama\n۞إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ", n)
+        val b = com.penagaya.ui.pulpitLines(n)
+        org.junit.Assert.assertEquals(com.penagaya.ui.LineKind.TITLE, b.first().second); org.junit.Assert.assertEquals(com.penagaya.ui.LineKind.ARABIC, b.last().second)
+        org.junit.Assert.assertFalse(b.any { "۞" in it.first })
+        org.junit.Assert.assertEquals("Judul\nIsi", com.penagaya.ui.naskahCatatan("judul", "Judul\nIsi"))
+    }
 }

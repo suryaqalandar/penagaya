@@ -225,6 +225,9 @@ fun AsnDigitalWebScreen(
         }
     }
 
+    val jejak = remember { com.penagaya.util.JejakHalaman() }
+    // Mode privat selalu mulai dari sesi yang bersih: sisa sesi dari aplikasi yang ditutup paksa membuat e-Kinerja menolak terus
+    val bersihkanDulu = remember { booleanArrayOf(isIncognitoMode) }
     // Cleanup saat keluar dari Incognito
     DisposableEffect(isIncognitoMode) {
         onDispose {
@@ -234,6 +237,8 @@ fun AsnDigitalWebScreen(
                     webView?.clearHistory()
                     WebStorage.getInstance().deleteAllData()
                     CookieManager.getInstance().removeSessionCookies(null)
+                    // Sesi BKN dibersihkan utuh. Bila hanya sebagian, ASN Digital tampak masuk padahal e-Kinerja menolaknya, dan halamannya berputar
+                    com.penagaya.util.SesiPortal.bersihkan("bkn.go.id", (jejak.dilalui + com.penagaya.util.SesiPortal.BKN).distinct())
                 } catch (_: Exception) {}
             }
         }
@@ -384,7 +389,6 @@ fun AsnDigitalWebScreen(
     }
 
     // Sesi yang habis tanpa pemberitahuan: halaman dilempar bolak-balik antarlayanan. Tidak dihitung selama Penagaya sendiri yang berpindah halaman
-    val jejak = remember { com.penagaya.util.JejakHalaman() }
     var tanyaMasuk by remember { mutableStateOf<Boolean?>(null) } // true: terdeteksi berputar, false: diminta dari menu
     var diamSampai by remember { mutableStateOf(0L) }
     val catatJejak = { url: String?, tampil: Boolean ->
@@ -393,7 +397,7 @@ fun AsnDigitalWebScreen(
     }
     val masukUlang = {
         tanyaMasuk = null; hasError = false; webErrorCode = null
-        com.penagaya.util.SesiPortal.hapus("bkn.go.id", (jejak.dilalui + currentUrl + ASN_DIGITAL_DEFAULT_URL).distinct()); jejak.mulaiLagi()
+        bersihkanDulu[0] = true; jejak.mulaiLagi()
         // WebView dibuat ulang supaya data sementara halaman lama ikut hilang
         val lama = webView; webView = null; webKey++; runCatching { (lama?.parent as? ViewGroup)?.removeView(lama); lama?.destroy() }
         PortalSnack.show("Silakan masuk lagi dengan akun Anda")
@@ -580,6 +584,8 @@ fun AsnDigitalWebScreen(
                         val cookieManager = CookieManager.getInstance()
                         cookieManager.setAcceptCookie(true)
                         cookieManager.setAcceptThirdPartyCookies(this, true)
+
+                        com.penagaya.util.PantauHalaman.pasang(this)
 
                         // Bridge untuk notifikasi autofill
                         addJavascriptInterface(
@@ -783,7 +789,11 @@ fun AsnDigitalWebScreen(
                             startDownload(url, userAgent, contentDisposition, mimeType)
                         }
 
-                        loadUrl(ASN_DIGITAL_DEFAULT_URL)
+                        val ini = this
+                        if (bersihkanDulu[0]) {
+                            bersihkanDulu[0] = false
+                            com.penagaya.util.SesiPortal.bersihkan("bkn.go.id", (jejak.dilalui + com.penagaya.util.SesiPortal.BKN).distinct(), ini) { runCatching { ini.loadUrl(ASN_DIGITAL_DEFAULT_URL) } }
+                        } else loadUrl(ASN_DIGITAL_DEFAULT_URL)
                         webView = this
                     })
                 },

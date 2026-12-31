@@ -35,7 +35,9 @@ object PresensiReminder {
     const val CHANNEL_ID = "presensi_channel"
     private const val REQUEST_CODE = 20101
     private const val NOTIFICATION_ID = 20102
-    const val EXTRA_KIND = "kind"
+    /** Menit: alarm yang terlambat masih ditampilkan, dan jadwal yang belum tersampaikan ditampilkan saat aplikasi hidup. */
+    private const val BATAS_ALARM = 180L
+    private const val BATAS_BUKA = 60L
 
     enum class Kind(val title: String, val text: String) {
         DATANG("Waktunya presensi datang", "Ketuk untuk membuka Pusaka dan melakukan presensi datang."),
@@ -78,20 +80,44 @@ object PresensiReminder {
         }
     }
 
-    private fun alarmIntent(context: Context, kind: Kind?): PendingIntent {
-        val intent = Intent(context, PresensiReminderReceiver::class.java).apply { kind?.let { putExtra(EXTRA_KIND, it.name) } }
-        return PendingIntent.getBroadcast(
-            context, REQUEST_CODE, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+    /** Jam sekarang; diganti hanya di uji. */
+    internal var jam: () -> LocalDateTime = { LocalDateTime.now() }
+
+    /**
+     * Pengingat yang waktunya sudah tiba pada [now] dan belum lewat lebih dari [batas] menit.
+     * Alarm bisa berbunyi sepersekian detik lebih awal, jadi diberi kelonggaran beberapa detik.
+     */
+    fun dueSlot(now: LocalDateTime, batas: Long = BATAS_ALARM): Slot? =
+        slotsOn(now.toLocalDate()).lastOrNull { !it.at.isAfter(now.plusSeconds(5)) }?.takeIf { now.isBefore(it.at.plusMinutes(batas)) }
+
+    /**
+     * Tampilkan pengingat yang waktunya tiba, sekali saja untuk tiap jadwal.
+     * Jenisnya (datang atau pulang) selalu dihitung dari jam saat itu, tidak pernah dititipkan di alarm: titipan itu tertimpa
+     * jadwal berikutnya bila aplikasi hidup bersamaan dengan bunyinya alarm, sehingga pukul 16.00 pernah tampil presensi datang.
+     */
+    @Synchronized
+    fun deliver(context: Context, dariAlarm: Boolean) {
+        val slot = dueSlot(jam(), if (dariAlarm) BATAS_ALARM else BATAS_BUKA) ?: return
+        val catatan = context.getSharedPreferences("presensi_pengingat", Context.MODE_PRIVATE)
+        val terakhir = catatan.getString("terakhir", null)
+        // Baru dipasang: jangan menagih jadwal yang lewat sebelum aplikasinya ada
+        if (terakhir == "${slot.at}" || terakhir == null && !dariAlarm) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        catatan.edit().putString("terakhir", "${slot.at}").commit()
+        showNotification(context, slot.kind)
     }
+
+    private fun alarmIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, REQUEST_CODE, Intent(context, PresensiReminderReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 
     /** Pasang alarm untuk pengingat berikutnya (dipanggil saat aplikasi dibuka, setelah HP menyala ulang, dan setelah alarm berbunyi). */
     fun schedule(context: Context) {
-        val slot = nextSlot(LocalDateTime.now()) ?: return
+        val slot = nextSlot(jam()) ?: return
         val triggerAt = slot.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = alarmIntent(context, slot.kind)
+        val pi = alarmIntent(context)
         try {
             val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
             if (canExact) {
@@ -138,12 +164,7 @@ object PresensiReminder {
 
 class PresensiReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val kind = intent.getStringExtra(PresensiReminder.EXTRA_KIND)
-            ?.let { runCatching { PresensiReminder.Kind.valueOf(it) }.getOrNull() }
-        // Periksa ulang: data libur bisa saja diperbarui setelah alarm dipasang
-        if (kind != null && PresensiReminder.isWorkday(LocalDate.now())) {
-            PresensiReminder.showNotification(context, kind)
-        }
+        PresensiReminder.deliver(context, dariAlarm = true)
         PresensiReminder.schedule(context)
     }
 }

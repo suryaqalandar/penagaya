@@ -11,6 +11,8 @@ internal object PenaScopedEdit {
                 RegexOption.IGNORE_CASE).containsMatchIn(request)) return null
         if (!Regex("""\b(ubah|ganti|perbaiki|rapikan|revisi|koreksi|persingkat|perbaikan)\b""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(request)) return null
+        // Menyebut bahasa, kata, atau isi naskah juga: bukan sunting satu bagian saja (lihat [PenaRevisi])
+        if (Regex("""\b(bahasa|kata|kalimat|isi|naskah|semua|seluruh)\w*\b""", RegexOption.IGNORE_CASE).containsMatchIn(request)) return null
         val targets = mapOf(
             Part.TITLE to """\bjudul(?:nya)?\b""",
             Part.INTRO to """\b(pembuka|pendahuluan)(?:nya)?\b""",

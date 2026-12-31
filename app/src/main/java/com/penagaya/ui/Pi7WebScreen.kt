@@ -688,7 +688,6 @@ fun Pi7WebScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
-            .statusBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
@@ -702,7 +701,7 @@ fun Pi7WebScreen(
                 onMenu = { showMenu = true },
                 onDismissMenu = { showMenu = false },
                 accent = PortalAccents.Pi7,
-            applyStatusBarInset = false
+            applyStatusBarInset = true
             ) {
                     PortalQuickActions {
                         PortalQuickTile(androidx.compose.material.icons.Icons.Outlined.Home, "Beranda", isDarkTheme, onClick = {

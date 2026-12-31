@@ -252,7 +252,7 @@ object PenaAiSources {
         return (0 until arr.length()).associate { i -> arr.getJSONObject(i).let { it.getInt("verse") to it.getString("text") } }
     }
 
-    data class Verse(val ref: Ref, val arabic: String, val translation: String, val simple: String)
+    data class Verse(val ref: Ref, val arabic: String, val translation: String, val simple: String, val imla: String = simple)
 
     /** Ayat terverifikasi (Arab Utsmani + terjemah Kemenag). Cache memori untuk tampilan cepat. */
     private val verseCache = ConcurrentHashMap<String, Verse>()
@@ -278,7 +278,8 @@ object PenaAiSources {
             ref,
             arabic = fixUthmani(join(ar, " ", number = true)),
             translation = range.joinToString(" ") { n -> (if (ref.from != ref.to) "($n) " else "") + cleanTranslation(id[n].orEmpty()) },
-            simple = join(simple, " ", number = false)
+            simple = join(simple, " ", number = false),
+            imla = join(simple, " ", number = true)
         )
         verseCache[ref.key] = v
         return v
@@ -294,8 +295,11 @@ object PenaAiSources {
 
     // ---------- Penanda {{AYAT s:a}} ----------
 
+    /** Naskah lisan memakai ejaan imla'i berharakat lengkap (bukan rasm Utsmani), supaya khatib tidak salah baca. */
+    internal fun imla(text: String): String = AYAT_TAG.replace(text) { m -> if (m.groupValues[3].isNotEmpty()) m.value else "{{AYAT ${m.groupValues[1].trim()} ${m.groupValues[2]}".trimEnd() + " IMLA}}" }
+
     /** "ARAB" = teks Arab dan rujukan tanpa terjemah Kemenag; "TEKS" = teks Arab saja (khutbah kedua). */
-    val AYAT_TAG = Regex("""\{\{\s*AYAT\s+([0-9:\s.-]+?)\s*(ARAB|TEKS)?\s*\}\}""", RegexOption.IGNORE_CASE)
+    val AYAT_TAG = Regex("""\{\{\s*AYAT\s+([0-9:\s.-]+?)\s*(ARAB|TEKS)?\s*(IMLA)?\s*\}\}""", RegexOption.IGNORE_CASE)
 
     fun refsIn(text: String): List<Ref> = AYAT_TAG.findAll(text).mapNotNull { parseRef(it.groupValues[1]) }.distinctBy { it.key }.toList()
 
@@ -303,10 +307,11 @@ object PenaAiSources {
     fun expand(text: String): String = spaceQuotationParagraphs(onOwnLines(AYAT_TAG.replace(previewNukil(PenaKhutbah.expand(text))) { m ->
         val ref = parseRef(m.groupValues[1]) ?: return@replace "(rujukan ayat tidak valid: ${m.groupValues[1].trim()})"
         val v = cachedVerse(ref) ?: return@replace "⏳ Memuat ${ref.label} dari mushaf…"
+        val arab = if (m.groupValues[3].isNotEmpty() && v.imla.isNotBlank()) v.imla else v.arabic
         when (m.groupValues[2].uppercase()) {
-            "TEKS" -> "$BLOCK_START${v.arabic}$BLOCK_END"
-            "ARAB" -> "$BLOCK_START${v.arabic}\n(${ref.label})$BLOCK_END"
-            else -> "$BLOCK_START${v.arabic}\n${v.translation}\n(${ref.label})$BLOCK_END"
+            "TEKS" -> "$BLOCK_START$arab$BLOCK_END"
+            "ARAB" -> "$BLOCK_START$arab\n(${ref.label})$BLOCK_END"
+            else -> "$BLOCK_START$arab\n${v.translation}\n(${ref.label})$BLOCK_END"
         }
     }))
 

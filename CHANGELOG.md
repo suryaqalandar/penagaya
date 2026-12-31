@@ -1,5 +1,39 @@
 # Changelog - Penagaya App
 
+## Versi 3.1.0 — 1 Januari 2027
+
+### ✅ SKP e-Kinerja
+* Halaman SKP baru yang ringkas: langsung terlihat **satu langkah berikutnya** yang perlu dikerjakan.
+* **Susun RHK tahun baru** dari HP. Indikatornya tersusun otomatis dari bunyi RHK, dan tersedia template Lampiran.
+* **Folder bukti dukung dibuatkan di Google Drive** sesuai nomor dan nama RHK. Folder yang sudah ada bisa dicocokkan sekaligus.
+* Semua RHK ditawarkan di tiap triwulan, dan Anda **bebas memilih** yang diambil. RHK yang belum pernah diambil akan diingatkan.
+* Usulan Waktu mengikuti lama periodenya. Periksa kembali isian Anda di e-Kinerja sesudah selesai.
+
+### 📅 Kalender
+* Tampilan baru seperti **kalender dinding**: Masehi, Hijriah, dan pasaran di setiap kotak.
+* Pilihan tanggal berbahasa Indonesia dan rapi saat HP mendatar.
+
+### 📝 Catatan
+* **Mode Mimbar**: tulisan besar dan layar tetap menyala, untuk khutbah dan ceramah.
+* Tulisan Arab lebih lega dan jelas, harakatnya tidak bertumpuk.
+
+### 🌐 Portal Layanan
+* ASN Digital dan e-PA lebih lancar dibuka, tanpa perlu **Hapus Cache** sendiri.
+* PDF dari e-PA dinamai sesuai **tanggal kegiatannya**.
+* Header tiap portal punya warna dan motifnya sendiri.
+
+### 💾 Backup dan Pembaruan
+* **Status backup** selalu terlihat, dan ada peringatan bila terhenti. Susunan RHK ikut dicadangkan.
+* Pembaruan **diunduh langsung di dalam aplikasi**. Pilih Nanti untuk diingatkan lagi 6 jam kemudian.
+
+### 🔔 Perbaikan
+* Pengingat presensi datang dan pulang tidak tertukar lagi.
+* Papan ketik tidak lagi menggeser halaman, dan tampilan lebih rapi di huruf besar serta HP mendatar.
+
+### ✒️ Pena AI (tahap uji & pengembangan)
+* Permintaan membetulkan kini **menyunting naskah yang ada**, tidak menulis dari awal.
+* Bahasa Jawa lebih mudah dimengerti, dan nukilan Arabnya berharakat.
+
 ## Versi 3.0.0 — 26 Desember 2026
 
 ### ✅ SKP e-Kinerja (baru)

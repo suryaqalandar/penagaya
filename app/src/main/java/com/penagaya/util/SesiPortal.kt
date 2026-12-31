@@ -71,4 +71,35 @@ object SesiPortal {
         milik.map { "https://" + URI(it).host }.distinct().forEach { runCatching { WebStorage.getInstance().deleteOrigin(it) } }
         runCatching { cm.flush() }
     }
+
+    /** Layanan BKN yang menyimpan sesi masuk; dipakai saat jejak halamannya sudah tidak ada, mis. aplikasi ditutup paksa. */
+    val BKN = listOf("asndigital", "kinerja", "sso-siasn", "siasn", "myasn").map { "https://$it.bkn.go.id/" }
+
+    /**
+     * Membersihkan satu layanan sampai tuntas: cookie, cache, dan data yang disimpan skrip halamannya (localStorage), lalu [selesai]
+     * dipanggil sekali. [hapus] saja tidak cukup: WebStorage.deleteOrigin tidak menyentuh localStorage, sehingga data masuk yang lama
+     * tertinggal dan e-Kinerja terus menolak sampai pengguna menekan Hapus Cache sendiri (kejadian 29 Des 2026).
+     */
+    fun bersihkan(domain: String, alamat: List<String>, view: android.webkit.WebView? = null, selesai: () -> Unit = {}) {
+        var sudah = false; val sekali = { if (!sudah) { sudah = true; selesai() } }
+        val utama = android.os.Handler(android.os.Looper.getMainLooper())
+        hapus(domain, alamat)
+        val khusus = runCatching {
+            WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA).also { if (it) androidx.webkit.WebStorageCompat.deleteBrowsingDataForSite(WebStorage.getInstance(), domain) { sekali() } }
+        }.getOrDefault(false)
+        // Perangkat lama tidak bisa memilih satu situs
+        if (!khusus) runCatching { WebStorage.getInstance().deleteAllData(); view?.clearCache(true) }
+        // Bila tidak ada kabar selesai, jangan sampai halamannya tidak pernah dibuka
+        utama.postDelayed({ sekali() }, if (khusus) 3_000L else 400L)
+    }
+
+    /**
+     * Membuka halaman dengan cache dan data skrip yang bersih, sama seperti menekan Hapus Cache lalu memuat ulang. Dibersihkan sebelum
+     * halamannya dimuat, bukan sesudahnya. Cookie tidak disentuh, jadi yang masih masuk tetap masuk.
+     */
+    fun bukaSegar(view: android.webkit.WebView, url: String) {
+        runCatching { view.clearCache(true); WebStorage.getInstance().deleteAllData() }
+        // Penghapusannya berjalan di belakang; beri waktu sebentar supaya tidak mengenai halaman yang baru
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { view.loadUrl(url) } }, 200L)
+    }
 }
