@@ -190,7 +190,7 @@ class PenaAiScreenshotTest {
         isi(); tampilkan(); bukaObrolan()
         rule.onNodeWithText("Lihat sumber (2)").performScrollTo().assertIsDisplayed()
         simpan("3_obrolan")
-        rule.onNodeWithText("Salin").assertExists(); rule.onNodeWithText("Ulangi").assertExists()
+        rule.onNodeWithText("Salin").assertExists(); rule.onNodeWithContentDescription("Lainnya").assertExists()
         rule.onNodeWithText("Lihat sumber (2)").performClick(); tunggu(); simpan("4_sumber")
         rule.onNode(hasText("Buka kitab ↗"), useUnmergedTree = true).performClick(); tunggu()
         rule.onNodeWithText("Membuka Maktabah Syamilah…").assertIsDisplayed()
@@ -236,7 +236,7 @@ class PenaAiScreenshotTest {
         PenaAi.Store.save(context, PenaAi.Conversation("t", "Ayat tentang sabar", System.currentTimeMillis() + 1000,
             listOf(PenaAi.Message("user", "Ayat tentang sabar"), PenaAi.Message("model", "Allah memerintahkan sabar dan shalat.\n\n{{AYAT 2:153}}"))))
         tampilkan(); bukaPanel(); rule.onNodeWithText("Ayat tentang sabar").performClick(); tunggu()
-        rule.onNodeWithText("Tafsir").performScrollTo().performClick(); tunggu()
+        rule.onNodeWithContentDescription("Lainnya").performScrollTo().performClick(); tunggu(); rule.onNodeWithText("Ulangi").assertIsDisplayed(); rule.onNodeWithText("Tafsir Ayatnya").performClick(); tunggu()
         rule.onNodeWithText("Tafsir QS. Al-Baqarah: 153").assertIsDisplayed()
         simpan("18_tafsir")
     }
@@ -320,7 +320,7 @@ class PenaAiScreenshotTest {
     @Test fun modeMimbarGelap() { bukaKhutbah(true); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tunggu(); rule.onNodeWithText("Mode Mimbar").assertIsDisplayed(); simpan("29_gelap_mimbar") }
 
     @Test fun laporkanJawaban() {
-        bukaKhutbah(false); rule.onNodeWithText("Laporkan").performScrollTo().performClick(); tunggu(); rule.onNodeWithText("Laporkan jawaban").assertIsDisplayed()
+        bukaKhutbah(false); rule.onNodeWithContentDescription("Lainnya").performScrollTo().performClick(); tunggu(); simpan("29b_lainnya"); rule.onNodeWithText("Laporkan Jawaban").performClick(); tunggu(); rule.onNodeWithText("Laporkan jawaban").assertIsDisplayed()
         rule.onNodeWithText("Terjemahan keliru").performClick(); tunggu(); simpan("30_laporkan")
         rule.onNodeWithText("Buka email").performScrollTo().assertIsEnabled(); simpan("31_laporkan_bawah")
     }

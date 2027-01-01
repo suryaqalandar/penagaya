@@ -35,7 +35,8 @@ class PenaPeriksaTest {
     @Test fun temuanPasti() {
         val t = PenaPeriksa.pasti(naskah)
         val tokoh = t.single { it.jenis == Jenis.TOKOH }
-        assertEquals("Imam as-Suyuthi", tokoh.tampilBaru.ifEmpty { "Imam as-Suyuthi" }); assertFalse("al-Mahalli" in tokoh.baru)
+        assertEquals("al-Mahalli lan Imam as-Suyuthi" to "as-Suyuthi", tokoh.tampilLama to tokoh.tampilBaru)
+        assertEquals(Triple("Ngenani ayat mau, Imam ", "al-Mahalli lan Imam as-Suyuthi", " nerangaken menawi nikmat kedah dipun syukuri kanthi tauhid lan taat."), PenaPeriksa.konteks(naskah, tokoh)); assertFalse("al-Mahalli" in tokoh.baru)
         val kata = t.filter { it.jenis == Jenis.BAHASA }.associate { it.lama to it.baru }
         assertEquals("sampun ngantos", kata["aja ngantos"]); assertEquals("nebihi", kata["ngedohi"]); assertEquals("wau", kata["mau"])
         assertEquals(1, t.single { it.lama == "aja ngantos" }.letak.size)

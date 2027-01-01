@@ -93,8 +93,10 @@ internal object PenaPeriksa {
     /** Bagian yang berbeda saja, supaya pengguna langsung melihat kata yang berubah. */
     internal fun beda(a: String, b: String): Pair<String, String> {
         val x = a.trim().split(Regex("""\s+""")); val y = b.trim().split(Regex("""\s+"""))
-        val depan = x.zip(y).takeWhile { it.first == it.second }.size
-        val belakang = x.drop(depan).asReversed().zip(y.drop(depan).asReversed()).takeWhile { it.first == it.second }.size
+        var depan = x.zip(y).takeWhile { it.first == it.second }.size
+        var belakang = x.drop(depan).asReversed().zip(y.drop(depan).asReversed()).takeWhile { it.first == it.second }.size
+        // Kata yang hanya dibuang atau ditambah: satu kata di sebelahnya ikut ditampilkan, supaya gantinya tidak kosong
+        if (depan + belakang >= minOf(x.size, y.size)) { if (belakang > 0) belakang-- else if (depan > 0) depan-- }
         return x.subList(depan, x.size - belakang).joinToString(" ") to y.subList(depan, y.size - belakang).joinToString(" ")
     }
 
@@ -166,6 +168,18 @@ internal object PenaPeriksa {
         val out = pasti.toMutableList()
         ai.forEach { t -> if (out.none { p -> p.letak.any { it in t.letak } && (p.lama.contains(t.lama, true) && p.jenis != Jenis.SUSUNAN || t.lama.contains(p.lama, true) && t.bisa && p.bisa) }) out += t }
         return out.sortedWith(compareBy({ !it.jenis.penting }, { it.letak.first() }))
+    }
+
+    /** Kalimat di sekitar kata yang ditunjuk: (sebelum, katanya, sesudah). Null bila katanya Arab atau seluruh barisnya yang ditunjuk. */
+    fun konteks(teks: String, t: Temuan): Triple<String, String, String>? {
+        val baris = teks.lines().getOrNull(t.letak.first())?.trim() ?: return null
+        if (t.arab || t.tampilLama.length * 10 >= baris.length * 8) return null
+        val m = utuh(t.tampilLama, true).find(baris) ?: return null
+        val a = baris.substring(0, m.range.first).let { s -> s.substring(Regex("""[.!?]\s+""").findAll(s).lastOrNull()?.range?.last?.plus(1) ?: 0) }
+        val z = baris.substring(m.range.last + 1).let { s -> Regex("""[.!?](?=\s|$)""").find(s)?.let { s.substring(0, it.range.last + 1) } ?: s }
+        val depan = if (a.length <= 80) a else "…" + a.takeLast(60).substringAfter(' ')
+        val belakang = if (z.length <= 80) z else z.take(60).substringBeforeLast(' ') + "…"
+        return Triple(depan, m.value, belakang)
     }
 
     /** Memasang satu temuan; baris lain tidak tersentuh. Naskahnya kembali apa adanya bila katanya sudah tidak ada. */

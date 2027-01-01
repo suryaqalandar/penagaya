@@ -184,3 +184,5 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Jadikan Bentuk Lain (`util/PenaJadikan.kt`): kultum, poin ceramah, dan uraian aktivitas dibuat dari naskah yang ada tanpa pencarian sumber. AI hanya menaruh penanda `{{BLOK n}}`; pengantar, teks Arab, rujukan, dan terjemah disalin aplikasi. Kalimat yang menyebut ayat atau tokoh di luar naskah dibuang. Uraian mengisi formulir Aktivitas, pengguna yang menyimpan.
 - Sudah Disampaikan (`util/PenaSampai.kt`): hanya diisi pengguna, ikut Backup (`penaSampai`). Peringatan muncul bila permintaan menyebut tempat yang tercatat dengan tema yang sama; jangan muncul di luar itu.
 - Saran Tema (`util/PenaSaranTema.kt`): paling banyak dua, hanya dalam 10 hari menjelang hari besar Islam. Di hari biasa halaman awal tetap bersih.
+- Tombol di bawah jawaban Pena AI: tiga yang utama terlihat, sisanya di titik tiga (Lainnya). Jangan menambah tombol yang tersembunyi di luar tepi layar.
+- Halaman baru Pena AI memakai `PenaPage(sempit = true)`, tombol utama di `BilahBawah`, dan `PitaUrungkan` sesudah menghapus dari daftar. Pilihan (bukan aksi) bertanda centang, tidak hijau penuh.

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -78,6 +79,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Spellcheck
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Search
@@ -469,7 +471,7 @@ fun PenaAiScreen(
                 onDeleted = { id -> if (id == conversationId) { leaveConversation(false); messages.clear(); conversationId = PenaAi.Store.newId() } },
                 onNew = { newChat(); scope.launch { drawer.close() } },
                 onSettings = { scope.launch { drawer.close() }; showSettings = true },
-                onPeriksa = { scope.launch { drawer.close() }; if (keys?.any == true) periksa = "" else Toast.makeText(context, "Isi kunci API dulu", Toast.LENGTH_SHORT).show() },
+                onPeriksa = { scope.launch { drawer.close() }; if (keys?.any == true) periksa = "" else { Toast.makeText(context, "Isi kunci API dulu", Toast.LENGTH_SHORT).show(); showKeyDialog = true } },
                 onUji = { scope.launch { drawer.close() }; showUji = true },
                 onClearAll = { scope.launch { drawer.close() }; confirmClear = true }
             )
@@ -603,35 +605,24 @@ fun PenaAiScreen(
                             }
                         }
                         if (!isLive && m.text.isNotEmpty()) {
-                            Row(
-                                Modifier.padding(top = 6.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val full = { com.penagaya.util.PenaAiSources.expand(m.text) }
-                                SmallAction(Icons.Default.ContentCopy, "Salin", subColor) { copy(context, full()) }
-                                val lisan = isPulpitText(m.text); val naskah = com.penagaya.util.PenaJadikan.layak(m.text)
-                                if (lisan) SmallAction(Icons.Default.RecordVoiceOver, "Mimbar", subColor) { pulpit = PenaAi.withoutSources(full()) }
-                                if (naskah) SmallAction(Icons.Default.SwapHoriz, "Jadikan", subColor) { if (streaming == null) jadikan = m.text }
-                                SmallAction(Icons.Default.NoteAdd, "Catatan", subColor) { onSaveAsNote(PenaAi.withoutSources(full())) }
-                                SmallAction(Icons.Default.Share, "Bagikan", subColor) { share(context, full()) }
-                                val refs = com.penagaya.util.PenaAiSources.refsIn(m.text)
-                                if (refs.isNotEmpty()) {
-                                    SmallAction(Icons.Default.MenuBook, "Tafsir", subColor) { tafsirRefs = refs }
-                                }
-                                if (naskah) SmallAction(Icons.Default.EventAvailable, "Disampaikan", subColor) {
-                                    catatSampai = com.penagaya.util.PenaSampai.dari(full(), messages.take(i).lastOrNull { it.role == "user" }?.text.orEmpty())
-                                }
-                                if (naskah) SmallAction(Icons.Default.Spellcheck, "Periksa", subColor) { periksa = full() }
-                                SmallAction(Icons.Default.Flag, "Laporkan", subColor) {
-                                    report = messages.take(i).lastOrNull { it.role == "user" }?.text.orEmpty() to full()
-                                }
-                                if (i == messages.lastIndex) {
-                                    SmallAction(Icons.Default.Refresh, "Ulangi", subColor) {
-                                        messages.removeAt(i); runReply()
-                                    }
-                                }
+                            val full = { com.penagaya.util.PenaAiSources.expand(m.text) }
+                            val lisan = isPulpitText(m.text); val naskah = com.penagaya.util.PenaJadikan.layak(m.text)
+                            val refs = com.penagaya.util.PenaAiSources.refsIn(m.text)
+                            val ask = messages.take(i).lastOrNull { it.role == "user" }?.text.orEmpty()
+                            val aksi = buildList {
+                                add(Aksi(Icons.Default.ContentCopy, "Salin") { copy(context, full()) })
+                                if (lisan) add(Aksi(Icons.Default.RecordVoiceOver, "Mimbar") { pulpit = PenaAi.withoutSources(full()) })
+                                if (naskah) add(Aksi(Icons.Default.SwapHoriz, "Jadikan") { if (streaming == null) jadikan = m.text else Toast.makeText(context, "Tunggu jawabannya selesai", Toast.LENGTH_SHORT).show() })
+                                // Tiga tombol pertama terlihat, sisanya masuk menu Lainnya
+                                if (naskah) add(Aksi(Icons.Default.Spellcheck, "Periksa", "Periksa Naskah") { periksa = full() })
+                                if (naskah) add(Aksi(Icons.Default.EventAvailable, "Disampaikan", "Catat Sudah Disampaikan") { catatSampai = com.penagaya.util.PenaSampai.dari(full(), ask) })
+                                add(Aksi(Icons.Default.NoteAdd, "Catatan", "Simpan ke Catatan") { onSaveAsNote(PenaAi.withoutSources(full())) })
+                                add(Aksi(Icons.Default.Share, "Bagikan") { share(context, full()) })
+                                if (refs.isNotEmpty()) add(Aksi(Icons.Default.MenuBook, "Tafsir", "Tafsir Ayatnya") { tafsirRefs = refs })
+                                add(Aksi(Icons.Default.Flag, "Laporkan", "Laporkan Jawaban") { report = ask to full() })
+                                if (i == messages.lastIndex) add(Aksi(Icons.Default.Refresh, "Ulangi") { messages.removeAt(i); runReply() })
                             }
+                            DeretanAksi(aksi.take(3), aksi.drop(3), subColor, textColor, card, border)
                         }
                     }
                 }
@@ -912,7 +903,7 @@ private fun LengthPicker(value: com.penagaya.util.PenaPanjang, isDarkTheme: Bool
 
 /** Tanda Pena AI sedang bekerja: logo berdenyut pelan dan satu kata kerja sederhana. */
 @Composable
-internal fun ThinkingLine(stage: String?, isDarkTheme: Boolean, modifier: Modifier = Modifier) {
+internal fun ThinkingLine(stage: String?, isDarkTheme: Boolean, modifier: Modifier = Modifier, apaAdanya: Boolean = false) {
     val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "pena")
     val alpha by pulse.animateFloat(
         initialValue = 1f, targetValue = 0.35f, label = "denyut",
@@ -923,7 +914,7 @@ internal fun ThinkingLine(stage: String?, isDarkTheme: Boolean, modifier: Modifi
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         PenaLogo(Modifier.size(22.dp).graphicsLayer { this.alpha = alpha }, bright = isDarkTheme)
         Spacer(Modifier.width(10.dp))
-        Text(PenaAi.simpleStage(stage), fontSize = 15.sp, color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B))
+        Text(if (apaAdanya) stage.orEmpty() else PenaAi.simpleStage(stage), fontSize = 15.sp, color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B))
     }
 }
 
@@ -985,23 +976,32 @@ private fun TafsirDialog(refs: List<com.penagaya.util.PenaAiSources.Ref>, isDark
 /** Halaman penuh di atas obrolan (sumber web, tafsir): judul, keterangan, dan paling banyak dua tombol. Ditutup dengan tombol kembali HP. */
 @Composable
 internal fun PenaPage(
-    title: String, subtitle: String, isDarkTheme: Boolean, onClose: () -> Unit, arabicTitle: Boolean = false,
+    title: String, subtitle: String, isDarkTheme: Boolean, onClose: () -> Unit, arabicTitle: Boolean = false, sempit: Boolean = false,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) = androidx.compose.ui.window.Dialog(
+    onDismissRequest = onClose,
+    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+) {
+    DialogStatusBar(isDarkTheme)
+    PenaPageIsi(title, subtitle, isDarkTheme, arabicTitle, sempit, actions, content)
+}
+
+/** Isi halaman tanpa jendela dialognya. [sempit]: isinya dibatasi lebarnya dan ditengahkan di tablet. */
+@Composable
+internal fun PenaPageIsi(
+    title: String, subtitle: String, isDarkTheme: Boolean, arabicTitle: Boolean = false, sempit: Boolean = false,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     val bg = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFFBFBFD)
     val textColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
     val subColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        DialogStatusBar(isDarkTheme)
         Surface(Modifier.fillMaxSize(), color = bg) {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(letterSpacing = 0.sp)
             ) {
-                Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { Column(Modifier.statusBarsPadding().navigationBarsPadding().then(if (sempit) Modifier.amanSamping().widthIn(max = LEBAR_ISI_HALAMAN) else Modifier)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -1015,10 +1015,9 @@ internal fun PenaPage(
                         actions()
                     }
                     content()
-                }
+                } }
             }
         }
-    }
 }
 
 /** Ikon jam/baterai di jendela dialog mengikuti tema. */
@@ -1076,6 +1075,30 @@ fun PenaLogo(modifier: Modifier = Modifier, bright: Boolean = false) {
         colorFilter = null, // logo baru sudah kontras di latar gelap; tidak dicerahkan lagi
         modifier = modifier
     )
+}
+
+private class Aksi(val ikon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val panjang: String = label, val onClick: () -> Unit)
+
+/** Tombol di bawah jawaban. Yang di [lainnya] dibuka lewat titik tiga, jadi tidak ada yang tersembunyi di luar tepi layar. */
+@Composable
+private fun DeretanAksi(utama: List<Aksi>, lainnya: List<Aksi>, tint: Color, teks: Color, card: Color, border: Color) {
+    Row(Modifier.padding(top = 6.dp).offset(x = (-10).dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) { utama.forEach { SmallAction(it.ikon, it.label, tint, it.onClick) } }
+        if (lainnya.isNotEmpty()) {
+            var buka by remember { mutableStateOf(false) }
+            Box {
+                IconButton({ buka = true }, Modifier.size(44.dp)) { Icon(Icons.Default.MoreHoriz, "Lainnya", tint = tint, modifier = Modifier.size(21.dp)) }
+                DropdownMenu(buka, { buka = false }, shape = RoundedCornerShape(20.dp), containerColor = card, border = androidx.compose.foundation.BorderStroke(1.dp, border), modifier = Modifier.widthIn(min = 230.dp)) {
+                    lainnya.forEach { a ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(a.panjang, fontSize = 15.sp, lineHeight = 21.sp, color = teks) }, leadingIcon = { Icon(a.ikon, null, tint = tint, modifier = Modifier.size(20.dp)) },
+                            onClick = { buka = false; a.onClick() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
