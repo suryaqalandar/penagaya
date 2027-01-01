@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -1291,6 +1292,69 @@ class SkpTest {
         SkpSusun.pulihkan(app, SkpSusun.keJson(mapOf(2028 to listOf(b)))); SkpSusun.pulihkan(app, ""); SkpSusun.pulihkan(app, "rusak"); SkpKendali(app, SkpSemua(), false).let { assertEquals("tahun lain tidak hilang", listOf(a), it.susun(2027)); assertEquals(listOf(b), it.susun(2028)) }
         val lama = mapOf("Konsekuensi" to "Contoh"); assertEquals("", SkpSusun.cadangkanLampiran(app)); k = SkpKendali(app, SkpSemua(), false); k.aturLampiran(2027, "Konsekuensi", "Contoh"); val berkas = SkpSusun.cadangkanLampiran(app); app.getSharedPreferences("skp", 0).edit().clear().commit()
         SkpSusun.pulihkanLampiran(app, SkpSusun.lampiranKeJson(mapOf(2028 to lama))); SkpSusun.pulihkanLampiran(app, berkas); SkpSusun.pulihkanLampiran(app, ""); SkpSusun.pulihkanLampiran(app, "rusak"); SkpKendali(app, SkpSemua(), false).let { assertEquals(lama, it.lampiran(2027)); assertEquals("tahun lain tidak hilang", lama, it.lampiran(2028)) }
+    }
+    // ---------- Simpan PDF ke folder RHK ----------
+    private fun pdfContoh() = java.io.File(RuntimeEnvironment.getApplication().cacheDir, "contoh.pdf").apply { writeText("%PDF-1.4\n" + "contoh isi ".repeat(20)) }
+    /** Drive tiruan untuk berkas: [putus] = sambungan putus sesudah berkasnya sebenarnya sudah masuk. */
+    private inner class BerkasTiruan(val folder: Set<String>, var putus: Boolean = false) {
+        val isi = linkedMapOf<String, Pair<String, String>>(); var kirim = 0; var nomor = 0
+        fun pasang() {
+            FolderDrive.kirim = { alamat, _, kunci -> when {
+                kunci == "habis" -> 401 to "{}"
+                "generateIds" in alamat -> 200 to """{"ids":["berkas${++nomor}"]}"""
+                "?q=" in alamat -> { val q = java.net.URLDecoder.decode(alamat, "UTF-8"); val f = Regex("'(\\w+)' in parents").find(q)!!.groupValues[1]; 200 to org.json.JSONObject().put("files", org.json.JSONArray(isi.filter { it.value.second == f }.map { org.json.JSONObject().put("id", it.key).put("name", it.value.first) })).toString() }
+                else -> alamat.substringAfter("/files/").substringBefore('?').let { if (it in folder) 200 to """{"id":"$it","trashed":false}""" else 404 to "{}" }
+            } }
+            FolderDrive.kirimBerkas = { ket, b, _ -> val o = org.json.JSONObject(ket); val id = o.getString("id"); kirim++; assertTrue(b.length() > 0); assertEquals("application/pdf", o.getString("mimeType"))
+                if (id in isi) 409 to "{}" else { isi[id] = o.getString("name") to o.getJSONArray("parents").getString(0); if (putus) { putus = false; throw java.io.IOException("putus") }; 200 to "{}" } }
+        }
+    }
+    private fun pasangPdf(gelap: Boolean, c: SkpTahun?, b: BerkasPdf, hari: LocalDate, milik: Map<String, String> = emptyMap(), pilihan: Map<String, String> = emptyMap(), tutup: () -> Unit = {}) {
+        val app = RuntimeEnvironment.getApplication(); val x = app.getSharedPreferences("skp", 0).edit().clear()
+        if (c != null) x.putString("folder_rhk", org.json.JSONObject((milik + pilihan).map { (r, id) -> "${c.awal}|$r" to drive + id }.toMap()).toString()).putStringSet("folder_milik", milik.values.map { Skp.kodeTautan(drive + it) }.toSet())
+        x.commit(); k = SkpKendali(app, SkpSemua(listOfNotNull(c)), false)
+        rule.setContent { com.penagaya.ui.theme.PenagayaTheme(darkTheme = gelap) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(if (gelap) 0xFF05090D else 0xFF6C7A85)).padding(16.dp), contentAlignment = androidx.compose.ui.Alignment.Center) { com.penagaya.ui.SimpanPdfIsi(k, b, gelap, hari, tutup) } } }; rule.waitForIdle()
+    }
+    private fun alurPdf(n: String, gelap: Boolean = false) {
+        // FileProvider mengingat folder sementara uji sebelumnya
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.let { (it.get(null) as MutableMap<*, *>).clear() }
+        val c = baru(); val rhk = Skp.rhkSetahun(c); val milik = rhk.dropLast(1).mapIndexed { i, r -> r.kunci to "folder$i" }.toMap(); val d = BerkasTiruan(milik.values.toSet(), putus = true).also { it.pasang() }; IzinDrive.lupakan = { _, _ -> }; val kunci = ArrayDeque(listOf("habis", "baru")); IzinDrive.minta = { IzinDrive.Hasil.Ada(kunci.removeFirstOrNull() ?: "baru") }
+        val b = BerkasPdf(pdfContoh(), "05 Nov 2026.pdf", "Dari e-PA", LocalDate.of(2026, 11, 5), cetak = {}); var tutup = 0
+        pasangPdf(gelap, c, b, LocalDate.of(2026, 11, 6), milik, mapOf(rhk.last().kunci to "pilihanSaya")) { tutup++ }
+        rule.onNodeWithText("05 Nov 2026.pdf").assertExists(); rule.onNodeWithText("Simpan di Tempat Lain").assertExists(); audit("pdf_${n}_1_awal")
+        rule.onAllNodesWithText("Kirim ke Folder", substring = true).assertCountEquals(0); rule.onNodeWithText("Pilih RHK").performScrollTo().performClick(); rule.waitForIdle(); audit("pdf_${n}_2_daftar"); rule.onNodeWithText(k.nama(rhk[0])).performScrollTo().performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Lewat aplikasi Drive").assertCountEquals(0); audit("pdf_${n}_3_dipilih")
+        rule.onNodeWithContentDescription("Ubah nama berkas").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Nama Berkas").performTextReplacement("05 November 2026"); rule.waitForIdle(); rule.onNodeWithText("05 November 2026.pdf").assertExists(); audit("pdf_${n}_4_nama"); rule.onNodeWithContentDescription("Selesai mengubah nama").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Kirim ke Folder", substring = true).performScrollTo().performClick(); tunggu { rule.onNodeWithText("Coba Lagi").assertExists() }; rule.onNodeWithText("Tidak tersambung ke Google Drive. Periksa internet, lalu coba lagi.").assertExists(); rule.onNodeWithText("Simpan di Tempat Lain").assertExists(); audit("pdf_${n}_5_putus")
+        rule.onNodeWithText("Coba Lagi").performScrollTo().performClick(); tunggu { rule.onNodeWithText("Sudah di Drive").assertExists() }; audit("pdf_${n}_6_terkirim")
+        assertEquals("sekali saja walau dicoba lagi", mapOf("berkas1" to ("05 November 2026.pdf" to "folder0")), d.isi.toMap()); assertEquals(rhk[0].kunci, k.rhkKirim)
+        rule.onNodeWithText("Selesai").performScrollTo().performClick(); assertEquals(1, tutup)
+        rule.runOnUiThread { b.tahap = BerkasPdf.Tahap.PILIH }; rule.waitForIdle(); rule.onNodeWithText(k.nama(rhk[0])).assertExists(); rule.onNodeWithText("Ganti").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText(k.nama(rhk.last())).performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Lanjut di Drive").assertExists(); rule.onNodeWithText("Lewat aplikasi Drive").assertExists(); audit("pdf_${n}_7_pilihan")
+        rule.onNodeWithText("Lanjut di Drive").performScrollTo().performClick(); rule.waitForIdle(); val i = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity; assertEquals("com.google.android.apps.docs", i.`package`); assertEquals("application/pdf", i.type); rule.onNodeWithText("Lanjutkan di Drive").assertExists(); audit("pdf_${n}_8_dibawa"); lapor("pdf_$n")
+    }
+    @Test fun pdfBiasa() = alurPdf("b360")
+    @Test fun pdfGelap() = alurPdf("b360_gelap", true)
+    @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi") fun pdf320() = alurPdf("a320")
+    @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", fontScale = 1.3f) fun pdf320Huruf130() = alurPdf("a320_h130", true)
+    @Test @Config(fontScale = 1.6f) fun pdfHuruf160() = alurPdf("b360_h160")
+    @Test @Config(fontScale = 2f) fun pdfHuruf200() = alurPdf("b360_h200", true)
+    @Test @Config(qualifiers = "in-rID-w780dp-h360dp-land-notnight-xhdpi") fun pdfMendatar() = alurPdf("d780_lanskap")
+    @Test @Config(qualifiers = "in-rID-w800dp-h1280dp-notnight-mdpi") fun pdfTablet() = alurPdf("f800_tablet")
+    /** Tanggal kegiatannya di tahun yang belum punya RHK: diberi tahu, dan RHK terakhir tidak dipilihkan. */
+    @Test fun pdfTahunLain() {
+        val c = baru(); val r = Skp.rhkSetahun(c)[0]; val b = BerkasPdf(pdfContoh(), "05 Januari 2027", "Dari Bukti Dukung", LocalDate.of(2027, 1, 5), dilihat = true); pasangPdf(false, c, b, LocalDate.of(2027, 1, 5), mapOf(r.kunci to "f"))
+        rule.runOnUiThread { k.ingatKirim(r) }; rule.onNodeWithText("tetapi SKP 2027 belum punya RHK di Penagaya", substring = true).assertExists(); rule.onNodeWithText("Pilih RHK").assertExists(); rule.onAllNodesWithText("Lihat Isinya").assertCountEquals(0); audit("pdf_tahun_lain"); lapor("pdf_tahun_lain")
+    }
+    @Test fun pdfTanpaRhk() { pasangPdf(false, null, BerkasPdf(pdfContoh(), "Undangan.pdf", "Dibagikan ke Penagaya", null), hari); rule.onNodeWithText("Simpan di Tempat Lain").assertExists(); rule.onNodeWithText("RHK Anda belum terbaca", substring = true).assertExists(); audit("pdf_tanpa_rhk"); lapor("pdf_tanpa_rhk") }
+    /** Foldernya sudah dihapus di Drive, dan dua kegiatan di tanggal yang sama. */
+    @Test fun pdfFolderHilangDanNamaSama() {
+        val d = BerkasTiruan(setOf("ada")).also { it.pasang() }; fun kirim(n: String, f: String) = BerkasPdf(pdfContoh(), n, "", null).let { b -> kotlinx.coroutines.runBlocking { try { b.kirim("baru", f); b.hasil } catch (e: FolderDrive.Galat) { e.message } } }
+        assertTrue(kirim("05 Jan 2027", "hilang")!!.startsWith("Folder RHK ini tidak ditemukan")); assertEquals(0, d.kirim); assertEquals("05 Jan 2027.pdf", kirim("05 Jan 2027", "ada")); assertEquals("05 Jan 2027 (2).pdf", kirim("05 Jan 2027.pdf", "ada")); assertEquals("05 Jan 2027 (3).pdf", kirim("05 Jan 2027", "ada")); assertEquals(3, d.isi.size)
+        assertEquals("Rapat 5 1 2027", SimpanPdf.rapikan(" Rapat 5/1/2027.PDF ")); assertEquals("", SimpanPdf.rapikan(".pdf")); assertEquals(LocalDate.of(2027, 1, 5), NamaPdfEpa.tanggal("05 Jan 2027 (2).pdf")); assertNull(NamaPdfEpa.tanggal("Undangan rapat.pdf"))
+    }
+    @Test fun pdfDibagikan() {
+        val app = RuntimeEnvironment.getApplication(); val b = SimpanPdf.terima(app, android.net.Uri.fromFile(pdfContoh())); assertNotNull(b); assertTrue(b!!.isi.exists())
+        val palsu = java.io.File(app.cacheDir, "palsu.pdf").apply { writeText("<html>bukan pdf, tetapi bernama pdf</html>") }; assertNull(SimpanPdf.terima(app, android.net.Uri.fromFile(palsu)))
     }
     /** Kebiasaan foldernya ditanyakan sebelum dibuat; yang berbeda tiap triwulan tidak dibuatkan dan tidak ditagih lagi. */
     private fun pilihKebiasaan(n: String, gelap: Boolean = false) {

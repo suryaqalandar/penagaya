@@ -4504,7 +4504,15 @@ fun MainScreen(
                         withContext(Dispatchers.Main) {
                             previewPdfFile = tempFile
                             tempPdfFileForExport = tempFile
-                            onPreviewSave = { exportBuktiDukungLauncher.launch(fileName) }
+                            val tanggal = java.time.Instant.ofEpochMilli(isianBuktiDukung.tanggalMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                            onPreviewSave = {
+                                // Yang belum memakai SKP tetap langsung ke pemilih berkas, seperti sebelumnya
+                                if (!com.penagaya.util.SimpanPdf.adaRhk(context)) exportBuktiDukungLauncher.launch(fileName)
+                                else com.penagaya.util.SimpanPdf.berkas = com.penagaya.util.BerkasPdf(tempFile, fileName, "Dari Bukti Dukung", tanggal, dilihat = true) { jadi ->
+                                    // Sudah tersimpan: formulir ditutup dan dikosongkan untuk laporan berikutnya
+                                    if (jadi) { tempPdfFileForExport = null; showBuktiDukungDialog = false; isianBuktiDukung.reset(); showSheet = true }
+                                }
+                            }
                             // Formulir tetap terbuka di belakang pratinjau, jadi isiannya bisa langsung dibetulkan
                             showPdfPreview = true
                         }
@@ -4667,9 +4675,11 @@ fun MainScreen(
             profileImageUri = profileImageUri
         )
     } }
+    // Di atas semua layar: berkasnya bisa datang dari e-PA, Bukti Dukung, atau aplikasi lain
+    Isolated { com.penagaya.util.SimpanPdf.berkas?.let { b -> androidx.compose.runtime.key(b) { LembarSimpanPdf(b, isDarkTheme) } } }
     // Pembaruan ditawarkan di tengah layar, hanya saat pengguna di beranda
     Isolated { PemberitahuanPembaruan(
-        diBeranda = !(showDialog || showCalendarDialog || showAktivitas || showBuktiDukungDialog || showNotesScreen || showNoteDialog || showSheet || showBackup || isUserProfileVisible ||
+        diBeranda = !(com.penagaya.util.SimpanPdf.berkas != null || showDialog || showCalendarDialog || showAktivitas || showBuktiDukungDialog || showNotesScreen || showNoteDialog || showSheet || showBackup || isUserProfileVisible ||
             showPdfMergeDialog || showPdfPreview || showExportDialog || showInfoDialog || showSimpenaisScreen || showPenaAiScreen || showPi7Screen || showPusakaScreen || showAsnDigitalScreen || showSkpScreen || showSsoKemenagScreen || showCameraScreen),
         isDarkTheme = isDarkTheme
     ) }

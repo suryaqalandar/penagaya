@@ -606,7 +606,7 @@ internal fun GarisTipis(w: SkpWarna) = Box(Modifier.fillMaxWidth().height(1.dp).
 
 /** Lebar layar bila hurufnya berukuran biasa: HP kecil dan huruf besar sama-sama membuat ruangnya sempit. */
 @Composable
-private fun ruang(): Float = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / androidx.compose.ui.platform.LocalDensity.current.fontScale
+internal fun ruang(): Float = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / androidx.compose.ui.platform.LocalDensity.current.fontScale
 /** Ruangnya tidak cukup untuk nama RHK dan kendalinya sebaris: kendalinya turun ke bawah, supaya kata tidak terpenggal. */
 @Composable
 internal fun hurufBesar() = ruang() < 285f

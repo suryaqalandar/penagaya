@@ -31,7 +31,7 @@ fun PdfPreviewDialog(
     pdfFile: File,
     isDarkTheme: Boolean,
     onDismiss: () -> Unit,
-    onSave: () -> Unit
+    onSave: (() -> Unit)? // null: hanya melihat isinya
 ) {
     val scope = rememberCoroutineScope()
     var bitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
@@ -89,7 +89,7 @@ fun PdfPreviewDialog(
                         }
                     },
                     actions = {
-                        TextButton(onClick = onSave) {
+                        if (onSave != null) TextButton(onClick = onSave) {
                             Text("SIMPAN", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     },

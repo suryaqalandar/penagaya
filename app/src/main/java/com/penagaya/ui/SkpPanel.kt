@@ -212,6 +212,13 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     // ---------- Membuat folder di Drive ----------
 
     val bisaBuatFolder get() = com.penagaya.util.FolderDrive.TERBIT
+    // ---------- Simpan PDF ke folder RHK ----------
+    /** Folder RHK ini di Drive, hanya bila Penagaya yang membuatnya: izin Google-nya tidak berlaku untuk folder lain. */
+    fun folderKirim(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk): String? = folderCocok(t, r).takeIf { it.isNotBlank() && com.penagaya.util.Skp.kodeTautan(it) in setelan.getStringSet("folder_milik", emptySet()).orEmpty() }?.substringAfter("/folders/")?.substringBefore('?')?.ifBlank { null }
+    /** RHK yang terakhir dipakai di Simpan PDF. */
+    val rhkKirim: String get() = setelan.getString("rhk_kirim", "").orEmpty()
+    fun ingatKirim(r: com.penagaya.util.SkpRhk) { setelan.edit().putString("rhk_kirim", r.kunci).apply() }
+
     /** RHK setahun yang belum punya tautan, juga belum dari hasil pencocokan atau buatan Penagaya. */
     fun tanpaFolder(t: com.penagaya.util.SkpTahun) = perluFolder(t).filter { folderCocok(t, it).isBlank() }
     /** Ditawari membuat folder (bukan untuk yang foldernya dipilih tiap triwulan): SKP-nya baru dan belum satu pun RHK punya folder, atau folder buatan Penagaya tahun itu belum lengkap. */

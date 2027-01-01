@@ -1,5 +1,6 @@
 package com.penagaya
 
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -197,6 +198,15 @@ class MainActivity : ComponentActivity() {
                 val full = if (!subject.isNullOrBlank() && !text.trimStart().startsWith(subject.trim())) "$subject\n\n$text" else text
                 Logger.info("Shared text received (${full.length} chars)", "PenagayaApp-Share")
                 viewModel.receiveSharedText(full)
+            }
+            return
+        }
+        if (action == android.content.Intent.ACTION_SEND && intent.type == "application/pdf") {
+            val uri = androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java) ?: return
+            intent.action = null // sekali saja, juga bila layarnya dibuat ulang
+            kotlinx.coroutines.MainScope().launch {
+                val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.penagaya.util.SimpanPdf.terima(applicationContext, uri) }
+                if (b != null) com.penagaya.util.SimpanPdf.berkas = b else android.widget.Toast.makeText(applicationContext, "Berkas PDF-nya tidak bisa dibaca", android.widget.Toast.LENGTH_SHORT).show()
             }
             return
         }

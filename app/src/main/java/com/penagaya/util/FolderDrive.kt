@@ -20,12 +20,13 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Membuat folder di Google Drive pengguna, hanya saat ia memintanya. Izinnya `drive.file`: Penagaya tidak bisa melihat berkas lain
+ * Membuat folder di Google Drive pengguna dan mengirim PDF ke dalamnya, hanya saat ia memintanya. Izinnya `drive.file`: Penagaya tidak bisa melihat berkas lain
  * di Drive. Persetujuannya ditangani Google; kata sandi tidak pernah lewat Penagaya, dan kunci masuknya tidak disimpan maupun dicatat.
  */
 object FolderDrive {
@@ -48,13 +49,17 @@ object FolderDrive {
     fun nama(r: SkpRhk) = listOf(r.no.trim().trimEnd('.'), r.rhk.replace(Regex("\\s+"), " ").trim().trimEnd('.')).filter { it.isNotBlank() }.joinToString(". ").take(200)
 
     private suspend fun minta(alamat: String, isi: String?, kunci: String, boleh: Int = 0): JSONObject = withContext(Dispatchers.IO) {
-        val (kode, teks) = try { kirim(alamat, isi, kunci) } catch (e: java.io.IOException) { throw Galat("Tidak tersambung ke Google Drive. Periksa internet, lalu coba lagi.") }
-        if (kode in 200..299 || kode == boleh) return@withContext try { JSONObject(teks) } catch (_: Exception) { JSONObject() }
+        jawab(boleh) { kirim(alamat, isi, kunci) }
+    }
+    private fun jawab(boleh: Int, kerja: () -> Pair<Int, String>): JSONObject {
+        val (kode, teks) = try { kerja() } catch (e: java.io.IOException) { throw Galat("Tidak tersambung ke Google Drive. Periksa internet, lalu coba lagi.") }
+        if (kode in 200..299 || kode == boleh) return try { JSONObject(teks) } catch (_: Exception) { JSONObject() }
         Logger.error("Drive menjawab $kode", null, "PenagayaApp-SKP")
         throw when {
             kode == 401 -> Galat("Izin Google sudah habis. Coba lagi.", ulangi = true)
             "accessNotConfigured" in teks || "SERVICE_DISABLED" in teks -> Galat("Google Drive belum dinyalakan di pendaftaran Penagaya.")
             "insufficient" in teks -> Galat("Izin Drive belum dicentang. Coba lagi, lalu izinkan Penagaya membuat folder.", ulangi = true)
+            "storageQuota" in teks -> Galat("Google Drive Anda sudah penuh. Kosongkan dulu, atau simpan di tempat lain.")
             else -> Galat("Google Drive menolak (kode $kode). Coba lagi nanti.")
         }
     }
@@ -84,6 +89,25 @@ object FolderDrive {
         minta("$API?fields=id", JSONObject().put("id", id).put("name", nama).put("mimeType", "application/vnd.google-apps.folder").put("appProperties", JSONObject().put("skp", penanda).put("rhk", tanda)).apply { if (induk != null) put("parents", JSONArray(listOf(induk))) }.toString(), kunci, boleh = 409)
         return Folder(id, nama, tanda)
     }
+
+    // ---------- Mengirim berkas ----------
+
+    private const val UNGGAH = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id"
+    private val kurir by lazy { klien.newBuilder().writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).callTimeout(5, TimeUnit.MINUTES).build() }
+    /** Keterangan berkas, isinya, dan kunci masuk. Diganti di pengujian. */
+    internal var kirimBerkas: (String, java.io.File, String) -> Pair<Int, String> = { ket, isi, kunci ->
+        kurir.newCall(Request.Builder().url(UNGGAH).header("Authorization", "Bearer $kunci").header("X-Upload-Content-Type", "application/pdf").post(ket.toRequestBody("application/json; charset=utf-8".toMediaType())).build()).execute().use { a ->
+            val ke = a.header("Location"); if (!a.isSuccessful || ke == null) (if (a.isSuccessful) 500 else a.code) to a.peekBody(200_000).string()
+            else kurir.newCall(Request.Builder().url(ke).header("Authorization", "Bearer $kunci").put(isi.asRequestBody("application/pdf".toMediaType())).build()).execute().use { it.code to it.peekBody(200_000).string() }
+        }
+    }
+    /** Berkas di [folder] yang dikirim Penagaya; berkas lain di sana tidak terlihat. */
+    suspend fun isi(kunci: String, folder: String): List<Folder> {
+        val h = minta("$API?q=${java.net.URLEncoder.encode("'$folder' in parents and trashed=false", "UTF-8")}&orderBy=createdTime%20desc&pageSize=1000&fields=files(id,name)", null, kunci).optJSONArray("files") ?: return emptyList()
+        return List(h.length()) { h.getJSONObject(it) }.map { Folder(it.getString("id"), it.optString("name")) }
+    }
+    /** Jawaban 409 berarti berkas ini sudah masuk pada percobaan sebelumnya. */
+    suspend fun unggah(kunci: String, id: String, isi: java.io.File, nama: String, folder: String) { withContext(Dispatchers.IO) { jawab(409) { kirimBerkas(JSONObject().put("id", id).put("name", nama).put("mimeType", "application/pdf").put("parents", JSONArray(listOf(folder))).toString(), isi, kunci) } } }
 
     /** Siapa pun yang punya linknya bisa melihat, tidak bisa mengubah. Folder di dalamnya ikut. */
     suspend fun bagikan(kunci: String, id: String) { minta("$API/$id/permissions?fields=id", JSONObject().put("role", "reader").put("type", "anyone").toString(), kunci) }

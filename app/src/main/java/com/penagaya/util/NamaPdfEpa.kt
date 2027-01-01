@@ -35,6 +35,9 @@ object NamaPdfEpa {
 
     private fun tulis(t: LocalDate, bulan: Boolean = true, tahun: Boolean = true) = "%02d".format(t.dayOfMonth) + (if (bulan) " ${Skp.bulan(t)}" else "") + if (tahun) " ${t.year}" else ""
 
+    /** Tanggal yang tertulis di nama berkas, mis. "05 Januari 2027" atau "24 Des 2026". */
+    fun tanggal(nama: String): LocalDate? = semua(nama).lastOrNull()?.second
+
     /**
      * Nama berkas dari isi halaman, atau null bila tanggal kegiatannya tidak ditemukan. Tidak pernah memakai tanggal cetak,
      * karena berkasnya menjadi bukti dukung kegiatan itu.

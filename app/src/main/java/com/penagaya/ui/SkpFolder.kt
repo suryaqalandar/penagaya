@@ -85,30 +85,34 @@ class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: S
     suspend fun bagikan(kunci: String) { FolderDrive.bagikan(kunci, utama!!.id); dibagikan = true }
 }
 
-private fun layar(c: Context): Activity? { var a: Context? = c; while (a is ContextWrapper && a !is Activity) a = a.baseContext; return a as? Activity }
+internal fun layar(c: Context): Activity? { var a: Context? = c; while (a is ContextWrapper && a !is Activity) a = a.baseContext; return a as? Activity }
 
-/** Meminta izin Google bila belum ada, lalu menjalankan [kerja]. Kunci yang habis diminta ulang sekali. */
+/** Meminta izin Google bila belum ada, lalu menjalankan [kerja]. Kunci yang habis diminta ulang sekali. [umum]: pesan untuk galat yang tidak dikenal. */
 @Composable
-private fun penggerakDrive(k: SkpKendali, f: PembuatFolder): (suspend (String) -> Unit) -> Unit {
+internal fun izinGoogle(sibuk: () -> Boolean, atur: (Boolean) -> Unit, gagal: (String) -> Unit, umum: String, akhir: () -> Unit = {}): (suspend (String) -> Unit) -> Unit {
     val c = LocalContext.current; val lingkup = rememberCoroutineScope()
     val nanti = remember { arrayOfNulls<CancellableContinuation<IzinDrive.Hasil>>(1) }
     val tanya = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { h -> nanti[0]?.let { n -> nanti[0] = null; if (n.isActive) n.resume(IzinDrive.jawaban(c, h.data)) } }
     return { kerja ->
         val a = layar(c)
-        if (a != null && !f.jalan) lingkup.launch {
-            f.jalan = true; f.gagal = ""
+        if (a != null && !sibuk()) lingkup.launch {
+            atur(true); gagal("")
             suspend fun izin(): String = when (val x = IzinDrive.minta(a).let { h -> if (h is IzinDrive.Hasil.Tanya) suspendCancellableCoroutine { n -> nanti[0] = n; tanya.launch(IntentSenderRequest.Builder(h.layar.intentSender).build()) } else h }) {
                 is IzinDrive.Hasil.Ada -> x.kunci; is IzinDrive.Hasil.Gagal -> throw FolderDrive.Galat(x.pesan); is IzinDrive.Hasil.Tanya -> throw FolderDrive.Galat("Izin Google belum diberikan.")
             }
             try {
                 val kunci = izin()
                 try { kerja(kunci) } catch (e: FolderDrive.Galat) { if (!e.ulangi) throw e; IzinDrive.lupakan(a, kunci); kerja(izin()) }
-            } catch (e: FolderDrive.Galat) { f.gagal = e.message.orEmpty() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
-                com.penagaya.util.Logger.error("Folder Drive gagal dibuat: ${e.javaClass.simpleName}", null, "PenagayaApp-SKP"); f.gagal = "Folder belum bisa dibuat. Coba lagi."
-            } finally { f.jalan = false; k.pasangBuatan(f) } // yang sudah jadi dicatat walau belum semuanya
+            } catch (e: FolderDrive.Galat) { gagal(e.message.orEmpty()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                com.penagaya.util.Logger.error("Google Drive gagal: ${e.javaClass.simpleName}", null, "PenagayaApp-SKP"); gagal(umum)
+            } finally { atur(false); akhir() }
         }
     }
 }
+
+/** Yang sudah jadi dicatat walau belum semuanya. */
+@Composable
+private fun penggerakDrive(k: SkpKendali, f: PembuatFolder) = izinGoogle({ f.jalan }, { f.jalan = it }, { f.gagal = it }, "Folder belum bisa dibuat. Coba lagi.") { k.pasangBuatan(f) }
 
 @Composable
 internal fun SkpFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: SkpWarna) {

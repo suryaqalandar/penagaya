@@ -75,6 +75,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- Terima PDF yang dibagikan (mis. hasil cetak e-PA atau dari WhatsApp) → lembar Simpan PDF -->
+            <intent-filter android:label="Folder RHK Penagaya">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="com.penagaya.action.OPEN_PUSAKA" />
                 <category android:name="android.intent.category.DEFAULT" />
