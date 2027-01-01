@@ -81,4 +81,18 @@ class PenaFiturScreenshotTest {
             org.junit.Assert.assertEquals(PenaKoreksi.Butir("wigati", "penting", true), PenaKoreksi.daftar.first())
         } finally { PenaKoreksi.daftar.forEach { PenaKoreksi.hapus(c, it) } }
     }
+
+    private fun butir(t: String, a: String, m: String, d: Long) = com.penagaya.util.PenaSampai.Butir(t, t, a, m, java.time.LocalDate.of(2027, 1, 1).toEpochDay() - d)
+    private val sampai = listOf(butir("Syukur lan Muhasabah", "QS. Ibrahim: 7, QS. Al-Hasyr: 18", "Masjid Al-Ikhlas", 0), butir("Nyambut Sasi Rajab", "QS. At-Taubah: 36", "Masjid Baiturrahman", 21), butir("Njagi Lisan", "", "Masjid Al-Ikhlas", 56))
+    @Test fun jadikan() { var b: com.penagaya.util.PenaJadikan.Bentuk? = null; layar("6-jadikan") { w -> IsiJadikan(w) { b = it } }; rule.onNodeWithText("Uraian Aktivitas").performClick(); org.junit.Assert.assertEquals(com.penagaya.util.PenaJadikan.Bentuk.URAIAN, b) }
+    @Test fun peringatan() { layar("7-peringatan") { Box(Modifier.padding(20.dp)) { PeringatanSampai(sampai[0], it, {}, {}, {}) } } }
+    @Test fun peringatanGelap() { layar("7b-peringatan-gelap", true) { Box(Modifier.padding(20.dp)) { PeringatanSampai(sampai[0], it, {}, {}, {}) } } }
+    @Test fun daftarSampai() { layar("8-sampai") { IsiSampai(sampai, it, {}, {}, {}) } }
+    @Config(sdk = [34], qualifiers = "in-rID-w360dp-h800dp-notnight-xhdpi", application = android.app.Application::class, fontScale = 1.6f)
+    @Test fun daftarSampaiBesar() { layar("8b-sampai-160", true) { IsiSampai(sampai, it, {}, {}, {}) } }
+    @Test fun catatSampai() {
+        var hasil: com.penagaya.util.PenaSampai.Butir? = null
+        layar("9-catat") { IsiCatatSampai(sampai[0].copy(tempat = ""), listOf("Masjid Al-Ikhlas", "Masjid Baiturrahman", "MT. At-Taubah"), it) { b -> hasil = b } }
+        rule.onNodeWithText("Simpan").assertIsNotEnabled(); rule.onNodeWithText("Masjid Baiturrahman").performClick(); rule.onNodeWithText("Simpan").performClick(); org.junit.Assert.assertEquals("Masjid Baiturrahman", hasil?.tempat)
+    }
 }

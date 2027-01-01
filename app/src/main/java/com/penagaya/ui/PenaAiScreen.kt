@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -75,7 +76,9 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Spellcheck
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
@@ -159,10 +162,11 @@ fun PenaAiScreen(
     isDarkTheme: Boolean,
     onNavigateBack: () -> Unit,
     catatan: List<com.penagaya.data.database.entity.Note> = emptyList(),
+    onTambahAktivitas: (String, String) -> Unit = { _, _ -> },
     onSaveAsNote: (String) -> Unit
 ) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { com.penagaya.util.PenaKoreksi.muat(context) }
+    LaunchedEffect(Unit) { com.penagaya.util.PenaKoreksi.muat(context); com.penagaya.util.PenaSampai.muat(context) }
     // Pena AI hanya untuk HP yang sudah diizinkan Pengembang Penagaya
     val gateOpen by com.penagaya.util.PenaGate.unlocked(context)
     if (!gateOpen) {
@@ -222,12 +226,18 @@ fun PenaAiScreen(
     // Periksa Naskah: null tertutup, kosong dibuka dari menu, berisi naskah dari obrolan beserta daftar sumbernya
     var periksa by remember { mutableStateOf<String?>(null) }
     var showKoreksi by remember { mutableStateOf(false) }
+    var jadikan by remember { mutableStateOf<String?>(null) } // naskah yang akan diubah bentuknya; lembar pilihan terbuka
+    var bentuk by remember { mutableStateOf<Pair<com.penagaya.util.PenaJadikan.Bentuk, String>?>(null) }
+    var showSampai by remember { mutableStateOf(false) }
+    var catatSampai by remember { mutableStateOf<com.penagaya.util.PenaSampai.Butir?>(null) }
+    var pernah by remember { mutableStateOf<com.penagaya.util.PenaSampai.Butir?>(null) }
+    var saranAktif by remember { mutableStateOf(namePrefs.getBoolean(SARAN_TEMA, true)) }
     var tawaran by remember { mutableStateOf<List<com.penagaya.util.PenaKoreksi.Butir>>(emptyList()) }
 
     fun leaveConversation(saveDraft: Boolean) {
         replyVersion++
         previousEvidence = null
-        tawaran = emptyList()
+        tawaran = emptyList(); pernah = null; bentuk = null
         if (streaming != null) {
             streaming?.cancel()
             streaming = null
@@ -244,7 +254,7 @@ fun PenaAiScreen(
     fun runReply() {
         val key = keys?.takeIf { it.any } ?: return
         error = null
-        tawaran = emptyList()
+        tawaran = emptyList(); pernah = null
         val previousAnswer = messages.asReversed().firstOrNull { it.role == "model" }?.text
         val thread = messages.toList()
         val length = panjang // pilihan saat dikirim; perubahan sesudahnya berlaku untuk jawaban berikutnya
@@ -288,6 +298,13 @@ fun PenaAiScreen(
                         checkedAnswer = true
                         return@launch
                     }
+                }
+                // "Jadikan kultum": bentuknya diubah dari naskah yang ada, tanpa mencari sumber lagi
+                val ubah = bentuk?.takeIf { it.first.pesan == question } ?: com.penagaya.util.PenaJadikan.diminta(question)?.let { b -> com.penagaya.util.PenaJadikan.asal(thread.dropLast(1))?.let { b to it } }
+                if (ubah != null) {
+                    sb.append(com.penagaya.util.PenaJadikan.kerjakan(context, key, ubah.second, ubah.first) { if (version == replyVersion) stage = it })
+                    checkedAnswer = true
+                    return@launch
                 }
                 // "Betulkan bahasanya": naskah yang sudah ada disunting; tidak menulis baru dan tidak mencari sumber lagi
                 com.penagaya.util.PenaRevisi.naskah(thread.dropLast(1), question)?.let { naskah ->
@@ -394,7 +411,8 @@ fun PenaAiScreen(
         if (q.isEmpty() || streaming != null) return
         messages.add(PenaAi.Message("user", q))
         input = ""
-        runReply()
+        pernah = com.penagaya.util.PenaSampai.pernah(q)
+        if (pernah == null) runReply() else error = null
     }
 
     LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
@@ -529,14 +547,17 @@ fun PenaAiScreen(
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
         if (messages.isEmpty() && error == null) {
-            Column(Modifier.align(Alignment.Center).padding(horizontal = 32.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                PenaLogo(Modifier.size(64.dp), bright = isDarkTheme)
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    // Sapaan dibuat sedikit lebih kecil dan pudar agar tidak lebih menonjol dari kolom ketik
-                    greeting(nickname), fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 27.sp,
-                    color = textColor.copy(alpha = 0.72f), textAlign = TextAlign.Center
-                )
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                // Ruang sempit (HP mendatar, huruf besar): sapaan didahulukan daripada logo
+                val lega = maxHeight >= 120.dp + 60.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+                Column(Modifier.padding(horizontal = 32.dp).padding(bottom = if (lega) 24.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (lega) { PenaLogo(Modifier.size(64.dp), bright = isDarkTheme); Spacer(Modifier.height(20.dp)) }
+                    Text(
+                        // Sapaan dibuat sedikit lebih kecil dan pudar agar tidak lebih menonjol dari kolom ketik
+                        greeting(nickname), fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 27.sp,
+                        color = textColor.copy(alpha = 0.72f), textAlign = TextAlign.Center
+                    )
+                }
             }
         }
         LazyColumn(
@@ -576,6 +597,11 @@ fun PenaAiScreen(
                         }
                         if (isLive) ThinkingLine(stage, isDarkTheme, Modifier.padding(top = if (m.text.isEmpty()) 2.dp else 14.dp))
                         if (sources.isNotEmpty()) SourcesCard(sources, isDarkTheme, textColor, subColor, border)
+                        if (!isLive && m.text.isNotEmpty() && com.penagaya.util.PenaJadikan.diminta(messages.getOrNull(i - 1)?.text.orEmpty()) == com.penagaya.util.PenaJadikan.Bentuk.URAIAN && !com.penagaya.util.PenaJadikan.layak(m.text)) {
+                            PenaTombol("Tambah ke Aktivitas", GayaPena.UTAMA, remember(isDarkTheme) { PenaWarna(isDarkTheme) }, Modifier.padding(top = 14.dp).fillMaxWidth()) {
+                                onTambahAktivitas(com.penagaya.util.PenaJadikan.nama(com.penagaya.util.PenaJadikan.asal(messages.take(i))), m.text.trim())
+                            }
+                        }
                         if (!isLive && m.text.isNotEmpty()) {
                             Row(
                                 Modifier.padding(top = 6.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -584,14 +610,19 @@ fun PenaAiScreen(
                             ) {
                                 val full = { com.penagaya.util.PenaAiSources.expand(m.text) }
                                 SmallAction(Icons.Default.ContentCopy, "Salin", subColor) { copy(context, full()) }
+                                val lisan = isPulpitText(m.text); val naskah = com.penagaya.util.PenaJadikan.layak(m.text)
+                                if (lisan) SmallAction(Icons.Default.RecordVoiceOver, "Mimbar", subColor) { pulpit = PenaAi.withoutSources(full()) }
+                                if (naskah) SmallAction(Icons.Default.SwapHoriz, "Jadikan", subColor) { if (streaming == null) jadikan = m.text }
                                 SmallAction(Icons.Default.NoteAdd, "Catatan", subColor) { onSaveAsNote(PenaAi.withoutSources(full())) }
                                 SmallAction(Icons.Default.Share, "Bagikan", subColor) { share(context, full()) }
                                 val refs = com.penagaya.util.PenaAiSources.refsIn(m.text)
                                 if (refs.isNotEmpty()) {
                                     SmallAction(Icons.Default.MenuBook, "Tafsir", subColor) { tafsirRefs = refs }
                                 }
-                                if (isPulpitText(m.text)) SmallAction(Icons.Default.RecordVoiceOver, "Mimbar", subColor) { pulpit = PenaAi.withoutSources(full()) }
-                                if (isPulpitText(m.text) || PenaAi.withoutSources(m.text).length >= 1200) SmallAction(Icons.Default.Spellcheck, "Periksa", subColor) { periksa = full() }
+                                if (naskah) SmallAction(Icons.Default.EventAvailable, "Disampaikan", subColor) {
+                                    catatSampai = com.penagaya.util.PenaSampai.dari(full(), messages.take(i).lastOrNull { it.role == "user" }?.text.orEmpty())
+                                }
+                                if (naskah) SmallAction(Icons.Default.Spellcheck, "Periksa", subColor) { periksa = full() }
                                 SmallAction(Icons.Default.Flag, "Laporkan", subColor) {
                                     report = messages.take(i).lastOrNull { it.role == "user" }?.text.orEmpty() to full()
                                 }
@@ -605,6 +636,11 @@ fun PenaAiScreen(
                     }
                 }
             }
+            pernah?.let { b -> if (streaming == null) item(key = "pernah") {
+                PeringatanSampai(b, remember(isDarkTheme) { PenaWarna(isDarkTheme) }, {
+                    val q = messages.removeAt(messages.lastIndex).text; messages.add(PenaAi.Message("user", com.penagaya.util.PenaSampai.ayatLain(q, b))); runReply()
+                }, { input = messages.removeAt(messages.lastIndex).text; pernah = null }, { runReply() })
+            } }
             if (tawaran.isNotEmpty() && streaming == null) item(key = "tawaran") {
                 TawaranIngat(tawaran, remember(isDarkTheme) { PenaWarna(isDarkTheme) }, { tawaran = emptyList() }) {
                     com.penagaya.util.PenaKoreksi.ingat(context, tawaran); tawaran = emptyList()
@@ -626,8 +662,8 @@ fun PenaAiScreen(
         }
 
             // Tawaran mengingat koreksi harus langsung terlihat utuh
-            LaunchedEffect(tawaran, streaming == null) {
-                if (tawaran.isNotEmpty() && streaming == null) { androidx.compose.runtime.withFrameNanos { }; listState.scrollToItem(maxOf(0, listState.layoutInfo.totalItemsCount - 1), 1_000_000) }
+            LaunchedEffect(tawaran, pernah, streaming == null) {
+                if ((tawaran.isNotEmpty() || pernah != null) && streaming == null) { androidx.compose.runtime.withFrameNanos { }; listState.scrollToItem(maxOf(0, listState.layoutInfo.totalItemsCount - 1), 1_000_000) }
             }
             // Tombol turun: muncul bila masih ada isi di bawah
             val more by remember { derivedStateOf { listState.canScrollForward } }
@@ -637,6 +673,13 @@ fun PenaAiScreen(
                 border = androidx.compose.foundation.BorderStroke(1.dp, border),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(40.dp)
             ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.ArrowDownward, "Ke bagian bawah", tint = textColor, modifier = Modifier.size(20.dp)) } }
+        }
+
+        // Saran tema: hanya menjelang hari besar Islam dan selama kolom tanya masih kosong
+        if (saranAktif && messages.isEmpty() && error == null && input.isEmpty() && androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) {
+            val versi = com.penagaya.util.CalendarUtils.dataVersion.intValue
+            val saran = remember(versi) { runCatching { com.penagaya.util.PenaSaranTema.saran(java.time.LocalDate.now()) { com.penagaya.util.CalendarUtils.hijriFor(it) } }.getOrDefault(emptyList()) }
+            if (saran.isNotEmpty()) SaranTema(saran.take(if (hurufBesar() && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp in 480..700) 1 else 2), remember(isDarkTheme) { PenaWarna(isDarkTheme) }, Modifier.align(Alignment.CenterHorizontally).widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) { input = it }
         }
 
         // Kotak tanya: kolom ketik, lalu pilihan panjang jawaban dan tombol kirim di bawahnya
@@ -711,6 +754,11 @@ fun PenaAiScreen(
             onSimpanCatatan = { periksa = null; onSaveAsNote(it) }, onClose = { periksa = null }
         )
     }
+    jadikan?.let { asal ->
+        LembarJadikan(isDarkTheme, { jadikan = null }) { b -> jadikan = null; if (streaming == null) { bentuk = b to asal; messages.add(PenaAi.Message("user", b.pesan)); runReply() } }
+    }
+    if (showSampai) SampaiPage(isDarkTheme) { showSampai = false }
+    catatSampai?.let { CatatSampaiPage(it, isDarkTheme) { catatSampai = null } }
     if (showKoreksi) KoreksiPage(isDarkTheme) { showKoreksi = false }
     report?.let { (q, a) -> ReportPage(q, a, isDarkTheme) { report = null } }
 
@@ -725,7 +773,8 @@ fun PenaAiScreen(
         ) {
             SettingsContent(
                 nickname, { nickname = it; namePrefs.edit().putString(NICKNAME, it.trim()).apply() },
-                keys?.ordered()?.size ?: 0, isDarkTheme, textColor, subColor, onKoreksi = { showKoreksi = true }
+                keys?.ordered()?.size ?: 0, isDarkTheme, textColor, subColor, onKoreksi = { showKoreksi = true },
+                saran = saranAktif, onSaran = { saranAktif = it; namePrefs.edit().putBoolean(SARAN_TEMA, it).apply() }, onSampai = { showSampai = true }
             ) { showKeyDialog = true }
         }
     }
@@ -771,6 +820,7 @@ internal fun PenaKeySetupPage(isDarkTheme: Boolean, onClose: () -> Unit) {
 }
 
 private const val NICKNAME = "nama_panggilan"
+private const val SARAN_TEMA = "saran_tema"
 
 /** Sapaan layar awal, dengan nama panggilan bila diisi. */
 internal fun greeting(nickname: String): String =
@@ -778,7 +828,8 @@ internal fun greeting(nickname: String): String =
 
 @Composable
 private fun SettingsContent(
-    nickname: String, onNickname: (String) -> Unit, keyCount: Int, isDarkTheme: Boolean, textColor: Color, subColor: Color, onKoreksi: () -> Unit, onKeys: () -> Unit
+    nickname: String, onNickname: (String) -> Unit, keyCount: Int, isDarkTheme: Boolean, textColor: Color, subColor: Color, onKoreksi: () -> Unit,
+    saran: Boolean, onSaran: (Boolean) -> Unit, onSampai: () -> Unit, onKeys: () -> Unit
 ) {
     val line = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
     val rowBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
@@ -800,20 +851,28 @@ private fun SettingsContent(
             "Hanya untuk sapaan di layar awal. Disimpan di HP ini dan tidak dikirim ke AI.",
             fontSize = 13.sp, color = subColor, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp, bottom = 26.dp)
         )
-        @Composable fun baris(ikon: androidx.compose.ui.graphics.vector.ImageVector, judul: String, ket: String, onClick: () -> Unit) =
-            Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = rowBg, border = androidx.compose.foundation.BorderStroke(1.dp, line), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-            Row(Modifier.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ikon, null, tint = penaAccent(isDarkTheme), modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(judul, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+        val garis = @Composable { Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(line)) }
+        @Composable fun baris(judul: String, ket: String, onClick: () -> Unit, ekor: @Composable () -> Unit) =
+            Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(judul, fontSize = 16.sp, lineHeight = 22.sp, color = textColor)
                     Text(ket, fontSize = 13.sp, lineHeight = 18.sp, color = subColor)
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = subColor)
+                ekor()
             }
+        val panah = @Composable { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = subColor) }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rowBg).border(1.dp, line, RoundedCornerShape(18.dp))) {
+            baris("Saran Tema", "Muncul di halaman awal menjelang hari besar Islam", { onSaran(!saran) }) {
+                androidx.compose.material3.Switch(saran, onSaran, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = PenaGreen, checkedThumbColor = Color.White))
+            }
+            garis()
+            baris("Koreksi Saya", com.penagaya.util.PenaKoreksi.daftar.size.let { if (it > 0) "$it kata diingat" else "Kata yang Anda ganti bisa diingat di sini" }, onKoreksi, panah)
+            garis()
+            baris("Sudah Disampaikan", com.penagaya.util.PenaSampai.daftar.size.let { if (it > 0) "$it naskah tercatat" else "Catatan tema, ayat, dan tempat" }, onSampai, panah)
+            garis()
+            baris("Kunci API", if (keyCount > 0) "$keyCount kunci tersimpan" else "Belum diisi", onKeys, panah)
         }
-        baris(Icons.Default.Key, "Kunci API", if (keyCount > 0) "$keyCount kunci tersimpan" else "Belum diisi", onKeys)
-        baris(Icons.Default.Spellcheck, "Koreksi Saya", com.penagaya.util.PenaKoreksi.daftar.size.let { if (it > 0) "$it kata diingat" else "Kata yang Anda ganti bisa diingat di sini" }, onKoreksi)
+        Spacer(Modifier.height(24.dp))
     }
 }
 

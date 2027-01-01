@@ -1504,9 +1504,12 @@ object PenaAi {
                 // Perbandingan mazhab memerlukan kitab dari mazhab lain di samping kitab Syafi'i
                 .take(if (plan.optBoolean("perbandinganMazhab")) 6 else 4)
 
-            val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(16)
+            // "Gunakan ayat selain QS. …": ayat itu tidak ikut dicari walau dipilih perencana
+            val hindari = PenaSampai.dihindari(question).mapNotNull { PenaAiSources.parseRef(it) }
+            fun boleh(r: PenaAiSources.Ref) = hindari.none { it.surah == r.surah && r.from <= it.to && it.from <= r.to }
+            val ayat = jsonList(plan, "ayat").mapNotNull { PenaAiSources.parseRef(it) }.filter(::boleh).distinctBy { it.key }.take(16)
             // Tafsir selalu disertakan untuk ayat utama, walau tidak diminta secara khusus
-            val tafsirRefs = jsonList(plan, "tafsir").mapNotNull { PenaAiSources.parseRef(it) }.distinctBy { it.key }.take(2)
+            val tafsirRefs = jsonList(plan, "tafsir").mapNotNull { PenaAiSources.parseRef(it) }.filter(::boleh).distinctBy { it.key }.take(2)
                 // Tafsir ayat lain di surah yang sama ("7:5" untuk ayat 7:54) adalah salah ketik model: pakai ayat yang dikutip
                 .filter { t -> ayat.none { it.surah == t.surah } || ayat.any { it.surah == t.surah && t.from in it.from..it.to } }
                 .ifEmpty { ayat.take(1) }

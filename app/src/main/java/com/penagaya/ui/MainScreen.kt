@@ -430,6 +430,7 @@ fun MainScreen(
     if (showProfilePhotoSheet) ProfilePhotoSheet(isDarkTheme) { showProfilePhotoSheet = false }
     var isUserProfileVisible by remember { mutableStateOf(false) }
     var showDialog by remember { mutableStateOf(false) }
+    var isianAktivitas by remember { mutableStateOf<Pair<String, String>?>(null) } // nama dan uraian dari Pena AI
     var showCalendarDialog by remember { mutableStateOf(false) }
     // Beranda menampilkan fitur utama; daftar aktivitas dibuka dari kotak "Aktivitas Harian".
     var showAktivitas by rememberSaveable { mutableStateOf(false) }
@@ -827,7 +828,8 @@ fun MainScreen(
                     // RHK yang sedang disusun untuk SKP tahun baru; ringkasan SKP dari e-Kinerja tidak ikut
                     "skpSusunan" to com.penagaya.util.SkpSusun.cadangkan(context),
                     "skpLampiran" to com.penagaya.util.SkpSusun.cadangkanLampiran(context),
-                    "penaKoreksi" to com.penagaya.util.PenaKoreksi.cadangkan(context)
+                    "penaKoreksi" to com.penagaya.util.PenaKoreksi.cadangkan(context),
+                    "penaSampai" to com.penagaya.util.PenaSampai.cadangkan(context)
                 )
                 val json = gson.toJson(backupData)
                 
@@ -2287,9 +2289,11 @@ fun MainScreen(
     val responsiveProfileImageSize = ResponsiveUtils.getResponsiveProfileImageSize()
     val headerTextColor = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF3F3A3C)
     
+    LaunchedEffect(showDialog) { if (!showDialog) isianAktivitas = null }
     if (showDialog) {
         AddEditActivityDialog(
             activity = selectedActivity,
+            isian = isianAktivitas,
             isDarkTheme = isDarkTheme,
             onDismiss = { 
                 Logger.debug("Activity dialog dismissed", "PenagayaApp-UI")
@@ -4601,6 +4605,13 @@ fun MainScreen(
                 showSheet = true
             },
             catatan = notes,
+            onTambahAktivitas = { nama, uraian ->
+                // Formulir terisi; pengguna memeriksa dan menyimpannya sendiri
+                showPenaAiScreen = false
+                selectedActivity = null
+                isianAktivitas = nama to uraian
+                showDialog = true
+            },
             onSaveAsNote = { text ->
                 // Buka editor catatan baru berisi jawaban (judul & isi dipisah otomatis)
                 showPenaAiScreen = false
@@ -5895,10 +5906,11 @@ fun AddEditActivityDialog(
     activity: Activity?,
     isDarkTheme: Boolean,
     onDismiss: () -> Unit,
+    isian: Pair<String, String>? = null,
     onSave: (String, String, Long) -> Unit
 ) {
-    var activityName by remember { mutableStateOf(activity?.activityName ?: "") }
-    var workDescription by remember { mutableStateOf(activity?.workDescription ?: "") }
+    var activityName by remember { mutableStateOf(activity?.activityName ?: isian?.first ?: "") }
+    var workDescription by remember { mutableStateOf(activity?.workDescription ?: isian?.second ?: "") }
     var selectedDate by remember { mutableStateOf(activity?.date ?: System.currentTimeMillis()) }
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDate)
     var showDatePicker by remember { mutableStateOf(false) }
@@ -5921,7 +5933,8 @@ fun AddEditActivityDialog(
     val primaryColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
 
     val handleBackNavigation = {
-        if (activityName.isNotBlank() && workDescription.isNotBlank()) {
+        // Isian dari Pena AI yang belum disentuh tidak tersimpan sendiri saat kembali
+        if (activityName.isNotBlank() && workDescription.isNotBlank() && !(activity == null && isian == activityName to workDescription)) {
             onSave(activityName, workDescription, selectedDate)
         }
         onDismiss()
