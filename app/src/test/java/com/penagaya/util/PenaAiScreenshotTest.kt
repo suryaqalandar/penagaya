@@ -262,6 +262,26 @@ class PenaAiScreenshotTest {
         rule.onNodeWithContentDescription("Ke bagian bawah").performClick(); tunggu()
     }
 
+    /** "Kata A ganti B" diganti aplikasi sendiri di naskah yang sama, lalu ditawarkan untuk diingat. */
+    @Test fun gantiKataLaluIngat() {
+        isi()
+        val naskah = "Njagi Lisan\n\nKHUTBAH PERTAMA\n\nPara jamaah ingkang dipun rahmati Allah, sumangga kita nggilut takwa kanthi njagi lisan saking ghibah saha goroh, awit lisan menika saged dados sebab kabegjan nanging ugi saged dados sebab cilaka.\n\nKHUTBAH KEDUA\n\nSumangga kita nggilut kesabaran ing sadinten-dinten supados gesang kita pikantuk berkah saking Allah."
+        PenaAi.Store.save(context, PenaAi.Conversation("j", "Khutbah Jawa", System.currentTimeMillis() + 1000, listOf(PenaAi.Message("user", "Khutbah Jawa"), PenaAi.Message("model", naskah))))
+        tampilkan(); bukaPanel(); rule.onNodeWithText("Khutbah Jawa").performClick(); tunggu()
+        rule.onNodeWithText("Tanya Pena AI…").performTextInput("Kata nggilut ganti nindakaken"); tunggu()
+        val kirim = hasClickAction() and (hasContentDescription("Kirim") or hasAnyDescendant(hasContentDescription("Kirim")))
+        rule.onNode(kirim).performClick()
+        rule.waitUntil(15_000) { rule.waitForIdle(); rule.onAllNodesWithText("Ingat untuk seterusnya?").fetchSemanticsNodes().isNotEmpty() }; tunggu(); simpan("33_ingat_koreksi")
+        val hasil = PenaAi.Store.all(context).first { it.id == "j" }.messages.last().text
+        assertEquals(naskah.replace("nggilut", "nindakaken"), hasil)
+        rule.onNodeWithText("Ingat").performScrollTo().performClick(); tunggu()
+        assertEquals(listOf(PenaKoreksi.Butir("nggilut", "nindakaken", true)), PenaKoreksi.daftar)
+        rule.onAllNodesWithText("Ingat untuk seterusnya?").assertCountEquals(0)
+        bukaPanel(); rule.onNodeWithText("Periksa Naskah").assertIsDisplayed(); simpan("34_panel")
+        rule.onNodeWithText("Pengaturan").performClick(); tunggu(); rule.onNodeWithText("1 kata diingat").assertExists(); simpan("35_pengaturan")
+        PenaKoreksi.hapus(context, PenaKoreksi.daftar.first())
+    }
+
     @Test fun modeMimbar() {
         bukaKhutbah(false); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tunggu(); rule.onNodeWithText("Mode Mimbar").assertIsDisplayed(); rule.onNodeWithText("Khutbah kedua").assertIsDisplayed()
         rule.onNodeWithContentDescription("Perbesar huruf").performClick(); tunggu(); simpan("27_mimbar")

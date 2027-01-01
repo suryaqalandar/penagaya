@@ -221,6 +221,42 @@ object PenaNaskah {
         }
     }
 
+    /** Baris kalimat (nomor baris, isi) di luar teks Arab, penanda, rujukan, dan daftar sumber. Terjemah ayat hanya ikut bila [denganAyat]. */
+    internal fun barisProsa(text: String, denganAyat: Boolean = false): List<Pair<Int, String>> {
+        var sebelum = ""; val batas = PenaAi.withoutSources(text).trimEnd().lines().size
+        return text.lines().take(batas).mapIndexedNotNull { i, l ->
+            val t = l.trim(); val lalu = sebelum; if (t.isNotEmpty()) sebelum = t
+            if (t.isEmpty() || arab(t) || "{{" in t || rujukan(t) || t.startsWith("(QS")) return@mapIndexedNotNull null
+            val ayat = LABEL.containsMatchIn(t) && ("{{" in lalu && "AYAT" in lalu || lalu.startsWith("(QS"))
+            if (ayat && !denganAyat) null else i to l
+        }
+    }
+    internal fun latin(text: String) = barisProsa(text, denganAyat = true).joinToString("\n") { it.second }
+
+    /** Ganti kata di kalimat biasa; petikan langsung tidak disentuh dan huruf besar di awal kata dipertahankan. */
+    internal fun gantiProsa(text: String, aturan: List<Pair<Regex, String>>): String {
+        val boleh = barisProsa(text).map { it.first }.toSet()
+        return text.lines().mapIndexed { i, l ->
+            if (i !in boleh) l else aturan.fold(l) { s, (r, b) ->
+                val petik = PETIK.findAll(s).map { it.range }.toList()
+                r.replace(s) { m -> if (petik.any { m.range.first in it }) m.value else if (m.value[0].isUpperCase()) b.replaceFirstChar(Char::uppercase) else b }
+            }
+        }.joinToString("\n")
+    }
+
+    /** Naskahnya memang krama, bukan sengaja ngoko. */
+    internal fun berkrama(text: String): Boolean = latin(text).lowercase().let { t ->
+        fun n(p: String) = Regex("""\b(?:$p)\b""").findAll(t).count()
+        n("ingkang|dhumateng|menika|punika|saged|sampun|boten|panjenengan|nindakaken") > n("sing|kang|marang|iku|iki|bisa|wis|ora|kowe")
+    }
+
+    /** Kata ngoko atau asing yang dikenali aplikasi: (nomor baris, kata di naskah, gantinya). */
+    internal fun temuanKrama(text: String): List<Triple<Int, String, String>> = barisProsa(text).flatMap { (i, l) ->
+        if (FIRMAN.containsMatchIn(l)) return@flatMap emptyList()
+        val terpakai = PETIK.findAll(l).map { it.range }.toMutableList()
+        KRAMA.flatMap { (r, b) -> r.findAll(l).filter { m -> terpakai.none { m.range.first in it || m.range.last in it } }.toList().map { m -> terpakai += m.range; Triple(i, m.value, b) } }
+    }
+
     internal class Butir(val teks: String, val jenis: String)
 
     /** Kalimat berhuruf Latin yang dibaca ulang: judul, isi, serta terjemah ayat dan nukilan. */

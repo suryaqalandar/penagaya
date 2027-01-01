@@ -826,7 +826,8 @@ fun MainScreen(
                     "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" },
                     // RHK yang sedang disusun untuk SKP tahun baru; ringkasan SKP dari e-Kinerja tidak ikut
                     "skpSusunan" to com.penagaya.util.SkpSusun.cadangkan(context),
-                    "skpLampiran" to com.penagaya.util.SkpSusun.cadangkanLampiran(context)
+                    "skpLampiran" to com.penagaya.util.SkpSusun.cadangkanLampiran(context),
+                    "penaKoreksi" to com.penagaya.util.PenaKoreksi.cadangkan(context)
                 )
                 val json = gson.toJson(backupData)
                 
@@ -4599,6 +4600,7 @@ fun MainScreen(
                 showPenaAiScreen = false
                 showSheet = true
             },
+            catatan = notes,
             onSaveAsNote = { text ->
                 // Buka editor catatan baru berisi jawaban (judul & isi dipisah otomatis)
                 showPenaAiScreen = false

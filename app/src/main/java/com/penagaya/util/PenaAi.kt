@@ -271,6 +271,7 @@ object PenaAi {
         if (mode == Mode.KHUTBAH || mode == Mode.KULTUM) append("\n\n").append(PenaNaskah.ATURAN_LISAN)
         if (mode == Mode.TERJEMAH) append("\nBAHASA SASARAN: $bahasa.")
         panjang.rule(mode).takeIf { it.isNotEmpty() }?.let { append("\n\n").append(it) }
+        PenaKoreksi.perintah().takeIf { it.isNotEmpty() }?.let { append("\n\n").append(it) }
     }
 
     /** Perintah sistem untuk permintaan yang sudah direncanakan: jumlah minimal qaul dan jenis khutbahnya ikut diisi. */
@@ -2519,7 +2520,7 @@ object PenaAi {
         val marked = cleanProse(PenaBahasa.localize(if (religious) addCitations(dropOrphans(PenaBahasa.unifyLabels(plain)), prepared!!.labeled) else plain, bahasa), bahasa) +
             (if (prepared?.busy == true) "\n\n$BUSY_NOTE" else "")
         val p = prepared ?: return marked
-        val naskah = if (!lisan) marked else PenaNaskah.tanpaSanad(PenaNaskah.larik(PenaAiSources.imla(marked))).let { if (p.mode == Mode.KHUTBAH) PenaNaskah.tanpaRujukanKitab(it, p.labeled.filterKeys { k -> k.startsWith("K") || k.startsWith("T") }.values.map { k -> k.citation }) else it }
+        val naskah = if (!lisan) marked else PenaNaskah.tanpaSanad(PenaNaskah.larik(PenaAiSources.imla(marked))).let { if (p.mode == Mode.KHUTBAH) PenaNaskah.tanpaRujukanKitab(it, p.labeled.filterKeys { k -> k.startsWith("K") || k.startsWith("T") }.values.map { k -> k.citation }) else it }.let(PenaKoreksi::terapkan)
         if (p.kitab.isEmpty() && p.tafsirUsed.isEmpty() && p.piss.isEmpty() && p.nuTopic.isBlank()) return naskah
         return buildString {
             append(naskah)

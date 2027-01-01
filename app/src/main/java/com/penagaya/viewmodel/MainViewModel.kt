@@ -756,6 +756,8 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
                 (backupData["skpSusunan"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore SKP plan", null, "PenagayaApp-ViewModel") } }
                 (backupData["skpLampiran"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkanLampiran(context, raw) }.onFailure { Logger.error("Failed to restore SKP attachment", null, "PenagayaApp-ViewModel") } }
 
+                (backupData["penaKoreksi"] as? String)?.let { raw -> runCatching { com.penagaya.util.PenaKoreksi.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore Pena corrections", null, "PenagayaApp-ViewModel") } }
+
                 // Restore Hijri offset
                 val hijriOffset = when (val h = backupData["hijriOffset"]) {
                     is Number -> h.toInt()
