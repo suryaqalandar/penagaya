@@ -186,3 +186,4 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Saran Tema (`util/PenaSaranTema.kt`): paling banyak dua, hanya dalam 10 hari menjelang hari besar Islam. Di hari biasa halaman awal tetap bersih.
 - Tombol di bawah jawaban Pena AI: tiga yang utama terlihat, sisanya di titik tiga (Lainnya). Jangan menambah tombol yang tersembunyi di luar tepi layar.
 - Halaman baru Pena AI memakai `PenaPage(sempit = true)`, tombol utama di `BilahBawah`, dan `PitaUrungkan` sesudah menghapus dari daftar. Pilihan (bukan aksi) bertanda centang, tidak hijau penuh.
+- Ingatan dari Periksa Naskah (`PenaPeriksa.layakDiingat`, pilihan pemilik): hanya ragam bahasa dan ejaan, tidak ada yang tercentang lebih dulu, dan disimpan sebagai pertimbangan (`Butir.selalu = false` beserta contoh kalimat). Aplikasi tidak pernah mengganti kata jenis ini sendiri. Jangan memperluasnya ke arti, terjemah, ayat, harakat, nama ulama, atau susunan.

@@ -19,8 +19,8 @@ internal object PenaPeriksa {
         SUSUNAN("Susunan", false), BAHASA("Ragam bahasa", false), EJAAN("Ejaan", false), KOREKSI("Koreksi Anda", false)
     }
 
-    /** [letak]: nomor baris di naskah. [baru] kosong berarti saran yang harus dikerjakan pengguna sendiri. */
-    data class Temuan(val letak: List<Int>, val jenis: Jenis, val lama: String, val baru: String, val alasan: String = "", val tampilLama: String = lama, val tampilBaru: String = baru) {
+    /** [letak]: nomor baris di naskah. [baru] kosong berarti saran yang harus dikerjakan pengguna sendiri. [bawaan]: kata yang sudah dikenal aplikasi. */
+    data class Temuan(val letak: List<Int>, val jenis: Jenis, val lama: String, val baru: String, val alasan: String = "", val tampilLama: String = lama, val tampilBaru: String = baru, val bawaan: Boolean = false) {
         val bisa get() = baru.isNotEmpty()
         val arab get() = tampilLama.any { it in '\u0621'..'\u064A' }
     }
@@ -81,9 +81,9 @@ internal object PenaPeriksa {
             out += Temuan(listOf(i), Jenis.TOKOH, l[i], jalalain[i], "Di Tafsir Al-Jalalain, al-Baqarah sampai al-Isra' ditulis as-Suyuthi, selebihnya al-Mahalli.", a, b)
         }
         val jawa = PenaKoreksi.jawa(teks)
-        PenaKoreksi.daftar.filter { it.jawa == jawa }.forEach { k -> cari(teks, k.lama).takeIf { it.isNotEmpty() }?.let { out += Temuan(it, Jenis.KOREKSI, k.lama, k.baru, "Kata ini pernah Anda koreksi.") } }
+        PenaKoreksi.daftar.filter { it.jawa == jawa && it.selalu }.forEach { k -> cari(teks, k.lama).takeIf { it.isNotEmpty() }?.let { out += Temuan(it, Jenis.KOREKSI, k.lama, k.baru, "Kata ini pernah Anda koreksi.") } }
         if (jawa && PenaNaskah.berkrama(teks)) PenaNaskah.temuanKrama(teks).groupBy { it.second.lowercase() to it.third }.forEach { (k, v) ->
-            if (out.none { it.jenis == Jenis.KOREKSI && it.lama.equals(k.first, true) }) out += Temuan(v.map { it.first }.distinct(), Jenis.BAHASA, v.first().second.lowercase(), k.second)
+            if (out.none { it.jenis == Jenis.KOREKSI && it.lama.equals(k.first, true) }) out += Temuan(v.map { it.first }.distinct(), Jenis.BAHASA, v.first().second.lowercase(), k.second, bawaan = true)
         }
         return out
     }
@@ -128,6 +128,7 @@ internal object PenaPeriksa {
             append("- ejaan: salah ketik.\n")
             append("\"salah\" disalin PERSIS dari barisnya, sependek mungkin (satu kata atau frasa). \"betul\" adalah gantinya, langsung bisa dipasang di tempat yang sama. Untuk susunan, \"betul\" dikosongkan dan \"alasan\" berisi saran yang jelas. \"alasan\" satu kalimat bahasa Indonesia sederhana. Jangan menambah ayat, hadis, atau rujukan baru. Harakat dan kecocokan ayat sudah diperiksa terpisah, jangan ditunjuk.\n")
             if (jawa) append("\nPEDOMAN BAHASA JAWA:\n").append(PenaNaskah.JAWA_GAMPANG).append("\n").append(PenaNaskah.PELAJARAN_JAWA).append("\n")
+            PenaKoreksi.pertimbangan(jawa).takeIf { it.isNotEmpty() }?.let { append("\n").append(it).append("\n") }
             append("\nBalas HANYA JSON {\"temuan\": [{\"no\": 3, \"jenis\": \"arti\", \"salah\": \"…\", \"betul\": \"…\", \"alasan\": \"…\"}]}; kosong bila tidak ada kesalahan.\n\n")
             append(JSONObject().put("judul", judul).put("naskah", isi))
         }
@@ -180,6 +181,19 @@ internal object PenaPeriksa {
         val depan = if (a.length <= 80) a else "…" + a.takeLast(60).substringAfter(' ')
         val belakang = if (z.length <= 80) z else z.take(60).substringBeforeLast(' ') + "…"
         return Triple(depan, m.value, belakang)
+    }
+
+    /**
+     * Perbaikan yang layak ditawarkan untuk diingat: hanya ragam bahasa dan ejaan. Arti, terjemah, ayat, harakat, nama ulama, dan
+     * susunan bergantung sepenuhnya pada naskahnya. Kata bawaan aplikasi dan yang sudah diingat tidak ditawarkan lagi.
+     */
+    fun layakDiingat(teks: String, temuan: List<Temuan>): List<PenaKoreksi.Butir> {
+        val latin = PenaNaskah.latin(teks); val jawa = PenaUji.inLanguage(latin, PenaBahasa.JAWA)
+        if (!jawa && !PenaUji.inLanguage(latin, PenaBahasa.ID)) return emptyList()
+        return temuan.filter { (it.jenis == Jenis.BAHASA || it.jenis == Jenis.EJAAN) && it.bisa && !it.bawaan }.mapNotNull { t ->
+            val contoh = konteks(teks, t)?.let { (a, k, z) -> a + (if (k.first().isUpperCase()) t.baru.replaceFirstChar(Char::uppercase) else t.baru) + z } ?: ""
+            PenaKoreksi.Butir(t.lama, t.baru, jawa, selalu = false, contoh = contoh).takeIf { b -> PenaKoreksi.sah(b) && PenaKoreksi.daftar.none { it.jawa == jawa && it.lama.equals(b.lama, true) } }
+        }.distinctBy { it.lama.lowercase() }
     }
 
     /** Memasang satu temuan; baris lain tidak tersentuh. Naskahnya kembali apa adanya bila katanya sudah tidak ada. */

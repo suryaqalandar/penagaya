@@ -53,7 +53,7 @@ class PenaFiturScreenshotTest {
         Temuan(listOf(4), Jenis.HARAKAT, "نِعْمَتِي بِالتَّوْحِيدِ والطّاعَة", "نِعْمَتِي بِالتَّوْحِيدِ وَالطَّاعَةِ", "Harakatnya belum lengkap. Gantinya diusulkan AI, periksa kembali sebelum dibacakan.", "والطّاعَة", "وَالطَّاعَةِ"),
         Temuan(listOf(6), Jenis.TOKOH, asli.lines()[6], asli.lines()[6].replace("al-Mahalli lan Imam ", ""), "Di Tafsir Al-Jalalain, al-Baqarah sampai al-Isra' ditulis as-Suyuthi, selebihnya al-Mahalli.", "al-Mahalli lan Imam as-Suyuthi", "as-Suyuthi"),
         Temuan(listOf(10), Jenis.SUSUNAN, "QS. Ali 'Imran: 103", "", "Ayat tentang persatuan ini kurang cocok dengan tema muhasabah."),
-        Temuan(listOf(8, 9), Jenis.BAHASA, "aja ngantos", "sampun ngantos")
+        Temuan(listOf(8, 9), Jenis.BAHASA, "aja ngantos", "sampun ngantos", bawaan = true)
     )
     private val hasil = PenaPeriksa.Hasil(temuan, ayatCocok = 5)
 
@@ -93,8 +93,9 @@ class PenaFiturScreenshotTest {
     private val catatan = (1..8).map { com.penagaya.data.database.entity.Note(it.toLong(), listOf("Khutbah Syukur", "Kultum Menjaga Lisan", "", "Materi Bimwin tentang Lima Pilar Keluarga Sakinah untuk Calon Pengantin")[it % 4], "Para jamaah ingkang dipun rahmati Allah, sumangga kita njagi lisan saking ghibah saha goroh ing sadinten-dinten.", "", "", updatedAt = 1000L * it) }
     @Test fun pilihCatatan() { layar("3c-catatan", judul = "Pilih Catatan") { PilihCatatan(catatan, it) {} }; rule.onNode(hasSetTextAction()).performTextInput("bimwin"); rule.waitForIdle(); rule.onAllNodesWithText("Kultum Menjaga Lisan").assertCountEquals(0) }
 
-    private val kata = listOf("nggilut" to "nindakaken", "tamper" to "tameng rohani", "wasis" to "pinter", "ngupadi kasarasan" to "ngupados kesarasan lahir batos").map { PenaKoreksi.Butir(it.first, it.second, true) }
-    @Test fun tawaran() { var diingat = false; layar("4-tawaran") { Box(Modifier.padding(20.dp)) { TawaranIngat(kata.take(1) + kata.takeLast(1), it, {}) { diingat = true } } }; rule.onNodeWithText("Ingat").performClick(); org.junit.Assert.assertTrue(diingat) }
+    private val CONTOH = "Ngenani ayat wau, Imam as-Suyuthi nerangaken bab syukur."
+    private val kata = listOf("nggilut" to "nindakaken", "tamper" to "tameng rohani", "wasis" to "pinter", "ngupadi kasarasan" to "ngupados kesarasan lahir batos").map { PenaKoreksi.Butir(it.first, it.second, true) } + PenaKoreksi.Butir("mau", "wau", true, false, CONTOH)
+    @Test fun tawaran() { var diingat = false; layar("4-tawaran") { Box(Modifier.padding(20.dp)) { TawaranIngat(listOf(kata[0], kata[3]), it, {}) { diingat = true } } }; rule.onNodeWithText("Ingat").performClick(); org.junit.Assert.assertTrue(diingat) }
     private fun koreksi(nama: String, gelap: Boolean = false) {
         val c = rule.activity; PenaKoreksi.ingat(c, kata)
         try {
@@ -105,11 +106,28 @@ class PenaFiturScreenshotTest {
     }
     @Test fun koreksiTerang() = koreksi("5-koreksi")
     @Config(sdk = [34], qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", application = android.app.Application::class, fontScale = 1.6f) @Test fun koreksiKecilBesar() = koreksi("5b-koreksi-kecil-160", true)
+    private fun ingatPeriksa(nama: String, gelap: Boolean = false) {
+        val naskahJawa = "Njagi Lisan\n\nPara jamaah ingkang dipun rahmati Allah, sumangga kita njagi lisan saking ghibah saha goroh, awit menika badhe ngrisak amal kita sedaya.\n\nSampun ngantos umur kita muspra tanpa amal ingkang sae ing ngarsanipun Allah."
+        val t = listOf(Temuan(listOf(2), Jenis.BAHASA, "ngrisak", "ngrusak"), Temuan(listOf(4), Jenis.EJAAN, "muspra", "muspro"), Temuan(listOf(2), Jenis.ARTI, "goroh", "dora"))
+        var p by mutableStateOf<Map<Int, Boolean>>(emptyMap()); val c = rule.activity
+        try {
+            layar(nama, gelap, PN) { HasilPeriksa(PenaPeriksa.Hasil(t), naskahJawa, p, it, { b -> p = b }, {}, {}, {}, {}, {}, {}) }
+            rule.onAllNodesWithText("Ingat untuk seterusnya?").assertCountEquals(0); rule.onNodeWithText("Betulkan Semua (3)").performClick(); rule.waitForIdle()
+            rule.onNodeWithText("Ingat untuk seterusnya?").assertIsDisplayed(); rule.onAllNodes(isToggleable()).assertCountEquals(2); rule.onAllNodes(isOn()).assertCountEquals(0); rule.onNodeWithText("Ingat").assertIsNotEnabled()
+            rule.onAllNodes(isToggleable()).onFirst().performClick(); rule.waitForIdle(); foto("$nama-dicentang")
+            rule.onNodeWithText("Ingat (1)").performScrollTo().performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Ingat untuk seterusnya?").assertCountEquals(0)
+            org.junit.Assert.assertEquals(listOf("ngrisak" to false), PenaKoreksi.daftar.map { it.lama to it.selalu })
+        } finally { PenaKoreksi.daftar.forEach { PenaKoreksi.hapus(c, it) } }
+    }
+    @Test fun ingatDariPeriksa() = ingatPeriksa("10-ingat")
+    @Config(sdk = [34], qualifiers = "in-rID-w360dp-h800dp-notnight-xhdpi", application = android.app.Application::class, fontScale = 1.6f) @Test fun ingatDariPeriksaBesar() = ingatPeriksa("10b-ingat-160", true)
+    @Test fun formCara() { var b: PenaKoreksi.Butir? = null; layar("5g-form-cara", judul = "Ubah Koreksi") { FormKoreksi(kata.last(), it) { x -> b = x } }; rule.onNodeWithText("Selalu diganti").performClick(); rule.onNodeWithText("Simpan").performClick(); org.junit.Assert.assertEquals(kata.last().copy(selalu = true), b) }
+    @Test fun formCaraGelap() = layar("5h-form-cara-gelap", true, "Ubah Koreksi") { FormKoreksi(kata.last(), it) {} }
     @Test fun koreksiKosong() = layar("5c-koreksi-kosong", judul = "Koreksi Saya") { IsiKoreksi(it, {}, {}) }
     @Test fun formKoreksi() {
         var b: PenaKoreksi.Butir? = null; layar("5d-form", judul = "Tambah Koreksi") { FormKoreksi(PenaKoreksi.Butir("", "", true), it) { x -> b = x } }
         rule.onNodeWithText("Simpan").assertIsNotEnabled(); rule.onNodeWithText("Kata yang dihindari").performTextInput("wigati"); rule.onNodeWithText("Gantinya").performTextInput("wigati"); rule.waitForIdle(); foto("5e-form-salah")
-        rule.onNodeWithText("Gantinya masih sama dengan kata lama.").assertIsDisplayed(); rule.onNodeWithText("Gantinya").performTextReplacement("penting"); rule.onNodeWithText("Naskah Indonesia").performClick(); rule.onNodeWithText("Simpan").performClick()
+        rule.onNodeWithText("Gantinya masih sama dengan kata lama.").assertIsDisplayed(); rule.onNodeWithText("Gantinya").performTextReplacement("penting"); rule.onNodeWithText("Naskah Indonesia").performScrollTo().performClick(); rule.onNodeWithText("Simpan").performScrollTo().performClick()
         org.junit.Assert.assertEquals(PenaKoreksi.Butir("wigati", "penting", false), b)
     }
     @Config(sdk = [34], qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", application = android.app.Application::class, fontScale = 1.6f) @Test fun formKoreksiBesar() = layar("5f-form-160", true, "Tambah Koreksi") { FormKoreksi(kata[3], it) {} }

@@ -89,4 +89,25 @@ class PenaPeriksaTest {
         val s = PenaKoreksi.cadangkan(c); PenaKoreksi.hapus(c, PenaKoreksi.daftar.first()); PenaKoreksi.pulihkan(c, s); assertEquals(2, PenaKoreksi.daftar.size)
         PenaKoreksi.pulihkan(c, "rusak"); assertEquals(2, PenaKoreksi.daftar.size)
     }
+
+    /** Perbaikan dari Periksa Naskah: hanya bahasa dan ejaan, dan hanya menjadi pertimbangan, tidak pernah mengganti kata sendiri. */
+    @Test fun perbaikanDiingatSebagaiPertimbangan() {
+        val asli = naskah; val l = asli.lines(); fun letak(s: String) = listOf(l.indexOfFirst { s in it })
+        val t = listOf(
+            PenaPeriksa.Temuan(letak("kirang, sumangga"), Jenis.BAHASA, "kirang", "cicir"), PenaPeriksa.Temuan(letak("istiqamah"), Jenis.EJAAN, "istiqamah", "istikamah"),
+            PenaPeriksa.Temuan(letak("berkah"), Jenis.ARTI, "berkah", "begja"), PenaPeriksa.Temuan(letak("Satuhune"), Jenis.TERJEMAH, "temen", "yekti"), PenaPeriksa.Temuan(letak("nerangaken"), Jenis.TOKOH, "as-Suyuthi", "al-Mahalli"),
+            PenaPeriksa.Temuan(letak("aja ngantos"), Jenis.BAHASA, "aja ngantos", "sampun ngantos", bawaan = true), PenaPeriksa.Temuan(letak("syukuri"), Jenis.SUSUNAN, "syukuri", "", "Saran saja"))
+        val b = PenaPeriksa.layakDiingat(asli, t); assertEquals(listOf("kirang", "istiqamah"), b.map { it.lama })
+        assertTrue(b.all { !it.selalu && it.jawa }); assertTrue(b[0].contoh, "amal kita cicir, sumangga" in b[0].contoh)
+        assertTrue(PenaPeriksa.pasti(asli).filter { it.jenis == Jenis.BAHASA }.all { it.bawaan })
+
+        PenaKoreksi.ingat(c, b + PenaKoreksi.Butir("nikmat", "kanugrahan", true))
+        val h = PenaKoreksi.terapkan(asli); assertTrue("Kata yang bergantung kalimat tidak diganti aplikasi", "amal kita kirang" in h); assertTrue("kanugrahan" in h)
+        assertTrue(PenaPeriksa.pasti(asli).none { it.lama == "kirang" }); assertTrue(PenaPeriksa.layakDiingat(asli, t).isEmpty())
+        val p = PenaKoreksi.perintah(); assertTrue(p, "nikmat → kanugrahan." in p && "pertimbangan, bukan aturan umum" in p && "kirang → cicir, seperti di kalimat \"" in p); assertFalse("kirang → cicir" in p.substringBefore("KOREKSI PENGGUNA YANG"))
+        assertEquals("", PenaKoreksi.pertimbangan(jawa = false))
+        // Cadangan menyimpan cara pakainya; cadangan lama tetap berarti selalu diganti
+        val s = PenaKoreksi.cadangkan(c); PenaKoreksi.daftar.forEach { PenaKoreksi.hapus(c, it) }; PenaKoreksi.pulihkan(c, s); assertEquals(b[0], PenaKoreksi.daftar.first { it.lama == "kirang" })
+        PenaKoreksi.pulihkan(c, """[{"lama":"wasis","baru":"pinter","jawa":true}]"""); assertTrue(PenaKoreksi.daftar.first { it.lama == "wasis" }.selalu)
+    }
 }

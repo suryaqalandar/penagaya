@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -186,14 +187,22 @@ internal fun ColumnScope.PilihCatatan(catatan: List<Note>, w: PenaWarna, onPilih
 @Composable
 internal fun ColumnScope.HasilPeriksa(h: PenaPeriksa.Hasil, asli: String, putusan: Map<Int, Boolean>, w: PenaWarna, onPutusan: (Map<Int, Boolean>) -> Unit, onSalin: () -> Unit, onCatatan: () -> Unit, onLihat: () -> Unit, onUlang: () -> Unit, onPakai: (() -> Unit)?, onSelesai: () -> Unit) {
     val sisa = h.temuan.indices.filter { it !in putusan && h.temuan[it].bisa }; val dibetulkan = putusan.count { it.value }
+    val context = LocalContext.current; var ditutup by remember(h) { mutableStateOf(false) }
+    val tawaran = remember(h, asli, putusan, PenaKoreksi.daftar) { PenaPeriksa.layakDiingat(asli, h.temuan.filterIndexed { i, _ -> putusan[i] == true }) }
     val belumLengkap = h.ayatTidakTerbaca || h.aiGagal; val selesai = h.temuan.isNotEmpty() && putusan.size == h.temuan.size
-    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Selesai dan tawaran mengingat ada di atas; tanpa ini terlewat bila pengguna sedang di bagian bawah
+    val gulir = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(selesai) { if (selesai) gulir.scrollToItem(0) }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), gulir, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             if (h.temuan.isEmpty() && !belumLengkap || selesai) Icon(Icons.Outlined.CheckCircle, null, tint = w.aksen, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp).size(34.dp))
             Text(if (selesai) "Selesai" else if (h.temuan.isNotEmpty()) "${h.temuan.size} temuan" else if (belumLengkap) "Pemeriksaan belum lengkap" else "Tidak ada kesalahan yang ditemukan", fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, color = w.teks)
             val ket = if (selesai) listOfNotNull(dibetulkan.takeIf { it > 0 }?.let { "$it dibetulkan" }, (putusan.size - dibetulkan).takeIf { it > 0 }?.let { "$it dibiarkan" }).joinToString(", ") + "." else h.ringkasan()
             if (ket.isNotEmpty()) Text(ket, fontSize = 14.sp, lineHeight = 20.sp, color = w.redup, modifier = Modifier.padding(top = 2.dp))
             if (belumLengkap) TextButton(onUlang, Modifier.offset(x = (-12).dp)) { Text("Periksa Ulang", color = w.aksen, fontSize = 15.sp) }
+        }
+        if (selesai && tawaran.isNotEmpty() && !ditutup) item(key = "ingat") {
+            TawaranPeriksa(tawaran, w) { dipilih -> PenaKoreksi.ingat(context, dipilih); ditutup = true; Toast.makeText(context, "Diingat. Daftarnya ada di Pengaturan, Koreksi Saya", Toast.LENGTH_SHORT).show() }
         }
         itemsIndexed(h.temuan, key = { i, _ -> i }) { i, t ->
             when (val p = putusan[i]) {
@@ -283,6 +292,28 @@ internal fun TawaranIngat(l: List<PenaKoreksi.Butir>, w: PenaWarna, onTidak: () 
     }
 }
 
+/** Sesudah Periksa Naskah selesai. Tidak ada yang tercentang lebih dulu: pengguna menilai dari kalimatnya. */
+@Composable
+internal fun TawaranPeriksa(l: List<PenaKoreksi.Butir>, w: PenaWarna, onIngat: (List<PenaKoreksi.Butir>) -> Unit) {
+    var centang by remember { mutableStateOf<Set<String>>(emptySet()) }; val dipilih = l.filter { it.lama in centang }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(w.lembut).border(1.dp, w.garis, RoundedCornerShape(18.dp)).padding(16.dp)) {
+        Text("Ingat untuk seterusnya?", fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = w.teks)
+        Text("Centang yang perlu saja. Pena AI memakainya bila kalimatnya cocok.", fontSize = 14.sp, lineHeight = 20.sp, color = w.redup, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        l.forEach { b ->
+            val on = b.lama in centang
+            Box(Modifier.fillMaxWidth().height(1.dp).background(w.garis))
+            Row(Modifier.fillMaxWidth().toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { centang = if (it) centang + b.lama else centang - b.lama }.heightIn(min = 52.dp).padding(vertical = 12.dp)) {
+                Box(Modifier.padding(top = 1.dp).size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) PenaGreen else Color.Transparent).border(1.5.dp, if (on) PenaGreen else w.redup, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    PasanganKata(b, w)
+                    if (b.contoh.isNotEmpty()) Text(b.contoh, fontFamily = com.penagaya.ui.theme.AppFonts.reading, fontSize = 14.5.sp, lineHeight = 21.sp, color = w.redup, modifier = Modifier.padding(top = 1.dp))
+                }
+            }
+        }
+        PenaTombol(if (dipilih.isEmpty()) "Ingat" else "Ingat (${dipilih.size})", GayaPena.LEMBUT, w, Modifier.padding(top = 4.dp).fillMaxWidth(), 44.dp, aktif = dipilih.isNotEmpty()) { onIngat(dipilih) }
+    }
+}
+
 @Composable
 internal fun KoreksiPage(isDarkTheme: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current; val w = remember(isDarkTheme) { PenaWarna(isDarkTheme) }
@@ -307,7 +338,7 @@ internal fun ColumnScope.IsiKoreksi(w: PenaWarna, onUbah: (PenaKoreksi.Butir) ->
                 Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Ubah") { onUbah(b) }.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         PasanganKata(b, w)
-                        Text("Naskah ${if (b.jawa) "Jawa" else "Indonesia"}", fontSize = 13.sp, lineHeight = 18.sp, color = w.redup, modifier = Modifier.padding(top = 2.dp))
+                        Text("Naskah ${if (b.jawa) "Jawa" else "Indonesia"}, ${if (b.selalu) "selalu diganti" else "bila kalimatnya cocok"}", fontSize = 13.sp, lineHeight = 18.sp, color = w.redup, modifier = Modifier.padding(top = 2.dp))
                     }
                     PageAction(Icons.Default.DeleteOutline, "Hapus koreksi ${b.lama}", if (w.gelap) Color(0xFFFCA5A5) else Color(0xFFB42318)) { PenaKoreksi.hapus(context, b); dihapus = b }
                 }
@@ -337,12 +368,18 @@ internal fun PenaWarna.kolom(latar: Color = Color.Transparent) = OutlinedTextFie
 @Composable
 internal fun ColumnScope.FormKoreksi(awal: PenaKoreksi.Butir, w: PenaWarna, onSimpan: (PenaKoreksi.Butir) -> Unit) {
     var lama by remember { mutableStateOf(awal.lama) }; var baru by remember { mutableStateOf(awal.baru) }; var jawa by remember { mutableStateOf(awal.jawa) }
-    val b = PenaKoreksi.Butir(lama.trim(), baru.trim(), jawa)
+    var selalu by remember { mutableStateOf(awal.selalu) }
+    // Contoh kalimat hanya berlaku untuk pasangan kata asalnya
+    val contoh = awal.contoh.takeIf { lama.trim() == awal.lama && baru.trim() == awal.baru }.orEmpty()
+    val b = PenaKoreksi.Butir(lama.trim(), baru.trim(), jawa, selalu, contoh)
     Column(Modifier.fillMaxWidth().weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 20.dp)) {
         @Composable fun kolom(nilai: String, judul: String, akhir: Boolean, ganti: (String) -> Unit) = OutlinedTextField(nilai, { ganti(it.replace('\n', ' ').take(60)) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), label = { Text(judul) }, maxLines = 3, shape = RoundedCornerShape(16.dp), colors = w.kolom(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (akhir) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Next))
         kolom(lama, "Kata yang dihindari", false) { lama = it }; kolom(baru, "Gantinya", true) { baru = it }
-        Text("Berlaku di", fontSize = 14.sp, lineHeight = 20.sp, color = w.redup, modifier = Modifier.padding(bottom = 8.dp))
+        Text("Cara memakainya", fontSize = 14.sp, lineHeight = 20.sp, color = w.redup, modifier = Modifier.padding(bottom = 8.dp))
+        PilihanCara("Bila kalimatnya cocok", if (contoh.isEmpty()) "Pena AI menimbang dulu, aplikasi tidak menggantinya" else "Pena AI menimbang dulu. Contohnya: \"$contoh\"", !selalu, w) { selalu = false }
+        PilihanCara("Selalu diganti", "Untuk kata yang memang tidak ingin Anda pakai lagi", selalu, w) { selalu = true }
+        Text("Berlaku di", fontSize = 14.sp, lineHeight = 20.sp, color = w.redup, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
         val pilihan: @Composable (Modifier) -> Unit = { m -> PilihanBahasa("Naskah Jawa", jawa, w, m) { jawa = true }; PilihanBahasa("Naskah Indonesia", !jawa, w, m) { jawa = false } }
         if (hurufBesar()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { pilihan(Modifier.fillMaxWidth()) } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { pilihan(Modifier.weight(1f)) }
         // Alasan tombolnya belum aktif dijelaskan, bukan dibiarkan menebak
@@ -352,6 +389,16 @@ internal fun ColumnScope.FormKoreksi(awal: PenaKoreksi.Butir, w: PenaWarna, onSi
         PenaTombol("Simpan", GayaPena.UTAMA, w, Modifier.fillMaxWidth(), aktif = PenaKoreksi.sah(b)) { onSimpan(b) }
     }
 }
+
+@Composable
+private fun PilihanCara(judul: String, ket: String, aktif: Boolean, w: PenaWarna, onClick: () -> Unit) =
+    Row(Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (!aktif) w.kartu else if (w.gelap) Color(0xFF134E4A) else Color(0xFFDDEEEC)).border(1.dp, if (aktif) w.aksen else w.garis, RoundedCornerShape(16.dp)).selectable(aktif, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Box(Modifier.padding(top = 2.dp).size(18.dp)) { if (aktif) Icon(Icons.Default.Check, null, tint = w.aksen) }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(judul, fontSize = 15.5.sp, lineHeight = 22.sp, color = w.teks)
+            Text(ket, fontSize = 13.5.sp, lineHeight = 19.sp, color = if (aktif && w.gelap) Color(0xFFB6D5D1) else w.redup)
+        }
+    }
 
 /** Pilihan, bukan tombol aksi: yang dipilih bertanda centang dan bergaris hijau, tidak hijau penuh seperti Simpan. */
 @Composable

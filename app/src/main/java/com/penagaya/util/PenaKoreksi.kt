@@ -12,7 +12,8 @@ import org.json.JSONObject
  * disebut di perintah AI, lalu dipastikan lagi oleh aplikasi sesudah naskahnya jadi.
  */
 object PenaKoreksi {
-    data class Butir(val lama: String, val baru: String, val jawa: Boolean)
+    /** [selalu]: aplikasi memastikan katanya diganti. Selain itu hanya pertimbangan bagi AI, dengan [contoh] kalimat tempat koreksinya terjadi. */
+    data class Butir(val lama: String, val baru: String, val jawa: Boolean, val selalu: Boolean = true, val contoh: String = "")
 
     var daftar by mutableStateOf<List<Butir>>(emptyList()); private set
     private const val MAKS = 200
@@ -25,8 +26,8 @@ object PenaKoreksi {
 
     fun cadangkan(c: Context): String = prefs(c).getString("daftar", null).orEmpty()
     fun pulihkan(c: Context, isi: String) { if (daftar.isEmpty()) muat(c); dariJson(isi).takeIf { it.isNotEmpty() }?.let { simpan(c, (daftar + it).distinctBy { b -> b.lama.lowercase() to b.jawa }.take(MAKS)) } }
-    private fun keJson(l: List<Butir>) = JSONArray(l.map { JSONObject().put("lama", it.lama).put("baru", it.baru).put("jawa", it.jawa) }).toString()
-    private fun dariJson(s: String): List<Butir> = try { JSONArray(s.ifBlank { "[]" }).let { a -> List(a.length()) { i -> a.getJSONObject(i).let { Butir(it.optString("lama"), it.optString("baru"), it.optBoolean("jawa")) } } }.filter(::sah) } catch (_: Exception) { emptyList() }
+    private fun keJson(l: List<Butir>) = JSONArray(l.map { JSONObject().put("lama", it.lama).put("baru", it.baru).put("jawa", it.jawa).put("selalu", it.selalu).put("contoh", it.contoh) }).toString()
+    private fun dariJson(s: String): List<Butir> = try { JSONArray(s.ifBlank { "[]" }).let { a -> List(a.length()) { i -> a.getJSONObject(i).let { Butir(it.optString("lama"), it.optString("baru"), it.optBoolean("jawa"), it.optBoolean("selalu", true), it.optString("contoh")) } } }.filter(::sah) } catch (_: Exception) { emptyList() }
 
     private val KATA = Regex("""[\p{L}’'-]+(?: [\p{L}’'-]+){0,3}""")
     private fun arab(s: String) = s.any { it in '\u0600'..'\u06FF' }
@@ -69,14 +70,22 @@ object PenaKoreksi {
 
     fun terapkan(naskah: String): String {
         if (daftar.isEmpty()) return naskah
-        val jawa = jawa(naskah); val l = daftar.filter { it.jawa == jawa }
+        val jawa = jawa(naskah); val l = daftar.filter { it.jawa == jawa && it.selalu }
         if (l.isEmpty() || !jawa && !PenaUji.inLanguage(PenaNaskah.latin(naskah), PenaBahasa.ID)) return naskah
         return ganti(naskah, l.map { it.lama to it.baru })
     }
 
     /** Tambahan perintah untuk AI; kosong bila belum ada koreksi. */
-    fun perintah(): String = if (daftar.isEmpty()) "" else buildString {
+    fun perintah(): String = listOf(perintahSelalu(), pertimbangan()).filter { it.isNotEmpty() }.joinToString("\n\n")
+
+    private fun perintahSelalu(): String = daftar.filter { it.selalu }.let { d -> if (d.isEmpty()) "" else buildString {
         append("KATA YANG DIKOREKSI PENGGUNA. Jangan memakai kata di kiri; pakai yang di kanan, dengan imbuhan yang sesuai:")
-        daftar.groupBy { it.jawa }.forEach { (j, l) -> append("\n- Dalam tulisan bahasa ").append(if (j) "Jawa" else "Indonesia").append(": ").append(l.take(80).joinToString("; ") { "${it.lama} → ${it.baru}" }).append(".") }
-    }
+        d.groupBy { it.jawa }.forEach { (j, l) -> append("\n- Dalam tulisan bahasa ").append(if (j) "Jawa" else "Indonesia").append(": ").append(l.take(80).joinToString("; ") { "${it.lama} → ${it.baru}" }).append(".") }
+    } }
+
+    /** Koreksi yang bergantung pada kalimatnya. [jawa] null berarti kedua bahasa. */
+    fun pertimbangan(jawa: Boolean? = null): String = daftar.filter { !it.selalu && (jawa == null || it.jawa == jawa) }.let { d -> if (d.isEmpty()) "" else buildString {
+        append("KOREKSI PENGGUNA YANG BERGANTUNG PADA KALIMATNYA. Ini pertimbangan, bukan aturan umum: pakai hanya bila makna, ragam bahasa, dan susunan kalimatmu sama dengan contohnya. Bila kata lamanya sudah tepat di kalimatmu, biarkan.")
+        d.take(40).forEach { b -> append("\n- Bahasa ").append(if (b.jawa) "Jawa" else "Indonesia").append(": ").append(b.lama).append(" → ").append(b.baru); if (b.contoh.isNotEmpty()) append(", seperti di kalimat \"").append(b.contoh.replace('"', '\'')).append("\"") }
+    } }
 }
