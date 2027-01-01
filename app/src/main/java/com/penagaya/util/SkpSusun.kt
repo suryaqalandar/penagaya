@@ -91,6 +91,13 @@ object SkpSusun {
         if (l.isEmpty()) "Belum ada RHK" else if (n > 0) "${l.size} RHK, $n belum lengkap" else if (lampiranKurang(lampiran).isNotEmpty()) "${l.size} RHK lengkap, Lampiran belum" else "${l.size} RHK dan Lampiran lengkap"
     }
 
+    /** Yang masih kurang sebelum susunannya tuntas, mis. "3 RHK dan Lampiran belum lengkap". */
+    fun kurangApa(l: List<SkpRencana>, lampiran: Map<String, String>): String {
+        if (l.isEmpty()) return "belum ada RHK"
+        val n = l.count { it.rhk.isBlank() || it.kurang.isNotEmpty() }
+        return Skp.gabung(listOfNotNull(if (n > 0) "$n RHK" else null, if (lampiranKurang(lampiran).isNotEmpty()) "Lampiran" else null)) + " belum lengkap"
+    }
+
     /** Tiga bagian Lampiran di Detil SKP, sekali untuk satu SKP dan wajib diisi (diminta pemilik). Satu baris menjadi satu butir; nomornya dibuat e-Kinerja. */
     val LAMPIRAN = listOf("Dukungan Sumber Daya", "Skema Pertanggungjawaban", "Konsekuensi")
     /** Template dari Lampiran SKP pemilik, dibuat umum supaya cocok untuk semua jabatan. Dipasang hanya bila pengguna mengetuk Pakai Template. */

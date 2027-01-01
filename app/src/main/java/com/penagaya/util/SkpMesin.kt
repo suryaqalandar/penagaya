@@ -543,14 +543,17 @@ data class SkpLaporan(val tugas: SkpTugas, val tersimpan: Set<Int>, val tanpaTom
     /** Yang belum dicoba tidak disebut di sini; cukup dihitung, karena bisa dilanjutkan. */
     val belum: List<Belum> get() = perRhk.mapNotNull { (r, l) ->
         val lewat = l.filter { it < sampai && it !in tersimpan }.ifEmpty { return@mapNotNull null }
-        // RHK yang dilewati tidak punya indikator; cukup disebut sekali
-        if (lewat.any { langkah[it].jenis == "rhk" }) return@mapNotNull Belum(r.first, r.second, "RHK-nya dilewati", langkah[l.first()].ulang)
         fun apa(x: List<Int>) = Skp.gabung(x.map { langkah[it].aspek.ifBlank { "Realisasi" } }.distinct())
+        // RHK yang belum masuk tidak punya indikator; cukup disebut sekali
+        if (tugas is SkpTugas.Susun) return@mapNotNull Belum(r.first, r.second, if (lewat.any { langkah[it].jenis == "rhk" }) "RHK-nya belum masuk" else "${apa(lewat)} belum terisi", langkah[l.first()].ulang)
         val (tanpa, lain) = lewat.partition { it in tanpaTombol }
         Belum(r.first, r.second, ulang = langkah[l.first()].ulang, keterangan = listOfNotNull(if (tanpa.isEmpty()) null else "${apa(tanpa)}, tombolnya tidak ada di e-Kinerja", if (lain.isEmpty()) null else "${apa(lain)}, dilewati").joinToString(". "))
     }
-    /** Sisa pekerjaan bila dilanjutkan. Yang tersimpan, tidak punya tombol, atau dilewati pengguna tidak diulang. */
-    val sisa: SkpTugas get() = langkah.drop(sampai).filterIndexed { i, _ -> sampai + i !in tersimpan }.let { l -> when (tugas) { is SkpTugas.Isi -> tugas.copy(langkah = l); is SkpTugas.Susun -> tugas.copy(langkah = l); else -> tugas } }
+    /**
+     * Sisa pekerjaan bila dilanjutkan. Yang tersimpan, tidak punya tombol, atau dilewati pengguna tidak diulang. Susunan RHK diperiksa
+     * lagi dari awal: yang sudah ada di halaman langsung terlewati, termasuk yang diisi pengguna sendiri.
+     */
+    val sisa: SkpTugas get() = langkah.drop(sampai).filterIndexed { i, _ -> sampai + i !in tersimpan }.let { l -> when (tugas) { is SkpTugas.Isi -> tugas.copy(langkah = l); else -> tugas } }
 }
 
 /**

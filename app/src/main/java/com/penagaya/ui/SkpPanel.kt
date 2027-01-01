@@ -214,8 +214,8 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     val bisaBuatFolder get() = com.penagaya.util.FolderDrive.TERBIT
     /** RHK setahun yang belum punya tautan, juga belum dari hasil pencocokan atau buatan Penagaya. */
     fun tanpaFolder(t: com.penagaya.util.SkpTahun) = perluFolder(t).filter { folderCocok(t, it).isBlank() }
-    /** Ditawari membuat folder: SKP-nya baru dan belum satu pun RHK punya folder, atau folder buatan Penagaya tahun itu belum lengkap. */
-    fun folderBelumAda(t: com.penagaya.util.SkpTahun) = bisaBuatFolder && tanpaFolder(t).let { l -> l.isNotEmpty() && (buatan(t.awal.year) != null ||
+    /** Ditawari membuat folder (bukan untuk yang foldernya dipilih tiap triwulan): SKP-nya baru dan belum satu pun RHK punya folder, atau folder buatan Penagaya tahun itu belum lengkap. */
+    fun folderBelumAda(t: com.penagaya.util.SkpTahun) = bisaBuatFolder && (folderPilihan != false || buatan(t.awal.year) != null) && tanpaFolder(t).let { l -> l.isNotEmpty() && (buatan(t.awal.year) != null ||
         l.size == com.penagaya.util.Skp.rhkSetahun(t).size && t.periode.all { p -> p.rhk.orEmpty().all { r -> r.aspek.all { a -> a.bukti.none { it.url.isNotBlank() } } } }) }
     /** Halaman Buat Folder yang sedang terbuka. */
     var folder by mutableStateOf<PembuatFolder?>(null)
@@ -258,6 +258,32 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     private var diisikan by mutableStateOf(petaSetelan("susun_diisikan"))
     fun sudahDiisikan(tahun: Int) = diisikan["$tahun"]?.let { it == com.penagaya.util.SkpSusun.sidik(susun(tahun), lampiran(tahun)) } == true
     fun catatDiisikan(tahun: Int, selesai: Boolean) { diisikan = if (selesai) diisikan + ("$tahun" to com.penagaya.util.SkpSusun.sidik(susun(tahun), lampiran(tahun))) else diisikan - "$tahun"; setelan.edit().putString("susun_diisikan", org.json.JSONObject(diisikan).toString()).apply() }
+    /** Tahun yang RHK-nya dipilih untuk diisi sendiri di e-Kinerja, tanpa disusun di Penagaya. */
+    private var sendiri by mutableStateOf(setelan.getStringSet("susun_sendiri", emptySet()).orEmpty().toSet())
+    fun isiSendiri(tahun: Int) = "$tahun" in sendiri
+    fun aturSendiri(tahun: Int, ya: Boolean) { sendiri = if (ya) sendiri + "$tahun" else sendiri - "$tahun"; setelan.edit().putStringSet("susun_sendiri", sendiri).apply() }
+    /** SKP baru dibuat sesudah RHK dan Lampirannya tuntas, kecuali pengguna memilih mengisinya sendiri. */
+    fun bolehBuat(tahun: Int) = isiSendiri(tahun) || susunSiap(tahun)
+    internal fun kurangLangkah(tahun: Int, l: LangkahBaru) = if (l == LangkahBaru.SUSUN) "Selesaikan langkah 1 dulu: ${com.penagaya.util.SkpSusun.kurangApa(susun(tahun), lampiran(tahun))}"
+        else if (l == LangkahBaru.AJUKAN && tampil.tahun.any { it.awal.year == tahun && com.penagaya.util.Skp.disiapkan(tampil, it)?.tahap == com.penagaya.util.SkpInduk.Tahap.PENGAJUAN }) "Menunggu persetujuan atasan" else "Selesaikan langkah ${l.ordinal + 1} dulu"
+    /** Yang sudah tersimpan saat pengisian terakhir, selama susunannya belum diubah lagi: "sidik;jumlah;urutan". */
+    private var tersisa by mutableStateOf(petaSetelan("susun_tersisa"))
+    private fun aturSisa(x: Map<String, String>) { tersisa = x; setelan.edit().putString("susun_tersisa", org.json.JSONObject(x).toString()).apply() }
+    fun sisaSusun(tahun: Int): SkpLaporan? {
+        val x = tersisa["$tahun"]?.split(";") ?: return null; if (x.size != 3 || x[0] != com.penagaya.util.SkpSusun.sidik(susun(tahun), lampiran(tahun))) return null
+        val t = tugasSusun(drafSusun(tahun) ?: return null); val ada = x[2].split(",").mapNotNull { it.toIntOrNull() }.toSet()
+        return SkpLaporan(t, ada, emptySet(), t.langkah.size).takeIf { t.langkah.size.toString() == x[1] && ada.isNotEmpty() && !it.semua }
+    }
+    /** SKP-nya baru dibuat, jadi belum ada yang diisikan. */
+    fun lupakanSusun(tahun: Int) { catatDiisikan(tahun, false); aturSisa(tersisa - "$tahun") }
+    /** Hasil pengisian dicatat supaya langkah ini bisa dilanjutkan. Bila berhenti di tengah, yang tersimpan sebelumnya tetap dihitung. */
+    fun catatSusun(l: SkpLaporan): SkpLaporan {
+        val t = l.tugas as? SkpTugas.Susun ?: return l; val y = t.awal.year; val x = if (l.berhenti) l.copy(tersimpan = l.tersimpan + sisaSusun(y)?.tersimpan.orEmpty()) else l
+        catatDiisikan(y, x.semua); aturSisa(if (x.semua) tersisa - "$y" else tersisa + ("$y" to "${com.penagaya.util.SkpSusun.sidik(susun(y), lampiran(y))};${x.jumlah};${x.tersimpan.sorted().joinToString(",")}"))
+        return x
+    }
+    /** Lembar Tandai Selesai sedang terbuka untuk tahun ini. */
+    var tandai by mutableStateOf<Int?>(null)
     /** Lembar persiapan Isikan ke e-Kinerja sedang terbuka untuk tahun ini. */
     var siapIsi by mutableStateOf<Int?>(null)
     fun tugasSusun(t: com.penagaya.util.SkpTahun) = SkpTugas.Susun(t.awal, t.akhir, com.penagaya.util.SkpSusun.langkah(susun(t.awal.year), lampiran(t.awal.year), com.penagaya.util.Skp.disiapkan(tampil, t)?.pendekatan.equals(com.penagaya.util.Skp.KUALITATIF, true)))
@@ -371,7 +397,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     fun akhiri() {
         mesin?.laporan()?.let { l ->
             (l.tugas as? SkpTugas.Isi)?.let { t -> catatTombol(t.copy(langkah = t.langkah.filterIndexed { i, _ -> i in l.tersimpan || i in l.tanpaTombol }), l.tanpaTombol.map { t.langkah[it] }) }
-            laporan = l
+            laporan = catatSusun(l)
         }
         berhenti()
     }
@@ -397,7 +423,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     }
     /** Daftar SKP yang kebetulan terbuka: statusnya (Draf, Pengajuan, Persetujuan) ikut diperbarui. */
     fun amatiInduk(h: SkpHalaman) { val d = data.denganInduk(h.induk); if (d != data) { data = d; SkpSimpanan.simpan(app, d) } }
-    fun hapusData() { rancangan = null; siapIsi = null; diisikan = emptyMap(); setelan.edit().remove("susun_diisikan").apply(); data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); cocok = null; folder = null; simpanFolderRhk(emptyMap()); SkpSimpanan.hapus(app) }
+    fun hapusData() { rancangan = null; siapIsi = null; diisikan = emptyMap(); tersisa = emptyMap(); tandai = null; setelan.edit().remove("susun_diisikan").remove("susun_tersisa").apply(); data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); cocok = null; folder = null; simpanFolderRhk(emptyMap()); SkpSimpanan.hapus(app) }
 }
 
 /** Pencocokan folder yang sedang diperiksa pengguna. Belum ada yang dipasang sebelum tombol Pasang diketuk. */
@@ -492,8 +518,8 @@ internal fun SkpPenggerak(k: SkpKendali, web: WebView?) {
                         k.buatPilih = null; k.drafAksi.clear(); k.rhkPilih = null; k.periodePilih = t.awal to t.akhir
                         PortalSnack.show("${com.penagaya.util.Skp.namaPeriode(t.awal, t.akhir)} sudah dibuat, dibaca ulang sebentar"); k.mulai(SkpTugas.Baca(t.tahunAwal)); break
                     }
-                    is SkpTugas.Susun -> k.catatDiisikan(t.awal.year, mesin.tersimpan.size == t.langkah.size)
-                    is SkpTugas.BuatSkp -> { k.catatDiisikan(t.awal.year, false); k.rancangan = null; k.rhkPilih = null; k.periodePilih = null; if (mesin.tersimpan.isNotEmpty()) PortalSnack.show("${com.penagaya.util.Skp.namaSkp(t.awal, t.akhir)} sudah ada di e-Kinerja") }
+                    is SkpTugas.Susun -> {} // dicatat bersama laporannya
+                    is SkpTugas.BuatSkp -> { k.lupakanSusun(t.awal.year); k.rancangan = null; k.rhkPilih = null; k.periodePilih = null; if (mesin.tersimpan.isNotEmpty()) PortalSnack.show("${com.penagaya.util.Skp.namaSkp(t.awal, t.akhir)} sudah ada di e-Kinerja") }
                     // Hanya mengantar: pengguna bekerja sendiri di halaman itu
                     is SkpTugas.Buka -> { k.berhenti(); break }
                     is SkpTugas.Baca -> {}

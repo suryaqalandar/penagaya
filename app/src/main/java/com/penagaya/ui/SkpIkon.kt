@@ -74,10 +74,12 @@ internal fun KotakRhk(w: SkpWarna, dalam: PaddingValues = PaddingValues(horizont
 @Composable
 internal fun NomorRhk(k: SkpKendali, r: SkpRhk, gelap: Boolean, siap: Boolean = false) = NomorPastel(k.nomor(r), k.warna(r), gelap, siap)
 
+internal fun warnaPastel(urut: Int, gelap: Boolean) = (if (gelap) PASTEL_GELAP else PASTEL).isi.let { it[urut.mod(it.size)] }
+
 /** [siap]: isiannya lengkap dan ikut diisikan; ditandai centang kecil di sudut, di luar angkanya. */
 @Composable
 internal fun NomorPastel(nomor: String, urut: Int, gelap: Boolean, siap: Boolean = false) {
-    val (latar, warna) = (if (gelap) PASTEL_GELAP else PASTEL).isi.let { it[urut.mod(it.size)] }
+    val (latar, warna) = warnaPastel(urut, gelap)
     val no = nomor.trim().trimEnd('.'); val f = (if (no.length > 2) 12f else 14.5f) / LocalDensity.current.fontScale.coerceAtLeast(1f)
     Box(Modifier.size(30.dp).clearAndSetSemantics { contentDescription = listOfNotNull(if (no.isBlank()) null else "Nomor $no", if (siap) "siap diisi" else null).joinToString(", ") }) {
         Box(Modifier.fillMaxSize().background(latar, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {

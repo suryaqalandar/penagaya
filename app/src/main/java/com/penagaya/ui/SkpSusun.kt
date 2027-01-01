@@ -50,17 +50,7 @@ import com.penagaya.util.SkpSusun
 import com.penagaya.util.SkpTahun
 import java.time.LocalDate
 
-/** Menuju Susun RHK, dari halaman SKP yang belum ada atau masih Draf. */
-@Composable
-internal fun KartuSusun(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna, modifier: Modifier = Modifier) =
-    KartuSkp(w, modifier, dalam = PaddingValues(horizontal = 14.dp)) { BarisMenuju(Icons.Outlined.EditNote, "Susun RHK $tahun", SkpSusun.ringkas(k.susun(tahun), k.lampiran(tahun)), isDark, w) { k.susunTahun = tahun } }
-
 internal const val ISIKAN = "Isikan ke e-Kinerja"
-
-/** Untuk yang memilih mengisi Detil SKP sendiri, tanpa menyusun di Penagaya. */
-@Composable
-internal fun KartuDetil(isDark: Boolean, w: SkpWarna, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    KartuSkp(w, modifier, dalam = PaddingValues(horizontal = 14.dp)) { BarisMenuju(Icons.Outlined.EditNote, "Buka Detil SKP", "Untuk mengisi sendiri di e-Kinerja", isDark, w, onClick = onClick) }
 
 /** "17 RHK, 51 indikator, dan Lampiran" */
 internal fun isiSusun(l: List<com.penagaya.util.SkpLangkah>): String {
@@ -72,6 +62,16 @@ internal fun isiSusun(l: List<com.penagaya.util.SkpLangkah>): String {
 @Composable
 internal fun LembarIsikan(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna, hariIni: LocalDate) {
     val t = k.drafSusun(tahun) ?: run { k.siapIsi = null; return }; val x = remember(t, k.susun(tahun)) { k.tugasSusun(t) }
+    // Pernah dijalankan dan masih ada sisanya: yang belum terisi disebutkan, dan pengguna boleh mengakhirinya
+    k.sisaSusun(tahun)?.let { l ->
+        Lembar("Selesaikan Sisanya", isDark, w, { k.siapIsi = null }, tutup = "Batal", utama = "Lanjutkan", utamaHapus = false, onUtama = { k.siapIsi = null; k.susunTahun = null; k.mulai(x, hariIni) }) {
+            Kecil("${l.tersimpan.size} dari ${l.jumlah} isian sudah tersimpan. Yang sudah Anda isi sendiri di e-Kinerja ikut dihitung saat dilanjutkan.", w, Modifier.padding(top = 10.dp, bottom = 4.dp))
+            DaftarSisa(k, l, isDark, w)
+            TombolDatar({ k.tandai = tahun }, isDark, Modifier.fillMaxWidth().padding(top = 12.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Tandai Selesai") }
+            Spacer(Modifier.height(10.dp)); PilihanOk(k, isDark, w)
+        }
+        return
+    }
     Lembar("Isikan ke SKP ${t.nama}", isDark, w, { k.siapIsi = null }, tutup = "Batal", utama = "Mulai", utamaHapus = false, onUtama = { k.siapIsi = null; k.susunTahun = null; k.mulai(x, hariIni) }) {
         Kecil("${isiSusun(x.langkah)}.", w, Modifier.padding(top = 10.dp, bottom = 8.dp))
         Butir("Pastikan atasan sudah mengisi RHK-nya di e-Kinerja, karena tiap RHK Anda memerlukannya", w, w.aksen)
@@ -194,19 +194,20 @@ private fun TombolGeser(ikon: ImageVector, uraian: String, aktif: Boolean, isDar
     }
 
 @Composable
-internal fun BilahSusun(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna) = BilahBawah(w) {
+internal fun BilahSusun(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna, hariIni: LocalDate) = BilahBawah(w) {
     if (k.susunUrut) {
         TombolTimbul({ k.susunUrut = false }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
         KetBawah("Nomor RHK mengikuti urutannya.", "", w); return@BilahBawah
     }
     // Semua sudah lengkap: langkah berikutnya mengisikannya, selama SKP-nya sudah dibuat dan masih Draf
     val siap = k.susunSiap(tahun)
-    if (siap && k.drafSusun(tahun) != null) {
-        @Composable fun isikan(m: Modifier) = TombolTimbul({ k.siapIsi = tahun }, isDark, m.setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol(ISIKAN, timbul = true) }
+    val draf = k.drafSusun(tahun) != null; val buat = !draf && Skp.tahunKosong(k.tampil, hariIni) == tahun
+    if (siap && (draf || buat)) {
+        @Composable fun isikan(m: Modifier) = TombolTimbul({ if (draf) k.siapIsi = tahun else { k.susunTahun = null; k.siapkanSkp(hariIni) } }, isDark, m.setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol(if (draf) ISIKAN else "Buat SKP $tahun", timbul = true) }
         @Composable fun lagi(m: Modifier) = TombolDatar({ k.tambahRencana(tahun) }, isDark, m.setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol("Tambah RHK") }
         if (hurufBesar()) { isikan(Modifier.fillMaxWidth()); Spacer(Modifier.height(10.dp)); lagi(Modifier.fillMaxWidth()) }
         else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { lagi(Modifier.weight(1f)); isikan(Modifier.weight(1.3f)) }
-        KetBawah(if (k.sudahDiisikan(tahun)) "Sudah diisikan ke e-Kinerja." else "", "", w); return@BilahBawah
+        KetBawah(if (buat) "Langkah 1 selesai, lanjut ke langkah 2." else if (k.sudahDiisikan(tahun)) "Sudah diisikan ke e-Kinerja." else "", "", w); return@BilahBawah
     }
     @Composable fun tambah(m: Modifier) = TombolTimbul({ k.tambahRencana(tahun) }, isDark, m.setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Tambah RHK", timbul = true) }
     @Composable fun berkas(m: Modifier) = TombolDatar({ k.bukaAmbil(tahun) }, isDark, m.setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol("Ambil dari Berkas") }

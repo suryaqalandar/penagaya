@@ -59,6 +59,8 @@ class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: S
     val jadi = mutableStateMapOf<String, FolderDrive.Folder>()
     private var id = emptyList<String>()
     var jalan by mutableStateOf(false)
+    /** Pengguna memilih folder yang berbeda tiap triwulan: tidak ada yang dibuat, foldernya dipilih sendiri nanti. */
+    var tiapTriwulan by mutableStateOf(false)
     var gagal by mutableStateOf("")
     var dibagikan by mutableStateOf(false)
     /** Folder Utama ikut dibuat (atau dikenali lagi) pada kesempatan ini. */
@@ -114,6 +116,11 @@ internal fun SkpFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: SkpW
     /** Yang namanya sedang diubah: kunci RHK, atau kosong untuk Folder Utama. */
     var ubah by remember { mutableStateOf<String?>(null) }
     fun bisa(jadi: Boolean) = !jadi && !f.jalan
+    // Ditanyakan di sini, sebelum ada folder yang dibuat: folder buatan Penagaya dipakai sepanjang tahun
+    if (f.utama == null && f.jadi.isEmpty() && !f.jalan && f.gagal.isEmpty()) {
+        KartuSkp(w, Modifier.padding(bottom = 20.dp), dalam = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) { PilihanKebiasaan(!f.tiapTriwulan, isDark, w) { f.tiapTriwulan = !it } }
+        if (f.tiapTriwulan) { Kecil("Folder tiap triwulan tidak dibuatkan Penagaya. Siapkan foldernya di Drive, lalu pilih di tiap triwulan lewat tombol Pilih Folder.", w); return }
+    }
     KartuSkp(w, dalam = PaddingValues(horizontal = 14.dp)) {
         val bisa = bisa(f.utama != null); val buka = bisa && ubah == ""
         BarisBuatan(f.namaUtama.ifBlank { f.bawaanUtama }, "Folder Utama, di Drive Saya", f.utama != null, w, { KotakIkon(Icons.Outlined.FolderOpen, w.aksen, isDark) }, if (bisa) ({ ubah = if (buka) null else "" }) else null, buka)
@@ -163,6 +170,7 @@ internal fun BilahFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: Sk
         !f.dibagikan -> "Siapa pun yang punya linknya bisa melihat isinya, tetapi tidak bisa mengubah."
         else -> "Terpasang di ${f.rhk.size} RHK dan bisa dibuka atasan."
     }
+    if (f.tiapTriwulan) { BilahBawah(w) { TombolTimbul({ k.aturFolder(false, false); k.folder = null; PortalSnack.show("Foldernya Anda pilih di tiap triwulan") }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Pakai Pilihan Ini", timbul = true) }; KetBawah("Bisa diubah lagi di menu, Folder Google Drive.", "", w, tetap = true) }; return }
     BilahBawah(w) {
         TombolTimbul({ if (f.lengkap && f.dibagikan) k.folder = null else jalankan { kunci -> if (f.lengkap) f.bagikan(kunci) else f.buat(kunci) } }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), aktif = aktif, isi = ISI_TOMBOL) { TeksTombol(tulisan, timbul = aktif) }
         KetBawah(ket, f.gagal, w, tetap = true)
