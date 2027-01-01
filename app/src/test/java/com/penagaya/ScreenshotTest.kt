@@ -97,6 +97,34 @@ class ScreenshotTest {
             capture(device, "b_menu-layanan", failures) {
                 bukaMenu()
             }
+            // Backup: belum nyala, nyala, dan terhenti (peringatannya juga tampil di menu)
+            capture(device, "u1_backup-belum", failures) { bukaMenu(); klikMenu("Backup Data") }
+            val sb = context.getSharedPreferences("status_backup", Context.MODE_PRIVATE); val pp = context.getSharedPreferences("penagaya_prefs", Context.MODE_PRIVATE)
+            // Berkas sungguhan: backup otomatisnya benar-benar berjalan dan isinya bisa dibaca kembali
+            val berkas = File(context.cacheDir, "com.google.android.apps.docs-uji.txt").apply { writeText("x".repeat(400_000)) }
+            pp.edit().putString("backup_uri", android.net.Uri.fromFile(berkas).toString()).commit()
+            capture(device, "u2_backup-nyala", failures) {
+                bukaMenu(); klikMenu("Backup Data"); composeRule.onNodeWithText("Backup Sekarang").performScrollTo().performClick()
+                composeRule.waitUntil(20_000) { com.penagaya.util.IsiBackup.dari(berkas.readText())?.let { it.aktivitas > 0 && it.catatan > 0 } == true }
+                composeRule.waitUntil(20_000) { composeRule.onAllNodesWithText("Backup Sekarang").fetchSemanticsNodes().isNotEmpty() }
+                composeRule.onNodeWithText("Backup Otomatis Nyala").assertExists()
+            }
+            pp.edit().putString("backup_uri", "content://com.google.android.apps.docs.storage/document/uji").commit()
+            sb.edit().putInt("aktivitas", 512).putInt("catatan", 34).commit()
+            sb.edit().putLong("terakhir", System.currentTimeMillis() - 3 * 86_400_000L).putLong("gagal", System.currentTimeMillis()).putBoolean("hilang", true).commit()
+            capture(device, "u3_menu-backup-terhenti", failures) { bukaMenu(); composeRule.onNodeWithText("Backup Terhenti").assertExists() }
+            capture(device, "u4_backup-terhenti", failures) { bukaMenu(); klikMenu("Backup Data") }
+            check(pp.getString("backup_uri", null) != null) { "lokasi backup dilupakan setelah gagal" }
+            sb.edit().clear().commit(); pp.edit().remove("backup_uri").commit()
+            // Dialog Aktivitas di huruf besar dan HP kecil mendatar: tombolnya tetap utuh
+            if (device.name.startsWith("L2_") || device.name.startsWith("7_")) {
+                for ((nama, teks) in listOf("h_pilih-bulan" to "Pilih Bulan", "i_ekspor" to "Ekspor")) capture(device, nama, failures) { bukaAktivitas(); gulirKe(teks); composeRule.onAllNodesWithText(teks)[0].performClick() }
+                capture(device, "o_kalender-saring", failures) { bukaAktivitas(); composeRule.onNodeWithContentDescription(context.getString(R.string.filter_by_date)).performClick() }
+                capture(device, "p_tanda-tangan", failures) {
+                    bukaAktivitas(); gulirKe("Ekspor"); composeRule.onAllNodesWithText("Ekspor")[0].performClick()
+                    composeRule.waitForIdle(); composeRule.onAllNodesWithText("Atasan")[0].performClick(); composeRule.onAllNodesWithText("T.T. Atasan")[0].performClick()
+                }
+            }
             capture(device, "c_kalender", failures) {
                 bukaMenu()
                 composeRule.waitForIdle()
@@ -133,6 +161,19 @@ class ScreenshotTest {
                 composeRule.mainClock.advanceTimeBy(1000)
                 composeRule.onAllNodesWithText("Makna Sabar")[0].performClick()
             }
+            // Mode Mimbar dari Catatan: layar tetap menyala selama terbuka, dan padam seperti biasa sesudah ditutup
+            capture(device, "f2_catatan-mimbar", failures) {
+                bukaMenu(); klikMenu("Catatan"); composeRule.waitForIdle(); composeRule.mainClock.advanceTimeBy(1000)
+                composeRule.onAllNodesWithText("Makna Sabar")[0].performClick(); composeRule.waitForIdle()
+                composeRule.onNodeWithText("Mimbar").performClick(); composeRule.waitForIdle()
+                composeRule.onNodeWithText("Mode Mimbar").assertIsDisplayed()
+                val nyala = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                fun jendela() = aktivitas!!.window.attributes.flags and nyala != 0
+                check(jendela()) { "layar bisa padam di Mode Mimbar" }
+                composeRule.onNodeWithContentDescription("Tutup").performClick(); composeRule.waitForIdle()
+                check(!jendela()) { "layar terus menyala sesudah Mode Mimbar ditutup" }
+                composeRule.onNodeWithText("Mimbar").performClick()
+            }
             if (device.name.startsWith("2_") || device.name.startsWith("L")) {
                 capture(device, "n_kamera-gps", failures) {
                     bukaMenu()
@@ -152,7 +193,7 @@ class ScreenshotTest {
                 capture(device, "s_kalender-bulan", failures) {
                     bukaMenu(); composeRule.waitForIdle()
                     composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()
-                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    bukaPilihanBulan(); composeRule.waitForIdle()
                     // Pilihan tahun dan bulan benar-benar berpindah
                     composeRule.onNodeWithContentDescription("Pilih tahun", useUnmergedTree = true).performClick(); composeRule.waitForIdle()
                     composeRule.onAllNodesWithText("2027")[0].performClick(); composeRule.waitForIdle()
@@ -161,7 +202,7 @@ class ScreenshotTest {
                 capture(device, "s1_kalender-tahun", failures) {
                     bukaMenu(); composeRule.waitForIdle()
                     composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()
-                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    bukaPilihanBulan(); composeRule.waitForIdle()
                     composeRule.onNodeWithContentDescription("Pilih tahun", useUnmergedTree = true).performClick()
                 }
                 capture(device, "s3_kalender-pengaturan", failures) {
@@ -172,9 +213,14 @@ class ScreenshotTest {
                 capture(device, "s2_kalender-terapkan", failures) {
                     bukaMenu(); composeRule.waitForIdle()
                     composeRule.onAllNodesWithText("Buka", substring = true)[0].performClick(); composeRule.waitForIdle()
-                    composeRule.onAllNodesWithText("2026", substring = true)[0].performClick(); composeRule.waitForIdle()
+                    bukaPilihanBulan(); composeRule.waitForIdle()
                     composeRule.onNodeWithText("Mar").performClick(); composeRule.waitForIdle()
                     composeRule.onNodeWithText("Terapkan").performClick()
+                }
+                // Bulan enam minggu (Januari 2027 dan sejenisnya) harus tetap utuh di HP mendatar
+                capture(device, "o2_kalender-bulan-berikutnya", failures) {
+                    bukaAktivitas(); composeRule.onNodeWithContentDescription(context.getString(R.string.filter_by_date)).performClick()
+                    composeRule.waitForIdle(); composeRule.onNodeWithContentDescription("Bulan Berikutnya").performClick()
                 }
                 // Dialog Aktivitas lainnya: kalender, tanda tangan, tandai lalu hapus massal, tambah template
                 capture(device, "o_kalender-saring", failures) {
@@ -227,6 +273,11 @@ class ScreenshotTest {
     private fun bukaAktivitas() {
         composeRule.onAllNodesWithText("+ Aktivitas")[0].performClick()
         composeRule.waitForIdle()
+    }
+
+    /** Judul di kepala Kalender; daftar pengingat di bawahnya juga memuat nama bulan yang sama. */
+    private fun bukaPilihanBulan() {
+        composeRule.onNode(androidx.compose.ui.test.SemanticsMatcher("judul Kalender") { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsActions.OnClick) { null }?.label == "Pilih bulan" }).performClick()
     }
 
     private fun bukaMenu() {
@@ -320,9 +371,12 @@ class ScreenshotTest {
         if (salah.isNotEmpty()) throw AssertionError(salah.joinToString("\n"))
     }
 
+    private var aktivitas: android.app.Activity? = null
+
     private fun capture(device: Device, screen: String, failures: MutableList<String>, navigate: () -> Unit) {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            scenario.onActivity { aktivitas = it }
             composeRule.waitForIdle()
             // Tutup dialog izin notifikasi yang muncul saat pertama dibuka
             runCatching { composeRule.onAllNodesWithText("Nanti")[0].performClick(); composeRule.waitForIdle() }
@@ -390,7 +444,10 @@ class ScreenshotTest {
                 iconName = "Note", color = "#FFF9C4"
             )
         )
+        // Kuning, biru muda, dan bawaan: judulnya harus terbaca di kartu warna apa pun
+        listOf("Bahan Khutbah" to "#FFEB3B", "Daftar Majelis Binaan" to "#00BCD4", "Rapat Koordinasi" to "#3F3A3C").forEach { (j, c) -> db.noteDao().insertNote(com.penagaya.data.database.entity.Note(title = j, content = "Catatan contoh untuk memeriksa warna judul.", iconName = "Note", color = c)) }
         val today = LocalDate.now()
+        com.penagaya.data.ReminderPreferences.setRemindersJson(context, """{"$today":["Siapkan bahan khutbah","Kirim laporan bulanan"],"${today.withDayOfMonth(9)}":["Rapat koordinasi"]}""")
         val samples = listOf(
             "Pembinaan Badan Kesejahteraan Masjid (BKM) Desa Sumberdadi" to "Melaksanakan pembinaan pengelolaan masjid dan administrasi takmir",
             "Pelaksanaan Kegiatan Jumat Berkah di Masjid Agung" to "Melaksanakan pembersihan dan penataan masjid bersama jamaah",

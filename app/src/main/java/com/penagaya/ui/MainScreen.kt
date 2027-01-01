@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -487,35 +489,14 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
 
     // ===== Pemberitahuan pembaruan dari GitHub Releases =====
-    var availableUpdate by remember { mutableStateOf<com.penagaya.util.UpdateChecker.UpdateInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
-    // Cek otomatis setiap kali aplikasi dibuka atau kembali ke layar (dibatasi tiap 30 menit di UpdateChecker)
-    val updateLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    DisposableEffect(updateLifecycleOwner) {
-        var job: kotlinx.coroutines.Job? = null
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_START && availableUpdate == null) {
-                job?.cancel()
-                job = scope.launch {
-                    kotlinx.coroutines.delay(3000) // beri waktu aplikasi selesai tampil dulu
-                    val result = com.penagaya.util.UpdateChecker.check(context, manual = false)
-                    if (result is com.penagaya.util.UpdateChecker.Result.Available) availableUpdate = result.info
-                }
-            }
-        }
-        updateLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            job?.cancel()
-            updateLifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
     val checkUpdateManually: () -> Unit = {
         if (!isCheckingUpdate) {
             isCheckingUpdate = true
             Toast.makeText(context, "Memeriksa pembaruan…", Toast.LENGTH_SHORT).show()
             scope.launch {
                 when (val result = com.penagaya.util.UpdateChecker.check(context, manual = true)) {
-                    is com.penagaya.util.UpdateChecker.Result.Available -> availableUpdate = result.info
+                    is com.penagaya.util.UpdateChecker.Result.Available -> PembaruanLayar.tawarkan(context, result.info, langsung = true)
                     is com.penagaya.util.UpdateChecker.Result.UpToDate ->
                         Toast.makeText(context, "Anda sudah memakai versi terbaru (${result.latestTag}).", Toast.LENGTH_LONG).show()
                     is com.penagaya.util.UpdateChecker.Result.Failed ->
@@ -526,29 +507,6 @@ fun MainScreen(
             }
         }
     }
-    availableUpdate?.let { info ->
-        UpdateDialog(
-            info = info,
-            isDarkTheme = isDarkTheme,
-            onDownload = {
-                availableUpdate = null
-                try {
-                    context.startActivity(
-                        android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(info.apkUrl))
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Tidak ada browser untuk mengunduh pembaruan.", Toast.LENGTH_LONG).show()
-                }
-            },
-            onLater = { availableUpdate = null },
-            onSkip = {
-                com.penagaya.util.UpdateChecker.skip(context, info)
-                availableUpdate = null
-            }
-        )
-    }
-    
     val focusManager = LocalFocusManager.current
     // Reminders persistence
     val remindersJson by ReminderPreferences.getRemindersJson(context).collectAsState(initial = null)
@@ -572,6 +530,14 @@ fun MainScreen(
     }
     // sharedPreferences moved up
     var backupFileUriString by remember { mutableStateOf(sharedPreferences.getString("backup_uri", null)) }
+    var statusBackup by remember { mutableStateOf(com.penagaya.util.StatusBackup.baca(context, backupFileUriString)) }
+    var backupBerjalan by remember { mutableStateOf(false) }
+    var showBackup by rememberSaveable { mutableStateOf(false) }
+    /** Berkas lama yang isinya lebih banyak daripada data di HP, menunggu dipulihkan. */
+    var berkasLama by remember { mutableStateOf<Triple<Uri, com.penagaya.util.IsiBackup, BerkasLebihLengkap>?>(null) }
+    // Satu per satu, supaya dua backup tidak menulis berkas yang sama bersamaan
+    val antreBackup = com.penagaya.util.StatusBackup.antre
+    val backupMenunggu = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     var showNotificationPermissionDialog by remember { mutableStateOf(false) }
     
@@ -675,8 +641,12 @@ fun MainScreen(
 
     // Fungsi untuk melakukan backup
     fun performBackup(uri: Uri, silent: Boolean = false) {
+        // Yang sedang mengantre membaca data saat gilirannya, jadi perubahan ini pasti ikut
+        if (silent && (viewModel.memulihkan || backupMenunggu.getAndSet(true))) return
         scope.launch {
+            antreBackup.lock(); backupMenunggu.set(false)
             try {
+                backupBerjalan = true
                 Logger.info("Starting backup operation to uri: $uri", "PenagayaApp-UI")
                 if (!silent) {
                     AppMonitor.trackButtonClick("MainScreen", "Backup")
@@ -853,16 +823,22 @@ fun MainScreen(
                     "profilePhoto" to ProfilePhoto.exportBase64(context),
                     "aiProviderOrder" to penaKeys.order.joinToString(",") { it.name },
                     // RT/RW Kamera GPS yang tersimpan per lokasi
-                    "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" }
+                    "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" },
+                    // RHK yang sedang disusun untuk SKP tahun baru; ringkasan SKP dari e-Kinerja tidak ikut
+                    "skpSusunan" to com.penagaya.util.SkpSusun.cadangkan(context),
+                    "skpLampiran" to com.penagaya.util.SkpSusun.cadangkanLampiran(context)
                 )
                 val json = gson.toJson(backupData)
                 
                 // Log informasi backup untuk debugging
                 Logger.info("Backup data: ${allActivities.size} activities, ${allNotes.size} notes", "PenagayaApp-UI")
                 
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    outputStream.write(json.toByteArray())
+                withContext(Dispatchers.IO) {
+                    // "wt": isi lama dipotong dulu, karena berkas yang mengecil bisa menyisakan ekor data lama
+                    val aliran = try { context.contentResolver.openOutputStream(uri, "wt") } catch (_: IllegalArgumentException) { context.contentResolver.openOutputStream(uri) } catch (_: UnsupportedOperationException) { context.contentResolver.openOutputStream(uri) }
+                    (aliran ?: throw java.io.FileNotFoundException("berkas backup tidak bisa dibuka")).use { it.write(json.toByteArray()) }
                 }
+                if (backupFileUriString == uri.toString()) statusBackup = statusBackup.copy(uri = backupFileUriString).berhasil(System.currentTimeMillis(), allActivities.size, allNotes.size).also { it.simpan(context) }
                 if (!silent) {
                     withContext(Dispatchers.Main) {
                         val monthCount = activitiesByMonth.size
@@ -882,12 +858,15 @@ fun MainScreen(
             } catch (e: Exception) {
                 Logger.error("Backup failed", e, "PenagayaApp-UI")
                 AppMonitor.trackFileOperation("BACKUP", "JSON", false, System.currentTimeMillis())
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Backup gagal: ${e.message}", Toast.LENGTH_LONG).show()
-                    // Hapus URI yang tidak valid
-                    sharedPreferences.edit().remove("backup_uri").apply()
-                    backupFileUriString = null
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // Lokasinya tetap diingat: dicoba lagi di perubahan berikutnya, dan keadaannya tampil di menu
+                val pertama = statusBackup.gagalSejak == 0L
+                if (backupFileUriString == uri.toString()) statusBackup = statusBackup.copy(uri = backupFileUriString).gagal(System.currentTimeMillis(), e).also { it.simpan(context) }
+                if (!silent || pertama) withContext(Dispatchers.Main) {
+                    Toast.makeText(context, if (silent) "Backup terhenti. Buka Menu lainnya, lalu Backup." else if (statusBackup.lokasiHilang) "Backup gagal. Berkasnya tidak bisa dibuka, pilih lokasi lagi." else "Backup gagal. Periksa internet atau ruang penyimpanan, lalu coba lagi.", Toast.LENGTH_LONG).show()
                 }
+            } finally {
+                backupBerjalan = false; antreBackup.unlock()
             }
         }
     }
@@ -1026,48 +1005,42 @@ fun MainScreen(
         }
     }
 
-    // Launcher untuk memilih file backup pertama kali
-    // Launcher untuk memilih file backup pertama kali
-    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
-        uri?.let {
-            try {
-                val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                context.contentResolver.takePersistableUriPermission(it, takeFlags)
-                sharedPreferences.edit().putString("backup_uri", it.toString()).apply()
-                backupFileUriString = it.toString()
-                performBackup(it, silent = false)
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, "Lokasi backup berhasil disimpan", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: SecurityException) {
-                Logger.error("Failed to get persistable permission for backup URI", e, "PenagayaApp-UI")
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, "Gagal menyimpan lokasi backup, izin ditolak.", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Logger.error("Failed to save backup location", e, "PenagayaApp-UI")
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, "Gagal menyimpan lokasi backup: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+    fun pakaiLokasiBackup(uri: Uri) {
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            sharedPreferences.edit().putString("backup_uri", uri.toString()).apply()
+            backupFileUriString = uri.toString()
+            statusBackup = com.penagaya.util.StatusBackup(uri.toString()).also { it.simpan(context) }
+            performBackup(uri, silent = false)
+        } catch (e: Exception) {
+            Logger.error("Failed to save backup location", e, "PenagayaApp-UI")
+            Toast.makeText(context, "Lokasi itu tidak mengizinkan Penagaya menulis. Pilih tempat lain.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Berkas backup baru
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? -> uri?.let { pakaiLokasiBackup(it) } }
+
+    // Berkas backup lama: diperiksa dulu, supaya data yang tidak ada di HP tidak tertimpa
+    val openBackupFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            val isi = withContext(Dispatchers.IO) { com.penagaya.util.IsiBackup.baca(context, uri) }
+            val a = viewModel.getAllActivitiesForBackup().size; val c = viewModel.getAllNotesForBackup().size
+            when {
+                isi == null -> Toast.makeText(context, "Itu bukan berkas backup Penagaya. Pilih berkas lain.", Toast.LENGTH_LONG).show()
+                isi.lebihLengkap(a, c) -> { berkasLama = Triple(uri, isi, BerkasLebihLengkap(isi.aktivitas, isi.catatan, a, c)); showBackup = true }
+                else -> pakaiLokasiBackup(uri)
             }
         }
     }
 
-    // Launcher untuk memilih file backup lama jika belum ada
-    val openBackupFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            context.contentResolver.takePersistableUriPermission(it, takeFlags)
-            sharedPreferences.edit().putString("backup_uri", it.toString()).apply()
-            backupFileUriString = it.toString()
-            // Setelah memilih file backup lama, lakukan backup ke file tersebut
-            performBackup(it, silent = false)
-            scope.launch(Dispatchers.Main) {
-                Toast.makeText(context, "File backup lama berhasil dipilih", Toast.LENGTH_SHORT).show()
-            }
-        } ?: run {
-            // Jika user batal memilih, beri opsi untuk membuat file backup baru
-            backupLauncher.launch("backup_penagaya.txt")
+    /** Data di berkas lama dimasukkan ke HP dulu; berkasnya baru dipakai sesudah semuanya masuk. */
+    fun pulihkanLaluPakai(uri: Uri, isi: com.penagaya.util.IsiBackup) {
+        berkasLama = null
+        scope.launch {
+            viewModel.restoreFromBackup(isi.data ?: return@launch).join()
+            if (isi.lebihLengkap(viewModel.getAllActivitiesForBackup().size, viewModel.getAllNotesForBackup().size)) Toast.makeText(context, "Sebagian data belum masuk, jadi berkasnya belum dipakai. Coba lagi.", Toast.LENGTH_LONG).show()
+            else pakaiLokasiBackup(uri)
         }
     }
 
@@ -1457,13 +1430,17 @@ fun MainScreen(
                 ),
                 shadowElevation = 28.dp,
                 modifier = Modifier
+                    .widthIn(max = 560.dp)
                     .fillMaxWidth(0.90f)
                     .wrapContentHeight()
             ) {
+                val pendek = layarPendek()
                 Column(
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 24.dp),
+                    modifier = if (pendek) Modifier.padding(horizontal = 20.dp, vertical = 16.dp) else Modifier.padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Yang bergulir hanya isinya; Batal selalu utuh di bawah
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Row with "T.T. Atasan" and "T.T. Pegawai" pill buttons
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1480,7 +1457,7 @@ fun MainScreen(
                         ) {
                             Text(
                                 text = "T.T. Atasan",
-                                fontSize = 13.sp,
+                                fontSize = cappedSp(13f, 1.1f),
                                 fontWeight = if (hasAtasanSignature) FontWeight.SemiBold else FontWeight.Medium,
                                 color = WarnaTombol.teks(isDarkTheme)
                             )
@@ -1497,14 +1474,14 @@ fun MainScreen(
                         ) {
                             Text(
                                 text = "T.T. Pegawai",
-                                fontSize = 13.sp,
+                                fontSize = cappedSp(13f, 1.1f),
                                 fontWeight = if (hasPegawaiSignature) FontWeight.SemiBold else FontWeight.Medium,
                                 color = WarnaTombol.teks(isDarkTheme)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(if (pendek) 10.dp else 20.dp))
 
                     // Row with glowing circular checkboxes: "Atasan" and "Pegawai"
                     Row(
@@ -1544,7 +1521,7 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "Atasan",
-                                fontSize = 14.sp,
+                                fontSize = cappedSp(14f, 1.1f),
                                 fontWeight = FontWeight.Medium,
                                 color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
                             )
@@ -1580,20 +1557,20 @@ fun MainScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "Pegawai",
-                                fontSize = 14.sp,
+                                fontSize = cappedSp(14f, 1.1f),
                                 fontWeight = FontWeight.Medium,
                                 color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(if (pendek) 12.dp else 24.dp))
 
+                    @Composable fun eksporPdf(m: Modifier) {
                     // Ekspor ke PDF
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
+                        modifier = m
+                            .height(if (pendek) 48.dp else 54.dp)
                             .tombolTimbul(PIL, isDarkTheme)
                             .clickable {
                                 showExportDialog = false
@@ -1617,19 +1594,17 @@ fun MainScreen(
                                 "Ekspor ke PDF",
                                 style = teksTimbul(),
                                 color = Color.White,
-                                fontSize = 16.sp,
+                                fontSize = cappedSp(16f, 1.1f),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
+                    }
+                    @Composable fun eksporWord(m: Modifier) {
                     // Ekspor ke Word
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
+                        modifier = m
+                            .height(if (pendek) 48.dp else 54.dp)
                             .tombolTimbul(PIL, isDarkTheme)
                             .clickable {
                                 showExportDialog = false
@@ -1652,7 +1627,8 @@ fun MainScreen(
                                 Text(
                                     text = "W",
                                     color = WarnaTombol.DALAM,
-                                    fontSize = 13.sp,
+                                    fontSize = cappedSp(13f, 1.1f),
+                                    lineHeight = cappedSp(15f, 1.1f),
                                     fontWeight = FontWeight.Black
                                 )
                             }
@@ -1661,13 +1637,17 @@ fun MainScreen(
                                 "Ekspor ke Word",
                                 style = teksTimbul(),
                                 color = Color.White,
-                                fontSize = 16.sp,
+                                fontSize = cappedSp(16f, 1.1f),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
+                    }
+                    if (pendek) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { eksporPdf(Modifier.weight(1f)); eksporWord(Modifier.weight(1f)) }
+                    else { eksporPdf(Modifier.fillMaxWidth()); Spacer(modifier = Modifier.height(14.dp)); eksporWord(Modifier.fillMaxWidth()) }
+                    }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(if (pendek) 12.dp else 18.dp))
 
                     // Batal
                     Row(
@@ -1677,7 +1657,7 @@ fun MainScreen(
                         Text(
                             text = "Batal",
                             color = WarnaTombol.hapus(isDarkTheme),
-                            fontSize = 14.sp,
+                            fontSize = cappedSp(14f, 1.1f),
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .tombolDatar(PIL, isDarkTheme)
@@ -2067,19 +2047,22 @@ fun MainScreen(
                     shape = RoundedCornerShape(28.dp),
                     color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFFFFFFF)
                 ) {
+                    val pendek = layarPendek()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 22.dp, vertical = 20.dp),
+                            .padding(horizontal = if (pendek) 16.dp else 22.dp, vertical = if (pendek) 14.dp else 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        // Yang bergulir hanya isinya; Batal dan Terapkan selalu utuh di bawah
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         // Year Selector (Elevated floating card - clean solid)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .tombolDatar(RoundedCornerShape(16.dp), isDarkTheme)
                                 .clickable { expandedYear = !expandedYear }
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(horizontal = 16.dp, vertical = if (pendek) 9.dp else 12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2095,7 +2078,7 @@ fun MainScreen(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
+                                        if (!pendek) Text(
                                             text = "Tahun",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -2165,21 +2148,22 @@ fun MainScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(if (pendek) 10.dp else 18.dp))
 
-                        // Month Grid (3x4 Micro-cards)
+                        // Month Grid: 3 kolom, atau 4 kolom saat HP mendatar
+                        val kolom = if (pendek) 4 else 3
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            for (row in 0 until 4) {
+                            for (row in 0 until 12 / kolom) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    for (col in 0 until 3) {
-                                        val monthIdx = row * 3 + col
-                                        val monthShort = java.text.DateFormatSymbols().shortMonths.getOrNull(monthIdx)?.replace(".", "") ?: ""
+                                    for (col in 0 until kolom) {
+                                        val monthIdx = row * kolom + col
+                                        val monthShort = java.text.DateFormatSymbols(java.util.Locale("id", "ID")).shortMonths.getOrNull(monthIdx)?.replace(".", "") ?: ""
                                         val isSelected = tempMonth == monthIdx
 
                                         Box(
@@ -2204,7 +2188,9 @@ fun MainScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                        }
+
+                        Spacer(modifier = Modifier.height(if (pendek) 12.dp else 24.dp))
 
                         // Action Buttons: Batal & Terapkan
                         Row(
@@ -2940,26 +2926,7 @@ fun MainScreen(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 1. Paling Kiri: kembali ke beranda (berbentuk lingkaran)
-                        Box(
-                            modifier = Modifier
-                                .size(circleBtnSize)
-                                .bouncePress()
-                                .tombolDatar(CircleShape, isDarkTheme)
-                                .clickable { showAktivitas = false },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Kembali ke beranda",
-                                modifier = Modifier.size(circleIconSize),
-                                tint = WarnaTombol.teks(isDarkTheme)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        // 2. Di Tengah: Tombol Menu (berbentuk lingkaran, menggantikan avatar profil)
+                        // Tombol Menu; ke beranda lewat tombol kembali bawaan perangkat
                         Box(
                             modifier = Modifier
                                 .size(circleBtnSize)
@@ -3693,6 +3660,16 @@ fun MainScreen(
     }
 
 
+    Isolated { if (showBackup) LembarBackup(
+        statusBackup, backupBerjalan, berkasLama?.third, isDarkTheme,
+        onSekarang = { backupFileUriString?.let { performBackup(Uri.parse(it), silent = false) } },
+        onBuat = { backupLauncher.launch("backup_penagaya.txt") },
+        onPakaiLama = { openBackupFileLauncher.launch(arrayOf("text/plain", "application/json")) },
+        onPulihkan = { berkasLama?.let { pulihkanLaluPakai(it.first, it.second) } },
+        onBatalLama = { berkasLama = null },
+        onTutup = { showBackup = false; berkasLama = null }
+    ) }
+
     Isolated { if (showSheet) {
         val isCompactScreen = configuration.screenHeightDp < 860 || configuration.screenWidthDp < 400
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -3757,7 +3734,8 @@ fun MainScreen(
                                     Logger.info("Found ${activities.size} activities in backup data", "PenagayaApp-UI")
                                 }
                                 
-                                viewModel.restoreFromBackup(backupData)
+                                val pulih = viewModel.restoreFromBackup(backupData)
+                                scope.launch { pulih.join(); backupFileUriString?.let { performBackup(Uri.parse(it), silent = true) } }
                                 withContext(Dispatchers.Main) {
                                     val activityCount = (backupData["activities"] as? List<*>)?.size ?: 0
                                     val noteCount = (backupData["notes"] as? List<*>)?.size ?: 0
@@ -3785,10 +3763,12 @@ fun MainScreen(
                     })
                     Spacer(modifier = Modifier.height(10.dp))
                     SkpBaris(isDarkTheme) { showSkpScreen = true; showSheet = false }
+                    BarisBackupTerhenti(statusBackup, isDarkTheme) { showBackup = true; showSheet = false }
                     
                     Spacer(modifier = Modifier.height(14.dp))
                     
-                    // Bagian 2: Grid Menu Fitur (Baris 1: Info, Backup, Restore, Catatan)
+                    // Bagian 2: fitur kerja, lalu portal, lalu sisanya
+                    val ukuranLabel = ukuranLabelMenu(listOf("Bukti Dukung", "Catatan", "Kamera GPS", "Pena AI", "ASN Digital", "SSO Kemenag", "e-PA", "Pusaka", "Pi7 Image", "Backup", "Restore", "Info"), if (isCompactScreen) 10.5f else 11.5f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3798,47 +3778,17 @@ fun MainScreen(
                     ) {
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
-                            title = "Info",
-                            iconRes = R.drawable.icon_info,
-                            contentDescription = "Information",
+                            title = "Bukti Dukung",
+                            iconRes = R.drawable.icon_bukti_dukung,
+                            contentDescription = "Bukti Dukung",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.22f) else Color(0xFFE0F2FE),
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF075985).copy(alpha = 0.22f) else Color(0xFFF0F9FF),
                             containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
                             onClick = {
-                                showInfoDialog = true
+                                showBuktiDukungDialog = true
                                 showSheet = false
-                            }
-                        )
-                        ModernFeatureGridItem(
-                            modifier = Modifier.weight(1f),
-                            title = "Backup",
-                            iconRes = R.drawable.icon_backup,
-                            contentDescription = "Backup Data",
-                            isDarkTheme = isDarkTheme,
-                            isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFFB45309).copy(alpha = 0.22f) else Color(0xFFFEF3C7),
-                            containerBorder = if (isDarkTheme) Color(0xFFFBBF24).copy(alpha = 0.35f) else Color(0xFFFDE68A),
-                            onClick = {
-                                if (backupFileUriString != null) {
-                                    performBackup(Uri.parse(backupFileUriString), silent = false)
-                                } else {
-                                    openBackupFileLauncher.launch(arrayOf("text/plain", "application/json"))
-                                }
-                                showSheet = false
-                            }
-                        )
-                        ModernFeatureGridItem(
-                            modifier = Modifier.weight(1f),
-                            title = "Restore",
-                            iconRes = R.drawable.icon_restore,
-                            contentDescription = "Restore Data",
-                            isDarkTheme = isDarkTheme,
-                            isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF4338CA).copy(alpha = 0.22f) else Color(0xFFEEF2FF),
-                            containerBorder = if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.35f) else Color(0xFFC7D2FE),
-                            onClick = {
-                                restoreLauncher.launch(arrayOf("text/plain", "application/json"))
                             }
                         )
                         ModernFeatureGridItem(
@@ -3848,6 +3798,7 @@ fun MainScreen(
                             contentDescription = "Catatan",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             containerBg = if (isDarkTheme) Color(0xFFA16207).copy(alpha = 0.22f) else Color(0xFFFEF9C3),
                             containerBorder = if (isDarkTheme) Color(0xFFFACC15).copy(alpha = 0.35f) else Color(0xFFFEF08A),
                             onClick = {
@@ -3855,11 +3806,40 @@ fun MainScreen(
                                 showSheet = false
                             }
                         )
+                        ModernFeatureGridItem(
+                            modifier = Modifier.weight(1f),
+                            title = "Kamera GPS",
+                            iconRes = R.drawable.ic_camera_3d,
+                            contentDescription = "Kamera GPS",
+                            isDarkTheme = isDarkTheme,
+                            isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF831843).copy(alpha = 0.25f) else Color(0xFFFDF2F8),
+                            containerBorder = if (isDarkTheme) Color(0xFFF472B6).copy(alpha = 0.35f) else Color(0xFFFBCFE8),
+                            onClick = {
+                                showCameraScreen = true
+                                showSheet = false
+                            }
+                        )
+                        ModernFeatureGridItem(
+                            modifier = Modifier.weight(1f),
+                            title = "Pena AI",
+                            iconRes = R.drawable.ic_pena_ai_3d,
+                            contentDescription = "Pena AI",
+                            isDarkTheme = isDarkTheme,
+                            isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF134E4A).copy(alpha = 0.35f) else Color(0xFFF0FDFA),
+                            containerBorder = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF99F6E4),
+                            onClick = {
+                                showPenaAiScreen = true
+                                showSheet = false
+                            }
+                        )
                     }
-                    
+
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Bagian 2: Grid Menu Fitur (Baris 2: ASN Digital, SSO Kemenag, e-PA, Pusaka)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3874,6 +3854,7 @@ fun MainScreen(
                             contentDescription = "ASN Digital - BKN",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             containerBg = if (isDarkTheme) Color(0xFF1E3A8A).copy(alpha = 0.25f) else Color(0xFFEFF6FF),
                             containerBorder = if (isDarkTheme) Color(0xFF60A5FA).copy(alpha = 0.35f) else Color(0xFFBFDBFE),
                             onClick = {
@@ -3888,6 +3869,7 @@ fun MainScreen(
                             contentDescription = "SSO Kemenag",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             isWideLogo = true,
                             containerBg = if (isDarkTheme) Color(0xFF0284C7).copy(alpha = 0.22f) else Color(0xFFE0F2FE),
                             containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
@@ -3903,6 +3885,7 @@ fun MainScreen(
                             contentDescription = "e-PA",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             isWideLogo = true,
                             containerBg = if (isDarkTheme) Color(0xFF262E55) else Color(0xFFE7EBFB),
                             containerBorder = if (isDarkTheme) Color(0xFF4B5899) else Color(0xFFCCD5F4),
@@ -3918,6 +3901,7 @@ fun MainScreen(
                             contentDescription = "Pusaka KEMENAG",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             containerBg = if (isDarkTheme) Color(0xFF115E59).copy(alpha = 0.22f) else Color(0xFFF0FDFA),
                             containerBorder = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF99F6E4),
                             onClick = {
@@ -3926,10 +3910,9 @@ fun MainScreen(
                             }
                         )
                     }
-                    
+
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Bagian 2: Grid Menu Fitur (Baris 3: Bukti Dukung, Pi7 Image, Kamera GPS, Placeholder)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3939,25 +3922,12 @@ fun MainScreen(
                     ) {
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
-                            title = "Bukti Dukung",
-                            iconRes = R.drawable.icon_bukti_dukung,
-                            contentDescription = "Bukti Dukung",
-                            isDarkTheme = isDarkTheme,
-                            isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF075985).copy(alpha = 0.22f) else Color(0xFFF0F9FF),
-                            containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
-                            onClick = {
-                                showBuktiDukungDialog = true
-                                showSheet = false
-                            }
-                        )
-                        ModernFeatureGridItem(
-                            modifier = Modifier.weight(1f),
                             title = "Pi7 Image",
                             iconRes = R.drawable.ic_pi7_logo,
                             contentDescription = "Pi7 Image Tool",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
                             containerBg = if (isDarkTheme) Color(0xFF581C87).copy(alpha = 0.25f) else Color(0xFFF5F3FF),
                             containerBorder = if (isDarkTheme) Color(0xFFA855F7).copy(alpha = 0.35f) else Color(0xFFDDD6FE),
                             onClick = {
@@ -3967,29 +3937,46 @@ fun MainScreen(
                         )
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
-                            title = "Kamera GPS",
-                            iconRes = R.drawable.ic_camera_3d,
-                            contentDescription = "Kamera GPS",
+                            title = "Backup",
+                            iconRes = R.drawable.icon_backup,
+                            contentDescription = "Backup Data",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF831843).copy(alpha = 0.25f) else Color(0xFFFDF2F8),
-                            containerBorder = if (isDarkTheme) Color(0xFFF472B6).copy(alpha = 0.35f) else Color(0xFFFBCFE8),
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFFB45309).copy(alpha = 0.22f) else Color(0xFFFEF3C7),
+                            containerBorder = if (isDarkTheme) Color(0xFFFBBF24).copy(alpha = 0.35f) else Color(0xFFFDE68A),
+                            lencana = statusBackup.keadaan,
                             onClick = {
-                                showCameraScreen = true
+                                showBackup = true
                                 showSheet = false
                             }
                         )
                         ModernFeatureGridItem(
                             modifier = Modifier.weight(1f),
-                            title = "Pena AI",
-                            iconRes = R.drawable.ic_pena_ai_3d,
-                            contentDescription = "Pena AI",
+                            title = "Restore",
+                            iconRes = R.drawable.icon_restore,
+                            contentDescription = "Restore Data",
                             isDarkTheme = isDarkTheme,
                             isCompactScreen = isCompactScreen,
-                            containerBg = if (isDarkTheme) Color(0xFF134E4A).copy(alpha = 0.35f) else Color(0xFFF0FDFA),
-                            containerBorder = if (isDarkTheme) Color(0xFF2DD4BF).copy(alpha = 0.35f) else Color(0xFF99F6E4),
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF4338CA).copy(alpha = 0.22f) else Color(0xFFEEF2FF),
+                            containerBorder = if (isDarkTheme) Color(0xFF818CF8).copy(alpha = 0.35f) else Color(0xFFC7D2FE),
                             onClick = {
-                                showPenaAiScreen = true
+                                restoreLauncher.launch(arrayOf("text/plain", "application/json"))
+                            }
+                        )
+                        ModernFeatureGridItem(
+                            modifier = Modifier.weight(1f),
+                            title = "Info",
+                            iconRes = R.drawable.icon_info,
+                            contentDescription = "Information",
+                            isDarkTheme = isDarkTheme,
+                            isCompactScreen = isCompactScreen,
+                            ukuranLabel = ukuranLabel,
+                            containerBg = if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.22f) else Color(0xFFE0F2FE),
+                            containerBorder = if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFFBAE6FD),
+                            onClick = {
+                                showInfoDialog = true
                                 showSheet = false
                             }
                         )
@@ -4177,32 +4164,7 @@ fun MainScreen(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    // Header with Circular Translucent Badge and Subtitle
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .tombolDatar(CircleShape, isDarkTheme)
-                                .clickable {
-                                    showNotesScreen = false
-                                    showSheet = true
-                                }
-                                .align(Alignment.CenterStart),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = WarnaTombol.teks(isDarkTheme),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
+                    // Kembali ke menu lewat tombol bawaan perangkat atau menggeser lembarnya
                     TombolTimbul(
                         onClick = {
                             selectedNote = null
@@ -4692,6 +4654,12 @@ fun MainScreen(
             profileImageUri = profileImageUri
         )
     } }
+    // Pembaruan ditawarkan di tengah layar, hanya saat pengguna di beranda
+    Isolated { PemberitahuanPembaruan(
+        diBeranda = !(showDialog || showCalendarDialog || showAktivitas || showBuktiDukungDialog || showNotesScreen || showNoteDialog || showSheet || showBackup || isUserProfileVisible ||
+            showPdfMergeDialog || showPdfPreview || showExportDialog || showInfoDialog || showSimpenaisScreen || showPenaAiScreen || showPi7Screen || showPusakaScreen || showAsnDigitalScreen || showSkpScreen || showSsoKemenagScreen || showCameraScreen),
+        isDarkTheme = isDarkTheme
+    ) }
 }
 
 /**
@@ -4711,7 +4679,9 @@ private fun ModernFeatureGridItem(
     isCompactScreen: Boolean,
     containerBg: Color,
     containerBorder: Color,
+    ukuranLabel: androidx.compose.ui.unit.TextUnit,
     isWideLogo: Boolean = false,
+    lencana: com.penagaya.util.KeadaanBackup? = null,
     onClick: () -> Unit
 ) {
     Column(
@@ -4721,6 +4691,7 @@ private fun ModernFeatureGridItem(
         val squircleSize = if (isCompactScreen) 54.dp else 58.dp
         val squircleShape = RoundedCornerShape(18.dp)
 
+        Box {
         Box(
             modifier = Modifier
                 .size(squircleSize)
@@ -4760,20 +4731,30 @@ private fun ModernFeatureGridItem(
                 )
             }
         }
+        if (lencana != null) LencanaBackup(lencana, isDarkTheme, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp))
+        }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Label mengecil otomatis agar tidak terpotong ("ASN Digi…") saat huruf HP diperbesar
-        AutoSizeText(
-            text = title,
-            fontSize = if (isCompactScreen) 10.5.sp else 11.5.sp,
+        // Semua label sama besar; yang tidak muat turun ke baris kedua, bukan mengecil sendiri
+        Text(
+            text = if (title.contains("Pena AI")) penaAiText(title, isDarkTheme) else androidx.compose.ui.text.AnnotatedString(title),
+            fontSize = ukuranLabel,
+            lineHeight = ukuranLabel * 1.25f,
             fontWeight = FontWeight.SemiBold,
             color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF334155),
             textAlign = TextAlign.Center,
-            minScale = 0.55f,
-            annotated = if (title.contains("Pena AI")) penaAiText(title, isDarkTheme) else null
+            maxLines = 2
         )
     }
+}
+
+/** Ukuran label menu yang membuat kata terpanjangnya muat di kolomnya, dipakai sama oleh semua label. */
+@Composable
+private fun ukuranLabelMenu(label: List<String>, dasar: Float): androidx.compose.ui.unit.TextUnit {
+    val lebar = with(LocalDensity.current) { ((LocalConfiguration.current.screenWidthDp.coerceAtMost(640) - 28) / 4 - 2).dp.toPx() }
+    val ukur = androidx.compose.ui.text.rememberTextMeasurer(); val gaya = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = dasar.sp, fontWeight = FontWeight.SemiBold)
+    return remember(label, lebar, gaya) { label.flatMap { it.split(' ') }.maxOf { ukur.measure(it, gaya, softWrap = false).size.width }.let { if (it > lebar) (dasar * lebar / it).sp else dasar.sp } }
 }
 
 @Composable
@@ -5089,35 +5070,20 @@ private fun CalendarDialog(
     var editText by remember { mutableStateOf("") }
     var actionTarget by remember { mutableStateOf<Pair<LocalDate, Int>?>(null) }
     val ym = remember(current) { YearMonth.from(current) }
-    val firstDay = ym.atDay(1)
-    val daysInMonth = ym.lengthOfMonth()
-    val startIndex = (firstDay.dayOfWeek.value % 7)
-
-    val bg = if (isDarkTheme) MaterialTheme.colorScheme.background else Color(0xFFF7F6FA)
-    val fg = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF3F3A3C)
-    val textColor = fg
-    val primaryColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
+    val w = remember(isDarkTheme) { SkpWarna(isDarkTheme) }
+    val hariIni = remember { LocalDate.now() }
+    PapanKetikTanpaGeser()
 
     androidx.activity.compose.BackHandler {
         onDismiss()
     }
 
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-
-    val calendarBgBrush = if (isDarkTheme) {
-        Brush.verticalGradient(
-            listOf(Color(0xFF0F172A), Color(0xFF020617), Color(0xFF0F172A))
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color(0xFFFAF9F6), Color(0xFFF3F0E6), Color(0xFFFAF9F6))
-        )
-    }
+    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(calendarBgBrush)
+            .background(w.latar)
             .pointerInput(Unit) {
                 var totalDrag = 0f
                 detectHorizontalDragGestures(
@@ -5137,134 +5103,13 @@ private fun CalendarDialog(
             }
     ) {
     Scaffold(
-        modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.navigationBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Sleek circular translucent Back button
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(elevation = 6.dp, shape = CircleShape, spotColor = Color.Black.copy(alpha = 0.15f))
-                        .background(if (isDarkTheme) Color(0x4D334155) else Color.White, CircleShape)
-                        .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.15f) else Color(0xFFE2E8F0), CircleShape)
-                        .clip(CircleShape)
-                        .clickable { onDismiss() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.ArrowBack,
-                        contentDescription = "Kembali",
-                        tint = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                
-                // Teks di tengah dengan navigasi bulan (Translucent pill controls)
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Sleek circular translucent Left Chevron
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .shadow(elevation = 5.dp, shape = CircleShape, spotColor = Color(0xFF006C50).copy(alpha = 0.2f))
-                            .background(if (isDarkTheme) Color(0x4D1E293B) else Color.White, CircleShape)
-                            .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.15f) else Color(0xFFE2E8F0), CircleShape)
-                            .clip(CircleShape)
-                            .clickable { current = current.minusMonths(1) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowLeft,
-                            contentDescription = "Bulan Sebelumnya",
-                            tint = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF006C50),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    
-                    // Nama bulan, tahun dan badge hijriah
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .padding(horizontal = 6.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { showMonthYearPicker = true }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        AutoSizeText(
-                            text = ym.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale("id","ID")) + " " + ym.year,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                            letterSpacing = (-0.3).sp
-                        )
-                        Spacer(modifier = Modifier.height(2.5.dp))
-                        val hijriHeader = CalendarUtils.formatHijriDate(current)
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isDarkTheme) Color(0x33F59E0B) else Color(0xFFFEF3C7),
-                            border = BorderStroke(0.8.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
-                        ) {
-                            AutoSizeText(
-                                text = "🌙 $hijriHeader",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDarkTheme) Color(0xFFFDE047) else Color(0xFFB45309),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
-                            )
-                        }
-                    }
-                    
-                    // Sleek circular translucent Right Chevron
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .shadow(elevation = 5.dp, shape = CircleShape, spotColor = Color(0xFF006C50).copy(alpha = 0.2f))
-                            .background(if (isDarkTheme) Color(0x4D1E293B) else Color.White, CircleShape)
-                            .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.15f) else Color(0xFFE2E8F0), CircleShape)
-                            .clip(CircleShape)
-                            .clickable { current = current.plusMonths(1) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowRight,
-                            contentDescription = "Bulan Selanjutnya",
-                            tint = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF006C50),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-                
-                // Sleek circular translucent Settings button
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(elevation = 6.dp, shape = CircleShape, spotColor = Color.Black.copy(alpha = 0.15f))
-                        .background(if (isDarkTheme) Color(0x4D334155) else Color.White, CircleShape)
-                        .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.15f) else Color(0xFFE2E8F0), CircleShape)
-                        .clip(CircleShape)
-                        .clickable { showSettings = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = "Pengaturan",
-                        tint = if (isDarkTheme) Color.White else Color(0xFF0F172A),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            KalenderKepala(
+                bulan = ym, hariIni = hariIni, gelap = isDarkTheme, onPilih = { showMonthYearPicker = true },
+                onGeser = { current = current.plusMonths(it) }, onAtur = { showSettings = true }
+            )
         }
     , content = { innerPadding: androidx.compose.foundation.layout.PaddingValues ->
             if (showMonthYearPicker) {
@@ -5370,365 +5215,27 @@ private fun CalendarDialog(
                     .fillMaxSize()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .amanSamping()
+                    .wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = LEBAR_ISI_HALAMAN)
+                    .padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.Top
             ) {
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Modern Floating Glassmorphic Calendar Card
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(
-                            elevation = if (isDarkTheme) 14.dp else 10.dp,
-                            shape = RoundedCornerShape(26.dp),
-                            spotColor = if (isDarkTheme) Color.Black.copy(alpha = 0.5f) else Color(0xFF006C50).copy(alpha = 0.08f),
-                            ambientColor = Color.Black.copy(alpha = 0.03f)
-                        ),
-                    shape = RoundedCornerShape(26.dp),
-                    color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.85f)
-                    )
+                val tanggalAktivitas = remember(activities) {
+                    activities.mapTo(HashSet()) { java.time.Instant.ofEpochMilli(it.date).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+                }
+                KisiKalender(
+                    bulan = ym, hariIni = hariIni, dipilih = selectedDate, aktivitas = tanggalAktivitas,
+                    pengingat = reminders.filterValues { it.isNotEmpty() }.keys.toSet(), w = w, koreksiHijri = CalendarUtils.getHijriOffsetDays(),
+                    modifier = Modifier.padding(top = 16.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 14.dp)
-                    ) {
-                        // Days of the week row ('Ahad' to 'Sabtu')
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isDarkTheme) Color(0x330F172A) else Color(0x66F1F5F9),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 9.dp, horizontal = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                // Layar sempit / huruf besar: pakai nama hari singkat
-                                val dayNames = if (effectiveWidthDp() < 400f)
-                                    listOf("Ahad", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
-                                else listOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
-                                dayNames.forEachIndexed { index, dayName ->
-                                    val isSun = index == 0
-                                    Text(
-                                        text = dayName,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.weight(1f),
-                                        textAlign = TextAlign.Center,
-                                        color = if (isSun) {
-                                            Color(0xFFEF4444)
-                                        } else {
-                                            if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                        },
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (isSun) FontWeight.Bold else FontWeight.SemiBold,
-                                            fontSize = cappedSp(12f),
-                                            letterSpacing = 0.2.sp
-                                        )
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Calendar Grid rows
-                        val totalCells = startIndex + daysInMonth
-                        val rows = (totalCells + 6) / 7
-                        var day = 1
-
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            repeat(rows) { r ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    repeat(7) { c ->
-                                        val index = r * 7 + c
-                                        if (index < startIndex || day > daysInMonth) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(68.dp)
-                                                    .padding(2.dp)
-                                            )
-                                        } else {
-                                            val currentDayNumber = day
-                                            val cellDate = ym.atDay(currentDayNumber)
-                                            val isSelected = cellDate == selectedDate
-                                            val isSunday = cellDate.dayOfWeek == java.time.DayOfWeek.SUNDAY
-                                            val pasaran = CalendarUtils.javanesePasaran(cellDate)
-                                            val hijriDay = CalendarUtils.hijriDayOfMonth(cellDate)
-                                            // Hari libur SKB 3 Menteri: libur nasional = merah (seperti Minggu), cuti bersama = oranye
-                                            val holiday = com.penagaya.util.HolidayUtils.holidayFor(cellDate)
-                                            val isRedDay = isSunday || holiday?.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
-                                            val isCutiBersama = !isRedDay && holiday?.type == com.penagaya.util.HolidayUtils.Type.CUTI_BERSAMA
-                                            val hasReminder = reminders[cellDate]?.isNotEmpty() == true
-                                            val hasActivity = remember(cellDate, activities) {
-                                                activities.any { activity ->
-                                                    val activityDate = java.time.Instant.ofEpochMilli(activity.date)
-                                                        .atZone(java.time.ZoneId.systemDefault())
-                                                        .toLocalDate()
-                                                    activityDate == cellDate
-                                                }
-                                            }
-
-                                            // Cell Box with tactile 3D effect
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(68.dp)
-                                                    .padding(2.dp)
-                                                    .then(
-                                                        if (isSelected) {
-                                                            Modifier
-                                                                .shadow(
-                                                                    elevation = 10.dp,
-                                                                    shape = RoundedCornerShape(16.dp),
-                                                                    spotColor = Color(0xFF10B981).copy(alpha = 0.65f),
-                                                                    ambientColor = Color(0xFF059669).copy(alpha = 0.35f)
-                                                                )
-                                                                .background(
-                                                                    brush = Brush.verticalGradient(
-                                                                        colors = listOf(
-                                                                            Color(0xFF10B981),
-                                                                            Color(0xFF059669),
-                                                                            Color(0xFF047857)
-                                                                        )
-                                                                    ),
-                                                                    shape = RoundedCornerShape(16.dp)
-                                                                )
-                                                                .border(
-                                                                    width = 1.2.dp,
-                                                                    brush = Brush.verticalGradient(
-                                                                        colors = listOf(
-                                                                            Color(0xFFA7F3D0),
-                                                                            Color(0xFF34D399).copy(alpha = 0.7f)
-                                                                        )
-                                                                    ),
-                                                                    shape = RoundedCornerShape(16.dp)
-                                                                )
-                                                        } else if (isCutiBersama) {
-                                                            Modifier
-                                                                .background(
-                                                                    color = if (isDarkTheme) Color(0x26F59E0B) else Color(0x1AF59E0B),
-                                                                    shape = RoundedCornerShape(14.dp)
-                                                                )
-                                                                .border(
-                                                                    width = 0.8.dp,
-                                                                    color = if (isDarkTheme) Color(0x40F59E0B) else Color(0x33F59E0B),
-                                                                    shape = RoundedCornerShape(14.dp)
-                                                                )
-                                                        } else if (isRedDay) {
-                                                            // Tanpa bayangan: di atas latar transparan bayangannya tembus dan tampak seperti kotak putih
-                                                            Modifier
-                                                                .background(
-                                                                    color = if (isDarkTheme) Color(0x22EF4444) else Color(0x14EF4444),
-                                                                    shape = RoundedCornerShape(14.dp)
-                                                                )
-                                                                .border(
-                                                                    width = 0.8.dp,
-                                                                    color = if (isDarkTheme) Color(0x33EF4444) else Color(0x22EF4444),
-                                                                    shape = RoundedCornerShape(14.dp)
-                                                                )
-                                                        } else {
-                                                            Modifier.background(
-                                                                color = Color.Transparent,
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                        }
-                                                    )
-                                                    .clip(RoundedCornerShape(if (isSelected) 16.dp else 14.dp))
-                                                    .clickable {
-                                                        selectedDate = cellDate
-                                                        selectedDateForNote = cellDate
-                                                        noteText = ""
-                                                        showAddNote = true
-                                                    }
-                                                    .padding(horizontal = 2.dp, vertical = 4.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.SpaceBetween,
-                                                    modifier = Modifier.fillMaxHeight()
-                                                ) {
-                                                    // Masehi date number
-                                                    Text(
-                                                        text = currentDayNumber.toString(),
-                                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                                            fontWeight = if (isSelected || isRedDay || isCutiBersama) FontWeight.ExtraBold else FontWeight.Bold,
-                                                            fontSize = cappedSp(15f),
-                                                            letterSpacing = (-0.2).sp
-                                                        ),
-                                                        color = when {
-                                                            isSelected -> Color.White
-                                                            isRedDay -> if (isDarkTheme) Color(0xFFF87171) else Color(0xFFEF4444)
-                                                            isCutiBersama -> if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
-                                                            else -> if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                                                        }
-                                                    )
-
-                                                    // Pasaran Jowo
-                                                    Text(
-                                                        text = pasaran,
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = cappedSp(8.5f),
-                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                                        ),
-                                                        color = when {
-                                                            isSelected -> Color(0xFFD1FAE5)
-                                                            isRedDay -> if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626)
-                                                            isCutiBersama -> if (isDarkTheme) Color(0xFFFCD34D) else Color(0xFFB45309)
-                                                            else -> if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                                        },
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        overflow = TextOverflow.Clip
-                                                    )
-
-                                                    // Hijri date number
-                                                    Text(
-                                                        text = hijriDay.toString(),
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontSize = cappedSp(8.5f),
-                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                                        ),
-                                                        color = when {
-                                                            isSelected -> Color(0xFFFEF3C7)
-                                                            else -> if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                                                        }
-                                                    )
-
-                                                    // Indicator micro-badges / glowing dots
-                                                    Row(
-                                                        horizontalArrangement = Arrangement.Center,
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier
-                                                            .padding(top = 2.dp)
-                                                            .height(6.dp)
-                                                    ) {
-                                                        if (hasActivity) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .size(5.5.dp)
-                                                                    .shadow(
-                                                                        elevation = 4.dp,
-                                                                        shape = CircleShape,
-                                                                        spotColor = if (isSelected) Color.White else Color(0xFF10B981)
-                                                                    )
-                                                                    .background(
-                                                                        if (isSelected) Color.White else (if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)),
-                                                                        CircleShape
-                                                                    )
-                                                            )
-                                                        }
-                                                        if (hasActivity && hasReminder) {
-                                                            Spacer(modifier = Modifier.width(3.dp))
-                                                        }
-                                                        if (hasReminder) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .size(5.5.dp)
-                                                                    .shadow(
-                                                                        elevation = 4.dp,
-                                                                        shape = CircleShape,
-                                                                        spotColor = if (isSelected) Color(0xFFBAE6FD) else Color(0xFF38BDF8)
-                                                                    )
-                                                                    .background(
-                                                                        if (isSelected) Color(0xFFBAE6FD) else (if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)),
-                                                                        CircleShape
-                                                                    )
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            day++
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    selectedDate = it
+                    selectedDateForNote = it
+                    noteText = ""
+                    showAddNote = true
                 }
-                Spacer(modifier = Modifier.height(14.dp))
 
-                // Daftar Libur Nasional & Cuti Bersama (SKB 3 Menteri) bulan ini
-                val monthHolidays = remember(ym, com.penagaya.util.HolidayUtils.dataVersion.intValue) {
-                    com.penagaya.util.HolidayUtils.holidaysIn(ym)
-                }
-                if (monthHolidays.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.88f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color(0xFFFECACA)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(Color(0xFFEF4444), CircleShape)
-                                )
-                                Text(
-                                    "Hari Libur Bulan Ini (SKB 3 Menteri)",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                                )
-                            }
-                            monthHolidays.forEach { h ->
-                                val isLibur = h.type == com.penagaya.util.HolidayUtils.Type.LIBUR_NASIONAL
-                                val accent = if (isLibur) Color(0xFFEF4444) else Color(0xFFD97706)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = h.date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale("id", "ID"))),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = accent,
-                                        modifier = Modifier.width(78.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = h.name,
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1E293B)
-                                        )
-                                        Text(
-                                            text = h.type.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = accent
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
+                LiburSebulan(remember(ym, com.penagaya.util.HolidayUtils.dataVersion.intValue) { com.penagaya.util.HolidayUtils.holidaysIn(ym) }, isDarkTheme)
 
                 // Reminders list below calendar for current month (scrollable)
                 val monthReminders = remember(reminders, ym) {
@@ -5737,45 +5244,7 @@ private fun CalendarDialog(
                         .toSortedMap()
                 }
                 if (monthReminders.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .shadow(
-                                elevation = if (isDarkTheme) 10.dp else 6.dp,
-                                shape = RoundedCornerShape(22.dp),
-                                spotColor = if (isDarkTheme) Color.Black.copy(alpha = 0.4f) else Color(0xFF006C50).copy(alpha = 0.06f)
-                            ),
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isDarkTheme) Color(0xFF1E293B).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.88f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.7f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(Color(0xFF38BDF8), CircleShape)
-                                )
-                                Text(
-                                    "Pengingat Bulan Ini",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    ),
-                                    color = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
+                    KartuKalender("Pengingat Bulan Ini", w.titik, w.garis, isDarkTheme) {
                             val reminderEntries = remember(monthReminders) {
                                 monthReminders.flatMap { (date, items) ->
                                     items.mapIndexed { idx, item -> Triple(date, idx, item) }
@@ -5788,26 +5257,24 @@ private fun CalendarDialog(
                                 contentPadding = PaddingValues(bottom = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                var lastDate: LocalDate? = null
                                 items(reminderEntries.size) { idx ->
                                     val (date, indexInDay, item) = reminderEntries[idx]
                                     Column(modifier = Modifier.fillMaxWidth()) {
-                                        if (lastDate != date) {
+                                        if (idx == 0 || reminderEntries[idx - 1].first != date) {
                                             Text(
                                                 CalendarUtils.formatIndonesianDate(date),
-                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669),
-                                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = w.redup,
+                                                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                                             )
-                                            lastDate = date
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = if (isDarkTheme) Color(0x33334155) else Color(0xFFF8FAFC),
-                                            border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color(0xFFE2E8F0)),
+                                            color = w.sorotBg,
+                                            border = BorderStroke(1.dp, w.sorotGaris),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .pointerInput(Unit) {
+                                                .pointerInput(date, indexInDay) {
                                                     detectTapGestures(
                                                         onLongPress = {
                                                             actionTarget = date to indexInDay
@@ -5829,7 +5296,7 @@ private fun CalendarDialog(
                                                     item,
                                                     modifier = Modifier.weight(1f),
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF334155)
+                                                    color = w.teks
                                                 )
                                                 if (actionTarget == date to indexInDay) {
                                                     Row {
@@ -5874,7 +5341,6 @@ private fun CalendarDialog(
                                     }
                                 }
                             }
-                        }
                     }
                 }
 
@@ -6047,6 +5513,7 @@ private fun CalendarDialog(
         ) {
             Surface(
                 modifier = Modifier
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth(0.92f)
                     .clip(RoundedCornerShape(24.dp)),
                 shape = RoundedCornerShape(24.dp),
@@ -6054,14 +5521,16 @@ private fun CalendarDialog(
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp
             ) {
+                val pendek = layarPendek()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
+                        .padding(if (pendek) 16.dp else 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Icon Header
-                    Box(
+                    if (!pendek) Box(
                         modifier = Modifier
                             .size(52.dp)
                             .background(primaryTeal.copy(alpha = 0.12f), CircleShape),
@@ -6075,7 +5544,7 @@ private fun CalendarDialog(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    if (!pendek) Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
                         text = "Pengaturan Kalender",
@@ -6238,7 +5707,9 @@ private fun CalendarDialog(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(22.dp))
+                    }
+
+                    Spacer(modifier = Modifier.height(if (pendek) 12.dp else 22.dp))
 
                     // Action Buttons (Batal & Simpan)
                     Row(
@@ -6523,12 +5994,6 @@ fun AddEditActivityDialog(
         label = "screenAlpha"
     )
 
-    val headerAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isContentVisible) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-        label = "headerAlpha"
-    )
-
     // Animasi field kegiatan
     val activityFieldAlpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (isContentVisible) 1f else 0f,
@@ -6588,40 +6053,8 @@ fun AddEditActivityDialog(
                 modifier = Modifier.align(Alignment.TopCenter).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN),
                 containerColor = Color.Transparent,
             topBar = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .graphicsLayer {
-                            alpha = headerAlpha
-                            translationY = (1f - headerAlpha) * -12f
-                        }
-                ) {
-                    // Back button circular surface
-                    Surface(
-                        onClick = { handleBackNavigation() },
-                        shape = CircleShape,
-                        color = WarnaTombol.datar(isDarkTheme),
-                        border = BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme)),
-                        modifier = Modifier
-                            .size(42.dp)
-                            .align(Alignment.CenterStart)
-                            .bouncePress()
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = WarnaTombol.teks(isDarkTheme),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
+                // Tanpa panah: kembali (dan menyimpan ubahan) lewat tombol bawaan perangkat
+                Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(4.dp))
             }
         ) { innerPadding ->
             // HP mendatar: formulir menghabiskan tinggi layar, jadi seluruh layar digulir agar template terjangkau
@@ -6802,44 +6235,6 @@ fun AddEditActivityDialog(
 }
 } 
 
-// Generate consistent random color based on note ID
-private fun getRandomColorForNote(noteId: Long, isDarkTheme: Boolean): Color {
-    // Palet warna yang bagus untuk note cards
-    val lightThemeColors = listOf(
-        Color(0xFFE3F2FD), // Light Blue
-        Color(0xFFF3E5F5), // Light Purple
-        Color(0xFFE8F5E9), // Light Green
-        Color(0xFFFFF3E0), // Light Orange
-        Color(0xFFFCE4EC), // Light Pink
-        Color(0xFFE0F2F1), // Light Teal
-        Color(0xFFFFF9C4), // Light Yellow
-        Color(0xFFEDE7F6), // Light Deep Purple
-        Color(0xFFE1BEE7), // Light Purple 200
-        Color(0xFFBBDEFB), // Light Blue 200
-        Color(0xFFC8E6C9), // Light Green 200
-        Color(0xFFFFE0B2), // Light Orange 200
-    )
-    
-    val darkThemeColors = listOf(
-        Color(0xFF1A237E), // Dark Blue
-        Color(0xFF4A148C), // Dark Purple
-        Color(0xFF1B5E20), // Dark Green
-        Color(0xFFE65100), // Dark Orange
-        Color(0xFF880E4F), // Dark Pink
-        Color(0xFF004D40), // Dark Teal
-        Color(0xFFF57F17), // Dark Yellow
-        Color(0xFF311B92), // Dark Deep Purple
-        Color(0xFF6A1B9A), // Dark Purple 800
-        Color(0xFF0D47A1), // Dark Blue 900
-        Color(0xFF1B5E20), // Dark Green 800
-        Color(0xFFBF360C), // Dark Deep Orange
-    )
-    
-    val colorPalette = if (isDarkTheme) darkThemeColors else lightThemeColors
-    val index = (noteId % colorPalette.size).toInt()
-    return colorPalette[index]
-}
-
 @Composable
 fun NoteCard(
     note: Note,
@@ -6851,7 +6246,7 @@ fun NoteCard(
     onHideDeleteIcon: () -> Unit = {},
     onFavorite: (() -> Unit)? = null
 ) {
-    val cardBackgroundColor = getRandomColorForNote(note.id, isDarkTheme)
+    val cardBackgroundColor = WarnaCatatan.kartu(note.id, isDarkTheme)
     val textColor = readableTextFor(cardBackgroundColor)
     
     Card(
@@ -6881,17 +6276,16 @@ fun NoteCard(
             Column(modifier = Modifier.padding(16.dp)) {
                 // Extract color logic to be available for both title and content
                 val defaultNoteColor = if (isDarkTheme) "#E0E3EB" else "#3F3A3C"
-                val noteColor = if (note.color == "#3F3A3C" || note.color == "#E0E3EB") textColor else Color(android.graphics.Color.parseColor(note.color))
+                val noteColor = if (note.color == "#3F3A3C" || note.color == "#E0E3EB") textColor else WarnaCatatan.judul(Color(android.graphics.Color.parseColor(note.color)), cardBackgroundColor)
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (note.title.isNotBlank()) {
-                        Text(
+                        TeksKataUtuh(
                             text = note.title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = noteColor,
                             maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -6990,6 +6384,7 @@ fun NoteFullScreenInterface(
     val defaultNoteColor = if (isDarkTheme) "#E0E3EB" else "#3F3A3C"
     val context = LocalContext.current
     var showFormattingOptions by rememberSaveable { mutableStateOf(false) }
+    var showMimbar by rememberSaveable { mutableStateOf(false) }
     var showFab by rememberSaveable { mutableStateOf(false) }
     var showEditedText by rememberSaveable { mutableStateOf(false) }
     var title by rememberSaveable { mutableStateOf(note?.title ?: "") }
@@ -7142,9 +6537,8 @@ fun NoteFullScreenInterface(
     }
     // Update colorPalette to include the default text color as the first option
     val colorPalette = listOf(
-        defaultNoteColor, // Default text color for current theme
-        "#2196F3", "#F44336", "#4CAF50", "#FFEB3B", "#FF9800", "#9C27B0", "#00BCD4", "#E91E63"
-    )
+        defaultNoteColor // Default text color for current theme
+    ) + WarnaCatatan.PILIHAN
     var sliderPosition by rememberSaveable { mutableStateOf(textSize) }
     // Tambahan untuk alignment catatan
     var selectedAlignment by remember {
@@ -7193,7 +6587,7 @@ fun NoteFullScreenInterface(
         TextAlign.End to "Kanan",
         TextAlign.Justify to "Justify"
     )
-    val color = Color(android.graphics.Color.parseColor(selectedColor))
+    val color = WarnaCatatan.judul(Color(android.graphics.Color.parseColor(selectedColor)), WarnaCatatan.halaman(isDarkTheme))
     val textColor = if (isDarkTheme) Color.White else Color(0xFF3F3A3C)
     val dateFormat = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
     val editedText = note?.updatedAt?.let {
@@ -7242,6 +6636,7 @@ fun NoteFullScreenInterface(
         )
     ) {
         val innerContext = LocalContext.current
+        val focusManagerNote = LocalFocusManager.current
         val screenBgGradient = if (isDarkTheme) {
             Brush.verticalGradient(
                 listOf(Color(0xFF0F172A), Color(0xFF0B1120), Color(0xFF070B14))
@@ -8020,62 +7415,46 @@ fun NoteFullScreenInterface(
                             )
                         )
 
-                        // Tanggal & Jumlah Karakter Badges
+                        // Tanggal, jumlah karakter, dan Mode Mimbar
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (isDarkTheme) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f),
-                                border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                            val redup = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .background(if (isDarkTheme) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f), RoundedCornerShape(50))
+                                    .border(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f), RoundedCornerShape(50))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Default.Schedule,
-                                        contentDescription = null,
-                                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = dateFormat.format(java.util.Date(note?.updatedAt ?: System.currentTimeMillis())),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                                Icon(Icons.Default.Schedule, contentDescription = null, tint = redup, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                AutoSizeText(
+                                    text = "${dateFormat.format(java.util.Date(note?.updatedAt ?: System.currentTimeMillis()))}, ${content.text.length} karakter",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = cappedSp(MaterialTheme.typography.labelSmall.fontSize.value, 1.1f),
+                                    color = redup,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (isDarkTheme) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f),
-                                border = BorderStroke(1.dp, if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
-                            ) {
+                            if (content.text.isNotBlank()) {
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .tombolLembut(RoundedCornerShape(50), isDarkTheme)
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Buka Mode Mimbar") { focusManagerNote.clearFocus(); showMimbar = true }
+                                        .height(36.dp)
+                                        .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "${content.text.length} karakter",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                    Icon(IKON_MIMBAR, contentDescription = null, tint = WarnaTombol.teks(isDarkTheme), modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Text("Mimbar", color = WarnaTombol.teks(isDarkTheme), fontSize = cappedSp(13f, 1.1f), fontWeight = FontWeight.Medium, maxLines = 1)
                                 }
                             }
                         }
@@ -8188,6 +7567,8 @@ fun NoteFullScreenInterface(
                         Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars)))
                     }
                 }
+
+                if (showMimbar) MimbarPage(remember(title, content.text) { naskahCatatan(title, content.text) }, isDarkTheme) { showMimbar = false }
 
                 // Text Settings Modal (Overlay Bottom Sheet)
                 if (showFormattingOptions) {

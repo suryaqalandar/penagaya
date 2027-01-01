@@ -72,7 +72,9 @@ data class PortalAccent(
     val tileLight: Color, val tileDark: Color,
     val onTileLight: Color, val onTileDark: Color,
     /** Warna tombol utama di tema gelap (teks putih di atasnya) */
-    val buttonDark: Color = light
+    val buttonDark: Color = light,
+    /** Warna dan motif header portalnya; null: header polos. */
+    val banner: WarnaBanner? = null
 ) {
     fun button(d: Boolean) = if (d) buttonDark else light
     /** Warna untuk tulisan beraksen (lebih gelap agar terbaca di latar putih) */
@@ -85,15 +87,15 @@ data class PortalAccent(
 object PortalAccents {
     val Default = PortalAccent(Color(0xFF0F6E56), Color(0xFF5DCAA5), Color(0xFFE1F5EE), Color(0xFF12352C), Color(0xFF0F5E4A), Color(0xFFA7E3CF), buttonDark = Color(0xFF1D9E75))
     /** e-PA: biru nila, senada dengan kotak e-PA di beranda */
-    val Epa = PortalAccent(Color(0xFF4C62C0), Color(0xFFA3B3F6), Color(0xFFE7EBFB), Color(0xFF262E55), Color(0xFF33438F), Color(0xFFCFD8FB))
+    val Epa = PortalAccent(Color(0xFF4C62C0), Color(0xFFA3B3F6), Color(0xFFE7EBFB), Color(0xFF262E55), Color(0xFF33438F), Color(0xFFCFD8FB), banner = Banner.Epa)
     /** Pusaka: biru langit, senada dengan kotak Pusaka di beranda */
-    val Pusaka = PortalAccent(Color(0xFF0369A1), Color(0xFF7CC8F0), Color(0xFFE0F0FA), Color(0xFF0F2E44), Color(0xFF0C4A6E), Color(0xFFBFE3F7))
+    val Pusaka = PortalAccent(Color(0xFF0369A1), Color(0xFF7CC8F0), Color(0xFFE0F0FA), Color(0xFF0F2E44), Color(0xFF0C4A6E), Color(0xFFBFE3F7), banner = Banner.Pusaka)
     /** SSO Kemenag: hijau Kemenag */
-    val Sso = PortalAccent(Color(0xFF15803D), Color(0xFF6FD08F), Color(0xFFE8F5E9), Color(0xFF14321F), Color(0xFF14532D), Color(0xFFBDE8C9))
+    val Sso = PortalAccent(Color(0xFF15803D), Color(0xFF6FD08F), Color(0xFFE8F5E9), Color(0xFF14321F), Color(0xFF14532D), Color(0xFFBDE8C9), banner = Banner.Sso)
     /** ASN Digital: nila */
-    val Asn = PortalAccent(Color(0xFF4338CA), Color(0xFFA5B4FC), Color(0xFFEEF2FF), Color(0xFF23224A), Color(0xFF3730A3), Color(0xFFD3D9FE))
+    val Asn = PortalAccent(Color(0xFF4338CA), Color(0xFFA5B4FC), Color(0xFFEEF2FF), Color(0xFF23224A), Color(0xFF3730A3), Color(0xFFD3D9FE), banner = Banner.Asn)
     /** Pi7: koral */
-    val Pi7 = PortalAccent(Color(0xFFC2410C), Color(0xFFFDA77F), Color(0xFFFDECEA), Color(0xFF3D2018), Color(0xFF9A3412), Color(0xFFFBCDB8))
+    val Pi7 = PortalAccent(Color(0xFFC2410C), Color(0xFFFDA77F), Color(0xFFFDECEA), Color(0xFF3D2018), Color(0xFF9A3412), Color(0xFFFBCDB8), banner = Banner.Pi7)
 }
 
 internal val LocalPortalAccent = androidx.compose.runtime.staticCompositionLocalOf { PortalAccents.Default }
@@ -124,19 +126,21 @@ fun PortalHeader(
     val insets = if (applyStatusBarInset) WindowInsets.statusBars.union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     else WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-    Column(Modifier.fillMaxWidth().background(Pc.bg(isDark))) {
+    val banner = accent.banner; val warna = if (banner != null) Color.White else Pc.text(isDark)
+    if (banner != null) IkonBilahStatus(terang = true)
+    Column(Modifier.fillMaxWidth().then(if (banner != null) Modifier.banner(banner, isDark) else Modifier.background(Pc.bg(isDark)))) {
         Row(
             Modifier.fillMaxWidth().windowInsetsPadding(insets).heightIn(min = if (lanskapPendek()) 48.dp else 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali", tint = Pc.text(isDark))
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali", tint = warna)
             }
             Text(
                 title,
-                color = Pc.text(isDark),
+                color = warna,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (banner != null) FontWeight.Medium else FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }
@@ -145,12 +149,12 @@ fun PortalHeader(
             Box {
                 IconButton(
                     onClick = onMenu,
-                    modifier = Modifier.clip(CircleShape).background(if (menuOpen) Pc.pressed(isDark) else Color.Transparent)
+                    modifier = Modifier.clip(CircleShape).background(if (!menuOpen) Color.Transparent else if (banner != null) Color.White.copy(alpha = 0.18f) else Pc.pressed(isDark))
                 ) {
                     Icon(
                         Icons.Outlined.GridView,
                         contentDescription = "Menu lainnya",
-                        tint = if (menuOpen) accent.fg(isDark) else Pc.text(isDark)
+                        tint = if (menuOpen && banner == null) accent.fg(isDark) else warna
                     )
                 }
                 AnchoredDropdownMenu(
@@ -173,7 +177,8 @@ fun PortalHeader(
                 LinearProgressIndicator(
                     progress = { p.coerceIn(0.05f, 1f) },
                     modifier = Modifier.fillMaxSize().semantics { contentDescription = "Memuat halaman" },
-                    color = accent.fg(isDark),
+                    // Warna muda layanannya: terlihat di atas banner, dan tidak menyatu dengan halaman putih di bawahnya
+                    color = if (banner != null) accent.dark else accent.fg(isDark),
                     trackColor = Color.Transparent,
                     drawStopIndicator = {}
                 )
@@ -343,7 +348,7 @@ fun PortalMasukUlangDialog(portal: String, terdeteksi: Boolean, isDark: Boolean,
     )
 }
 
-/** Samarkan bagian tengah NIP/nama pengguna: 1991 •••• •••• 1027. */
+/** Samarkan bagian tengah NIP/nama pengguna: 1990 •••• •••• 1001. */
 fun maskNip(value: String): String {
     val v = value.trim()
     if (v.contains('@')) return v.take(2) + "•••@" + v.substringAfter('@')

@@ -167,7 +167,7 @@ object PenaBahasa {
         if (answer.length > 2500) return answer
         val hint = when (bahasa) {
             ARAB -> "Periksa imla', harakat, nahwu, dan huruf jar yang menyertai kata kerja (mis. اِحْتَاجَ إِلَى)."
-            JAWA -> "Periksa unggah-ungguh krama dan pastikan tidak ada kata Indonesia yang tertinggal (mis. \"sedang\" menjadi \"saweg\")."
+            JAWA -> "Periksa unggah-ungguh krama, pakai kata sehari-hari yang mudah dimengerti (bukan kata sastra), dan pastikan tidak ada kata Indonesia yang tertinggal (mis. \"sedang\" menjadi \"saweg\")."
             else -> "Periksa ejaan, tata bahasa, dan kata yang belum diterjemahkan."
         }
         val raw = try {
@@ -193,16 +193,17 @@ object PenaBahasa {
     /** Pedoman bahasa untuk satu jawaban. */
     fun rule(bahasa: String, spoken: Boolean): String = buildString {
         append("BAHASA JAWABAN: ").append(if (bahasa == ID) "Indonesia." else "$bahasa. Seluruh jawaban, termasuk judul dan penjelasan, ditulis dalam bahasa ini, bukan bahasa Indonesia.")
-        append("\n").append(EXPERT)
+        append("\n").append(if (bahasa == JAWA) PenaNaskah.JAWA_GAMPANG else EXPERT)
         when (bahasa) {
             ID -> append("\nBahasa Indonesia baku sesuai EYD, hangat, lugas, dan alami; kalimat efektif dengan subjek dan predikat yang jelas.")
             JAWA -> {
                 append("\nBahasa Jawa: ")
-                append(if (spoken) "pakai krama alus yang pantas untuk mimbar dan pengajian" else "pakai krama yang santun")
+                append(if (spoken) "pakai krama alus sehari-hari seperti kiai kampung berbicara kepada jamaahnya" else "pakai krama sehari-hari yang santun")
                 append(", kecuali pengguna meminta ngoko, krama madya, atau dialek tertentu. Jaga unggah-ungguh secara ajek:")
-                append("\n- Untuk Gusti Allah, Kanjeng Nabi, para ulama, dan jamaah pakai krama inggil (ngendika, dhawuh, maringi, kagungan, rawuh, mirsani, panjenengan). Untuk diri sendiri pakai krama andhap (matur, nyuwun, kula, sowan), jangan krama inggil.")
+                append("\n- Untuk Gusti Allah, Kanjeng Nabi, para ulama, dan jamaah pakai krama inggil (ngendika, dhawuh, maringi, kagungan, rawuh, mirsani, kersa, panjenengan). Untuk diri sendiri pakai krama andhap (matur, nyuwun, kula, sowan), jangan krama inggil.")
                 append("\n- Imbuhan krama: dipun-, -ipun/-nipun, -aken (bukan di-, -e/-ne, -ake). Kata tugas krama: ingkang, saha, dhateng, wonten ing, kaliyan, awit, supados, boten, sampun, badhe, punika/menika. Jangan mencampur ngoko atau bahasa Indonesia di tengah kalimat krama.")
                 append("\n- Ejaan Latin Jawa baku: bedakan d/dh dan t/th (dhateng, kathah), tulis a jejeg sebagai a (sedaya, bukan sedoyo).")
+                append("\n").append(PenaNaskah.PELAJARAN_JAWA)
                 if (spoken) append("\n- Sapaan dan ajakan terasa hidup untuk didengar, misalnya \"Para jamaah ingkang dipun rahmati Allah\" dan \"Sumangga kita sami ngindhakaken raos takwa\". Paribasan Jawa boleh dipakai bila tepat.")
             }
             ARAB -> {

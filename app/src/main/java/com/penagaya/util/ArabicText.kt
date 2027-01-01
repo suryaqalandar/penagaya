@@ -70,10 +70,10 @@ object ArabicText {
     /**
      * Jarak baris KHUSUS paragraf yang memuat teks Arab (kelipatan ukuran huruf catatan).
      * Tinggi alami baris Amiri ±1,76× ukuran hurufnya (ascent 1124 + descent 634 per 1000);
-     * pada skala 1,1× itu = 1,93× → 2,0 agar harakat antarbaris tidak bertabrakan.
+     * pada skala 1,1× itu = 1,93×; dipakai 2,15 karena tanda waqaf dan madd di atas alif kecil bertumpuk lebih tinggi.
      * Paragraf Latin biasa tetap memakai jarak baris normal catatan.
      */
-    private const val ARABIC_LINE_HEIGHT_EM = 2.0f
+    private const val ARABIC_LINE_HEIGHT_EM = 2.15f
 
     private const val ZWSP = '\u200B'
 

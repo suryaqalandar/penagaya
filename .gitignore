@@ -45,3 +45,5 @@ Thumbs.db
 
 # Kunci debug bersama (bukan rahasia): agar APK debug dari GitHub Actions bisa saling menimpa
 !app/debug.keystore
+
+__pycache__/

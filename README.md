@@ -7,7 +7,7 @@
 **Asisten kerja harian di HP untuk Penyuluh Agama dan ASN.**<br/>
 Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil foto bertanda GPS, dan buka portal dinas dari satu aplikasi.
 
-<a href="https://github.com/suryaqalandar/penagaya/releases/latest"><img src="docs/unduh.webp" alt="Unduh Penagaya, gratis untuk Android 8.0 ke atas" width="520" /></a>
+<a href="https://suryaqalandar.github.io/penagaya/unduh"><img src="docs/unduh.webp" alt="Unduh Penagaya, gratis untuk Android 8.0 ke atas" width="520" /></a>
 
 [![Rilis terbaru](https://img.shields.io/github/v/release/suryaqalandar/penagaya?label=Rilis&color=0f9d76)](https://github.com/suryaqalandar/penagaya/releases/latest)
 [![Build APK](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml/badge.svg)](https://github.com/suryaqalandar/penagaya/actions/workflows/android-build.yml)
@@ -33,7 +33,7 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 | **Bukti Dukung** | **Kamera GPS** | **Pena AI** |
 | <img src="docs/screenshots/bukti_dukung.webp" alt="Formulir Bukti Dukung" width="200" /> | <img src="docs/screenshots/kamera_gps.webp" alt="Tiga gaya bingkai Kamera GPS" width="200" /> | <img src="docs/screenshots/pena_ai.webp" alt="Pena AI" width="200" /> |
 
-<sub>Nama, angka, dan lokasi di gambar adalah data contoh. Tampilan SKP dan Kalender di gambar mengikuti <a href="#segera-di-versi-berikutnya">versi berikutnya</a>.</sub>
+<sub>Nama, angka, dan lokasi di gambar adalah data contoh.</sub>
 
 </div>
 
@@ -45,32 +45,19 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 | :---: | --- | --- |
 | 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** (dengan pratinjau) dan **Word** dengan tanda tangan Pegawai & Atasan (digambar di layar atau diambil dari foto). |
 | 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), dengan template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF. |
-| ✅ | **SKP e-Kinerja** | Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi beberapa RHK sekaligus dari HP. Juga membantu membuat periode triwulan, tahunan (final), dan SKP tahun baru, memilih folder Google Drive, serta mengingatkan sebelum batas waktu. Lihat [cara kerjanya](#cara-kerja-skp-e-kinerja). |
+| ✅ | **SKP e-Kinerja** | Baca semua periode SKP dan lihat satu langkah berikutnya yang perlu dikerjakan, lalu isi Bukti Dukung dan Realisasi beberapa RHK sekaligus dari HP. Juga membantu membuat periode triwulan dan tahunan (final) dengan RHK pilihan Anda, serta mengingatkan sebelum batas waktu. Lihat [cara kerjanya](#cara-kerja-skp-e-kinerja). |
+| 📁 | **Susun RHK & Folder Drive** | Siapkan RHK, Indikator, Target, dan Lampiran untuk SKP tahun baru; indikatornya tersusun otomatis dari bunyi RHK. Folder bukti dukung dibuatkan di Google Drive sesuai nomor dan nama RHK, atau dicocokkan dengan folder yang sudah ada. |
 | 📷 | **Kamera GPS** | Tiga gaya bingkai foto: **Minimal Glass** (bawaan), **Editorial Clean**, dan **Compact Pro**, berisi jam, tanggal dan hari, alamat lengkap, koordinat, catatan, dan mini-map. Gaya terakhir yang dipilih diingat. Panel GPS menampilkan sinyal, akurasi, arah kompas, ketinggian, tanggal Hijriah, dan koordinat DD/DMS. |
-| 📅 | **Kalender 3-in-1** | Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
-| 🗒️ | **Catatan** | Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude. |
+| 📅 | **Kalender 3-in-1** | Masehi, Hijriah, dan Pasaran Jawa dalam tampilan berkotak seperti kalender dinding, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
+| 🗒️ | **Catatan** | Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. **Mode Mimbar** menampilkan tulisan besar dengan layar tetap menyala untuk khutbah dan ceramah. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude. |
 | ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Untuk saat ini dibuka terbatas bagi pengguna yang diizinkan Pengembang. Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail, dan artikel. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Mnemonic Router, Claude, OpenAI). |
 | 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive. Ada tampilan desktop yang memenuhi layar dan tombol mengambang saat HP mendatar. |
 | ⏰ | **Pengingat** | Pengingat kegiatan dari kalender, batas waktu SKP, dan jam presensi Pusaka (hanya mengingatkan; presensi tetap dilakukan sendiri). |
-| 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, dan profil dalam format JSON. |
+| 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, profil, dan susunan RHK dalam format JSON. Status backup selalu terlihat, dengan peringatan bila terhenti. |
+| 🔄 | **Pembaruan** | Versi baru diberitahukan dan diunduh langsung di dalam aplikasi. |
 | 🌗 | **Ringan & Responsif** | Tema terang/gelap; rapi di HP dan tablet, tegak maupun mendatar, serta di semua ukuran huruf; hemat memori. |
 
 > **Pena AI masih dalam tahap uji dan pengembangan.** Jawabannya diperiksa otomatis terhadap kitab, tetapi tetap perlu ditelaah sebelum dipakai, terutama untuk keputusan hukum. Untuk persoalan praktis, pastikan kepada kiai atau lembaga bahtsul masail setempat.
-
----
-
-## Segera di Versi Berikutnya
-
-Sudah selesai dibuat dan sedang diuji, belum ada di APK yang bisa diunduh sekarang.
-
-| | Fitur | Yang baru |
-| :---: | --- | --- |
-| ✅ | **Halaman SKP** | Menunjukkan satu langkah berikutnya yang perlu dikerjakan, dengan urutan triwulan sampai Tahunan (Final) di bawahnya. |
-| 🔢 | **Pilih RHK** | Semua RHK di SKP ditawarkan saat membuat triwulan, dan Anda bebas mengambil atau melewatinya. RHK yang belum pernah diambil akan diingatkan. |
-| 📁 | **Folder RHK** | Folder di Google Drive dibuatkan sesuai nomor dan nama RHK. Folder yang sudah ada bisa dicocokkan sekaligus. |
-| 📝 | **Susun RHK** | Siapkan RHK, Indikator, Target, dan Lampiran untuk SKP tahun baru. Susunannya ikut Backup & Restore. |
-| 📅 | **Kalender** | Tampilan berkotak seperti kalender dinding: tanggal Masehi, Hijriah, dan pasaran di setiap kotak. |
-| 🔧 | **Perbaikan** | Pengingat presensi datang dan pulang tidak tertukar lagi, ASN Digital dan e-PA lebih lancar dibuka, dan PDF dari e-PA dinamai sesuai tanggal kegiatannya. |
 
 ---
 
@@ -89,13 +76,13 @@ Yang tetap Anda lakukan sendiri: mengunggah berkas ke Google Drive, menekan OK s
 
 ## Cara Memasang di HP
 
-1. Ketuk tombol **Unduh Penagaya** di atas, atau buka halaman **[Rilis Terbaru](https://github.com/suryaqalandar/penagaya/releases/latest)**.
-2. Di bagian **Assets**, unduh salah satu APK:
+1. Ketuk tombol **[Unduh Penagaya](https://suryaqalandar.github.io/penagaya/unduh)** di HP. Versi terbaru langsung terunduh.
+2. Bila ingin memilih sendiri, buka **[Rilis Terbaru](https://github.com/suryaqalandar/penagaya/releases/latest)** lalu unduh salah satu APK di bagian **Assets**:
    - `Penagaya-vX.X-universal.apk`: **disarankan**, cocok untuk semua HP.
    - `Penagaya-vX.X-arm64-v8a.apk`: lebih kecil, untuk HP 64-bit (hampir semua HP sekarang).
    - `Penagaya-vX.X-armeabi-v7a.apk`: untuk HP 32-bit lama.
 3. Buka file APK lalu izinkan **Instal dari sumber tidak dikenal** jika diminta.
-4. Untuk memperbarui, cukup pasang APK versi baru: aplikasi lama tertimpa dan **data tetap aman**.
+4. Untuk memperbarui, ketuk **Perbarui Sekarang** di Penagaya atau pasang APK versi baru: aplikasi lama tertimpa dan **data tetap aman**.
 
 > Aplikasi ini belum tersedia di Google Play Store.
 

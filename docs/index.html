@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Penagaya</title>
+<meta name="description" content="Asisten kerja harian Android untuk Penyuluh Agama dan ASN.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap">
+<link rel="stylesheet" href="gaya.css">
+</head>
+<body>
+<style>
+.hero{overflow:hidden}.hero .dua{display:grid;gap:36px;padding-block:28px 0}
+.hero p{margin-top:18px;font-size:18px;color:#d9eeea;max-width:46ch}
+.tombol{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.tombol a{display:flex;align-items:center;min-height:50px;padding:0 24px;border-radius:25px;text-decoration:none;font-weight:500;background:#fff;color:var(--dalam)}
+.tombol a+a{background:none;color:#fff;box-shadow:inset 0 0 0 1.5px #ffffff80}
+.hp{display:flex;justify-content:center;gap:16px;height:380px}.hp img{width:min(46%,230px);height:auto;align-self:flex-start;border-radius:24px 24px 0 0;box-shadow:0 0 0 5px var(--dalam)}.hp img+img{margin-top:44px}
+@media(min-width:800px){.hero .dua{grid-template-columns:1fr 1fr;align-items:center}.hp{height:470px}}
+.bagian{padding-block:clamp(44px,7vw,76px)}.daftar{display:grid;gap:0 48px;margin:22px 0 0;padding:0;list-style:none}
+.daftar li{padding-block:18px;border-top:1px solid var(--garis)}.daftar p{margin-top:4px;color:var(--redup)}
+@media(min-width:800px){.daftar{grid-template-columns:1fr 1fr}}
+.izin{background:var(--muda)}.izin p{margin-top:14px}.izin ul{margin:14px 0 0;padding-left:20px;max-width:66ch}.izin li{margin-top:8px}
+</style>
+<header class="laut hero"><div class="isi atas"><a class="merek" href="index.html"><img src="icon.png" alt="">Penagaya</a><nav><a href="privasi.html">Privasi</a><a href="ketentuan.html">Ketentuan</a></nav></div>
+<div class="isi dua"><div><h1>Asisten kerja harian untuk Penyuluh Agama dan ASN</h1>
+<p>Catat aktivitas, susun laporan dan bukti dukung, lengkapi SKP e-Kinerja, dan ambil foto bertanda GPS dari satu aplikasi Android.</p>
+<div class="tombol"><a href="https://github.com/suryaqalandar/penagaya/releases/latest">Unduh Penagaya</a><a href="#google-drive">Izin Google Drive</a></div></div>
+<div class="hp"><img src="screenshots/beranda_terang.webp" alt="Halaman beranda Penagaya"><img src="screenshots/skp.webp" alt="Halaman SKP di Penagaya"></div></div></header>
+<main>
+<section class="isi bagian"><h2>Yang bisa dikerjakan</h2><ul class="daftar">
+<li><h3>Aktivitas dan Laporan</h3><p>Catat kegiatan harian, lalu ekspor laporannya ke PDF atau Word.</p></li>
+<li><h3>Bukti Dukung</h3><p>Dokumen bukti dukung yang terisi dari profil, lengkap dengan foto kegiatan.</p></li>
+<li><h3>SKP e-Kinerja</h3><p>Lihat RHK yang belum lengkap dan siapkan isiannya. Pengajuan SKP tetap Anda lakukan sendiri.</p></li>
+<li><h3>Folder Google Drive</h3><p>Buat folder bukti dukung sesuai nomor dan nama RHK di Drive Anda.</p></li>
+<li><h3>Kamera GPS</h3><p>Foto kegiatan dengan waktu, alamat, koordinat, dan peta kecil.</p></li>
+<li><h3>Kalender dan Pengingat</h3><p>Masehi, Hijriah, dan pasaran Jawa, beserta hari libur dan pengingat kegiatan.</p></li>
+<li><h3>Catatan dan Pena AI</h3><p>Tulis catatan, atau susun naskah dengan bantuan AI. Pena AI masih tahap uji dan dibuka terbatas.</p></li>
+<li><h3>Portal Layanan</h3><p>Buka e-PA, Pusaka, SSO Kemenag, ASN Digital, dan Pi7 tanpa keluar aplikasi.</p></li>
+</ul></section>
+<section class="izin" id="google-drive"><div class="isi bagian"><h2>Mengapa Penagaya meminta izin Google Drive</h2>
+<p>Izin ini hanya diminta saat Anda mengetuk Buat Folder di Drive. Gunanya satu: membuat folder bukti dukung SKP di Drive Anda, lalu membagikannya ke atasan bila Anda memintanya.</p>
+<ul><li>Izin ini hanya berlaku untuk folder yang dibuat oleh Penagaya. Berkas lain di Drive Anda tidak ikut terbuka.</li>
+<li>Penagaya tidak menghapus dan tidak menimpa berkas.</li>
+<li>Kata sandi Google Anda diketik di halaman Google, bukan di Penagaya.</li>
+<li>Semua fitur lain tetap bisa dipakai tanpa izin ini.</li></ul>
+<p>Rinciannya ada di <a href="privasi.html">Kebijakan Privasi</a>.</p></div></section>
+</main>
+<footer><div class="isi">
+<p>Penagaya adalah aplikasi independen, bukan aplikasi resmi Kementerian Agama, BKN, Google, atau instansi lain.</p>
+<nav><a href="index.html">Beranda</a><a href="privasi.html">Kebijakan Privasi</a><a href="ketentuan.html">Ketentuan Layanan</a><a href="https://github.com/suryaqalandar/penagaya">GitHub</a></nav>
+<p>Dibuat oleh Surya Qalandar. Kontak: <a href="mailto:penagaya2024@gmail.com">penagaya2024@gmail.com</a></p>
+</div></footer>
+</body>
+</html>

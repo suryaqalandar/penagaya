@@ -30,11 +30,22 @@ internal fun isPulpitText(text: String): Boolean {
     return text.contains("KHUTBAH PERTAMA") || Regex("""(?i)\bassal[aā]mu\W{0,2}alai?kum""").containsMatchIn(head) || "السَّلَامُ عَلَيْكُمْ" in head || "السلام عليكم" in head
 }
 
+/** Isi catatan sebagai naskah polos: judul di baris pertama, tanpa penanda format, garis pemisah, dan daftar sumber. */
+internal fun naskahCatatan(judul: String, isi: String): String {
+    val polos = com.penagaya.util.MarkdownUtils.parseMarkdownStructure(com.penagaya.util.PenaAi.withoutSources(isi)).cleanText.replace('\u200B', '\n').lines()
+        .filterNot { com.penagaya.util.MarkdownUtils.isDividerLine(it) }.map { it.replace(Regex("""^\s*#{1,6}\s+"""), "") }
+    val j = judul.trim(); val pertama = polos.firstOrNull { it.isNotBlank() }?.trim()
+    return (if (j.isEmpty() || j.equals(pertama, ignoreCase = true)) "" else "$j\n\n") + polos.joinToString("\n").trim()
+}
+
+internal val IKON_MIMBAR get() = Icons.Default.RecordVoiceOver
+
 internal enum class LineKind { TITLE, LABEL, ARABIC, CITATION, PROSE }
 
 /** Naskah dipecah per baris berisi, beserta jenisnya. */
 internal fun pulpitLines(text: String): List<Pair<String, LineKind>> {
-    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    // Penanda rubu' (۞) bukan bacaan, jadi tidak ikut ditampilkan
+    val lines = text.replace("۞", "").lines().map { it.trim() }.filter { it.isNotEmpty() }
     return lines.mapIndexed { i, l ->
         val letters = l.count(Char::isLetter)
         val arabic = l.count { it in '\u0621'..'\u064A' }
@@ -81,7 +92,13 @@ internal fun MimbarPage(text: String, isDarkTheme: Boolean, onClose: () -> Unit)
         PageAction(Icons.Default.Close, "Tutup", textColor, onClose)
     }) {
         val view = LocalView.current
-        DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+        // Layar tetap menyala selama Mode Mimbar terbuka: di jendela ini dan di jendela aplikasi di baliknya
+        val jendela = remember(context) { generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()?.window }
+        DisposableEffect(view) {
+            val nyala = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            view.keepScreenOn = true; jendela?.addFlags(nyala)
+            onDispose { view.keepScreenOn = false; jendela?.clearFlags(nyala) }
+        }
         val labels = remember(lines) { lines.withIndex().filter { it.value.second == LineKind.LABEL } }
         if (labels.size > 1) Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             labels.forEach { (i, l) ->
@@ -95,7 +112,7 @@ internal fun MimbarPage(text: String, isDarkTheme: Boolean, onClose: () -> Unit)
             itemsIndexed(lines) { _, (line, kind) ->
                 when (kind) {
                     LineKind.ARABIC -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Text(line, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = (size * 1.35f).sp, lineHeight = (size * 2.5f).sp, color = textColor,
+                        Text(line, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = (size * 1.35f).sp, lineHeight = (size * 2.7f).sp, color = textColor,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                     }
                     LineKind.CITATION -> Text(line, fontSize = 13.sp, lineHeight = 20.sp, color = subColor, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))

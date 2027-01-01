@@ -639,22 +639,40 @@ private fun getPreparePrintScript(): String {
                     } catch(e) {}
                 }, 15000);
             } catch(e) {}
+            // Teks laporannya, untuk mengambil tanggal kegiatan sebagai nama berkas
+            try {
+                var asal = modalContainer || document.body;
+                var isian = Array.prototype.map.call(asal.querySelectorAll('input'), function(x) { return /date|text/.test(x.type) ? x.value : ''; }).join('\n');
+                // Di halaman daftar: hanya kolom tanggal kegiatan, supaya jam atau tanggal hari ini di kepala halaman tidak ikut
+                var tabel = [];
+                if (!modalContainer) Array.prototype.forEach.call(document.querySelectorAll('table'), function(t) {
+                    var kepala = t.querySelector('thead tr') || t.querySelector('tr');
+                    if (!kepala) return;
+                    var kolom = -1, utama = false;
+                    Array.prototype.forEach.call(kepala.children, function(c, i) { var j = (c.innerText || '').toLowerCase(); var u = /(tanggal|tgl).*(kegiatan|pelaksanaan)/.test(j); if ((kolom < 0 && /tanggal|tgl/.test(j) && !/dibuat|input|kirim|cetak|verifikasi/.test(j)) || (u && !utama)) { kolom = i; utama = u; } });
+                    if (kolom >= 0) Array.prototype.forEach.call(t.querySelectorAll('tr'), function(b) { if (b !== kepala && b.children[kolom]) tabel.push(b.children[kolom].innerText || ''); });
+                });
+                return JSON.stringify({ tabel: tabel.join('\n').slice(0, 20000), rincian: !!modalContainer, teks: ((asal.innerText || '') + '\n' + isian).slice(0, 20000) });
+            } catch(e) { return ''; }
         })();
     """.trimIndent()
 }
 
-// Helper untuk mencetak/menyimpan halaman web ke file PDF via PrintManager dengan nama "e-PA"
+// Helper untuk mencetak/menyimpan halaman web ke file PDF via PrintManager; nama berkasnya tanggal kegiatan (lihat NamaPdfEpa)
 private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
     if (webView == null) {
         PortalSnack.show("Halaman belum siap untuk disimpan sebagai PDF")
         return
     }
     try {
-        val jobName = "e-PA"
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager != null) {
             val script = getPreparePrintScript()
-            webView.evaluateJavascript(script) {
+            webView.evaluateJavascript(script) { hasil ->
+                val isi = try { org.json.JSONObject(org.json.JSONTokener(hasil).nextValue() as String) } catch (_: Exception) { null }
+                val tanggal = com.penagaya.util.NamaPdfEpa.nama(isi?.optString("teks").orEmpty(), isi?.optBoolean("rincian") == true, isi?.optString("tabel").orEmpty())
+                // Tanpa tanggal kegiatan, berkasnya tidak diberi tanggal sama sekali
+                val jobName = tanggal ?: "e-PA"
                 webView.postDelayed({
                     try {
                         val printAdapter = webView.createPrintDocumentAdapter(jobName)
@@ -665,7 +683,7 @@ private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
                             .build()
 
                         printManager.print(jobName, printAdapter, printAttributes)
-                        PortalSnack.show("Menyiapkan PDF e-PA (Latar Putih)...")
+                        PortalSnack.show(if (tanggal != null) "Menyiapkan PDF $tanggal" else "Tanggal kegiatan tidak ditemukan. Tulis nama berkasnya saat menyimpan.")
                     } catch (e: Exception) {
                         PortalSnack.show("Gagal mencetak PDF: ${e.message}")
                     }
@@ -1268,7 +1286,8 @@ fun SimpenaisWebScreen(
             try {
                 WebStorage.getInstance().deleteAllData()
                 if (isIncognitoMode) {
-                    CookieManager.getInstance().removeAllCookies(null)
+                    // Hanya milik e-PA: sesi Pusaka, SSO, dan ASN Digital tidak ikut terhapus
+                    com.penagaya.util.SesiPortal.hapus("simpenais.kemenag.go.id", listOf(SIMPENAIS_URL, "https://simpenais.kemenag.go.id/"))
                     webView?.clearCache(true)
                     webView?.clearHistory()
                 }
@@ -1278,7 +1297,6 @@ fun SimpenaisWebScreen(
 
     LaunchedEffect(Unit) {
         try {
-            WebStorage.getInstance().deleteAllData()
             val legacyCache = File(context.cacheDir, "epa_static_cache")
             if (legacyCache.exists()) {
                 legacyCache.deleteRecursively()
@@ -2148,6 +2166,12 @@ val clearBrowserCache = {
                                 }, 600)
                             }
 
+                            // Kode halaman sudah kedaluwarsa (419): halamannya dimuat ulang sendiri, dan jangan sampai memakai salinan lama
+                            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: android.webkit.WebResourceResponse?) {
+                                super.onReceivedHttpError(view, request, errorResponse)
+                                if (errorResponse?.statusCode == 419) view?.clearCache(true)
+                            }
+
                             @SuppressLint("WebViewClientOnReceivedSslError")
                             override fun onReceivedSslError(
                                 view: WebView?,
@@ -2317,7 +2341,7 @@ val clearBrowserCache = {
                         }
 
                         webView = this
-                        loadUrl(SIMPENAIS_URL)
+                        com.penagaya.util.SesiPortal.bukaSegar(this, SIMPENAIS_URL)
                     })
                 }
             )

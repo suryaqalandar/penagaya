@@ -11,6 +11,18 @@ window.__pgSkp = window.__pgSkp || (function () {
   var S = '[\\s\\u0001]', TGL = '(\\d{1,2})' + S + '+(' + BLN.join('|') + ')';
   var RENTANG = TGL + '(?:' + S + '+(\\d{4}))?' + S + '*(?:s' + S + '*/' + S + '*d|-|–)' + S + '*' + TGL + S + '+(\\d{4})';
 
+  /*
+   * Masih memuat: halamannya, datanya (paling lama ditunggu 15 detik), atau baru saja selesai sehingga isinya mungkin menyusul.
+   * Berpindah halaman di tengahnya membuat e-Kinerja mengira sesinya habis lalu mengeluarkan pengguna. Hitungannya dari pantau.js;
+   * bila perangkat tidak mendukungnya, cukup diberi jeda lebih lama sesudah halaman dibuka.
+   */
+  var lahir = Date.now();
+  function memuat() {
+    var n = Date.now(), j = window.__pgJaring, akhir = j ? j.reda : 0;
+    try { performance.getEntriesByType('resource').forEach(function (r) { if (/fetch|xmlhttprequest/.test(r.initiatorType)) akhir = Math.max(akhir, performance.timeOrigin + r.responseEnd); }); } catch (e) {}
+    return document.readyState !== 'complete' || (j ? j.jalan.some(function (s) { return n - s.t < 15000; }) : n - lahir < 3500) || n - lahir < 800 || n - akhir < 700;
+  }
+
   function rapi(s) { return (s || '').replace(/\u0001/g, ' ').replace(/\s+/g, ' ').trim(); }
   function teks(e) { return rapi(sambung(e).isi); }
   function tampak(e) { return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }
@@ -84,11 +96,12 @@ window.__pgSkp = window.__pgSkp || (function () {
           var s = kisi[i][x] ? teks(kisi[i][x]).toLowerCase() : '';
           if (/^no\b/.test(s)) kol.no = x; else if (/pimpinan|diintervensi/.test(s)) kol.pimpinan = x;
           else if (/^rencana hasil kerja/.test(s)) kol.rhk = x; else if (/^rencana aksi/.test(s)) kol.aksi = x;
-          else if (/^aspek/.test(s)) kol.aspek = x; else if (/^indikator/.test(s)) kol.indikator = x;
+          else if (/^aspek/.test(s)) kol.aspek = x; else if (/^(indikator|ukuran keberhasilan)/.test(s)) kol.indikator = x;
           else if (/^target/.test(s)) kol.target = x; else if (/^bukti dukung/.test(s)) kol.bukti = x;
           else if (/^realisasi/.test(s)) kol.realisasi = x; else if (/^(feedback|umpan balik|catatan)/.test(s)) kol.feedback = x;
         }
-        if (untukAksi ? kol.rhk != null && kol.aksi != null && kol.bukti == null && kol.realisasi == null && kol.aspek == null : kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
+        if (untukAksi === 'detil') { if (kol.rhk != null && (kol.aspek != null && kol.target != null || kol.pimpinan != null && kol.indikator != null) && kol.bukti == null && kol.realisasi == null && kol.aksi == null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; } }
+        else if (untukAksi ? kol.rhk != null && kol.aksi != null && kol.bukti == null && kol.realisasi == null && kol.aspek == null : kol.bukti != null && kol.realisasi != null && kol.rhk != null) { ada = { kol: kol, kisi: kisi, mulai: i + 1, tabel: t }; break; }
       }
     });
     return ada;
@@ -135,12 +148,35 @@ window.__pgSkp = window.__pgSkp || (function () {
     var k = t.kol, h = [];
     for (var i = t.mulai; i < t.kisi.length; i++) {
       var b = t.kisi[i]; if (!b || !b[k.rhk] || b[k.aksi] === b[k.rhk]) continue;
-      var s = rapi(isiSel(b[k.rhk]).split(/Indikator[\s\u0001]*:/i)[0]).replace(/\s+(individu|tim kerja|bersama)$/i, ''); if (!s || h.some(function (x) { return x._sel === b[k.aksi]; })) continue;
+      var s = tanpaJenis(isiSel(b[k.rhk]).split(/Indikator[\s\u0001]*:/i)[0]); if (!s || h.some(function (x) { return x._sel === b[k.aksi]; })) continue;
       h.push({ no: k.no != null && b[k.no] ? teks(b[k.no]) : '', rhk: s, rencana: butirAksi(isiSel(b[k.aksi])), _sel: b[k.aksi] });
     }
     return h;
   }
-  function selAksi(rhk) { var c = kunci(rhk), x = (bacaAksi() || []).filter(function (x) { return kunci(x.rhk) === c; })[0]; return x && x._sel; }
+  /* Halaman Detil SKP: semua RHK setahun dengan nomor aslinya. Hanya dibaca; tombol di sini tidak pernah ditekan. */
+  function bacaDetil() {
+    var t = tabelBukti('detil'); if (!t) return null;
+    var k = t.kol, h = [], kini = null, bag = '';
+    for (var i = t.mulai; i < t.kisi.length; i++) {
+      var b = t.kisi[i]; if (!b || !b[k.rhk]) continue;
+      if (b[k.aspek] === b[k.rhk] || b[k.target] === b[k.rhk] || b[k.indikator] === b[k.rhk]) { bag = teks(b[k.rhk]) || bag; continue; }
+      var sel = b[k.rhk], isi = tanpaJenis(isiSel(sel)), no = k.no != null && b[k.no] ? teks(b[k.no]) : ''; if (!isi) continue;
+      if (!kini || (kini._sel !== sel && (kini.rhk !== isi || kini.no !== no))) { kini = { _sel: sel, no: no, bagian: bag, rhk: isi, aspek: [] }; h.push(kini); }
+      if (k.aspek != null) { if (b[k.aspek] !== b[k.target] && teks(b[k.aspek])) kini.aspek.push({ aspek: teks(b[k.aspek]), target: rapi(isiSel(b[k.target])) }); }
+      // Pendekatan kualitatif: tanpa aspek, targetnya uraian. Penamaannya sama dengan di halaman bukti
+      else { var u = rapi(isiSel(b[k.indikator])); if (u && !/^tambah indikator$/i.test(u)) kini.aspek.push({ aspek: kini.aspek.length ? 'Indikator ' + (kini.aspek.length + 1) : '', target: u }); }
+    }
+    h.forEach(function (r) { if (r.aspek.length > 1 && !r.aspek[0].aspek) r.aspek[0].aspek = 'Indikator 1'; });
+    return h;
+  }
+  /* Lencana jenis RHK (Individu, Tim Kerja, Bersama) ditulis di elemennya sendiri. Kata yang sama di ujung kalimat RHK tidak dibuang. */
+  function tanpaJenis(s) { return rapi(s.replace(/\u0001\s*(individu|tim kerja|bersama)[\s\u0001]*$/i, '')); }
+  function dasar(s) { return kunci(rapi(s).replace(/\s+(individu|tim kerja|bersama)$/i, '')); }
+  /* ke: urutan di antara RHK yang bunyinya sama persis. */
+  function selAksi(rhk, ke) {
+    var l = bacaAksi() || [], x = l.filter(function (x) { return kunci(x.rhk) === kunci(rhk); }); if (!x.length) x = l.filter(function (x) { return dasar(x.rhk) === dasar(rhk); });
+    return (x[ke || 0] || {})._sel;
+  }
 
   /* Formulir yang sedang terbuka, dikenali dari judulnya. */
   function formulir() {
@@ -234,24 +270,34 @@ window.__pgSkp = window.__pgSkp || (function () {
       if (!document.getElementById('__pgGaya')) { var g = document.createElement('style'); g.id = '__pgGaya'; g.textContent = '[data-pg-sorot]{outline:3px solid #1E6FB8!important;outline-offset:-3px;background:#EAF4FC!important}'; document.head.appendChild(g); }
       c.setAttribute('data-pg-sorot', ''); c.scrollIntoView({ block: 'center', inline: 'center' });
   }
+  /* Judul pengumuman ditaruh di barisnya sendiri, bila di halamannya memang terpisah dari isinya. */
+  function pisahJudul(e, s) {
+    var w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), n, j = '';
+    while (!j && (n = w.nextNode())) j = rapi(n.nodeValue);
+    var sisa = s.slice(j.length).trim();
+    return j.length > 20 && j.length < 120 && s.indexOf(j) === 0 && sisa.length > 20 && /^[A-Z]/.test(sisa) && !/[,;]$/.test(j) ? j + '\n' + sisa : s;
+  }
   function pengumuman() {
     var h = '';
     Array.prototype.forEach.call(document.querySelectorAll('div,p,section'), function (e) {
-      if (h || !/^\s*pemberitahuan/i.test(e.textContent)) return; var s = teks(e); if (/^pemberitahuan/i.test(s) && s.length < 700 && s.length > 30 && tampak(e)) h = s;
+      if (h || !/^\s*pemberitahuan/i.test(e.textContent)) return; var s = teks(e); if (/^pemberitahuan/i.test(s) && s.length < 700 && s.length > 30 && tampak(e)) h = pisahJudul(e, s);
     });
     return h;
   }
 
   return {
     baca: function () {
-      var h = { jenis: 'LUAR', sibuk: document.readyState !== 'complete', skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '', induk: [] };
+      var h = { jenis: 'LUAR', sibuk: memuat(), skp: [], periode: [], rhk: null, rentang: [], form: null, pengumuman: '', induk: [] };
       if (Array.prototype.some.call(document.querySelectorAll('input[type=password]'), tampak)) { h.jenis = 'MASUK'; return h; }
       /* Halaman pendek yang isinya memang menyatakan sesi habis; pengumuman panjang tidak dihitung. */
       var bd = document.body ? rapi(document.body.innerText || '') : '';
+      /* Halaman depan untuk yang belum masuk. Sebentar lagi e-Kinerja sendiri yang melemparnya ke ASN Digital. */
+      if (bd.length < 600 && /login melalui asn digital/i.test(bd)) { h.jenis = 'KELUAR'; return h; }
       if (bd.length < 600 && /(sesi|session)[^.]{0,40}(habis|berakhir|kedaluwarsa|kadaluarsa|expired)|page expired|unauthenticated/i.test(bd)) { h.jenis = 'SESI'; return h; }
       var t = semuaTombol().map(nama), ada = function (re) { return t.some(function (s) { return re.test(s); }); };
-      var d = bacaRhk(), ak = d ? null : bacaAksi();
+      var d = bacaRhk(), ak = d ? null : bacaAksi(), dt = d || ak ? null : bacaDetil();
       if (d) h.jenis = 'BUKTI'; else if (ak) h.jenis = 'AKSI';
+      else if (dt) h.jenis = 'DETIL';
       else if (ada(/^tambah periode penilaian$/i) || ada(BUKTI)) h.jenis = 'PENILAIAN';
       else if (ada(/^deta?il skp$/i) || (menuSkp() && ada(/^tambah periode skp$/i))) h.jenis = 'DAFTAR';
       else if (menuSkp()) h.jenis = 'LAIN';
@@ -276,6 +322,7 @@ window.__pgSkp = window.__pgSkp || (function () {
         h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; });
       }
       if (ak) { h.aksi = ak.map(function (x) { return { no: x.no, rhk: x.rhk, rencana: x.rencana }; }); h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; }); }
+      if (dt) h.susunan = dt.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aspek: x.aspek }; });
       if (f) h.form = { judul: f.judul, jenis: f.jenis };
       return h;
     },
@@ -291,11 +338,11 @@ window.__pgSkp = window.__pgSkp || (function () {
     sorotTambahSkp: function () { var b = semuaTombol().filter(function (b) { return /^tambah periode skp$/i.test(nama(b)); })[0]; if (!b) return 'tidak ada'; b.style.outline = '4px solid #1E6FB8'; b.style.outlineOffset = '4px'; b.scrollIntoView({ block: 'center' }); return 'ok'; },
     bukaDetil: function (a, z) { var x = bagian().filter(function (x) { return x.a === a && x.z === z && punya(x, /^deta?il skp$/i); })[0]; return x ? klik(punya(x, /^deta?il skp$/i)) : 'tidak ada'; },
     bukaProfil: function () { return klik(semuaTombol().filter(function (b) { return /^profil$/i.test(nama(b)); })[0]); },
-    formAksi: function (rhk) {
-      if (formulir()) return 'formulir lain terbuka'; var c = selAksi(rhk); if (!c) return 'tidak ada';
+    formAksi: function (rhk, ke) {
+      if (formulir()) return 'formulir lain terbuka'; var c = selAksi(rhk, ke); if (!c) return 'tidak ada';
       return klikDi(c, /^tambah$/i);
     },
-    sorotAksi: function (rhk) { var c = selAksi(rhk); if (!c) return 'tidak ada'; sorotSel(c); return 'ok'; },
+    sorotAksi: function (rhk, ke) { var c = selAksi(rhk, ke); if (!c) return 'tidak ada'; sorotSel(c); return 'ok'; },
     /* Buka formulir satu aspek. ganti = ubah bukti yang sudah ada, bukan menambah. */
     bukaForm: function (no, rhk, aspek, jenis, ganti) {
       if (formulir()) return 'formulir lain terbuka';

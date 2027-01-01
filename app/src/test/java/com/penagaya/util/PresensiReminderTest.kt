@@ -46,4 +46,37 @@ class PresensiReminderTest {
         val n3 = PresensiReminder.nextSlot(LocalDateTime.of(2026, 12, 18, 17, 0))!!  // Jumat sore → Senin
         assertEquals(LocalDateTime.of(2026, 12, 21, 7, 0), n3.at)
     }
+
+    private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val papan get() = org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+    private val alarm get() = org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
+    private fun judul() = papan.allNotifications.map { it.extras.getString(android.app.Notification.EXTRA_TITLE) }
+    private fun pada(b: Int, t: Int, j: Int, m: Int, d: Int = 0) { PresensiReminder.jam = { LocalDateTime.of(2026, b, t, j, m, d) } }
+    private fun bunyi() = PresensiReminderReceiver().onReceive(app, android.content.Intent())
+    @org.junit.After fun pulihkan() { PresensiReminder.jam = { LocalDateTime.now() } }
+
+    /** Kejadian 29 Des 2026: aplikasi hidup tepat saat alarm pulang berbunyi, dan yang tampil malah presensi datang. */
+    @Test fun pulangTidakPernahMenjadiDatang() {
+        pada(12, 29, 15, 0); PresensiReminder.schedule(app); val pi = alarm.scheduledAlarms.map { it.operation!! }.last { org.robolectric.Shadows.shadowOf(it).savedIntent.component?.className == PresensiReminderReceiver::class.java.name }
+        pada(12, 29, 16, 0, 1); PresensiReminder.schedule(app) // aplikasi hidup: jadwal besok menimpa alarm yang sedang berbunyi
+        pi.send(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf("Waktunya presensi pulang"), judul())
+    }
+
+    /** Satu jadwal satu pengingat, walau alarm dan aplikasi yang baru hidup sama-sama menyampaikannya. */
+    @Test fun sekaliTiapJadwal() {
+        pada(12, 29, 7, 0); bunyi(); assertEquals(listOf("Waktunya presensi datang"), judul()); app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        pada(12, 29, 7, 20); PresensiReminder.deliver(app, false); bunyi(); assertTrue(judul().isEmpty())
+        // Alarm pulang hilang tertimpa: disampaikan saat aplikasi hidup, lalu tidak diulang
+        pada(12, 29, 16, 0, 1); PresensiReminder.deliver(app, false); assertEquals(listOf("Waktunya presensi pulang"), judul()); app.getSystemService(android.app.NotificationManager::class.java).cancelAll(); bunyi(); assertTrue(judul().isEmpty())
+        // Alarm berbunyi sedikit lebih awal tetap mengenali jadwalnya
+        pada(12, 30, 6, 59, 58); bunyi(); assertEquals(listOf("Waktunya presensi datang"), judul())
+    }
+
+    @Test fun tidakMenagihYangSudahLewat() {
+        pada(12, 29, 16, 20); PresensiReminder.deliver(app, false); assertTrue("baru dipasang", judul().isEmpty())
+        pada(12, 29, 12, 0); bunyi(); assertTrue("sudah jauh lewat", judul().isEmpty()); pada(12, 25, 16, 0); bunyi(); assertTrue("libur", judul().isEmpty())
+        // Setiap menit di hari kerja: sore tidak pernah datang, pagi tidak pernah pulang
+        for (h in listOf(28, 29, 30, 31)) for (m in 0 until 1440) PresensiReminder.dueSlot(LocalDate.of(2026, 12, h).atStartOfDay().plusMinutes(m.toLong()))?.let { assertEquals(if (m < 720) PresensiReminder.Kind.DATANG else PresensiReminder.Kind.PULANG, it.kind) }
+    }
 }
