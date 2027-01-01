@@ -95,7 +95,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
      * persis dengan di rilis. Folder dibuat sungguhan di Drive, tetapi tidak ada yang disimpan ke data SKP atau e-Kinerja.
      */
     internal fun bukaUji(tahun: Int) {
-        tutupContoh(); susunTahun = null; susunKe = null; susunLampiran = false; tahunPilih = null; utamaTahun = emptyMap(); folderRhk = emptyMap()
+        tutupContoh(); susunTahun = null; susunKe = null; susunLampiran = false; ambil = null; tahunPilih = null; utamaTahun = emptyMap(); folderRhk = emptyMap()
         contoh = com.penagaya.util.SkpSusun.tiruan(susun(tahun), tahun); hariContoh = LocalDate.of(tahun, 3, 25)
     }
     fun tutupContoh() {
@@ -255,6 +255,18 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     var susunUrut by mutableStateOf(false)
     fun susun(tahun: Int) = susunan[tahun].orEmpty()
     private fun aturSusunan(tahun: Int, l: List<com.penagaya.util.SkpRencana>) { susunan = susunan + (tahun to l); setelan.edit().putString("susun", com.penagaya.util.SkpSusun.keJson(susunan)).apply() }
+    /** Daftar RHK terakhir yang diambil dari berkas atau tempelan, per tahun. Hanya tulisannya. */
+    private var daftar by mutableStateOf(com.penagaya.util.DaftarRhk.dariJson(setelan.getString("daftarRhk", null)))
+    fun daftarRhk(tahun: Int) = daftar[tahun]
+    var ambil by mutableStateOf<PengambilRhk?>(null)
+    fun bukaAmbil(tahun: Int) { ambil = PengambilRhk(tahun, daftar[tahun]) }
+    /** RHK yang dipilih masuk ke susunan menurut urutan daftarnya; sisanya tetap di daftar. */
+    fun masukkanRencana(x: PengambilRhk) {
+        val l = x.terpilih; if (l.isEmpty()) return
+        aturSusunan(x.tahun, susun(x.tahun) + l.map { com.penagaya.util.DaftarRhk.rencana(it) })
+        daftar = daftar + (x.tahun to com.penagaya.util.DaftarRhk.Simpanan(x.asal, x.butir)); setelan.edit().putString("daftarRhk", com.penagaya.util.DaftarRhk.keJson(daftar)).apply()
+        ambil = null; susunUrut = false; PortalSnack.show("${l.size} RHK masuk ke Susun RHK")
+    }
     fun tambahRencana(tahun: Int) { aturSusunan(tahun, susun(tahun) + com.penagaya.util.SkpSusun.baru()); susunKe = susun(tahun).lastIndex; susunUrut = false }
     fun aturRencana(tahun: Int, ke: Int, r: com.penagaya.util.SkpRencana) { if (ke in susun(tahun).indices) aturSusunan(tahun, susun(tahun).toMutableList().also { it[ke] = r }) }
     fun hapusRencana(tahun: Int, ke: Int) { susunKe = null; aturSusunan(tahun, susun(tahun).filterIndexed { i, _ -> i != ke }) }

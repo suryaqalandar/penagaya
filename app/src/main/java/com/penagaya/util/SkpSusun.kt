@@ -10,8 +10,8 @@ data class SkpIndikator(val indikator: String = "", val target: String = "") {
     val lengkap get() = indikator.isNotBlank() && target.isNotBlank()
 }
 
-/** Satu RHK yang disusun pengguna sebelum diisikan ke e-Kinerja. [tambahan]: Jenis RHK Tambahan, bukan Utama. */
-data class SkpRencana(val rhk: String = "", val tambahan: Boolean = false, val indikator: Map<String, SkpIndikator> = emptyMap()) {
+/** Satu RHK yang disusun pengguna sebelum diisikan ke e-Kinerja. [tambahan]: Jenis RHK Tambahan, bukan Utama. [asal]: nomornya di daftar yang diambil. [catatan]: tulisan target di daftar yang perlu dibaca pengguna. */
+data class SkpRencana(val rhk: String = "", val tambahan: Boolean = false, val indikator: Map<String, SkpIndikator> = emptyMap(), val asal: String = "", val catatan: String = "") {
     val kosong get() = rhk.isBlank() && indikator.all { (a, i) -> i.target.isBlank() && (i.indikator.isBlank() || i.indikator == SkpSusun.UMUM[a]) }
     /** Aspek yang indikator atau targetnya belum ada. */
     val kurang get() = SkpSusun.ASPEK.filter { indikator[it]?.lengkap != true }
@@ -132,13 +132,13 @@ object SkpSusun {
     }
 
     fun keJson(x: Map<Int, List<SkpRencana>>): String = JSONObject().also { o -> x.filterValues { it.isNotEmpty() }.forEach { (y, l) ->
-        o.put("$y", JSONArray(l.map { r -> JSONObject().put("rhk", r.rhk).put("tambahan", r.tambahan).put("aspek", JSONObject().also { a -> r.indikator.forEach { (n, i) -> a.put(n, JSONObject().put("indikator", i.indikator).put("target", i.target)) } }) }))
+        o.put("$y", JSONArray(l.map { r -> JSONObject().put("rhk", r.rhk).put("tambahan", r.tambahan).also { if (r.asal.isNotEmpty()) it.put("asal", r.asal); if (r.catatan.isNotEmpty()) it.put("catatan", r.catatan) }.put("aspek", JSONObject().also { a -> r.indikator.forEach { (n, i) -> a.put(n, JSONObject().put("indikator", i.indikator).put("target", i.target)) } }) }))
     } }.toString()
     fun dariJson(s: String?): Map<Int, List<SkpRencana>> = try {
         JSONObject(s ?: "{}").let { o -> o.keys().asSequence().associate { y -> y.toInt() to o.getJSONArray(y).daftar { r ->
             val a = r.optJSONObject("aspek") ?: JSONObject()
             // Aspek yang belum pernah disentuh (susunan dari versi sebelumnya) memakai indikator umum; yang dikosongkan sendiri tetap kosong
-            SkpRencana(r.optString("rhk"), r.optBoolean("tambahan"), baru().indikator + a.keys().asSequence().associateWith { n -> a.getJSONObject(n).let { SkpIndikator(it.optString("indikator"), it.optString("target")) } }).let { x -> gantiRhk(x, x.rhk) }
+            SkpRencana(r.optString("rhk"), r.optBoolean("tambahan"), baru().indikator + a.keys().asSequence().associateWith { n -> a.getJSONObject(n).let { SkpIndikator(it.optString("indikator"), it.optString("target")) } }, r.optString("asal"), r.optString("catatan")).let { x -> gantiRhk(x, x.rhk) }
         }.filterNot { it.kosong } } }
     } catch (_: Exception) { emptyMap() }
 }

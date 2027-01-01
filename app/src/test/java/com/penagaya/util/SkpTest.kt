@@ -1106,6 +1106,36 @@ class SkpTest {
     }
     @Test fun urutTerang() = alurUrut("terang", false)
     @Test @Config(fontScale = 1.6f) fun urutHurufBesar() = alurUrut("huruf160", true)
+    /** Dari edaran sampai masuk Susun RHK, diperiksa teks dan tombolnya di tiap halaman. */
+    private fun alurAmbil(n: String, gelap: Boolean = false) {
+        pasang(gelap); fun u(f: () -> Unit) { rule.runOnUiThread(f); rule.waitForIdle() }; fun ketuk(s: String) { rule.onNodeWithText(s).performScrollTo().performClick(); rule.waitForIdle() }
+        u { k.susunTahun = 2027 }; audit("ambil_${n}_0_kosong"); rule.onNodeWithText("Ambil dari Berkas").performClick(); rule.waitForIdle(); rule.onNodeWithText("Ambil RHK dari Berkas").assertExists(); audit("ambil_${n}_1_masuk")
+        u { k.ambil!!.galat = "Berkas ini format lama atau memakai kata sandi. Simpan ulang sebagai .xlsx atau .docx tanpa kata sandi." }; audit("ambil_${n}_1b_galat")
+        u { k.ambil!!.terima("2027 URAIAN TUGAS CONTOH DAN MATRIK RENCANA AKSI.xlsx", BerkasTabel.baca(BerkasContoh.edaran().inputStream())) }; rule.onNodeWithText("Pilih Jenjang").assertExists(); audit("ambil_${n}_2_jenjang")
+        ketuk("Jenjang Satu"); rule.onNodeWithText("0 dari 7 RHK diambil").assertExists(); audit("ambil_${n}_3_pilih"); ketuk("Pakai"); rule.onNodeWithText("Dipakai sebagai target setahun.").assertExists()
+        rule.onNodeWithContentDescription("Nomor yang diambil").performScrollTo().performTextInput("1.1-1.3, 3.2, 9"); rule.waitForIdle(); rule.onNodeWithText("Nomor 9 tidak ada di daftar.").assertExists(); rule.onNodeWithText("4 dari 7 RHK diambil").assertExists(); audit("ambil_${n}_4_nomor")
+        rule.onNodeWithContentDescription("Ambil RHK 2.1").performScrollTo().assertIsOff().performClick(); rule.waitForIdle(); assertEquals("1.1-2.1, 3.2", k.ambil!!.nomor); rule.onNodeWithContentDescription("Ambil RHK 1.2").performScrollTo().performClick(); rule.waitForIdle(); assertEquals("1.1, 1.3, 2.1, 3.2", k.ambil!!.nomor); audit("ambil_${n}_5_bawah")
+        rule.onNodeWithText("Masukkan 4 RHK").performClick(); rule.waitForIdle(); assertNull(k.ambil); assertEquals(listOf("1.1", "1.3", "2.1", "3.2"), k.susun(2027).map { it.asal }); assertEquals(listOf("", "135 Dokumen Laporan Bimbingan", "60 Dokumen 4 Jenjang Satu", "48 Dokumen 7 Jenjang Satu"), k.susun(2027).map { it.aspek("Kuantitas").target })
+        u { PortalSnack.show("4 RHK masuk ke Susun RHK") }; audit("ambil_${n}_6_susun"); rule.onNodeWithText("3 RHK belum diambil").performScrollTo(); audit("ambil_${n}_7_susun_bawah"); rule.onAllNodesWithText("Ambil dari Berkas").assertCountEquals(0)
+        u { k.susunKe = 0 }; rule.onNodeWithText("Di daftar tertulis", substring = true).performScrollTo(); audit("ambil_${n}_8_catatan"); kembali()
+        assertEquals("tersimpan", 7, SkpKendali(RuntimeEnvironment.getApplication(), SkpSemua(), false).daftarRhk(2027)!!.butir.size)
+        ketuk("Daftar RHK dari Berkas"); rule.onNodeWithText("0 dari 3 RHK diambil").assertExists(); rule.onAllNodesWithText("Sudah ada di Susun RHK").assertCountEquals(4); audit("ambil_${n}_9_lagi"); ketuk("Ganti Daftar"); rule.onNodeWithText("Ambil RHK dari Berkas").assertExists(); kembali(); rule.onNodeWithText("Pilih RHK").assertExists(); kembali(); assertNull(k.ambil); assertEquals(2027, k.susunTahun)
+        // Tempelan dengan baris yang terpotong
+        u { k.bukaAmbil(2027); k.ambil!!.gantiDaftar(); k.ambil!!.teks = "1. Tersusunnya laporan triwulan\n2. Terlaksananya rapat\nkoordinasi internal\n5. Terlaksananya pelatihan contoh" }; rule.onNodeWithText("3 RHK terbaca.").assertExists(); audit("ambil_${n}_10_tempel"); rule.onNodeWithText("Lanjut").performClick(); rule.waitForIdle()
+        audit("ambil_${n}_11_tempelan"); ketuk("Pisahkan"); rule.onNodeWithText("0 dari 4 RHK diambil").assertExists(); ketuk("Ambil Semua"); rule.onNodeWithText("Masukkan 4 RHK").assertExists(); ketuk("Lewati Semua"); rule.onNodeWithText("Masukkan RHK").assertIsNotEnabled()
+        // Dua lembar yang sama-sama berisi RHK, lalu berkas tanpa judul yang dikenali
+        u { k.ambil!!.gantiDaftar(); k.ambil!!.terima("a.xlsx", BerkasTabel.baca(BerkasContoh.edaranLama().inputStream()) + BerkasTabel.baca(BerkasContoh.edaran().inputStream())) }; rule.onNodeWithText("Pilih Lembar").assertExists(); audit("ambil_${n}_12_lembar"); kembali()
+        u { k.ambil!!.terima("b.docx", BerkasTabel.baca(BerkasContoh.docx(listOf(listOf("Kode", "Kegiatan", "Keterangan"), listOf("a", "Tersusunnya laporan bulanan contoh", "Dikerjakan setiap akhir bulan"), listOf("b", "Terlaksananya rapat koordinasi contoh", "Dikerjakan setiap triwulan sekali"))).inputStream())) }; rule.onNodeWithText("Pilih Kolom RHK").assertExists(); audit("ambil_${n}_13_kolom"); ketuk("Kegiatan"); rule.onNodeWithText("0 dari 2 RHK diambil").assertExists()
+        lapor("ambil_$n")
+    }
+    @Test fun ambilTerang() = alurAmbil("terang")
+    @Test fun ambilGelap() = alurAmbil("gelap", true)
+    @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi") fun ambil320() = alurAmbil("a320")
+    @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", fontScale = 1.3f) fun ambil320Huruf130() = alurAmbil("a320_h130", true)
+    @Test @Config(fontScale = 1.6f) fun ambilHuruf160() = alurAmbil("b360_h160")
+    @Test @Config(fontScale = 2f) fun ambilHuruf200() = alurAmbil("b360_h200", true)
+    @Test @Config(qualifiers = "in-rID-w780dp-h360dp-land-notnight-xhdpi") fun ambilMendatar() = alurAmbil("d780_lanskap")
+    @Test @Config(qualifiers = "in-rID-w800dp-h1280dp-notnight-mdpi") fun ambilTablet() = alurAmbil("f800_tablet")
     @Test fun susunTerang() = alurSusun("terang", false)
     @Test @Config(fontScale = 1.6f) fun susunHurufBesar() = alurSusun("huruf160", true)
 

@@ -81,8 +81,9 @@ internal fun SkpSusunDaftar(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWa
     if (l.isEmpty()) {
         Column(Modifier.fillMaxWidth().padding(top = if (pendek()) 16.dp else 150.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Judul("Belum Ada RHK", w, ukuran = 18f)
-            Kecil("Tambahkan satu per satu. Nomornya mengikuti urutan Anda menambahkan.", w, Modifier.widthIn(max = 270.dp).padding(top = 4.dp), rata = TextAlign.Center)
+            Kecil("Ambil dari edaran Excel atau Word, atau tambahkan satu per satu.", w, Modifier.widthIn(max = 270.dp).padding(top = 4.dp), rata = TextAlign.Center)
         }
+        KotakDaftar(k, tahun, isDark, w)
         return
     }
     val nama = remember(l) { Skp.sebutan(l.mapIndexed { i, r -> r.rhk(i + 1) }) }
@@ -95,6 +96,7 @@ internal fun SkpSusunDaftar(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWa
                 NomorPastel(x.no, i, isDark)
                 Column(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) {
                     Text(nama[x.kunci] ?: r.rhk.ifBlank { "Belum Bernama" }, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
+                    if (!k.susunUrut && r.asal.isNotEmpty()) Text("No. ${r.asal} di daftar", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                     if (!k.susunUrut) Text(SkpSusun.ket(r), color = if (kurang) w.kurang else w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                 }
             }
@@ -112,7 +114,8 @@ internal fun SkpSusunDaftar(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWa
     }
     if (k.susunUrut) return
     if (l.size > 1) TombolDatar({ k.susunUrut = true }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Ubah Urutan") }
-    Spacer(Modifier.height(20.dp)); KotakLampiran(k, tahun, isDark, w)
+    Spacer(Modifier.height(20.dp)); if (k.daftarRhk(tahun) != null) { KotakDaftar(k, tahun, isDark, w); Spacer(Modifier.height(8.dp)) }
+    KotakLampiran(k, tahun, isDark, w)
 }
 
 /** Lampiran sekali untuk satu SKP, jadi tempatnya sesudah semua RHK, seperti di Detil SKP. */
@@ -160,7 +163,12 @@ internal fun BilahSusun(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna)
         TombolTimbul({ k.susunUrut = false }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
         KetBawah("Nomor RHK mengikuti urutannya.", "", w); return@BilahBawah
     }
-    TombolTimbul({ k.tambahRencana(tahun) }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Tambah RHK", timbul = true) }
+    @Composable fun tambah(m: Modifier) = TombolTimbul({ k.tambahRencana(tahun) }, isDark, m.setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Tambah RHK", timbul = true) }
+    @Composable fun berkas(m: Modifier) = TombolDatar({ k.bukaAmbil(tahun) }, isDark, m.setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol("Ambil dari Berkas") }
+    // Sesudah ada daftarnya, pintunya kotak "Daftar RHK dari Berkas" di atas; tidak ditulis dua kali
+    if (k.daftarRhk(tahun) != null) tambah(Modifier.fillMaxWidth())
+    else if (hurufBesar()) { tambah(Modifier.fillMaxWidth()); Spacer(Modifier.height(10.dp)); berkas(Modifier.fillMaxWidth()) }
+    else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { berkas(Modifier.weight(1f)); tambah(Modifier.weight(1f)) }
     // Lampirannya di bawah semua RHK dan bisa di luar layar, jadi disebut di sini begitu tinggal itu yang belum
     val l = k.susun(tahun); val tinggalLampiran = l.isNotEmpty() && l.all { it.kurang.isEmpty() } && SkpSusun.lampiranKurang(k.lampiran(tahun)).isNotEmpty()
     KetBawah(if (l.isEmpty() || tinggalLampiran) "" else "Tersimpan di perangkat ini.", if (tinggalLampiran) "Tinggal mengisi Lampiran." else "", w)
@@ -202,6 +210,8 @@ internal fun SkpRencanaUbah(k: SkpKendali, tahun: Int, ke: Int, r: SkpRencana, i
             }
             PanahBuka(buka, w)
         }
+        // Tulisan di edaran yang belum jelas angkanya, misalnya "RKT 1 RKO 28": dibaca pengguna, tidak ditebak
+        if (a == "Kuantitas" && r.catatan.isNotEmpty() && (buka || i.target.isBlank())) Kecil("Di daftar tertulis: ${r.catatan}.", w, Modifier.padding(start = if (buka) 0.dp else 40.dp, bottom = 12.dp), warna = w.kurang)
         /** Target yang lazim: cukup diketuk, tanpa membuka isiannya. */
         @OptIn(ExperimentalLayoutApi::class)
         @Composable fun cepat(m: Modifier) = SkpSusun.TARGET[a]?.let { l -> FlowRow(m, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { l.forEach { x ->
