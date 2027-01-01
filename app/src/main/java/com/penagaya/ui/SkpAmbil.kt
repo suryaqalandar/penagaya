@@ -14,8 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -190,6 +192,13 @@ private fun AmbilJenjang(x: PengambilRhk, w: SkpWarna) {
 private fun AmbilPilih(k: SkpKendali, x: PengambilRhk, isDark: Boolean, w: SkpWarna) {
     val susun = k.susun(x.tahun); val sudah = remember(susun) { susun.map { DaftarRhk.kunci(it.rhk) }.toSet() }; val bisa = x.butir.count { it.kunci !in sudah }
     Kecil(x.asal, w, Modifier.padding(top = 4.dp))
+    // Di atas, supaya tidak perlu menggulir melewati semua RHK. Yang baru dibaca belum tersimpan, jadi belum ada yang dihapus
+    var hapus by remember { mutableStateOf(false) }
+    FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TeksKetuk("Ganti Daftar", w) { x.gantiDaftar() }
+        if (k.daftarRhk(x.tahun) != null) TeksKetuk("Hapus Daftar", w) { hapus = true }
+    }
+    if (hapus) LembarHapusDaftar(k, x.tahun, isDark, w) { hapus = false }
     // Kolom angka tanpa judul sering berarti target yang ditambahkan sendiri; ditanyakan, bukan ditebak
     x.kolom?.tebakan?.takeIf { x.dipakai != null }?.let { j ->
         val contoh = remember(x.dipakai, j) { x.dipakai!!.baris.drop(x.kolom!!.kepala + 1).map { it.getOrElse(j) { "" }.trim() }.filter { it.toIntOrNull() != null }.distinct().take(4).joinToString(", ") }
@@ -210,19 +219,18 @@ private fun AmbilPilih(k: SkpKendali, x: PengambilRhk, isDark: Boolean, w: SkpWa
         TeksKetuk(if (penuh) "Lewati Semua" else "Ambil Semua", w) { x.semua(!penuh, sudah) }
     }
     x.butir.forEachIndexed { i, b -> if (i > 0) Spacer(Modifier.height(8.dp)); BarisDaftar(b, b.no in x.dipilih, b.kunci in sudah, isDark, w, { x.pisahkan(b.no) }) { x.ambil(b.no, it) } }
-    TombolDatar({ x.gantiDaftar() }, isDark, Modifier.fillMaxWidth().padding(top = 20.dp).setinggi(46.dp), isi = ISI_TOMBOL) { TeksTombol("Ganti Daftar") }
 }
 private fun contohNomor(l: List<RhkDaftar>) = if (l.size < 6) "Misalnya ${l.take(2).joinToString(", ") { it.no }}" else "Misalnya ${l[0].no}, ${l[2].no}-${l[5].no}"
 
 @Composable
 private fun BarisDaftar(b: RhkDaftar, diambil: Boolean, sudah: Boolean, isDark: Boolean, w: SkpWarna, onPisah: () -> Unit, onAmbil: (Boolean) -> Unit) = KotakRhk(w) {
     val target = remember(b) { DaftarRhk.rencana(b).let { it.aspek("Kuantitas").target.ifEmpty { it.catatan.replaceFirstChar(Char::uppercase) } } }
-    // RHK di edaran sering panjang: kalimatnya memakai seluruh lebar, tombolnya turun ke bawahnya
-    val panjang = !sudah && b.rhk.length > 60 && !hurufBesar() && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-    @Composable fun kiri(m: Modifier) = Row(m.heightIn(min = 62.dp).padding(top = 11.dp, bottom = if (panjang) 6.dp else 11.dp), verticalAlignment = if (panjang) Alignment.Top else Alignment.CenterVertically) {
+    // RHK di edaran sering panjang: di HP kalimatnya memakai seluruh lebar dan tombolnya di bawahnya, sama untuk semua RHK
+    val atas = !hurufBesar() && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600; val panjang = atas && !sudah
+    @Composable fun kiri(m: Modifier) = Row(m.heightIn(min = 62.dp).padding(top = 11.dp, bottom = if (panjang) 6.dp else 11.dp), verticalAlignment = if (atas) Alignment.Top else Alignment.CenterVertically) {
         // Nomor dari daftar kantor, bukan nomor RHK-nya: abu-abu, tidak berwarna seperti nomor di SKP
         Box(Modifier.widthIn(min = 34.dp).heightIn(min = 34.dp).background(w.netralBg, RoundedCornerShape(9.dp)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { Text(b.no, color = w.redup, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
-        Column(Modifier.weight(1f).padding(start = 10.dp, end = if (panjang) 0.dp else 10.dp)) {
+        Column(Modifier.weight(1f).padding(start = 10.dp, end = if (panjang) 0.dp else 10.dp, top = if (atas) 6.dp else 0.dp)) {
             Text(b.rhk, color = if (sudah) w.redup else w.teks, fontSize = 14.5.sp, lineHeight = 20.5.sp)
             if (sudah) Text("Sudah ada di Susun RHK", color = w.baik, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
             else if (target.isNotEmpty() && !panjang) Text(target, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
@@ -260,14 +268,22 @@ internal fun BilahAmbil(k: SkpKendali, x: PengambilRhk, isDark: Boolean, w: SkpW
     }
 }
 
+@Composable
+private fun LembarHapusDaftar(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna, onTutup: () -> Unit) =
+    Lembar("Hapus Daftar dari Berkas?", isDark, w, onTutup, tutup = "Batal", utama = "Hapus", onUtama = { onTutup(); k.hapusDaftar(tahun) }) {
+        Kecil(if (k.susun(tahun).isEmpty()) "Daftarnya bisa diambil lagi dari berkasnya." else "RHK yang sudah masuk ke Susun RHK tidak ikut terhapus. Daftarnya bisa diambil lagi dari berkasnya.", w, Modifier.padding(top = 10.dp))
+    }
+
 /** Sisa daftar yang belum diambil, di Susun RHK. */
 @Composable
 internal fun KotakDaftar(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna) {
     val d = k.daftarRhk(tahun) ?: return; val susun = k.susun(tahun)
     val sisa = remember(d, susun) { val s = susun.map { DaftarRhk.kunci(it.rhk) }.toSet(); d.butir.count { it.kunci !in s } }
+    var hapus by remember { mutableStateOf(false) }; if (hapus) LembarHapusDaftar(k, tahun, isDark, w) { hapus = false }
     KotakRhk(w) { Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Buka daftar RHK") { k.bukaAmbil(tahun) }.heightIn(min = 62.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         KotakIkon(Icons.AutoMirrored.Outlined.FormatListBulleted, w.aksen, isDark)
         Column(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) { Text("Daftar RHK dari Berkas", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text(if (sisa == 0) "Semuanya sudah diambil" else "$sisa RHK belum diambil", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
+        IconButton({ hapus = true }, Modifier.size(48.dp)) { Icon(Icons.Outlined.DeleteOutline, "Hapus daftar RHK dari berkas", tint = w.redup, modifier = Modifier.size(22.dp)) }
         PanahKanan(w)
     } }
 }

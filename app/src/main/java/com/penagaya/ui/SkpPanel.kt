@@ -272,6 +272,8 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     private var daftar by mutableStateOf(com.penagaya.util.DaftarRhk.dariJson(setelan.getString("daftarRhk", null)))
     fun daftarRhk(tahun: Int) = daftar[tahun]
     var ambil by mutableStateOf<PengambilRhk?>(null)
+    /** Hanya daftarnya: RHK yang sudah masuk ke Susun RHK tetap ada. */
+    fun hapusDaftar(tahun: Int) { ambil = null; daftar = daftar - tahun; setelan.edit().putString("daftarRhk", com.penagaya.util.DaftarRhk.keJson(daftar)).apply(); PortalSnack.show("Daftar dari berkas sudah dihapus") }
     fun bukaAmbil(tahun: Int) { ambil = PengambilRhk(tahun, daftar[tahun]) }
     /** RHK yang dipilih masuk ke susunan menurut urutan daftarnya; sisanya tetap di daftar. */
     fun masukkanRencana(x: PengambilRhk) {

@@ -1179,6 +1179,13 @@ class SkpTest {
         // Dua lembar yang sama-sama berisi RHK, lalu berkas tanpa judul yang dikenali
         u { k.ambil!!.gantiDaftar(); k.ambil!!.terima("a.xlsx", BerkasTabel.baca(BerkasContoh.edaranLama().inputStream()) + BerkasTabel.baca(BerkasContoh.edaran().inputStream())) }; rule.onNodeWithText("Pilih Lembar").assertExists(); audit("ambil_${n}_12_lembar"); kembali()
         u { k.ambil!!.terima("b.docx", BerkasTabel.baca(BerkasContoh.docx(listOf(listOf("Kode", "Kegiatan", "Keterangan"), listOf("a", "Tersusunnya laporan bulanan contoh", "Dikerjakan setiap akhir bulan"), listOf("b", "Terlaksananya rapat koordinasi contoh", "Dikerjakan setiap triwulan sekali"))).inputStream())) }; rule.onNodeWithText("Pilih Kolom RHK").assertExists(); audit("ambil_${n}_13_kolom"); ketuk("Kegiatan"); rule.onNodeWithText("0 dari 2 RHK diambil").assertExists()
+        // Menghapus daftarnya: dari halaman pilih, lalu dari kartunya. RHK yang sudah diambil tetap ada
+        u { k.bukaAmbil(2027) }; rule.onNodeWithText("Hapus Daftar").performClick(); rule.waitForIdle(); rule.onNodeWithText("Hapus Daftar dari Berkas?").assertExists(); audit("ambil_${n}_14_hapus"); rule.onNodeWithText("Batal").performClick(); rule.waitForIdle(); assertNotNull(k.daftarRhk(2027)); u { k.ambil = null }
+        rule.onNodeWithContentDescription("Hapus daftar RHK dari berkas").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Hapus").performClick(); rule.waitForIdle(); assertNull(k.daftarRhk(2027)); assertEquals(4, k.susun(2027).size); rule.onNodeWithText("Ambil dari Berkas").assertExists(); audit("ambil_${n}_15_bersih")
+        assertNull("tersimpan", SkpKendali(RuntimeEnvironment.getApplication(), SkpSemua(), false).daftarRhk(2027))
+        // Semua RHK-nya dihapus, tetapi daftarnya masih ada
+        u { k.bukaAmbil(2027); k.ambil!!.teks = "1. Tersusunnya laporan triwulan\n2. Terlaksananya rapat koordinasi"; k.ambil!!.lanjutTeks(); k.ambil!!.semua(true, emptySet()); k.masukkanRencana(k.ambil!!); repeat(6) { k.hapusRencana(2027, 0) }; }; rule.onNodeWithText("Belum Ada RHK").assertExists(); audit("ambil_${n}_16_kosong_berdaftar")
+        rule.onNodeWithContentDescription("Hapus daftar RHK dari berkas").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Daftarnya bisa diambil lagi dari berkasnya.").assertExists(); rule.onNodeWithText("Hapus").performClick(); rule.waitForIdle(); rule.onNodeWithText("Ambil dari Berkas").assertExists()
         lapor("ambil_$n")
     }
     @Test fun ambilTerang() = alurAmbil("terang")
