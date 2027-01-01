@@ -113,6 +113,22 @@ object SkpSusun {
         c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE).edit().putString("lampiran", lampiranKeJson(lampiranDariJson(cadangkanLampiran(c)) + baru)).apply()
     }
 
+    /**
+     * Semua formulir untuk memindahkan susunan ke Detil SKP: RHK dulu, lalu indikator tiap RHK, lalu Lampiran. Urutan RHK-nya menentukan nomornya.
+     * Pendekatan kualitatif tidak memakai aspek dan target angka, jadi indikatornya tidak ikut.
+     */
+    fun langkah(l: List<SkpRencana>, lampiran: Map<String, String>, kualitatif: Boolean = false): List<SkpLangkah> {
+        val dulu = mutableMapOf<String, Int>()
+        val x = l.filter { it.rhk.isNotBlank() }.mapIndexed { i, r -> val s = r.rhk.replace(Regex("\\s+"), " ").trim(); val k = Skp.kunciTulisan(s); val u = dulu[k] ?: 0; dulu[k] = u + 1; Triple(r, s, u) to "${i + 1}" }
+        return x.map { (r, no) -> SkpLangkah(no, r.second, "", "rhk", r.second, if (r.first.tambahan) "Tambahan" else "Utama", ulang = r.third) } +
+            (if (kualitatif) emptyList() else x.flatMap { (r, no) -> ASPEK.mapNotNull { a -> r.first.aspek(a).takeIf { it.lengkap }?.let { SkpLangkah(no, r.second, a, "indikator", it.indikator.trim(), it.target.trim(), ulang = r.third) } } }) +
+            LAMPIRAN.mapNotNull { b -> lampiran[b]?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }?.let { SkpLangkah("", "", b, "lampiran", it.joinToString("\n"), "") } }
+    }
+    /** Semua RHK beserta Lampirannya sudah terisi lengkap, jadi siap diisikan. */
+    fun siap(l: List<SkpRencana>, lampiran: Map<String, String>) = l.isNotEmpty() && l.all { it.rhk.isNotBlank() && it.kurang.isEmpty() } && lampiranKurang(lampiran).isEmpty()
+    /** Penanda isi susunan saat ini; berubah bila ada yang diubah sesudah diisikan. */
+    fun sidik(l: List<SkpRencana>, lampiran: Map<String, String>) = langkah(l, lampiran).joinToString("|") { "${it.jenis}${it.aspek}${it.satu}${it.dua}" }.hashCode().toString()
+
     /** RHK susunan sebagai SKP yang sudah disetujui dan sudah punya Triwulan 1. Hanya untuk uji coba; yang belum diisi memakai angka umum. */
     fun tiruan(l: List<SkpRencana>, tahun: Int): SkpSemua {
         val a = LocalDate.of(tahun, 1, 1); val dibaca = LocalDate.of(tahun, 3, 25).atTime(8, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()

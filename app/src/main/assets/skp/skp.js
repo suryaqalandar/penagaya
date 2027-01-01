@@ -2,12 +2,12 @@
  * Pembaca dan pengisi halaman e-Kinerja BKN untuk fitur SKP Penagaya.
  *
  * Halaman dikenali dari tulisannya, bukan dari alamat atau kelas CSS, supaya tetap jalan bila susunannya sedikit berubah.
- * Aturan tetap: hanya menekan tombol yang ada di IZIN. Hapus, Kirim, dan Ajukan tidak pernah ditekan.
+ * Aturan tetap: hanya menekan tombol yang ada di IZIN, yang semuanya membuka halaman atau formulir. Hapus, Kirim, dan Ajukan tidak pernah ditekan.
  * OK ditekan pengguna sendiri, kecuali ia menyalakan OK Otomatis: lihat tekanOk, satu-satunya jalan untuk itu.
  */
 window.__pgSkp = window.__pgSkp || (function () {
   var P = '\u0001', BLN = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
-  var IZIN = /^(skp|penilaian|pengisian bukti dukung( dan lihat hasil)?|kembali|tambah|edit|rencana aksi|tambah periode penilaian|tambah periode skp|deta?il skp|profil)$/i;
+  var IZIN = /^(skp|penilaian|pengisian bukti dukung( dan lihat hasil)?|kembali|tambah|edit|rencana aksi|tambah periode penilaian|tambah periode skp|deta?il skp|profil|tambah rhk|tambah indikator)$/i;
   var S = '[\\s\\u0001]', TGL = '(\\d{1,2})' + S + '+(' + BLN.join('|') + ')';
   var RENTANG = TGL + '(?:' + S + '+(\\d{4}))?' + S + '*(?:s' + S + '*/' + S + '*d|-|–)' + S + '*' + TGL + S + '+(\\d{4})';
 
@@ -161,7 +161,8 @@ window.__pgSkp = window.__pgSkp || (function () {
       var b = t.kisi[i]; if (!b || !b[k.rhk]) continue;
       if (b[k.aspek] === b[k.rhk] || b[k.target] === b[k.rhk] || b[k.indikator] === b[k.rhk]) { bag = teks(b[k.rhk]) || bag; continue; }
       var sel = b[k.rhk], isi = tanpaJenis(isiSel(sel)), no = k.no != null && b[k.no] ? teks(b[k.no]) : ''; if (!isi) continue;
-      if (!kini || (kini._sel !== sel && (kini.rhk !== isi || kini.no !== no))) { kini = { _sel: sel, no: no, bagian: bag, rhk: isi, aspek: [] }; h.push(kini); }
+      if (!kini || (kini._sel !== sel && (kini.rhk !== isi || kini.no !== no))) { kini = { _sel: sel, _baris: [], no: no, bagian: bag, rhk: isi, aspek: [], atasan: k.pimpinan != null ? rapi(isiSel(b[k.pimpinan]).split(/Indikator[\s\u0001]*:/i)[1] || '') : '' }; h.push(kini); }
+      kini._baris.push(b);
       if (k.aspek != null) { if (b[k.aspek] !== b[k.target] && teks(b[k.aspek])) kini.aspek.push({ aspek: teks(b[k.aspek]), target: rapi(isiSel(b[k.target])) }); }
       // Pendekatan kualitatif: tanpa aspek, targetnya uraian. Penamaannya sama dengan di halaman bukti
       else { var u = rapi(isiSel(b[k.indikator])); if (u && !/^tambah indikator$/i.test(u)) kini.aspek.push({ aspek: kini.aspek.length ? 'Indikator ' + (kini.aspek.length + 1) : '', target: u }); }
@@ -169,6 +170,30 @@ window.__pgSkp = window.__pgSkp || (function () {
     h.forEach(function (r) { if (r.aspek.length > 1 && !r.aspek[0].aspek) r.aspek[0].aspek = 'Indikator 1'; });
     return h;
   }
+  /* Masa SKP yang tertulis di Detil SKP: "1 JANUARI SD 31 DESEMBER TAHUN 2027". */
+  function masaDetil() {
+    var m = new RegExp('Periode' + S + '+Penilaian' + S + '*:?' + S + '*' + TGL + '(?:' + S + '+(?:tahun' + S + '+)?(\\d{4}))?' + S + '*(?:s' + S + '*/?' + S + '*d|-|–)' + S + '*' + TGL + S + '+(?:tahun' + S + '+)?(\\d{4})', 'i').exec(sambung(document.body, function (p) { return !p.getClientRects().length; }).isi);
+    return m ? { a: iso(m[1], m[2], m[3] || m[6]), z: iso(m[4], m[5], m[6]) } : null;
+  }
+  var LAMPIRAN = /^(dukungan sumber daya|skema pertanggungjawaban|konsekuensi)$/i;
+  /* Lampiran di Detil SKP: satu baris judul bertombol Edit untuk tiap bagian, lalu butir-butirnya. Null bila bagiannya belum tampil. */
+  function bacaLampiran() {
+    var h = [];
+    Array.prototype.forEach.call(document.querySelectorAll('table'), function (t) {
+      if (h.length) return; var kini = null;
+      Array.prototype.forEach.call(t.rows, function (tr) {
+        var s = rapi(isiSel(tr)).replace(/\s*:$/, '');
+        if (LAMPIRAN.test(s)) { kini = { bagian: s, isi: [], _sel: tr }; h.push(kini); return; }
+        // Butirnya: nomor di sel pertama, isinya di sel terakhir
+        if (kini && tr.cells.length) { var x = rapi(isiSel(tr.cells[tr.cells.length - 1])); if (x && !/^\d+$/.test(x)) kini.isi.push(x); }
+      });
+    });
+    return h.length ? h : null;
+  }
+  function bagianLampiran(n) { return (bacaLampiran() || []).filter(function (x) { return kunci(x.bagian) === kunci(n); })[0]; }
+  /* Baris-baris satu RHK di Detil SKP. ke: urutan di antara RHK yang bunyinya sama persis. */
+  function rhkDetil(rhk, ke) { return (bacaDetil() || []).filter(function (x) { return kunci(x.rhk) === kunci(rhk); })[ke || 0]; }
+
   /* Lencana jenis RHK (Individu, Tim Kerja, Bersama) ditulis di elemennya sendiri. Kata yang sama di ujung kalimat RHK tidak dibuang. */
   function tanpaJenis(s) { return rapi(s.replace(/\u0001\s*(individu|tim kerja|bersama)[\s\u0001]*$/i, '')); }
   function dasar(s) { return kunci(rapi(s).replace(/\s+(individu|tim kerja|bersama)$/i, '')); }
@@ -185,13 +210,19 @@ window.__pgSkp = window.__pgSkp || (function () {
       if (h || e.children.length > 1) return;
       // Saring murah dulu: menyusun teks lengkap tiap elemen terlalu berat untuk dibaca berulang
       var c = e.textContent; if (c.length > 400 || !/^\s*(tambah|edit|ubah)/i.test(c)) return;
-      var s = teks(e), m = s.match(/^(Tambah|Edit|Ubah) (Bukti Dukung|Realisasi|Rencana Aksi|Periode Penilaian|SKP)$/i);
+      var s = teks(e), m = s.match(/^(Tambah|Edit|Ubah) (Bukti Dukung|Realisasi|Rencana Aksi|Periode Penilaian|SKP|RHK|Indikator|Lampiran)$/i);
       if (!m || !tampak(e) || e.closest('button,a')) return;
       for (var p = e.parentElement; p && p !== document.body; p = p.parentElement) {
         if (/^skp$/i.test(m[2])) {
           var tg = Array.prototype.filter.call(p.querySelectorAll('input'), function (x) { return tampak(x) && /^(date|text|)$/i.test(x.getAttribute('type') || ''); }), pd = Array.prototype.filter.call(p.querySelectorAll('select'), function (x) { return Array.prototype.some.call(x.options, function (o) { return /^(kuantitatif|kualitatif)\b/i.test(rapi(o.textContent)); }); })[0];
           if (tg.length >= 2 && /pendekatan/i.test(p.textContent) && /^tambah/i.test(m[1])) { h = { judul: s, jenis: 'skp', kolom: [tg[0], tg[1], pd || null], kotak: p }; return; }
           continue;
+        }
+        // Judul yang sama juga ditulis di kotak Petunjuk: formulirnya tidak pernah memuat tabel
+        if (/^(rhk|indikator|lampiran)$/i.test(m[2])) {
+          if (p.querySelector('table')) return;
+          if (!Array.prototype.some.call(p.querySelectorAll('textarea'), tampak) || !semuaTombol(p).some(function (b) { return tampak(b) && /^(ok|simpan)$/i.test(nama(b)); })) continue;
+          h = { judul: s, jenis: m[2].toLowerCase(), ubah: !/^tambah/i.test(m[1]), kolom: [], kotak: p }; return;
         }
         if (/periode/i.test(m[2])) {
           var pl = Array.prototype.filter.call(p.querySelectorAll('select'), function (x) { return x.options.length > 0; });
@@ -224,6 +255,39 @@ window.__pgSkp = window.__pgSkp || (function () {
     });
     return o;
   }
+  /* Kolom formulir Tambah RHK, Tambah Indikator, dan Edit Lampiran. */
+  function kolomSusun(f) {
+    var a = function (q) { return Array.prototype.filter.call(f.kotak.querySelectorAll(q), tampak); }, o = { uraian: a('textarea').length === 1 ? a('textarea')[0] : null }, pl = a('select');
+    var punya = function (x, re) { return Array.prototype.some.call(x.options, function (y) { return re.test(rapi(y.textContent)); }); };
+    o.pilih = pl.filter(function (x) { return punya(x, f.jenis === 'rhk' ? /^utama$/i : /^kuantitas$/i); })[0] || null;
+    if (f.jenis === 'indikator') o.target = a('input').filter(function (i) { return /^(text|number|)$/i.test(i.getAttribute('type') || '') && !i.getAttribute('role') && /target/i.test(label(i, f.kotak)); })[0] || null;
+    if (f.jenis === 'rhk') {
+      // Kotak RHK atasan: bagian formulir yang judulnya menyebut atasan, tanpa kolom lainnya
+      var c = a('input').concat(pl.filter(function (x) { return x !== o.pilih; })).filter(function (x) { return !/^(checkbox|radio|hidden|button|submit)$/i.test(x.type || ''); });
+      c.forEach(function (x) {
+        if (o.atasan) return; var k = x;
+        while (k.parentElement && k.parentElement !== f.kotak && !k.parentElement.querySelector('textarea') && !(o.pilih && k.parentElement.contains(o.pilih))) k = k.parentElement;
+        if (/atasan|pimpinan/i.test(k.textContent) || /atasan|pimpinan/i.test(label(x, f.kotak))) { o.atasan = x; o.kotakAtasan = k; }
+      });
+    }
+    return o;
+  }
+  function daftarOpsi(k) { return Array.prototype.filter.call(k.querySelectorAll('[role=option]'), tampak); }
+  /* RHK atasan yang sedang terpilih di formulir; kosong bila belum dipilih. */
+  function atasanTerpilih(o) {
+    if (!o.atasan) return ''; if (o.atasan.tagName === 'SELECT') { var x = o.atasan.options[o.atasan.selectedIndex]; return x && x.value ? rapi(x.textContent) : ''; }
+    var s = rapi(sambung(o.kotakAtasan, function (p) { return !p.getClientRects().length || !!p.closest('[role=listbox],button'); }).isi);
+    s = s.replace(/^rencana hasil kerja (atasan|pimpinan)( yang diintervensi)?\s*\*?\s*/i, '').replace(/\S+ is a required field|\S+ (wajib|harus) di(isi|pilih)/gi, '').trim();
+    return /^(pilih|select|cari|search)\b.{0,40}$/i.test(s) ? '' : s;
+  }
+  /* Satu-satunya jalan memilih di daftar RHK atasan: hanya butir di dalam formulirnya, tidak pernah tombol. */
+  function pilihOpsi(e) { if (e.getAttribute('role') !== 'option' || e.closest('button,a')) return; ['mousedown', 'mouseup'].forEach(function (n) { e.dispatchEvent(new MouseEvent(n, { bubbles: true, cancelable: true })); }); e.click(); }
+  function pilihDi(sl, re) {
+    var op = Array.prototype.filter.call(sl.options, function (o) { return !o.disabled && re.test(rapi(o.textContent)); })[0]; if (!op) return false;
+    sl.value = op.value; op.selected = true; ['input', 'change'].forEach(function (n) { sl.dispatchEvent(new Event(n, { bubbles: true })); });
+    return sl.options[sl.selectedIndex] === op;
+  }
+  function pas(s) { return new RegExp('^' + s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'); }
   function tulis(i, v) {
     var pr = i.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     i.focus(); Object.getOwnPropertyDescriptor(pr, 'value').set.call(i, v);
@@ -322,8 +386,11 @@ window.__pgSkp = window.__pgSkp || (function () {
         h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; });
       }
       if (ak) { h.aksi = ak.map(function (x) { return { no: x.no, rhk: x.rhk, rencana: x.rencana }; }); h.rentang = r.map(function (x) { return { a: x.a, z: x.z }; }); }
-      if (dt) h.susunan = dt.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aspek: x.aspek }; });
-      if (f) h.form = { judul: f.judul, jenis: f.jenis };
+      if (dt) {
+        h.susunan = dt.map(function (x) { return { no: x.no, bagian: x.bagian, rhk: x.rhk, aspek: x.aspek }; }); h.atasan = dt.map(function (x) { return x.atasan; }); h.masa = masaDetil();
+        var lp = bacaLampiran(); if (lp) h.lampiran = lp.map(function (x) { return { bagian: x.bagian, isi: x.isi }; });
+      }
+      if (f) { h.form = { judul: f.judul, jenis: f.jenis }; if (f.jenis === 'rhk') { var ka = kolomSusun(f); h.form.atasan = atasanTerpilih(ka); h.form.adaAtasan = !!ka.atasan; if (h.form.atasan && ka.kotakAtasan.style.outline) ka.kotakAtasan.style.outline = ''; } }
       return h;
     },
     menu: function () { return klik(menuSkp()); },
@@ -343,6 +410,29 @@ window.__pgSkp = window.__pgSkp || (function () {
       return klikDi(c, /^tambah$/i);
     },
     sorotAksi: function (rhk, ke) { var c = selAksi(rhk, ke); if (!c) return 'tidak ada'; sorotSel(c); return 'ok'; },
+    /* Detil SKP yang masih Draf: hanya membuka formulirnya. */
+    formRhk: function () { if (formulir()) return 'formulir lain terbuka'; return klikDi(document.body, /^tambah rhk$/i); },
+    formIndikator: function (rhk, ke) {
+      if (formulir()) return 'formulir lain terbuka'; var x = rhkDetil(rhk, ke); if (!x) return 'tidak ada';
+      var b = []; x._baris.forEach(function (r) { r.forEach(function (c) { if (c && c !== x._sel) semuaTombol(c).forEach(function (e) { if (/^tambah indikator$/i.test(nama(e)) && b.indexOf(e) < 0) b.push(e); }); }); });
+      var t = b.filter(tampak)[0]; return t ? klik(t) : b.length ? 'tombol tersembunyi' : 'tanpa tombol';
+    },
+    formLampiran: function (n) { if (formulir()) return 'formulir lain terbuka'; var x = bagianLampiran(n); return x ? klikDi(x._sel, /^edit$/i) : 'tidak ada'; },
+    sorotRhkBaru: function () { var b = semuaTombol().filter(function (b) { return tampak(b) && /^tambah rhk$/i.test(nama(b)); })[0]; if (!b) return 'tidak ada'; b.style.outline = '4px solid #1E6FB8'; b.style.outlineOffset = '3px'; b.scrollIntoView({ block: 'center' }); return 'ok'; },
+    sorotDetil: function (rhk, ke) { var x = rhkDetil(rhk, ke); if (!x) return 'tidak ada'; sorotSel(x._sel); return 'ok'; },
+    sorotLampiran: function (n) { var x = bagianLampiran(n); if (!x) return 'tidak ada'; sorotSel(x._sel); return 'ok'; },
+    /* Pilih RHK atasan yang sama dengan RHK sebelumnya. Daftarnya perlu waktu untuk terbuka, jadi dipanggil berulang sampai "ok". */
+    pilihAtasan: function (v) {
+      var f = formulir(); if (!f || f.jenis !== 'rhk') return 'belum terbuka';
+      var o = kolomSusun(f), cocok = function (s) { return kunci(s) === kunci(v) || kunci(s).slice(-kunci(v).length) === kunci(v); }; if (!o.atasan) return 'tidak ada';
+      var kini = atasanTerpilih(o); if (kini) return cocok(kini) ? 'ok' : 'sudah dipilih';
+      if (o.atasan.tagName === 'SELECT') { var y = Array.prototype.filter.call(o.atasan.options, function (x) { return cocok(x.textContent); }); return y.length === 1 && pilihDi(o.atasan, pas(rapi(y[0].textContent))) ? 'ok' : 'tidak ada'; }
+      var l = daftarOpsi(o.kotakAtasan);
+      if (!l.length) { o.atasan.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); o.atasan.focus(); return 'tunggu'; }
+      var c = l.filter(function (x) { return cocok(teks(x)); });
+      if (c.length === 1) { pilihOpsi(c[0]); o.atasan.blur(); return 'tunggu'; }
+      o.atasan.blur(); return 'tidak ada';
+    },
     /* Buka formulir satu aspek. ganti = ubah bukti yang sudah ada, bukan menambah. */
     bukaForm: function (no, rhk, aspek, jenis, ganti) {
       if (formulir()) return 'formulir lain terbuka';
@@ -354,6 +444,20 @@ window.__pgSkp = window.__pgSkp || (function () {
     /* Isi formulir yang terbuka. Tombol OK sengaja tidak disentuh di sini. */
     isi: function (jenis, v) {
       var f = formulir(); if (!f) return 'belum terbuka'; if (f.jenis !== jenis) return 'formulir lain terbuka';
+      if (jenis === 'rhk' || jenis === 'indikator' || jenis === 'lampiran') {
+        var q = kolomSusun(f); if (!q.uraian || (jenis === 'indikator' && !q.target)) return 'kolom tidak dikenal';
+        if (jenis === 'lampiran') {
+          if (kunci(f.kotak.textContent).indexOf(kunci(v.bagian)) < 0) return 'formulir lain terbuka';
+          // Tulisan yang sudah ada tidak ditimpa
+          if (rapi(q.uraian.value) && rapi(q.uraian.value) !== rapi(v.isi)) return 'sudah berisi';
+        } else if (f.ubah) return 'formulir lain terbuka';
+        var dipilih = jenis === 'lampiran' || (!!q.pilih && pilihDi(q.pilih, pas(jenis === 'rhk' ? v.jenis : v.aspek)));
+        var w = tulis(q.uraian, jenis === 'rhk' ? v.rhk : jenis === 'indikator' ? v.indikator : v.isi) && (jenis !== 'indikator' || tulis(q.target, v.target));
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        if (jenis === 'rhk' && q.kotakAtasan && !atasanTerpilih(q)) { q.kotakAtasan.style.outline = '3px solid #F2A33A'; q.kotakAtasan.style.outlineOffset = '4px'; }
+        f.kotak.scrollIntoView({ block: 'nearest' }); tandaiOk(f.kotak);
+        return !w ? 'tidak tertulis' : dipilih ? 'ok' : 'pilih sendiri';
+      }
       if (jenis === 'skp') {
         var c = new RegExp('^' + v.pendekatan + '\\b', 'i'), sl = f.kolom[2], op = sl && Array.prototype.filter.call(sl.options, function (o) { return !o.disabled && c.test(rapi(o.textContent)); })[0];
         if (sl && !op) return 'pilihan tidak ada';
@@ -384,13 +488,18 @@ window.__pgSkp = window.__pgSkp || (function () {
     },
     /*
      * OK Otomatis. Hanya menekan OK bila formulirnya masih yang tadi diisi, isinya persis sama dengan yang disiapkan pengguna,
-     * dan tombolnya tidak meragukan. Membuat periode tidak termasuk: itu selalu ditekan pengguna sendiri.
+     * dan tombolnya tidak meragukan. Membuat periode dan menambah RHK tidak termasuk: itu selalu ditekan pengguna sendiri.
      */
     tekanOk: function (jenis, v) {
-      if (jenis !== 'bukti' && jenis !== 'realisasi' && jenis !== 'aksi') return 'dilarang';
+      if (['bukti', 'realisasi', 'aksi', 'indikator', 'lampiran'].indexOf(jenis) < 0) return 'dilarang';
       var f = formulir(); if (!f || f.jenis !== jenis) return 'formulir lain terbuka';
+      if (jenis === 'indikator' || jenis === 'lampiran') {
+        var q = kolomSusun(f), sama = function (i, s) { return !!i && !!s && rapi(i.value) === rapi(s); };
+        if (jenis === 'indikator' ? !(q.pilih && pas(v.aspek).test(rapi((q.pilih.options[q.pilih.selectedIndex] || {}).textContent)) && sama(q.uraian, v.indikator) && sama(q.target, v.target)) : !sama(q.uraian, v.isi)) return 'isian berubah';
+      } else {
       var k = pilihKolom(f), n = jenis === 'bukti' ? ['nama', 'url'] : jenis === 'aksi' ? ['aksi', 'target'] : ['realisasi', 'sumber'];
       for (var i = 0; i < n.length; i++) if (!k[n[i]] || !v[n[i]] || rapi(k[n[i]].value) !== rapi(v[n[i]])) return 'isian berubah';
+      }
       var o = okFormulir(f.kotak); if (!o) return 'tombol tidak yakin';
       o.click(); return 'ok';
     },

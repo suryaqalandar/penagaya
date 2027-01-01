@@ -289,6 +289,7 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
         PortalSnackHost(isDark, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = bawah).then(if (tinggiBawah > 0) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) }
     }
 
+    k.siapIsi?.let { LembarIsikan(k, it, isDark, w, hariIni) }
     k.laporan?.let { LembarLaporan(k, it, isDark, w, hariIni) }
     PengambilFolder(k, isDark, w)
     if (dialog != null && tahun == null && dialog != SkpDialog.ISTILAH) dialog = null
@@ -421,7 +422,7 @@ internal fun Judul(s: String, w: SkpWarna, modifier: Modifier = Modifier, ukuran
     Text(s, color = w.teks, fontSize = ukuran.sp, lineHeight = (ukuran * 1.42f).sp, fontWeight = FontWeight.Medium, modifier = modifier)
 
 @Composable
-private fun Butir(s: String, w: SkpWarna, titik: Color) {
+internal fun Butir(s: String, w: SkpWarna, titik: Color) {
     Row(Modifier.padding(top = 6.dp)) {
         Box(Modifier.padding(top = 7.dp, end = 10.dp).size(7.dp).background(titik, CircleShape))
         Kecil(s, w)
@@ -501,7 +502,7 @@ private fun Sakelar(nyala: Boolean, w: SkpWarna) =
 
 /** Pilihan siapa yang menekan OK, di atas tombol mulai supaya terlihat sebelum pengisian berjalan. */
 @Composable
-private fun PilihanOk(k: SkpKendali, isDark: Boolean, w: SkpWarna) {
+internal fun PilihanOk(k: SkpKendali, isDark: Boolean, w: SkpWarna) {
     var tanya by remember { mutableStateOf(false) }
     fun ganti(n: Boolean) { if (n) tanya = true else k.aturOk(false) }
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).toggleable(k.okOtomatis, role = Role.Switch, onValueChange = ::ganti).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -510,10 +511,10 @@ private fun PilihanOk(k: SkpKendali, isDark: Boolean, w: SkpWarna) {
         Sakelar(k.okOtomatis, w)
     }
     if (tanya) Lembar("Nyalakan OK Otomatis?", isDark, w, { tanya = false }, tutup = "Batal", utama = "Nyalakan", utamaHapus = false, onUtama = { tanya = false; k.aturOk(true) }) {
-        Kecil("Isian langsung tersimpan di e-Kinerja tanpa Anda periksa satu per satu. Pastikan jumlah dan tautannya sudah benar sebelum mulai.", w, Modifier.padding(top = 10.dp, bottom = 8.dp))
+        Kecil("Isian langsung tersimpan di e-Kinerja tanpa Anda periksa satu per satu. Pastikan semuanya sudah benar sebelum mulai.", w, Modifier.padding(top = 10.dp, bottom = 8.dp))
         Butir("Penagaya menekan OK hanya bila isi formulirnya sama dengan yang Anda siapkan", w, w.aksen)
         Butir("Bila ada yang meragukan atau belum tersimpan, pengisian berhenti dan Anda yang menekan OK", w, w.aksen)
-        Butir("Membuat SKP dan periode tetap Anda tekan sendiri", w, w.aksen)
+        Butir("Membuat SKP, periode, dan RHK tetap Anda tekan sendiri", w, w.aksen)
         Butir("Ketuk penanda SKP di atas, lalu Jeda, untuk mengambil alih", w, w.aksen)
     }
 }
@@ -699,7 +700,11 @@ private fun tugasUtama(k: SkpKendali, t: SkpTahun, kosong: Int?, hariIni: LocalD
     if (kosong != null) return SkpTugasUtama("Buat SKP $kosong", "Belum ada di e-Kinerja", tombol = "Buat Sekarang") { k.siapkanSkp(hariIni) }
     Skp.disiapkan(k.tampil, t)?.let { x ->
         return if (x.tahap == SkpInduk.Tahap.PENGAJUAN) SkpTugasUtama("Menunggu Persetujuan Atasan", "SKP ${t.nama} sudah diajukan", tombol = "Periksa Status") { k.mulai(SkpTugas.Baca(t.awal), hariIni) }
-        else SkpTugasUtama("Isi RHK SKP ${t.nama}", "Masih disusun, belum diajukan ke atasan", tombol = "Buka Detil SKP") { k.mulai(SkpTugas.Buka(t.awal, t.akhir), hariIni) }
+        else t.awal.year.let { y -> val l = k.susun(y)
+            if (!k.susunSiap(y)) SkpTugasUtama("Susun RHK SKP ${t.nama}", com.penagaya.util.SkpSusun.ringkas(l, k.lampiran(y)), tombol = if (l.isEmpty()) "Mulai Menyusun" else "Lanjutkan Menyusun") { k.susunTahun = y }
+            else if (k.sudahDiisikan(y)) SkpTugasUtama("Ajukan SKP ${t.nama}", "RHK dan Lampiran sudah diisikan", tombol = "Buka Detil SKP") { k.mulai(SkpTugas.Buka(t.awal, t.akhir), hariIni) }
+            else SkpTugasUtama("Isikan RHK SKP ${t.nama}", "${l.size} RHK dan Lampiran sudah siap", tombol = ISIKAN) { k.siapIsi = y }
+        }
     }
     val kotak = remember(t, hariIni) { Skp.setahun(t, hariIni) }; val q = remember(t, hariIni) { Skp.pekerjaan(t, hariIni) }.firstOrNull()
     val maju = kotak.map { it.status == SkpStatus.LENGKAP }; val lengkap = "${maju.count { it }} dari ${maju.size} periode sudah lengkap"
@@ -1316,7 +1321,7 @@ private fun BilahCocok(k: SkpKendali, t: SkpTahun, c: PencocokFolder, isDark: Bo
 @Composable
 private fun LembarLaporan(k: SkpKendali, l: SkpLaporan, isDark: Boolean, w: SkpWarna, hariIni: LocalDate) {
     val tutup = { k.laporan = null }; val n = l.tersimpan.size; val beres = l.rhkSelesai
-    val warna = if (l.semua) w.baik else w.kurang
+    val warna = if (l.semua) w.baik else w.kurang; val susun = l.tugas as? SkpTugas.Susun
     Dialog(onDismissRequest = tutup) {
         androidx.compose.material3.ProvideTextStyle(TextStyle(letterSpacing = 0.sp)) {
             Surface(Modifier.widthIn(max = 460.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = w.latar, contentColor = w.teks) {
@@ -1327,7 +1332,7 @@ private fun LembarLaporan(k: SkpKendali, l: SkpLaporan, isDark: Boolean, w: SkpW
                         }
                         Column(Modifier.padding(start = 14.dp)) {
                             Judul(if (l.semua) "Semua Tersimpan" else if (l.berhenti) "Berhenti di $n dari ${l.jumlah}" else "$n dari ${l.jumlah} Tersimpan", w, ukuran = 18f)
-                            Kecil(if (l.semua) "$n isian untuk ${l.jumlahRhk} RHK" else "$beres RHK selesai, ${l.jumlahRhk - beres} belum", w)
+                            Kecil(if (l.semua && susun != null) isiSusun(l.langkah) else if (l.semua) "$n isian untuk ${l.jumlahRhk} RHK" else "$beres RHK selesai, ${l.jumlahRhk - beres} belum", w)
                         }
                     }
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -1338,12 +1343,19 @@ private fun LembarLaporan(k: SkpKendali, l: SkpLaporan, isDark: Boolean, w: SkpW
                             belum.forEach { b ->
                                 val r = k.rhkLangkah(b.no, b.rhk, b.ulang)
                                 Spacer(Modifier.height(8.dp))
-                                KotakRhk(w, PaddingValues(horizontal = 12.dp)) { BarisRhk(k, r, w, null, "", b.keterangan, turun = false) }
+                                if (susun != null) KotakRhk(w, PaddingValues(horizontal = 12.dp)) { BarisSusunBelum(if (b.rhk.isBlank()) "Lampiran" else k.namaSusun(r), b.no, b.keterangan, isDark, w) }
+                                else KotakRhk(w, PaddingValues(horizontal = 12.dp)) { BarisRhk(k, r, w, null, "", b.keterangan, turun = false) }
                             }
                         }
+                        if (susun != null && l.semua) Kecil("Periksa sekali lagi di Detil SKP, lalu tekan Ajukan SKP di sana.", w, Modifier.padding(top = 14.dp))
                         if (l.berhenti) Kecil("Yang sudah tersimpan tidak akan diisi ulang.", w, Modifier.padding(top = 14.dp))
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (l.semua && susun != null) {
+                        @Composable fun nanti(m: Modifier) = TombolDatar(tutup, isDark, m.setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol("Tutup") }
+                        @Composable fun periksa(m: Modifier) = TombolTimbul({ k.mulai(SkpTugas.Buka(susun.awal, susun.akhir), hariIni) }, isDark, m.setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol("Buka Detil SKP", timbul = true) }
+                        if (hurufBesar()) Column(Modifier.fillMaxWidth().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { periksa(Modifier.fillMaxWidth()); nanti(Modifier.fillMaxWidth()) }
+                        else Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { nanti(Modifier.weight(1f)); periksa(Modifier.weight(1.3f)) }
+                    } else Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (l.semua) TombolTimbul(tutup, isDark, Modifier.weight(1f).setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
                         else TombolDatar(tutup, isDark, Modifier.weight(1f).setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol("Tutup") }
                         if (l.berhenti) TombolTimbul({ k.mulai(l.sisa, hariIni) }, isDark, Modifier.weight(1f).setinggi(50.dp), isi = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { TeksTombol("Lanjutkan", timbul = true) }
@@ -1452,7 +1464,7 @@ private fun SkpDisiapkan(k: SkpKendali, t: SkpTahun, x: SkpInduk, isDark: Boolea
     Kartu(w, dalam = PaddingValues(horizontal = 14.dp)) {
         listOf(
             "SKP ${t.nama} Dibuat" to listOf(x.pendekatan, if (t.awal.dayOfYear == 1 && t.akhir.dayOfMonth == 31 && t.akhir.monthValue == 12) "setahun penuh" else "").filter { it.isNotBlank() }.joinToString(", ").replaceFirstChar(Char::uppercase),
-            "Isi RHK, Target, dan Lampiran" to if (diajukan) "Sudah diajukan" else "Dikerjakan di e-Kinerja, tombol Detil SKP",
+            "Isi RHK, Target, dan Lampiran" to if (diajukan) "Sudah diajukan" else "Disusun, lalu diisikan ke e-Kinerja",
             "Persetujuan Atasan" to if (diajukan) "Sedang ditunggu" else "Sesudah Anda menekan Ajukan SKP",
             "Penilaian Triwulan" to "Penagaya membantu seperti biasa"
         ).forEachIndexed { n, (judul, ket) ->
@@ -1470,7 +1482,8 @@ private fun SkpDisiapkan(k: SkpKendali, t: SkpTahun, x: SkpInduk, isDark: Boolea
     }
 
     // Disusun dari kosong: RHK tahun lalu tidak ditawarkan (diminta pemilik)
-    if (!diajukan) KartuSusun(k, t.awal.year, isDark, w, Modifier.padding(top = 12.dp))
+    // Selama susunannya belum lengkap, jalannya sudah ada di kepala halaman; di sini jalan untuk yang memilih mengisi sendiri
+    if (!diajukan) { if (k.susunSiap(t.awal.year)) KartuSusun(k, t.awal.year, isDark, w, Modifier.padding(top = 12.dp)) else KartuDetil(isDark, w, Modifier.padding(top = 12.dp)) { k.mulai(SkpTugas.Buka(t.awal, t.akhir), hariIni) } }
     BarisDibaca(k, t, isDark, w, hariIni)
 }
 
