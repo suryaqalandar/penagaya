@@ -1,5 +1,10 @@
 # Changelog - Penagaya App
 
+## Versi 3.2.1 — 2 Januari 2027
+
+### 🌐 e-PA
+* **Tombol menu** (garis dua di kiri atas) kini bisa dibuka di tampilan ponsel.
+
 ## Versi 3.2.0 — 2 Januari 2027
 
 ### ✅ SKP e-Kinerja

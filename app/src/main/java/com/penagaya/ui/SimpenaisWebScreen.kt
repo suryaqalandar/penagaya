@@ -2014,8 +2014,10 @@ val clearBrowserCache = {
 
                         // Dipasang sebelum halaman tampil supaya kartunya tidak sempat terlihat terpotong
                         runCatching {
-                            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
+                            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
                                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, EPA_LAYAR_PENDEK_SCRIPT, setOf("https://simpenais.kemenag.go.id"))
+                                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, com.penagaya.util.EpaLaciMenu.SKRIP, setOf("https://simpenais.kemenag.go.id"))
+                            }
                         }
 
                         setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
@@ -2112,6 +2114,7 @@ val clearBrowserCache = {
                                 CookieManager.getInstance().flush()
                                 view.evaluateJavascript(FORCE_LIGHT_THEME_SCRIPT, null)
                                 view.evaluateJavascript(EPA_LAYAR_PENDEK_SCRIPT, null)
+                                view.evaluateJavascript(com.penagaya.util.EpaLaciMenu.SKRIP, null)
                                 view.evaluateJavascript(ACTION_DETAIL_FIX_SCRIPT, null)
                             }
 
@@ -2120,6 +2123,7 @@ val clearBrowserCache = {
                                 CookieManager.getInstance().flush()
                                 view.evaluateJavascript(FORCE_LIGHT_THEME_SCRIPT, null)
                                 view.evaluateJavascript(EPA_LAYAR_PENDEK_SCRIPT, null)
+                                view.evaluateJavascript(com.penagaya.util.EpaLaciMenu.SKRIP, null)
                                 view.evaluateJavascript(ACTION_DETAIL_FIX_SCRIPT, null)
                             }
 
@@ -2145,6 +2149,7 @@ val clearBrowserCache = {
                                 CookieManager.getInstance().flush()
                                 view.evaluateJavascript(FORCE_LIGHT_THEME_SCRIPT, null)
                                 view.evaluateJavascript(EPA_LAYAR_PENDEK_SCRIPT, null)
+                                view.evaluateJavascript(com.penagaya.util.EpaLaciMenu.SKRIP, null)
                                 view.evaluateJavascript(ACTION_DETAIL_FIX_SCRIPT, null)
                                 view.evaluateJavascript(WebDownloadHelper.PRINT_INTERCEPTOR_SCRIPT, null)
 

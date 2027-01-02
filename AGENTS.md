@@ -93,6 +93,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 
 - e-PA dibuka lewat `SesiPortal.bukaSegar`: cache dan data skrip dibersihkan sebelum halaman dimuat (jangan sesudahnya), tanpa menyentuh cookie, supaya pengguna tidak perlu Hapus Cache sendiri. Saat ditutup, hanya cookie e-PA yang dihapus; jangan memakai `removeAllCookies`, karena sesi Pusaka, SSO, dan ASN Digital ikut hilang.
 - Bukti Dukung: jenis kegiatan kosong di awal, dan kolom detail, Simpan Template, serta Pratinjau PDF terkunci sampai jenisnya dipilih (diminta pemilik, 2 Januari 2027). Template yang menyimpan jenisnya langsung membuka kolomnya.
+- Tombol garis dua e-PA di tampilan ponsel dijalankan `util/EpaLaciMenu.kt`, karena skrip Flux di server e-PA (`/flux/flux.min.js`) tidak memuat komponen `ui-sidebar`. Skripnya diam sendiri bila situsnya sudah diperbaiki; jangan mengganti berkas Flux milik situs.
 - PDF dari e-PA dinamai tanggal kegiatannya, mis. "01 Januari 2026" (`util/NamaPdfEpa.kt`); tidak boleh memakai tanggal cetak, karena menjadi bukti dukung kegiatan. Halaman daftar memakai rentang tanggalnya; bila tanggalnya tidak ditemukan, berkasnya tidak diberi tanggal dan pengguna diberi tahu.
 - ASN Digital, SSO, dan e-PA memakai `util/WebTampilanLebar.kt`. Skala dihitung dari lebar layar; jangan kembali ke `initial-scale` tetap, karena halaman jadi hanya separuh layar saat HP diputar.
 - "Tabel penuh" (ASN Digital) melebarkan halaman sampai tabel yang terpotong tampil utuh.
