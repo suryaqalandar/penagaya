@@ -113,6 +113,30 @@ object SkpSusun {
     fun lampiranDariJson(s: String?): Map<Int, Map<String, String>> = try {
         JSONObject(s ?: "{}").let { o -> o.keys().asSequence().associate { y -> y.toInt() to o.getJSONObject(y).let { m -> LAMPIRAN.associateWith { m.optString(it) }.filterValues { it.isNotBlank() } } } }
     } catch (_: Exception) { emptyMap() }
+    private val PETA_FOLDER = listOf("folder_rhk", "folder_utama_tahun", "folder_nama")
+    /** Pasangan folder tiap RHK, supaya sesudah ganti HP foldernya langsung dikenali. Isinya hanya tautan dan nama folder; berkasnya tetap di Drive. */
+    fun cadangkanFolder(c: android.content.Context): String {
+        val p = c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE); val o = JSONObject()
+        PETA_FOLDER.forEach { n -> p.getString(n, null)?.takeIf { it.length > 2 }?.let { o.put(n, JSONObject(it)) } }
+        p.getStringSet("folder_milik", null)?.takeIf { it.isNotEmpty() }?.let { o.put("folder_milik", JSONArray(it.sorted())) }
+        p.all.keys.filter { it.startsWith("folder_buatan_") }.forEach { o.put(it, p.getString(it, "")) }
+        listOf("folder_tetap", "folder_tegas").forEach { if (p.contains(it)) o.put(it, p.getBoolean(it, false)) }
+        return if (o.length() == 0) "" else o.toString()
+    }
+    /** Yang sudah ada di HP ini tidak diganti; cadangan hanya mengisi yang belum ada. */
+    fun pulihkanFolder(c: android.content.Context, isi: String) {
+        val o = JSONObject(isi.ifBlank { return }); val p = c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE); val e = p.edit()
+        fun peta(x: JSONObject?) = x?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } }.orEmpty().filterValues { it.isNotBlank() }
+        PETA_FOLDER.forEach { n ->
+            val baru = peta(o.optJSONObject(n)).let { m -> if (n == "folder_nama") m else m.filterValues { it.startsWith("https://") } }; if (baru.isEmpty()) return@forEach
+            e.putString(n, JSONObject(baru + peta(p.getString(n, null)?.let { JSONObject(it) })).toString())
+        }
+        o.optJSONArray("folder_milik")?.let { a -> e.putStringSet("folder_milik", p.getStringSet("folder_milik", emptySet()).orEmpty() + List(a.length()) { a.getString(it) }) }
+        o.keys().asSequence().filter { it.matches(Regex("folder_buatan_\\d{4}")) && !p.contains(it) }.forEach { e.putString(it, o.optString(it)) }
+        if (!p.contains("folder_tetap")) listOf("folder_tetap", "folder_tegas").forEach { if (o.has(it)) e.putBoolean(it, o.optBoolean(it)) }
+        e.apply()
+    }
+
     /** Dicadangkan terpisah dari RHK-nya, supaya cadangan baru tetap terbaca Penagaya versi lama. */
     fun cadangkanLampiran(c: android.content.Context): String = c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE).getString("lampiran", null).orEmpty()
     fun pulihkanLampiran(c: android.content.Context, isi: String) {

@@ -110,6 +110,15 @@ internal fun izinGoogle(sibuk: () -> Boolean, atur: (Boolean) -> Unit, gagal: (S
     }
 }
 
+/** Membaca ulang hitungan PDF tiap RHK saat halamannya dibuka dan sesudah lembar Simpan PDF ditutup. */
+@Composable
+internal fun SegarkanBukti(k: SkpKendali, t: com.penagaya.util.SkpTahun) {
+    val a = layar(LocalContext.current); val terbuka = com.penagaya.util.SimpanPdf.berkas != null
+    androidx.compose.runtime.LaunchedEffect(t.awal, terbuka) { if (terbuka) k.ulangBukti() else if (a != null) k.segarkanBukti(a, t) }
+}
+internal const val KET_BUKTI = "PDF yang dihitung hanya yang dikirim lewat Penagaya."
+internal fun tulisBukti(n: Int?) = when (n) { null -> ""; 0 -> "Belum ada PDF terkirim"; else -> "$n PDF terkirim" }
+
 /** Yang sudah jadi dicatat walau belum semuanya. */
 @Composable
 private fun penggerakDrive(k: SkpKendali, f: PembuatFolder) = izinGoogle({ f.jalan }, { f.jalan = it }, { f.gagal = it }, "Folder belum bisa dibuat. Coba lagi.") { k.pasangBuatan(f) }

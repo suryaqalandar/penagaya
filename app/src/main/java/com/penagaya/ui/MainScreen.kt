@@ -827,6 +827,7 @@ fun MainScreen(
                     "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" },
                     // RHK yang sedang disusun untuk SKP tahun baru; ringkasan SKP dari e-Kinerja tidak ikut
                     "skpSusunan" to com.penagaya.util.SkpSusun.cadangkan(context),
+                    "skpFolder" to com.penagaya.util.SkpSusun.cadangkanFolder(context),
                     "skpLampiran" to com.penagaya.util.SkpSusun.cadangkanLampiran(context),
                     "penaKoreksi" to com.penagaya.util.PenaKoreksi.cadangkan(context),
                     "penaSampai" to com.penagaya.util.PenaSampai.cadangkan(context)

@@ -60,63 +60,71 @@ internal fun LembarSimpanPdf(b: BerkasPdf, isDark: Boolean) {
 @Composable
 internal fun SimpanPdfIsi(k: SkpKendali, b: BerkasPdf, isDark: Boolean, hariIni: LocalDate, tutup: () -> Unit) {
     val c = LocalContext.current; val w = remember(isDark) { SkpWarna(isDark) }; val lingkup = rememberCoroutineScope()
-    val tanggal = b.tanggal ?: hariIni; val t = remember(k.data, tanggal) { SimpanPdf.tahun(k.data, tanggal) }; val semua = remember(t) { t?.let(Skp::rhkSetahun).orEmpty() }; val cocok = t != null && tanggal in t.awal..t.akhir
+    val t = remember(k.data, b.tanggal, hariIni) { SimpanPdf.tahun(k.data, b.tanggal ?: hariIni) }; val semua = remember(t) { t?.let(Skp::rhkSetahun).orEmpty() }
+    /** Yang tanggal kegiatannya tidak termasuk SKP ini. */
+    val luar = if (t == null) emptyList() else b.daftar.filter { (it.tanggalBukti ?: hariIni) !in t.awal..t.akhir }
     // RHK terakhir hanya ditawarkan bila SKP-nya memang memuat tanggal kegiatannya, supaya bukti tidak masuk ke folder tahun lain
-    var rhk by remember(t) { mutableStateOf(if (cocok) semua.firstOrNull { it.kunci == k.rhkKirim } else null) }
+    var rhk by remember(t) { mutableStateOf(if (luar.isEmpty()) semua.firstOrNull { it.kunci == k.rhkKirim } else null) }
     val jalankan = izinGoogle({ b.jalan }, { b.jalan = it }, { b.gagal = it }, "Berkas belum bisa dikirim. Coba lagi.")
-    // Simpan di tempat lain: pemilih berkas Android, sama seperti sebelumnya
-    val lain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u -> if (u != null) lingkup.launch {
-        val jadi = withContext(Dispatchers.IO) { try { c.contentResolver.openOutputStream(u, "w")!!.use { o -> b.isi.inputStream().use { it.copyTo(o) } }; true } catch (e: Exception) { com.penagaya.util.Logger.error("PDF gagal disimpan: ${e.javaClass.simpleName}", null, "PenagayaApp-UI"); false } }
-        Toast.makeText(c, if (jadi) "PDF sudah disimpan" else "PDF belum tersimpan. Coba pilih tempat lain.", Toast.LENGTH_SHORT).show()
-        if (jadi && b.tahap != BerkasPdf.Tahap.TERKIRIM) { SimpanPdf.berkas = null; b.selesai(true) }
-    } }
-    var lihat by remember { mutableStateOf(false) }; if (lihat) PdfPreviewDialog(b.isi, isDark, { lihat = false }, null)
+    // Simpan di tempat lain: satu berkas lewat pemilih berkas Android, beberapa berkas ke satu folder. Yang sudah masuk Drive hanya ikut bila semuanya sudah masuk
+    fun salin(u: (com.penagaya.util.SatuPdf) -> android.net.Uri?) = lingkup.launch {
+        val l = b.daftar.filter { b.tahap == BerkasPdf.Tahap.TERKIRIM || !it.terkirim }
+        val jadi = withContext(Dispatchers.IO) { l.count { x -> try { c.contentResolver.openOutputStream(u(x)!!, "w")!!.use { o -> x.isi.inputStream().use { it.copyTo(o) } }; true } catch (e: Exception) { com.penagaya.util.Logger.error("PDF gagal disimpan: ${e.javaClass.simpleName}", null, "PenagayaApp-UI"); false } } }
+        Toast.makeText(c, if (jadi == l.size) (if (jadi > 1) "$jadi PDF sudah disimpan" else "PDF sudah disimpan") else if (jadi > 0) "Baru $jadi dari ${l.size} PDF yang tersimpan. Coba pilih tempat lain." else "PDF belum tersimpan. Coba pilih tempat lain.", Toast.LENGTH_SHORT).show()
+        if (jadi == l.size && b.tahap != BerkasPdf.Tahap.TERKIRIM) { SimpanPdf.berkas = null; b.selesai(true) }
+    }
+    val satu = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u -> if (u != null) salin { u } }
+    val sefolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) salin { x -> val d = android.provider.DocumentsContract.buildDocumentUriUsingTree(u, android.provider.DocumentsContract.getTreeDocumentId(u)); android.provider.DocumentsContract.createDocument(c.contentResolver, d, "application/pdf", x.namaBerkas) } }
+    fun simpanLain() { val l = b.daftar.filter { b.tahap == BerkasPdf.Tahap.TERKIRIM || !it.terkirim }; if (l.size == 1) satu.launch(l[0].namaBerkas) else sefolder.launch(null) }
+    var lihat by remember { mutableStateOf<com.penagaya.util.SatuPdf?>(null) }; lihat?.let { PdfPreviewDialog(it.isi, isDark, { lihat = null }, null) }
     Surface(Modifier.widthIn(max = 460.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = w.kartu, contentColor = w.teks) { Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 20.dp)) { when (b.tahap) {
         BerkasPdf.Tahap.PILIH -> {
-            KepalaLembar("Simpan PDF", w, if (b.jalan) null else tutup)
+            KepalaLembar(if (b.banyak) "Simpan ${b.daftar.size} PDF" else "Simpan PDF", w, if (b.jalan) null else tutup)
             Bergulir(w) {
-                BarisBerkas(b, isDark, w)
-                if (!b.jalan && (!b.dilihat || b.cetak != null)) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(if (hurufBesar()) 8.dp else 0.dp)) {
-                    if (!b.dilihat) TeksKetuk("Lihat Isinya", w) { lihat = true }
+                if (b.banyak) DaftarBerkas(b, isDark, w) { lihat = it } else b.daftar.firstOrNull()?.let { x -> KotakRhk(w) { BarisBerkas(x, b.asal, !b.jalan && !x.terkirim, isDark, w) } }
+                if (!b.banyak && !b.jalan && (!b.dilihat || b.cetak != null)) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(if (hurufBesar()) 8.dp else 0.dp)) {
+                    if (!b.dilihat) TeksKetuk("Lihat Isinya", w) { lihat = b.daftar.first() }
                     b.cetak?.let { f -> TeksKetuk("Cetak", w) { SimpanPdf.berkas = null; b.selesai(false); f() } }
                 }
                 if (t == null) { JudulBagian("Folder RHK", w, 18.dp); Kecil("RHK Anda belum terbaca. Buka halaman SKP dan baca SKP Anda dulu, lalu folder RHK-nya muncul di sini.", w) }
                 else {
                     JudulBagian("Folder RHK, SKP ${t.nama}", w, 18.dp)
-                    if (!cocok) Kecil("Kegiatannya ${Skp.tanggal(tanggal)}, tetapi SKP ${tanggal.year} belum punya RHK di Penagaya.", w, Modifier.padding(bottom = 8.dp), warna = w.kurang)
+                    if (luar.isNotEmpty()) Kecil(if (b.banyak) "${luar.size} berkas bertanggal di luar SKP ${t.nama}. Kirim terpisah supaya tidak masuk ke folder tahun yang salah." else (luar[0].tanggalBukti ?: hariIni).let { "Kegiatannya ${Skp.tanggal(it)}, tetapi SKP ${it.year} belum punya RHK di Penagaya." }, w, Modifier.padding(bottom = 8.dp), warna = w.kurang)
                     val r = rhk; val folder = r?.let { k.folderKirim(t, it) }
                     KotakRhk(w) { Row(Modifier.fillMaxWidth().then(if (r == null) Modifier.clickable(!b.jalan, role = Role.Button) { b.tahap = BerkasPdf.Tahap.RHK } else Modifier).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (r != null) NomorRhk(k, r, isDark) else KotakIkon(Icons.Outlined.Folder, w.aksen, isDark)
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             Text(r?.let(k::nama) ?: "Pilih RHK", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
-                            val ket = if (r == null) "Berkas ini bukti untuk RHK yang mana?" else if (folder == null) LEWAT_DRIVE else ""
+                            val ket = if (r == null) if (b.banyak) "Semua berkas ini bukti untuk RHK yang mana?" else "Berkas ini bukti untuk RHK yang mana?" else if (folder == null) LEWAT_DRIVE else ""
                             if (ket.isNotBlank()) Text(ket, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp)
                         }
-                        if (r == null) PanahKanan(w) else if (!b.jalan) TeksKetuk("Ganti", w) { b.tahap = BerkasPdf.Tahap.RHK }
+                        if (r == null) PanahKanan(w) else if (!b.jalan && b.terkirim == 0) TeksKetuk("Ganti", w) { b.tahap = BerkasPdf.Tahap.RHK }
                     } }
                     if (r != null && folder == null) Kecil("Google hanya mengizinkan Penagaya menyimpan di folder buatannya sendiri. Untuk RHK ini aplikasi Drive dibuka, lalu Anda memilih foldernya.", w, Modifier.padding(top = 10.dp))
-                    if (b.gagal.isNotBlank()) Kecil(b.gagal, w, Modifier.padding(top = 10.dp), warna = w.kurang)
-                    val tulisan = when { b.jalan -> "Mengirim"; folder == null -> "Lanjut di Drive"; b.gagal.isNotBlank() -> "Coba Lagi"; hurufBesar() -> "Kirim ke Folder"; r != null -> "Kirim ke Folder RHK ${k.nomor(r).trim().trimEnd('.')}".trim(); else -> "" }
+                    if (b.gagal.isNotBlank()) Kecil((if (b.terkirim > 0) "${b.terkirim} dari ${b.daftar.size} PDF sudah masuk. " else "") + b.gagal, w, Modifier.padding(top = 10.dp), warna = w.kurang)
+                    val tulisan = when { b.jalan -> if (b.banyak) "Mengirim ${(b.terkirim + 1).coerceAtMost(b.daftar.size)} dari ${b.daftar.size}" else "Mengirim"; folder == null -> "Lanjut di Drive"; b.gagal.isNotBlank() -> "Coba Lagi"; hurufBesar() -> "Kirim ke Folder"; r != null -> "Kirim ke Folder RHK ${k.nomor(r).trim().trimEnd('.')}".trim(); else -> "" }
                     if (r != null) TombolTimbul({
                         if (folder == null) { k.ingatKirim(r); if (keDrive(c, b)) b.tahap = BerkasPdf.Tahap.DIBAWA else b.gagal = "Aplikasi Google Drive tidak ditemukan. Pakai Simpan di Tempat Lain." }
-                        else { k.ingatKirim(r); jalankan { kunci -> b.kirim(kunci, folder) } }
+                        else { k.ingatKirim(r); jalankan { kunci ->
+                            b.kirim(kunci, folder, { x -> mapOf("bukti" to com.penagaya.util.FolderDrive.tanda(r), "thn" to "${t.awal.year}") + x.tanggalBukti?.let { mapOf("tgl" to "$it") }.orEmpty() }) { x -> k.catatBukti(t, r, x.tanggalBukti ?: hariIni) }
+                        } }
                     }, isDark, Modifier.fillMaxWidth().padding(top = 14.dp).setinggi(50.dp), aktif = !b.jalan, isi = ISI_TOMBOL) { TeksTombol(tulisan, timbul = !b.jalan) }
                 }
                 Spacer(Modifier.height(12.dp))
-                KotakRhk(w) { Row(Modifier.fillMaxWidth().clickable(!b.jalan, role = Role.Button) { lain.launch(b.namaBerkas) }.heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                KotakRhk(w) { Row(Modifier.fillMaxWidth().clickable(!b.jalan, role = Role.Button) { simpanLain() }.heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     KotakIkon(Icons.Outlined.PhoneAndroid, if (b.jalan) w.redup else w.aksen, isDark)
-                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text("Simpan di Tempat Lain", color = if (b.jalan) w.redup else w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text("HP, Drive, atau aplikasi lain", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text("Simpan di Tempat Lain", color = if (b.jalan) w.redup else w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text(if (b.daftar.size - b.terkirim > 1) "${b.daftar.size - b.terkirim} PDF ke satu folder di HP" else "HP, Drive, atau aplikasi lain", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
                     PanahKanan(w)
                 } }
             }
         }
         BerkasPdf.Tahap.RHK -> DaftarRhkKirim(k, t!!, semua, rhk, isDark, w, { b.tahap = BerkasPdf.Tahap.PILIH }) { rhk = it; b.gagal = ""; b.tahap = BerkasPdf.Tahap.PILIH }
-        BerkasPdf.Tahap.TERKIRIM -> Akhir("Sudah di Drive", "${b.hasil} masuk ke folder RHK ${rhk?.let(k::nama).orEmpty()}.", w) {
+        BerkasPdf.Tahap.TERKIRIM -> Akhir("Sudah di Drive", "${if (b.banyak) "${b.daftar.size} PDF" else b.daftar.firstOrNull()?.hasil.orEmpty()} masuk ke folder RHK ${rhk?.let(k::nama).orEmpty()}.", w) {
             val url = rhk?.let { r -> t?.let { k.folderCocok(it, r) } }.orEmpty()
-            DuaTombol(isDark, "Buka Folder", { layar(c)?.let { PilihDrive.bukaAplikasi(it, url) } }, "Simpan Juga di HP", { lain.launch(b.namaBerkas) })
+            DuaTombol(isDark, "Buka Folder", { layar(c)?.let { PilihDrive.bukaAplikasi(it, url) } }, "Simpan Juga di HP", ::simpanLain)
             TombolTimbul(tutup, isDark, Modifier.fillMaxWidth().padding(top = 10.dp).setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
         }
-        BerkasPdf.Tahap.DIBAWA -> Akhir("Lanjutkan di Drive", "Pilih folder RHK ${rhk?.let(k::nama).orEmpty()} di aplikasi Drive, lalu unggah. Penagaya tidak bisa melihat apakah berkasnya sudah masuk.", w, centang = false) {
+        BerkasPdf.Tahap.DIBAWA -> Akhir("Lanjutkan di Drive", "Pilih folder RHK ${rhk?.let(k::nama).orEmpty()} di aplikasi Drive, lalu unggah. Penagaya tidak bisa melihat apakah berkasnya sudah masuk, jadi tidak ikut dihitung.", w, centang = false) {
             DuaTombol(isDark, "Buka Drive Lagi", { keDrive(c, b) }, "Kembali", { b.tahap = BerkasPdf.Tahap.PILIH })
             TombolTimbul(tutup, isDark, Modifier.fillMaxWidth().padding(top = 10.dp).setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
         }
@@ -128,8 +136,10 @@ private const val LEWAT_DRIVE = "Lewat aplikasi Drive"
 
 /** Dibawa ke aplikasi Drive dengan nama yang benar; pengguna memilih foldernya di sana. */
 private fun keDrive(c: Context, b: BerkasPdf): Boolean = try {
-    val f = java.io.File(java.io.File(c.cacheDir, "simpan_pdf/kirim").apply { deleteRecursively(); mkdirs() }, b.namaBerkas); b.isi.copyTo(f, overwrite = true); val u = FileProvider.getUriForFile(c, "${c.packageName}.provider", f)
-    c.startActivity(Intent(Intent.ACTION_SEND).setType("application/pdf").setPackage(DRIVE).putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_SUBJECT, b.namaBerkas).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, u) }); true
+    val d = java.io.File(c.cacheDir, "simpan_pdf/kirim").apply { deleteRecursively(); mkdirs() }; val nama = mutableListOf<String>()
+    val u = ArrayList(b.daftar.map { x -> val n = SimpanPdf.takSama(x.namaBerkas, nama).also { nama += it }; java.io.File(d, n).let { x.isi.copyTo(it, overwrite = true); FileProvider.getUriForFile(c, "${c.packageName}.provider", it) } })
+    val i = if (u.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, u[0]).putExtra(Intent.EXTRA_SUBJECT, nama[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u)
+    c.startActivity(i.setType("application/pdf").setPackage(DRIVE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, u[0]).also { x -> u.drop(1).forEach { x.addItem(android.content.ClipData.Item(it)) } } }); true
 } catch (e: Exception) { com.penagaya.util.Logger.error("Aplikasi Drive tidak terbuka: ${e.javaClass.simpleName}", null, "PenagayaApp-UI"); false }
 
 /** Isi yang bisa digulir; garis tipis di bawahnya menandakan masih ada lanjutannya. */
@@ -145,18 +155,33 @@ private fun KepalaLembar(judul: String, w: SkpWarna, onTutup: (() -> Unit)?) = R
     if (onTutup != null) IconButton(onTutup, Modifier.size(48.dp).offset(x = 12.dp)) { Icon(Icons.Outlined.Close, "Tutup", tint = w.redup, modifier = Modifier.size(22.dp)) }
 }
 
+/** Nama satu berkas; pensilnya membuka kolom nama dan [tambahan]. */
 @Composable
-private fun BarisBerkas(b: BerkasPdf, isDark: Boolean, w: SkpWarna) = KotakRhk(w) {
-    var ubah by remember { mutableStateOf(b.nama.isBlank()) }
+private fun BarisBerkas(x: com.penagaya.util.SatuPdf, ket: String, bisa: Boolean, isDark: Boolean, w: SkpWarna, tambahan: @Composable () -> Unit = {}) = Column {
+    var ubah by remember(x) { mutableStateOf(x.nama.isBlank()) }
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         KotakIkon(Icons.Outlined.PictureAsPdf, w.aksen, isDark)
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(b.namaBerkas, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text(b.asal, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
-        if (!b.jalan) IconButton({ ubah = !ubah }, Modifier.size(48.dp).offset(x = 10.dp)) { Icon(if (ubah) Icons.Outlined.Check else Icons.Outlined.Edit, if (ubah) "Selesai mengubah nama" else "Ubah nama berkas", tint = if (ubah) w.aksen else w.redup, modifier = Modifier.size(20.dp)) }
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(if (x.terkirim) x.hasil else x.namaBerkas, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); if (ket.isNotBlank()) Text(ket, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
+        if (x.terkirim) Icon(Icons.Outlined.Check, "Sudah terkirim", tint = w.baik, modifier = Modifier.size(20.dp))
+        else if (bisa) IconButton({ ubah = !ubah }, Modifier.size(48.dp).offset(x = 10.dp)) { Icon(if (ubah) Icons.Outlined.Check else Icons.Outlined.Edit, if (ubah) "Selesai mengubah nama" else "Ubah nama berkas", tint = if (ubah) w.aksen else w.redup, modifier = Modifier.size(20.dp)) }
     }
-    if (ubah && !b.jalan) {
-        Kolom(b.nama, { b.nama = it.replace("\n", " ").take(120) }, w, "Tulis nama berkasnya", b.nama.isBlank(), Modifier.padding(bottom = if (b.nama.isBlank()) 6.dp else 14.dp), uraian = "Nama Berkas")
-        if (b.nama.isBlank()) Kecil("Biasanya tanggal kegiatannya, misalnya 05 Januari 2027.", w, Modifier.padding(bottom = 12.dp))
+    if (ubah && bisa) {
+        Kolom(x.nama, { x.nama = it.replace("\n", " ").take(120) }, w, "Tulis nama berkasnya", x.nama.isBlank(), Modifier.padding(bottom = if (x.nama.isBlank()) 6.dp else 14.dp), uraian = "Nama Berkas")
+        if (x.nama.isBlank()) Kecil("Biasanya tanggal kegiatannya, misalnya 05 Januari 2027.", w, Modifier.padding(bottom = 12.dp))
+        tambahan()
     }
+}
+
+/** Beberapa berkas sekaligus; yang panjang dilipat supaya pilihan RHK-nya tetap terlihat. */
+@Composable
+private fun DaftarBerkas(b: BerkasPdf, isDark: Boolean, w: SkpWarna, onLihat: (com.penagaya.util.SatuPdf) -> Unit) {
+    var semua by remember(b) { mutableStateOf(b.daftar.size <= 4) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        (if (semua) b.daftar.toList() else b.daftar.take(3)).forEach { x -> androidx.compose.runtime.key(x) { KotakRhk(w) { BarisBerkas(x, "", !b.jalan && !x.terkirim, isDark, w) {
+            FlowRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(if (hurufBesar()) 8.dp else 0.dp)) { TeksKetuk("Lihat Isinya", w) { onLihat(x) }; TeksKetuk("Keluarkan", w) { b.daftar.remove(x) } }
+        } } } }
+    }
+    if (!semua) TeksKetuk("Lihat ${b.daftar.size - 3} Lainnya", w, Modifier.padding(top = 6.dp)) { semua = true }
 }
 
 /** Semua RHK setahun dengan nomor dan warna yang sama seperti di halaman SKP. */

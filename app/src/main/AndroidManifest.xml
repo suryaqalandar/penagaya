@@ -78,6 +78,7 @@
             <!-- Terima PDF yang dibagikan (mis. hasil cetak e-PA atau dari WhatsApp) → lembar Simpan PDF -->
             <intent-filter android:label="Folder RHK Penagaya">
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>

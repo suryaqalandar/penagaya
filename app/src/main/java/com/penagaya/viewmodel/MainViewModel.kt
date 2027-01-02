@@ -754,6 +754,7 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
 
                 // RHK yang disusun untuk SKP tahun baru
                 (backupData["skpSusunan"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore SKP plan", null, "PenagayaApp-ViewModel") } }
+                (backupData["skpFolder"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkanFolder(context, raw) }.onFailure { Logger.error("Failed to restore SKP folders", null, "PenagayaApp-ViewModel") } }
                 (backupData["skpLampiran"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkanLampiran(context, raw) }.onFailure { Logger.error("Failed to restore SKP attachment", null, "PenagayaApp-ViewModel") } }
 
                 (backupData["penaSampai"] as? String)?.let { raw -> runCatching { com.penagaya.util.PenaSampai.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore Pena deliveries", null, "PenagayaApp-ViewModel") } }

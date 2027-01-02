@@ -107,7 +107,23 @@ object FolderDrive {
         return List(h.length()) { h.getJSONObject(it) }.map { Folder(it.getString("id"), it.optString("name")) }
     }
     /** Jawaban 409 berarti berkas ini sudah masuk pada percobaan sebelumnya. */
-    suspend fun unggah(kunci: String, id: String, isi: java.io.File, nama: String, folder: String) { withContext(Dispatchers.IO) { jawab(409) { kirimBerkas(JSONObject().put("id", id).put("name", nama).put("mimeType", "application/pdf").put("parents", JSONArray(listOf(folder))).toString(), isi, kunci) } } }
+    suspend fun unggah(kunci: String, id: String, isi: java.io.File, nama: String, folder: String, ciri: Map<String, String> = emptyMap()) { withContext(Dispatchers.IO) { jawab(409) { kirimBerkas(JSONObject().put("id", id).put("name", nama).put("mimeType", "application/pdf").put("parents", JSONArray(listOf(folder))).also { if (ciri.isNotEmpty()) it.put("appProperties", JSONObject(ciri)) }.toString(), isi, kunci) } } }
+
+    /** Satu PDF yang pernah dikirim Penagaya. [rhk] dan [tahun]: penandanya saat dikirim; [tanggal]: tanggal kegiatannya, atau tanggal dikirim bila tidak diketahui. */
+    data class Berkas(val induk: List<String>, val rhk: String, val tahun: String, val tanggal: java.time.LocalDate)
+    /** Semua PDF yang dikirim Penagaya dan tidak di Sampah. Izinnya tidak menjangkau berkas yang diunggah dengan cara lain. */
+    suspend fun terkirim(kunci: String): List<Berkas> {
+        val l = mutableListOf<Berkas>(); var lanjut = ""
+        for (n in 1..20) {
+            val h = minta("$API?q=${java.net.URLEncoder.encode("mimeType='application/pdf' and trashed=false", "UTF-8")}&pageSize=1000&fields=nextPageToken,files(name,parents,createdTime,appProperties)" + if (lanjut.isBlank()) "" else "&pageToken=${java.net.URLEncoder.encode(lanjut, "UTF-8")}", null, kunci)
+            h.optJSONArray("files")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
+                val c = o.optJSONObject("appProperties"); fun tgl(s: String?) = try { java.time.LocalDate.parse(s.orEmpty().take(10)) } catch (_: Exception) { null }
+                (tgl(c?.optString("tgl")) ?: NamaPdfEpa.tanggal(o.optString("name")) ?: tgl(o.optString("createdTime")))?.let { t -> l += Berkas(o.optJSONArray("parents")?.let { p -> List(p.length()) { p.getString(it) } }.orEmpty(), c?.optString("bukti").orEmpty(), c?.optString("thn").orEmpty(), t) }
+            } }
+            lanjut = h.optString("nextPageToken"); if (lanjut.isBlank()) break
+        }
+        return l
+    }
 
     /** Siapa pun yang punya linknya bisa melihat, tidak bisa mengubah. Folder di dalamnya ikut. */
     suspend fun bagikan(kunci: String, id: String) { minta("$API/$id/permissions?fields=id", JSONObject().put("role", "reader").put("type", "anyone").toString(), kunci) }

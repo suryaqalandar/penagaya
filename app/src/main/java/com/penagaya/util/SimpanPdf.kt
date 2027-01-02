@@ -11,35 +11,57 @@ import android.print.PrintAttributes
 import android.provider.OpenableColumns
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
 import java.time.LocalDate
 
-/**
- * Satu PDF yang akan disimpan, dari e-PA, Bukti Dukung, atau dibagikan dari aplikasi lain.
- * [tanggal]: tanggal kegiatannya, untuk memilih SKP tahun yang benar. [dilihat]: isinya sudah dilihat pengguna di pratinjau.
- * [cetak]: jalan lama lewat layar cetak Android. [selesai]: true bila berkasnya sudah disimpan atau dibawa ke aplikasi lain.
- */
-class BerkasPdf(val isi: File, nama: String, val asal: String, val tanggal: LocalDate?, val dilihat: Boolean = false, val cetak: (() -> Unit)? = null, val selesai: (Boolean) -> Unit = {}) {
-    enum class Tahap { PILIH, RHK, TERKIRIM, DIBAWA }
-    var tahap by mutableStateOf(Tahap.PILIH)
+/** Satu PDF di lembar Simpan PDF. [tanggal]: tanggal kegiatannya bila diketahui. */
+class SatuPdf(val isi: File, nama: String, private val tanggal: LocalDate?) {
     /** Tanpa akhiran .pdf; akhirannya selalu dipasang Penagaya. */
     var nama by mutableStateOf(SimpanPdf.rapikan(nama))
     val namaBerkas get() = SimpanPdf.rapikan(nama).ifBlank { "Berkas" } + ".pdf"
+    /** Tanggal di namanya didahulukan, karena bisa dibetulkan pengguna. */
+    val tanggalBukti get() = NamaPdfEpa.tanggal(nama) ?: tanggal
+    /** Nama berkasnya di Drive sesudah terkirim. */
+    var hasil by mutableStateOf("")
+    val terkirim get() = hasil.isNotBlank()
+    /** Folder tujuan dan nomor pengenal yang disiapkan untuknya. */
+    internal var nomor = "" to ""
+}
+
+/**
+ * Satu atau beberapa PDF yang akan disimpan bersama, dari e-PA, Bukti Dukung, atau dibagikan dari aplikasi lain.
+ * [dilihat]: isinya sudah dilihat pengguna di pratinjau. [cetak]: jalan lama lewat layar cetak Android.
+ * [selesai]: true bila berkasnya sudah disimpan atau dibawa ke aplikasi lain.
+ */
+class BerkasPdf(isi: List<SatuPdf>, val asal: String, val dilihat: Boolean = false, val cetak: (() -> Unit)? = null, val selesai: (Boolean) -> Unit = {}) {
+    constructor(isi: File, nama: String, asal: String, tanggal: LocalDate?, dilihat: Boolean = false, cetak: (() -> Unit)? = null, selesai: (Boolean) -> Unit = {}) : this(listOf(SatuPdf(isi, nama, tanggal)), asal, dilihat, cetak, selesai)
+    enum class Tahap { PILIH, RHK, TERKIRIM, DIBAWA }
+    val daftar = mutableStateListOf<SatuPdf>().apply { addAll(isi) }
+    val banyak get() = daftar.size > 1
+    var tahap by mutableStateOf(Tahap.PILIH)
     var jalan by mutableStateOf(false)
     var gagal by mutableStateOf("")
-    /** Nama berkasnya di Drive sesudah terkirim. */
-    var hasil by mutableStateOf(""); private set
-    private var nomor = "" to ""
+    val terkirim get() = daftar.count { it.terkirim }
+    /** Yang dipakai untuk memilih SKP: tanggal kegiatan paling akhir. */
+    val tanggal get() = daftar.mapNotNull { it.tanggalBukti }.maxOrNull()
 
-    /** Kirim ke folder buatan Penagaya. Nomor pengenalnya disiapkan dulu per folder, jadi mencoba lagi sesudah sambungan putus tidak membuat berkas dobel. */
-    suspend fun kirim(kunci: String, folder: String) {
+    /**
+     * Kirim ke folder buatan Penagaya, satu per satu; yang sudah masuk tidak dikirim lagi. Nomor pengenalnya disiapkan dulu per folder, jadi mencoba
+     * lagi sesudah sambungan putus tidak membuat berkas dobel. [catat] dipanggil tiap satu berkas masuk.
+     */
+    suspend fun kirim(kunci: String, folder: String, ciri: (SatuPdf) -> Map<String, String> = { emptyMap() }, catat: (SatuPdf) -> Unit = {}) {
         if (!FolderDrive.masihAda(kunci, folder)) throw FolderDrive.Galat("Folder RHK ini tidak ditemukan di Drive. Mungkin sudah dihapus, atau akun Google-nya berbeda.")
-        val ada = FolderDrive.isi(kunci, folder)
-        if (nomor.first != folder) nomor = folder to FolderDrive.siapkanId(kunci, 1).single()
-        ada.firstOrNull { it.id == nomor.second }?.let { hasil = it.nama; tahap = Tahap.TERKIRIM; return }
-        val n = SimpanPdf.takSama(namaBerkas, ada.map { it.nama }); FolderDrive.unggah(kunci, nomor.second, isi, n, folder); hasil = n; tahap = Tahap.TERKIRIM
+        val ada = FolderDrive.isi(kunci, folder); val nama = ada.map { it.nama }.toMutableList()
+        daftar.filter { !it.terkirim && it.nomor.first != folder }.let { l -> if (l.isNotEmpty()) FolderDrive.siapkanId(kunci, l.size).forEachIndexed { i, id -> l[i].nomor = folder to id } }
+        daftar.toList().filter { !it.terkirim }.forEach { x ->
+            val lama = ada.firstOrNull { it.id == x.nomor.second }
+            x.hasil = lama?.nama ?: SimpanPdf.takSama(x.namaBerkas, nama).also { n -> FolderDrive.unggah(kunci, x.nomor.second, x.isi, n, folder, ciri(x)); nama += n }
+            catat(x)
+        }
+        tahap = Tahap.TERKIRIM
     }
 }
 
@@ -60,11 +82,12 @@ object SimpanPdf {
     /** Tempat sementara; berkas lama dibuang begitu ada yang baru. */
     fun tempat(c: Context, nama: String): File = File(c.cacheDir, "simpan_pdf").let { d -> d.mkdirs(); d.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000 }?.forEach { it.delete() }; File(d, nama) }
 
-    /** PDF yang dibagikan dari aplikasi lain, disalin dulu karena izin membacanya hanya sementara. Null bila bukan PDF. */
-    fun terima(c: Context, uri: Uri): BerkasPdf? = try {
+    /** PDF yang dibagikan dari aplikasi lain, disalin dulu karena izin membacanya hanya sementara. Yang bukan PDF dilewati; null bila tidak ada satu pun. */
+    fun terima(c: Context, uri: List<Uri>): BerkasPdf? = uri.distinct().mapIndexedNotNull { i, u -> satu(c, u, i) }.takeIf { it.isNotEmpty() }?.let { BerkasPdf(it, "Dibagikan ke Penagaya") }
+    private fun satu(c: Context, uri: Uri, urut: Int): SatuPdf? = try {
         val nama = c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Berkas"
-        val f = tempat(c, "dibagikan_${System.currentTimeMillis()}.pdf"); c.contentResolver.openInputStream(uri)?.use { a -> f.outputStream().use { a.copyTo(it) } }
-        if (pdf(f)) BerkasPdf(f, nama, "Dibagikan ke Penagaya", NamaPdfEpa.tanggal(nama)) else { f.delete(); null }
+        val f = tempat(c, "dibagikan_${System.currentTimeMillis()}_$urut.pdf"); c.contentResolver.openInputStream(uri)?.use { a -> f.outputStream().use { a.copyTo(it) } }
+        if (pdf(f)) SatuPdf(f, nama, null) else { f.delete(); null }
     } catch (e: Exception) { Logger.error("PDF yang dibagikan tidak terbaca: ${e.javaClass.simpleName}", null, "PenagayaApp-Share"); null }
     fun pdf(f: File) = f.length() > 20 && f.inputStream().use { i -> ByteArray(5).also { i.read(it) } }.toString(Charsets.ISO_8859_1) == "%PDF-"
 

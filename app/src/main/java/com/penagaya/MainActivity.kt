@@ -201,12 +201,15 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        if (action == android.content.Intent.ACTION_SEND && intent.type == "application/pdf") {
-            val uri = androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java) ?: return
+        if (intent.type == "application/pdf" && (action == android.content.Intent.ACTION_SEND || action == android.content.Intent.ACTION_SEND_MULTIPLE)) {
+            val uri = if (action == android.content.Intent.ACTION_SEND) listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java))
+                else androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
             intent.action = null // sekali saja, juga bila layarnya dibuat ulang
+            fun pesan(s: String) = android.widget.Toast.makeText(applicationContext, s, android.widget.Toast.LENGTH_LONG).show()
+            if (com.penagaya.util.SimpanPdf.berkas?.jalan == true) { pesan("PDF sebelumnya masih dikirim. Bagikan lagi sesudah selesai."); return }
             kotlinx.coroutines.MainScope().launch {
                 val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.penagaya.util.SimpanPdf.terima(applicationContext, uri) }
-                if (b != null) com.penagaya.util.SimpanPdf.berkas = b else android.widget.Toast.makeText(applicationContext, "Berkas PDF-nya tidak bisa dibaca", android.widget.Toast.LENGTH_SHORT).show()
+                if (b == null) pesan("Berkas PDF-nya tidak bisa dibaca") else { com.penagaya.util.SimpanPdf.berkas = b; (uri.distinct().size - b.daftar.size).let { if (it > 0) pesan("$it berkas tidak bisa dibaca sebagai PDF, jadi dilewati") } }
             }
             return
         }

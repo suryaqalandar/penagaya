@@ -219,6 +219,33 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     val rhkKirim: String get() = setelan.getString("rhk_kirim", "").orEmpty()
     fun ingatKirim(r: com.penagaya.util.SkpRhk) { setelan.edit().putString("rhk_kirim", r.kunci).apply() }
 
+    // Hitungan PDF tiap RHK: dibaca dari Drive, disimpan di HP supaya tetap tampil tanpa internet
+    private var bukti by mutableStateOf(bacaBukti())
+    private fun bacaBukti(): Map<String, List<LocalDate>> = try { org.json.JSONObject(setelan.getString("bukti_drive", "{}")!!).let { o -> o.keys().asSequence().associateWith { n -> o.getJSONArray(n).let { a -> List(a.length()) { LocalDate.parse(a.getString(it)) } } } } } catch (_: Exception) { emptyMap() }
+    private fun simpanBukti(x: Map<String, List<LocalDate>>) { bukti = x; simpanSetelan("bukti_drive", org.json.JSONObject(x.mapValues { (_, l) -> org.json.JSONArray(l.map { "$it" }) }).toString()) }
+    private var buktiDibaca = 0L
+    /** Jumlah PDF yang dikirim lewat Penagaya untuk kegiatan [a] sampai [z]. Null bila foldernya bukan buatan Penagaya atau hitungannya belum pernah terbaca: yang tidak diketahui tidak ditulis nol. */
+    fun jumlahBukti(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk, a: LocalDate, z: LocalDate): Int? = if (contoh != null || folderKirim(t, r) == null) null else bukti[kunciFolder(t, r)]?.count { it in a..z }
+    fun catatBukti(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk, tanggal: LocalDate) = bacaBukti().let { b -> simpanBukti(b + (kunciFolder(t, r) to b[kunciFolder(t, r)].orEmpty() + tanggal)) }
+    /** Dibaca ulang dari Drive tanpa pernah menampilkan permintaan izin; bila belum bisa, hitungan terakhir tetap dipakai. */
+    suspend fun segarkanBukti(a: android.app.Activity, t: com.penagaya.util.SkpTahun) {
+        if (contoh != null) return
+        bukti = bacaBukti(); val folder = com.penagaya.util.Skp.rhkSetahun(t).mapNotNull { r -> folderKirim(t, r)?.let { r to it } }; if (folder.isEmpty() || System.currentTimeMillis() - buktiDibaca < 30_000) return
+        suspend fun baca(kunci: String) {
+            // Akun Google yang lain tidak melihat folder ini; hitungannya jangan dijadikan nol
+            val milik = com.penagaya.util.FolderDrive.cari(kunci, "${t.awal.year}").map { it.id }.toSet(); val ada = folder.filter { it.second in milik }; if (ada.isEmpty()) return
+            val l = com.penagaya.util.FolderDrive.terkirim(kunci); val pemilik = ada.associate { (r, id) -> id to r.kunci }; val tanda = ada.associate { (r, _) -> com.penagaya.util.FolderDrive.tanda(r) to r.kunci }
+            val hitung = l.groupBy { x -> x.induk.firstNotNullOfOrNull { pemilik[it] } ?: if (x.tahun == "${t.awal.year}") tanda[x.rhk] else null }
+            simpanBukti(bacaBukti() + ada.associate { (r, _) -> kunciFolder(t, r) to hitung[r.kunci].orEmpty().map { it.tanggal } }); buktiDibaca = System.currentTimeMillis()
+        }
+        try {
+            val izin = com.penagaya.util.IzinDrive.minta(a) as? com.penagaya.util.IzinDrive.Hasil.Ada ?: return
+            try { baca(izin.kunci) } catch (e: com.penagaya.util.FolderDrive.Galat) { if (!e.ulangi) throw e; com.penagaya.util.IzinDrive.lupakan(a, izin.kunci); (com.penagaya.util.IzinDrive.minta(a) as? com.penagaya.util.IzinDrive.Hasil.Ada)?.let { baca(it.kunci) } }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { com.penagaya.util.Logger.error("Hitungan bukti belum terbaca: ${e.javaClass.simpleName}", null, "PenagayaApp-SKP") }
+    }
+    /** Supaya kiriman yang baru masuk langsung terhitung. */
+    fun ulangBukti() { buktiDibaca = 0 }
+
     /** RHK setahun yang belum punya tautan, juga belum dari hasil pencocokan atau buatan Penagaya. */
     fun tanpaFolder(t: com.penagaya.util.SkpTahun) = perluFolder(t).filter { folderCocok(t, it).isBlank() }
     /** Ditawari membuat folder (bukan untuk yang foldernya dipilih tiap triwulan): SKP-nya baru dan belum satu pun RHK punya folder, atau folder buatan Penagaya tahun itu belum lengkap. */
