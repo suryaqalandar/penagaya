@@ -10,8 +10,8 @@ data class SkpIndikator(val indikator: String = "", val target: String = "") {
     val lengkap get() = indikator.isNotBlank() && target.isNotBlank()
 }
 
-/** Satu RHK yang disusun pengguna sebelum diisikan ke e-Kinerja. [tambahan]: Jenis RHK Tambahan, bukan Utama. */
-data class SkpRencana(val rhk: String = "", val tambahan: Boolean = false, val indikator: Map<String, SkpIndikator> = emptyMap()) {
+/** Satu RHK yang disusun pengguna sebelum diisikan ke e-Kinerja. [tambahan]: Jenis RHK Tambahan, bukan Utama. [asal]: nomornya di daftar yang diambil. [catatan]: tulisan target di daftar yang perlu dibaca pengguna. */
+data class SkpRencana(val rhk: String = "", val tambahan: Boolean = false, val indikator: Map<String, SkpIndikator> = emptyMap(), val asal: String = "", val catatan: String = "") {
     val kosong get() = rhk.isBlank() && indikator.all { (a, i) -> i.target.isBlank() && (i.indikator.isBlank() || i.indikator == SkpSusun.UMUM[a]) }
     /** Aspek yang indikator atau targetnya belum ada. */
     val kurang get() = SkpSusun.ASPEK.filter { indikator[it]?.lengkap != true }
@@ -91,6 +91,13 @@ object SkpSusun {
         if (l.isEmpty()) "Belum ada RHK" else if (n > 0) "${l.size} RHK, $n belum lengkap" else if (lampiranKurang(lampiran).isNotEmpty()) "${l.size} RHK lengkap, Lampiran belum" else "${l.size} RHK dan Lampiran lengkap"
     }
 
+    /** Yang masih kurang sebelum susunannya tuntas, mis. "3 RHK dan Lampiran belum lengkap". */
+    fun kurangApa(l: List<SkpRencana>, lampiran: Map<String, String>): String {
+        if (l.isEmpty()) return "belum ada RHK"
+        val n = l.count { it.rhk.isBlank() || it.kurang.isNotEmpty() }
+        return Skp.gabung(listOfNotNull(if (n > 0) "$n RHK" else null, if (lampiranKurang(lampiran).isNotEmpty()) "Lampiran" else null)) + " belum lengkap"
+    }
+
     /** Tiga bagian Lampiran di Detil SKP, sekali untuk satu SKP dan wajib diisi (diminta pemilik). Satu baris menjadi satu butir; nomornya dibuat e-Kinerja. */
     val LAMPIRAN = listOf("Dukungan Sumber Daya", "Skema Pertanggungjawaban", "Konsekuensi")
     /** Template dari Lampiran SKP pemilik, dibuat umum supaya cocok untuk semua jabatan. Dipasang hanya bila pengguna mengetuk Pakai Template. */
@@ -106,12 +113,52 @@ object SkpSusun {
     fun lampiranDariJson(s: String?): Map<Int, Map<String, String>> = try {
         JSONObject(s ?: "{}").let { o -> o.keys().asSequence().associate { y -> y.toInt() to o.getJSONObject(y).let { m -> LAMPIRAN.associateWith { m.optString(it) }.filterValues { it.isNotBlank() } } } }
     } catch (_: Exception) { emptyMap() }
+    private val PETA_FOLDER = listOf("folder_rhk", "folder_utama_tahun", "folder_nama")
+    /** Pasangan folder tiap RHK, supaya sesudah ganti HP foldernya langsung dikenali. Isinya hanya tautan dan nama folder; berkasnya tetap di Drive. */
+    fun cadangkanFolder(c: android.content.Context): String {
+        val p = c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE); val o = JSONObject()
+        PETA_FOLDER.forEach { n -> p.getString(n, null)?.takeIf { it.length > 2 }?.let { o.put(n, JSONObject(it)) } }
+        p.getStringSet("folder_milik", null)?.takeIf { it.isNotEmpty() }?.let { o.put("folder_milik", JSONArray(it.sorted())) }
+        p.all.keys.filter { it.startsWith("folder_buatan_") }.forEach { o.put(it, p.getString(it, "")) }
+        listOf("folder_tetap", "folder_tegas").forEach { if (p.contains(it)) o.put(it, p.getBoolean(it, false)) }
+        return if (o.length() == 0) "" else o.toString()
+    }
+    /** Yang sudah ada di HP ini tidak diganti; cadangan hanya mengisi yang belum ada. */
+    fun pulihkanFolder(c: android.content.Context, isi: String) {
+        val o = JSONObject(isi.ifBlank { return }); val p = c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE); val e = p.edit()
+        fun peta(x: JSONObject?) = x?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } }.orEmpty().filterValues { it.isNotBlank() }
+        PETA_FOLDER.forEach { n ->
+            val baru = peta(o.optJSONObject(n)).let { m -> if (n == "folder_nama") m else m.filterValues { it.startsWith("https://") } }; if (baru.isEmpty()) return@forEach
+            e.putString(n, JSONObject(baru + peta(p.getString(n, null)?.let { JSONObject(it) })).toString())
+        }
+        o.optJSONArray("folder_milik")?.let { a -> e.putStringSet("folder_milik", p.getStringSet("folder_milik", emptySet()).orEmpty() + List(a.length()) { a.getString(it) }) }
+        o.keys().asSequence().filter { it.matches(Regex("folder_buatan_\\d{4}")) && !p.contains(it) }.forEach { e.putString(it, o.optString(it)) }
+        if (!p.contains("folder_tetap")) listOf("folder_tetap", "folder_tegas").forEach { if (o.has(it)) e.putBoolean(it, o.optBoolean(it)) }
+        e.apply()
+    }
+
     /** Dicadangkan terpisah dari RHK-nya, supaya cadangan baru tetap terbaca Penagaya versi lama. */
     fun cadangkanLampiran(c: android.content.Context): String = c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE).getString("lampiran", null).orEmpty()
     fun pulihkanLampiran(c: android.content.Context, isi: String) {
         val baru = lampiranDariJson(isi).filterValues { it.isNotEmpty() }; if (baru.isEmpty()) return
         c.getSharedPreferences("skp", android.content.Context.MODE_PRIVATE).edit().putString("lampiran", lampiranKeJson(lampiranDariJson(cadangkanLampiran(c)) + baru)).apply()
     }
+
+    /**
+     * Semua formulir untuk memindahkan susunan ke Detil SKP: RHK dulu, lalu indikator tiap RHK, lalu Lampiran. Urutan RHK-nya menentukan nomornya.
+     * Pendekatan kualitatif tidak memakai aspek dan target angka, jadi indikatornya tidak ikut.
+     */
+    fun langkah(l: List<SkpRencana>, lampiran: Map<String, String>, kualitatif: Boolean = false): List<SkpLangkah> {
+        val dulu = mutableMapOf<String, Int>()
+        val x = l.filter { it.rhk.isNotBlank() }.mapIndexed { i, r -> val s = r.rhk.replace(Regex("\\s+"), " ").trim(); val k = Skp.kunciTulisan(s); val u = dulu[k] ?: 0; dulu[k] = u + 1; Triple(r, s, u) to "${i + 1}" }
+        return x.map { (r, no) -> SkpLangkah(no, r.second, "", "rhk", r.second, if (r.first.tambahan) "Tambahan" else "Utama", ulang = r.third) } +
+            (if (kualitatif) emptyList() else x.flatMap { (r, no) -> ASPEK.mapNotNull { a -> r.first.aspek(a).takeIf { it.lengkap }?.let { SkpLangkah(no, r.second, a, "indikator", it.indikator.trim(), it.target.trim(), ulang = r.third) } } }) +
+            LAMPIRAN.mapNotNull { b -> lampiran[b]?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }?.let { SkpLangkah("", "", b, "lampiran", it.joinToString("\n"), "") } }
+    }
+    /** Semua RHK beserta Lampirannya sudah terisi lengkap, jadi siap diisikan. */
+    fun siap(l: List<SkpRencana>, lampiran: Map<String, String>) = l.isNotEmpty() && l.all { it.rhk.isNotBlank() && it.kurang.isEmpty() } && lampiranKurang(lampiran).isEmpty()
+    /** Penanda isi susunan saat ini; berubah bila ada yang diubah sesudah diisikan. */
+    fun sidik(l: List<SkpRencana>, lampiran: Map<String, String>) = langkah(l, lampiran).joinToString("|") { "${it.jenis}${it.aspek}${it.satu}${it.dua}" }.hashCode().toString()
 
     /** RHK susunan sebagai SKP yang sudah disetujui dan sudah punya Triwulan 1. Hanya untuk uji coba; yang belum diisi memakai angka umum. */
     fun tiruan(l: List<SkpRencana>, tahun: Int): SkpSemua {
@@ -132,13 +179,13 @@ object SkpSusun {
     }
 
     fun keJson(x: Map<Int, List<SkpRencana>>): String = JSONObject().also { o -> x.filterValues { it.isNotEmpty() }.forEach { (y, l) ->
-        o.put("$y", JSONArray(l.map { r -> JSONObject().put("rhk", r.rhk).put("tambahan", r.tambahan).put("aspek", JSONObject().also { a -> r.indikator.forEach { (n, i) -> a.put(n, JSONObject().put("indikator", i.indikator).put("target", i.target)) } }) }))
+        o.put("$y", JSONArray(l.map { r -> JSONObject().put("rhk", r.rhk).put("tambahan", r.tambahan).also { if (r.asal.isNotEmpty()) it.put("asal", r.asal); if (r.catatan.isNotEmpty()) it.put("catatan", r.catatan) }.put("aspek", JSONObject().also { a -> r.indikator.forEach { (n, i) -> a.put(n, JSONObject().put("indikator", i.indikator).put("target", i.target)) } }) }))
     } }.toString()
     fun dariJson(s: String?): Map<Int, List<SkpRencana>> = try {
         JSONObject(s ?: "{}").let { o -> o.keys().asSequence().associate { y -> y.toInt() to o.getJSONArray(y).daftar { r ->
             val a = r.optJSONObject("aspek") ?: JSONObject()
             // Aspek yang belum pernah disentuh (susunan dari versi sebelumnya) memakai indikator umum; yang dikosongkan sendiri tetap kosong
-            SkpRencana(r.optString("rhk"), r.optBoolean("tambahan"), baru().indikator + a.keys().asSequence().associateWith { n -> a.getJSONObject(n).let { SkpIndikator(it.optString("indikator"), it.optString("target")) } }).let { x -> gantiRhk(x, x.rhk) }
+            SkpRencana(r.optString("rhk"), r.optBoolean("tambahan"), baru().indikator + a.keys().asSequence().associateWith { n -> a.getJSONObject(n).let { SkpIndikator(it.optString("indikator"), it.optString("target")) } }, r.optString("asal"), r.optString("catatan")).let { x -> gantiRhk(x, x.rhk) }
         }.filterNot { it.kosong } } }
     } catch (_: Exception) { emptyMap() }
 }

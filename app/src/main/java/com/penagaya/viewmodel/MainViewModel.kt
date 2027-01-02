@@ -26,7 +26,6 @@ import android.content.Context
 import com.penagaya.data.ProfilePreferences
 import com.penagaya.data.FormHistoryPreferences
 import com.penagaya.data.TemplatePreferences
-import com.penagaya.data.CalendarPreferences
 import com.penagaya.data.AiPreferences
 import com.penagaya.util.GpsTemplateManager
 import kotlinx.coroutines.flow.SharingStarted
@@ -581,6 +580,8 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
                     }
                 }
 
+                (backupData["templateAktivitas"] as? String)?.let { raw -> runCatching { com.penagaya.data.ActivityWorkTemplatePreferences.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore activity templates", null, "PenagayaApp-ViewModel") } }
+
                 // Restore web autofill credentials
                 val autofillCredentials = backupData["autofillCredentials"] as? Map<*, *>
                 if (autofillCredentials != null) {
@@ -754,21 +755,11 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
 
                 // RHK yang disusun untuk SKP tahun baru
                 (backupData["skpSusunan"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore SKP plan", null, "PenagayaApp-ViewModel") } }
+                (backupData["skpFolder"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkanFolder(context, raw) }.onFailure { Logger.error("Failed to restore SKP folders", null, "PenagayaApp-ViewModel") } }
                 (backupData["skpLampiran"] as? String)?.let { raw -> runCatching { com.penagaya.util.SkpSusun.pulihkanLampiran(context, raw) }.onFailure { Logger.error("Failed to restore SKP attachment", null, "PenagayaApp-ViewModel") } }
 
-                // Restore Hijri offset
-                val hijriOffset = when (val h = backupData["hijriOffset"]) {
-                    is Number -> h.toInt()
-                    is String -> h.toIntOrNull()
-                    else -> null
-                }
-                if (hijriOffset != null) {
-                    try {
-                        CalendarPreferences.setHijriOffsetDays(context, hijriOffset)
-                    } catch (e: Exception) {
-                        Logger.error("Failed to restore Hijri offset", e, "PenagayaApp-ViewModel")
-                    }
-                }
+                (backupData["penaSampai"] as? String)?.let { raw -> runCatching { com.penagaya.util.PenaSampai.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore Pena deliveries", null, "PenagayaApp-ViewModel") } }
+                (backupData["penaKoreksi"] as? String)?.let { raw -> runCatching { com.penagaya.util.PenaKoreksi.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore Pena corrections", null, "PenagayaApp-ViewModel") } }
 
                 // Restore AI API Key
                 val aiApiKey = backupData["aiApiKey"]?.toString()

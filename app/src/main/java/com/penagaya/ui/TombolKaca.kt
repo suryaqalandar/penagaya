@@ -122,6 +122,28 @@ fun Modifier.hurufTengah(ukuran: TextUnit): Modifier = layout { isi, batas ->
     layout(p.width, sisi * 2) { p.place(0, (sisi - pusat).roundToInt()) }
 }
 
+private fun androidx.compose.ui.unit.Constraints.lebih(x: Int, y: Int) = androidx.compose.ui.unit.Constraints(minWidth + x, if (hasBoundedWidth) maxWidth + x else maxWidth, minHeight + y, if (hasBoundedHeight) maxHeight + y else maxHeight)
+/**
+ * Melebarkan bidang ketuk ke luar tempatnya tanpa menggeser isi: dipasang sebelum clickable, lalu sesudahnya padding sebesar yang sama.
+ * Dipakai supaya efek sentuh memenuhi kotaknya sampai tepi, tidak berhenti di batas jarak dalam kotak.
+ */
+fun Modifier.meluber(kiri: Dp, kanan: Dp = kiri, atas: Dp = 0.dp, bawah: Dp = 0.dp): Modifier = layout { isi, batas ->
+    val a = kiri.roundToPx(); val b = kanan.roundToPx(); val c = atas.roundToPx(); val d = bawah.roundToPx()
+    val p = isi.measure(batas.lebih(a + b, c + d)); layout((p.width - a - b).coerceAtLeast(0), (p.height - c - d).coerceAtLeast(0)) { p.place(-a, -c) }
+}
+
+/** Jarak dalam kiri dan kanan dari kotak yang memuat isi ini; diisi oleh kotaknya sendiri untuk [ketukPenuh]. */
+val LocalTepiKotak = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** Pengganti clickable untuk baris selebar kotak: efek sentuhnya memenuhi kotak dari tepi ke tepi. */
+@Composable
+fun Modifier.ketukPenuh(enabled: Boolean = true, onClickLabel: String? = null, role: Role? = Role.Button, onClick: () -> Unit): Modifier {
+    val tepi = LocalTepiKotak.current; return meluber(tepi).clickable(enabled = enabled, onClickLabel = onClickLabel, role = role, onClick = onClick).padding(horizontal = tepi)
+}
+
+/** Bidang ketuk untuk baris tanpa kotak: bersudut lengkung dan sedikit lebih lebar daripada isinya. Sesudah clickable, pasang padding(horizontal = [lebih]). */
+fun Modifier.bidangBaris(lebih: Dp = 10.dp, sudut: Dp = 14.dp): Modifier = meluber(lebih).clip(androidx.compose.foundation.shape.RoundedCornerShape(sudut))
+
 /** Lingkaran pilihan yang belum dicentang: garisnya lebih tegas daripada tombol datar supaya jelas bisa diketuk. */
 fun Modifier.kotakCentang(gelap: Boolean): Modifier =
     background(WarnaTombol.datar(gelap), CircleShape)

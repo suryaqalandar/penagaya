@@ -88,7 +88,7 @@ class PenaAiScreenshotTest {
         rule.setContent {
             PenagayaTheme(darkTheme = gelap, forceFontDark = gelap) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { PenaAiScreen(gelap, onBack) {} }
+                    Box(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { PenaAiScreen(gelap, onBack, onTambahAktivitas = { a, b -> aktivitas = a to b }) {} }
                 }
             }
         }
@@ -190,7 +190,7 @@ class PenaAiScreenshotTest {
         isi(); tampilkan(); bukaObrolan()
         rule.onNodeWithText("Lihat sumber (2)").performScrollTo().assertIsDisplayed()
         simpan("3_obrolan")
-        rule.onNodeWithText("Salin").assertExists(); rule.onNodeWithText("Ulangi").assertExists()
+        rule.onNodeWithText("Salin").assertExists(); rule.onNodeWithContentDescription("Lainnya").assertExists()
         rule.onNodeWithText("Lihat sumber (2)").performClick(); tunggu(); simpan("4_sumber")
         rule.onNode(hasText("Buka kitab ↗"), useUnmergedTree = true).performClick(); tunggu()
         rule.onNodeWithText("Membuka Maktabah Syamilah…").assertIsDisplayed()
@@ -236,7 +236,7 @@ class PenaAiScreenshotTest {
         PenaAi.Store.save(context, PenaAi.Conversation("t", "Ayat tentang sabar", System.currentTimeMillis() + 1000,
             listOf(PenaAi.Message("user", "Ayat tentang sabar"), PenaAi.Message("model", "Allah memerintahkan sabar dan shalat.\n\n{{AYAT 2:153}}"))))
         tampilkan(); bukaPanel(); rule.onNodeWithText("Ayat tentang sabar").performClick(); tunggu()
-        rule.onNodeWithText("Tafsir").performScrollTo().performClick(); tunggu()
+        rule.onNodeWithContentDescription("Lainnya").performScrollTo().performClick(); tunggu(); rule.onNodeWithText("Ulangi").assertIsDisplayed(); rule.onNodeWithText("Tafsir Ayatnya").performClick(); tunggu()
         rule.onNodeWithText("Tafsir QS. Al-Baqarah: 153").assertIsDisplayed()
         simpan("18_tafsir")
     }
@@ -262,6 +262,55 @@ class PenaAiScreenshotTest {
         rule.onNodeWithContentDescription("Ke bagian bawah").performClick(); tunggu()
     }
 
+    /** "Kata A ganti B" diganti aplikasi sendiri di naskah yang sama, lalu ditawarkan untuk diingat. */
+    @Test fun gantiKataLaluIngat() {
+        isi()
+        val naskah = "Njagi Lisan\n\nKHUTBAH PERTAMA\n\nPara jamaah ingkang dipun rahmati Allah, sumangga kita nggilut takwa kanthi njagi lisan saking ghibah saha goroh, awit lisan menika saged dados sebab kabegjan nanging ugi saged dados sebab cilaka.\n\nKHUTBAH KEDUA\n\nSumangga kita nggilut kesabaran ing sadinten-dinten supados gesang kita pikantuk berkah saking Allah."
+        PenaAi.Store.save(context, PenaAi.Conversation("j", "Khutbah Jawa", System.currentTimeMillis() + 1000, listOf(PenaAi.Message("user", "Khutbah Jawa"), PenaAi.Message("model", naskah))))
+        tampilkan(); bukaPanel(); rule.onNodeWithText("Khutbah Jawa").performClick(); tunggu()
+        rule.onNodeWithText("Tanya Pena AI…").performTextInput("Kata nggilut ganti nindakaken"); tunggu()
+        val kirim = hasClickAction() and (hasContentDescription("Kirim") or hasAnyDescendant(hasContentDescription("Kirim")))
+        rule.onNode(kirim).performClick()
+        rule.waitUntil(15_000) { rule.waitForIdle(); rule.onAllNodesWithText("Ingat untuk seterusnya?").fetchSemanticsNodes().isNotEmpty() }; tunggu(); simpan("33_ingat_koreksi")
+        val hasil = PenaAi.Store.all(context).first { it.id == "j" }.messages.last().text
+        assertEquals(naskah.replace("nggilut", "nindakaken"), hasil)
+        rule.onNodeWithText("Ingat").performScrollTo().performClick(); tunggu()
+        assertEquals(listOf(PenaKoreksi.Butir("nggilut", "nindakaken", true)), PenaKoreksi.daftar)
+        rule.onAllNodesWithText("Ingat untuk seterusnya?").assertCountEquals(0)
+        bukaPanel(); rule.onNodeWithText("Periksa Naskah").assertIsDisplayed(); simpan("34_panel")
+        rule.onNodeWithText("Pengaturan").performClick(); tunggu(); rule.onNodeWithText("1 kata diingat").assertExists(); simpan("35_pengaturan")
+        PenaKoreksi.hapus(context, PenaKoreksi.daftar.first())
+    }
+
+    private var aktivitas: Pair<String, String>? = null
+    private val tombolKirim get() = rule.onNode(hasClickAction() and (hasContentDescription("Kirim") or hasAnyDescendant(hasContentDescription("Kirim"))))
+
+    /** Uraian aktivitas mengisi formulir; naskah asalnya menjadi nama kegiatan. */
+    @Test fun uraianKeAktivitas() {
+        isi()
+        val naskah = "Menjaga Lisan\n\nKHUTBAH PERTAMA\n\nMa'asyiral muslimin rahimakumullah, marilah kita menjaga lisan dari ghibah dan dusta."
+        val uraian = "Menyampaikan khutbah bertema menjaga lisan dari ghibah dan dusta, dengan ajakan menahan diri dari ucapan yang menyakiti sesama."
+        PenaAi.Store.save(context, PenaAi.Conversation("u", "Khutbah lisan", System.currentTimeMillis() + 1000, listOf(PenaAi.Message("user", "Khutbah lisan"), PenaAi.Message("model", naskah), PenaAi.Message("user", "Jadikan uraian aktivitas"), PenaAi.Message("model", uraian))))
+        tampilkan(); bukaPanel(); rule.onNodeWithText("Khutbah lisan").performClick(); tunggu(); rule.onNodeWithText("Jadikan").assertExists(); simpan("36_uraian")
+        rule.onAllNodesWithText("Tambah ke Aktivitas").assertCountEquals(1); rule.onNodeWithText("Tambah ke Aktivitas").performScrollTo().performClick()
+        assertEquals("Khutbah: Menjaga Lisan" to uraian, aktivitas)
+    }
+
+    /** Tema dan tempat yang sama: jawaban belum dibuat sebelum pengguna memilih. */
+    @Test fun pernahDisampaikan() {
+        isi(riwayat = false)
+        PenaSampai.simpan(context, PenaSampai.Butir("s", "Syukur lan Muhasabah", "QS. Ibrahim: 7", "Masjid Al-Ikhlas", java.time.LocalDate.of(2027, 1, 1).toEpochDay()))
+        try {
+            tampilkan(); rule.onNodeWithText("Tanya Pena AI…").performTextInput("Khutbah tentang syukur untuk Masjid Al-Ikhlas"); tunggu(); tombolKirim.performClick(); tunggu()
+            rule.onNodeWithText("Pernah disampaikan di sini").assertIsDisplayed(); simpan("37_pernah")
+            rule.onNodeWithText("Ganti Tema").performScrollTo().performClick(); tunggu()
+            rule.onAllNodesWithText("Pernah disampaikan di sini").assertCountEquals(0); rule.onNode(hasSetTextAction()).assertTextContains("Khutbah tentang syukur untuk Masjid Al-Ikhlas")
+        } finally { PenaSampai.hapus(context, "s") }
+    }
+
+    @Config(sdk = [34], qualifiers = "in-rID-w800dp-h360dp-land-notnight-xhdpi") @Test fun awalMendatar() { isi(); tampilkan(); rule.onNodeWithText("Tanya Pena AI…").assertIsDisplayed(); simpan("38_awal-mendatar") }
+    @Config(sdk = [34], qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", fontScale = 1.6f) @Test fun awalKecilHurufBesar() { isi(); tampilkan(gelap = true); rule.onNodeWithText("Tanya Pena AI…").assertIsDisplayed(); simpan("39_awal-kecil") }
+
     @Test fun modeMimbar() {
         bukaKhutbah(false); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tunggu(); rule.onNodeWithText("Mode Mimbar").assertIsDisplayed(); rule.onNodeWithText("Khutbah kedua").assertIsDisplayed()
         rule.onNodeWithContentDescription("Perbesar huruf").performClick(); tunggu(); simpan("27_mimbar")
@@ -271,7 +320,7 @@ class PenaAiScreenshotTest {
     @Test fun modeMimbarGelap() { bukaKhutbah(true); rule.onNodeWithText("Mimbar").performScrollTo().performClick(); tunggu(); rule.onNodeWithText("Mode Mimbar").assertIsDisplayed(); simpan("29_gelap_mimbar") }
 
     @Test fun laporkanJawaban() {
-        bukaKhutbah(false); rule.onNodeWithText("Laporkan").performScrollTo().performClick(); tunggu(); rule.onNodeWithText("Laporkan jawaban").assertIsDisplayed()
+        bukaKhutbah(false); rule.onNodeWithContentDescription("Lainnya").performScrollTo().performClick(); tunggu(); simpan("29b_lainnya"); rule.onNodeWithText("Laporkan Jawaban").performClick(); tunggu(); rule.onNodeWithText("Laporkan jawaban").assertIsDisplayed()
         rule.onNodeWithText("Terjemahan keliru").performClick(); tunggu(); simpan("30_laporkan")
         rule.onNodeWithText("Buka email").performScrollTo().assertIsEnabled(); simpan("31_laporkan_bawah")
     }

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -157,9 +158,10 @@ internal fun PortalTombolMengambang(
 
 @Composable
 private fun Tombol(ikon: ImageVector, nama: String, isDark: Boolean, warna: Color, onClick: () -> Unit) {
-    Box(Modifier.size(TOMBOL).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    val sentuh = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(Modifier.size(TOMBOL).clickable(sentuh, null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(44.dp).shadow(4.dp, CircleShape).background(Pc.bg(isDark), CircleShape).border(1.dp, if (isDark) Color(0xFF3A434B) else Color(0xFFAEB8C1), CircleShape),
+            Modifier.size(44.dp).shadow(4.dp, CircleShape).background(Pc.bg(isDark), CircleShape).border(1.dp, if (isDark) Color(0xFF3A434B) else Color(0xFFAEB8C1), CircleShape).clip(CircleShape).indication(sentuh, androidx.compose.foundation.LocalIndication.current),
             contentAlignment = Alignment.Center
         ) { Icon(ikon, contentDescription = nama, tint = warna, modifier = Modifier.size(23.dp)) }
     }

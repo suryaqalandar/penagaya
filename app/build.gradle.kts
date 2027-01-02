@@ -21,9 +21,9 @@ configure<ApplicationExtension> {
         applicationId = "com.penagaya"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "3.1.0"
-        // Hanya build_type=release-uji yang menyalakannya; rilis dan debug selalu false. Dipakai untuk mencoba unduhan pembaruan.
+        versionCode = 8
+        versionName = "3.2.0"
+        // Hanya build_type=release-uji yang menyalakannya; rilis dan debug selalu false. Dipakai untuk mencoba pemberitahuan pembaruan.
         buildConfigField("boolean", "UJI", (System.getenv("PENAGAYA_UJI") == "true").toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

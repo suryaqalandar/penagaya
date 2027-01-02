@@ -59,6 +59,8 @@ class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: S
     val jadi = mutableStateMapOf<String, FolderDrive.Folder>()
     private var id = emptyList<String>()
     var jalan by mutableStateOf(false)
+    /** Pengguna memilih folder yang berbeda tiap triwulan: tidak ada yang dibuat, foldernya dipilih sendiri nanti. */
+    var tiapTriwulan by mutableStateOf(false)
     var gagal by mutableStateOf("")
     var dibagikan by mutableStateOf(false)
     /** Folder Utama ikut dibuat (atau dikenali lagi) pada kesempatan ini. */
@@ -83,30 +85,44 @@ class PembuatFolder(val bawaanUtama: String, val rhk: List<SkpRhk>, val tahun: S
     suspend fun bagikan(kunci: String) { FolderDrive.bagikan(kunci, utama!!.id); dibagikan = true }
 }
 
-private fun layar(c: Context): Activity? { var a: Context? = c; while (a is ContextWrapper && a !is Activity) a = a.baseContext; return a as? Activity }
+internal fun layar(c: Context): Activity? { var a: Context? = c; while (a is ContextWrapper && a !is Activity) a = a.baseContext; return a as? Activity }
 
-/** Meminta izin Google bila belum ada, lalu menjalankan [kerja]. Kunci yang habis diminta ulang sekali. */
+/** Meminta izin Google bila belum ada, lalu menjalankan [kerja]. Kunci yang habis diminta ulang sekali. [umum]: pesan untuk galat yang tidak dikenal. */
 @Composable
-private fun penggerakDrive(k: SkpKendali, f: PembuatFolder): (suspend (String) -> Unit) -> Unit {
+internal fun izinGoogle(sibuk: () -> Boolean, atur: (Boolean) -> Unit, gagal: (String) -> Unit, umum: String, akhir: () -> Unit = {}): (suspend (String) -> Unit) -> Unit {
     val c = LocalContext.current; val lingkup = rememberCoroutineScope()
     val nanti = remember { arrayOfNulls<CancellableContinuation<IzinDrive.Hasil>>(1) }
     val tanya = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { h -> nanti[0]?.let { n -> nanti[0] = null; if (n.isActive) n.resume(IzinDrive.jawaban(c, h.data)) } }
     return { kerja ->
         val a = layar(c)
-        if (a != null && !f.jalan) lingkup.launch {
-            f.jalan = true; f.gagal = ""
+        if (a != null && !sibuk()) lingkup.launch {
+            atur(true); gagal("")
             suspend fun izin(): String = when (val x = IzinDrive.minta(a).let { h -> if (h is IzinDrive.Hasil.Tanya) suspendCancellableCoroutine { n -> nanti[0] = n; tanya.launch(IntentSenderRequest.Builder(h.layar.intentSender).build()) } else h }) {
                 is IzinDrive.Hasil.Ada -> x.kunci; is IzinDrive.Hasil.Gagal -> throw FolderDrive.Galat(x.pesan); is IzinDrive.Hasil.Tanya -> throw FolderDrive.Galat("Izin Google belum diberikan.")
             }
             try {
                 val kunci = izin()
                 try { kerja(kunci) } catch (e: FolderDrive.Galat) { if (!e.ulangi) throw e; IzinDrive.lupakan(a, kunci); kerja(izin()) }
-            } catch (e: FolderDrive.Galat) { f.gagal = e.message.orEmpty() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
-                com.penagaya.util.Logger.error("Folder Drive gagal dibuat: ${e.javaClass.simpleName}", null, "PenagayaApp-SKP"); f.gagal = "Folder belum bisa dibuat. Coba lagi."
-            } finally { f.jalan = false; k.pasangBuatan(f) } // yang sudah jadi dicatat walau belum semuanya
+            } catch (e: FolderDrive.Galat) { gagal(e.message.orEmpty()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                com.penagaya.util.Logger.error("Google Drive gagal: ${e.javaClass.simpleName}", null, "PenagayaApp-SKP"); gagal(umum)
+            } finally { atur(false); akhir() }
         }
     }
 }
+
+/** Membaca jumlah berkas di folder bukti dukung saat halamannya dibuka, dan sekali lagi sesudah lembar Simpan PDF ditutup. */
+@Composable
+internal fun SegarkanBukti(k: SkpKendali, t: com.penagaya.util.SkpTahun, tambahan: List<String> = emptyList()) {
+    val terbuka = com.penagaya.util.SimpanPdf.berkas != null; var sesudah by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(t.awal, terbuka, tambahan) { if (terbuka) sesudah = true else { k.segarkanBukti(t, tambahan, sesudah); sesudah = false } }
+}
+/** [untuk]: nama periodenya; kosong berarti seluruh isi folder. */
+internal fun tulisBukti(n: Int?, untuk: String = "di Drive") = when (n) { null -> ""; 0 -> "Belum ada berkas $untuk"; else -> "$n berkas $untuk" }
+internal const val TERTUTUP = "Foldernya belum bisa dibuka lewat link"
+
+/** Yang sudah jadi dicatat walau belum semuanya. */
+@Composable
+private fun penggerakDrive(k: SkpKendali, f: PembuatFolder) = izinGoogle({ f.jalan }, { f.jalan = it }, { f.gagal = it }, "Folder belum bisa dibuat. Coba lagi.") { k.pasangBuatan(f) }
 
 @Composable
 internal fun SkpFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: SkpWarna) {
@@ -114,6 +130,11 @@ internal fun SkpFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: SkpW
     /** Yang namanya sedang diubah: kunci RHK, atau kosong untuk Folder Utama. */
     var ubah by remember { mutableStateOf<String?>(null) }
     fun bisa(jadi: Boolean) = !jadi && !f.jalan
+    // Ditanyakan di sini, sebelum ada folder yang dibuat: folder buatan Penagaya dipakai sepanjang tahun
+    if (f.utama == null && f.jadi.isEmpty() && !f.jalan && f.gagal.isEmpty()) {
+        KartuSkp(w, Modifier.padding(bottom = 20.dp), dalam = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) { PilihanKebiasaan(!f.tiapTriwulan, isDark, w) { f.tiapTriwulan = !it } }
+        if (f.tiapTriwulan) { Kecil("Folder tiap triwulan tidak dibuatkan Penagaya. Siapkan foldernya di Drive, lalu pilih di tiap triwulan lewat tombol Pilih Folder.", w); return }
+    }
     KartuSkp(w, dalam = PaddingValues(horizontal = 14.dp)) {
         val bisa = bisa(f.utama != null); val buka = bisa && ubah == ""
         BarisBuatan(f.namaUtama.ifBlank { f.bawaanUtama }, "Folder Utama, di Drive Saya", f.utama != null, w, { KotakIkon(Icons.Outlined.FolderOpen, w.aksen, isDark) }, if (bisa) ({ ubah = if (buka) null else "" }) else null, buka)
@@ -134,7 +155,7 @@ internal fun SkpFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: SkpW
 /** [folder]: keterangannya nama folder, didahului ikon folder. Centang berarti sudah ada di Drive. */
 @Composable
 private fun BarisBuatan(judul: String, ket: String, jadi: Boolean, w: SkpWarna, depan: @Composable () -> Unit, onKetuk: (() -> Unit)?, buka: Boolean = false, folder: Boolean = false) =
-    Row(Modifier.fillMaxWidth().then(if (onKetuk != null) Modifier.clickable(role = Role.Button, onClickLabel = if (buka) "Selesai mengubah" else "Ubah nama folder", onClick = onKetuk) else Modifier).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (onKetuk != null) Modifier.ketukPenuh(onClickLabel = if (buka) "Selesai mengubah" else "Ubah nama folder", onClick = onKetuk) else Modifier).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         depan()
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(judul, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
@@ -163,6 +184,7 @@ internal fun BilahFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: Sk
         !f.dibagikan -> "Siapa pun yang punya linknya bisa melihat isinya, tetapi tidak bisa mengubah."
         else -> "Terpasang di ${f.rhk.size} RHK dan bisa dibuka atasan."
     }
+    if (f.tiapTriwulan) { BilahBawah(w) { TombolTimbul({ k.aturFolder(false, false); k.folder = null; PortalSnack.show("Foldernya Anda pilih di tiap triwulan") }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Pakai Pilihan Ini", timbul = true) }; KetBawah("Bisa diubah lagi di menu, Folder Google Drive.", "", w, tetap = true) }; return }
     BilahBawah(w) {
         TombolTimbul({ if (f.lengkap && f.dibagikan) k.folder = null else jalankan { kunci -> if (f.lengkap) f.bagikan(kunci) else f.buat(kunci) } }, isDark, Modifier.fillMaxWidth().setinggi(50.dp), aktif = aktif, isi = ISI_TOMBOL) { TeksTombol(tulisan, timbul = aktif) }
         KetBawah(ket, f.gagal, w, tetap = true)

@@ -309,7 +309,6 @@ import androidx.compose.material3.Surface
 import com.penagaya.util.CalendarUtils
 import com.penagaya.util.ReminderNotificationManager
 import com.penagaya.data.ReminderPreferences
-import com.penagaya.data.CalendarPreferences
 import com.penagaya.data.FormHistoryPreferences
 import com.penagaya.data.TemplatePreferences
 import com.penagaya.data.BuktiDukungTemplate
@@ -430,6 +429,7 @@ fun MainScreen(
     if (showProfilePhotoSheet) ProfilePhotoSheet(isDarkTheme) { showProfilePhotoSheet = false }
     var isUserProfileVisible by remember { mutableStateOf(false) }
     var showDialog by remember { mutableStateOf(false) }
+    var isianAktivitas by remember { mutableStateOf<Pair<String, String>?>(null) } // nama dan uraian dari Pena AI
     var showCalendarDialog by remember { mutableStateOf(false) }
     // Beranda menampilkan fitur utama; daftar aktivitas dibuka dari kotak "Aktivitas Harian".
     var showAktivitas by rememberSaveable { mutableStateOf(false) }
@@ -489,6 +489,7 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
 
     // ===== Pemberitahuan pembaruan dari GitHub Releases =====
+    var showInfoDialog by remember { mutableStateOf(false) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     val checkUpdateManually: () -> Unit = {
         if (!isCheckingUpdate) {
@@ -496,7 +497,7 @@ fun MainScreen(
             Toast.makeText(context, "Memeriksa pembaruan…", Toast.LENGTH_SHORT).show()
             scope.launch {
                 when (val result = com.penagaya.util.UpdateChecker.check(context, manual = true)) {
-                    is com.penagaya.util.UpdateChecker.Result.Available -> PembaruanLayar.tawarkan(context, result.info, langsung = true)
+                    is com.penagaya.util.UpdateChecker.Result.Available -> { showInfoDialog = false; PembaruanLayar.tawarkan(context, result.info, langsung = true) }   // Info ditutup dulu supaya tidak menyembul di belakangnya
                     is com.penagaya.util.UpdateChecker.Result.UpToDate ->
                         Toast.makeText(context, "Anda sudah memakai versi terbaru (${result.latestTag}).", Toast.LENGTH_LONG).show()
                     is com.penagaya.util.UpdateChecker.Result.Failed ->
@@ -591,11 +592,6 @@ fun MainScreen(
         }
     }
 
-    // Persisted Hijri offset
-    val hijriOffset by CalendarPreferences.getHijriOffsetDays(context).collectAsState(initial = 0)
-    LaunchedEffect(hijriOffset) {
-        CalendarUtils.setHijriOffsetDays(hijriOffset.toLong())
-    }
     // persistReminders dideklarasikan setelah performBackup
     
 
@@ -753,11 +749,6 @@ fun MainScreen(
                     Logger.error("Failed encoding signatures for backup", e, "PenagayaApp-UI")
                 }
 
-                // Hijri Offset
-                val hijriOffset = try {
-                    CalendarPreferences.getHijriOffsetForBackup(context)
-                } catch (_: Exception) { 0 }
-
                 // AI API Key
                 // Kunci Pena AI tersimpan di DataStore (sebelumnya keliru dibaca dari SharedPreferences sehingga kosong)
                 val penaKeys = try {
@@ -807,6 +798,7 @@ fun MainScreen(
                     "reminders" to remindersJsonForBackup,
                     "formHistory" to formHistoryMap,
                     "templates" to templatesJson,
+                    "templateAktivitas" to ActivityWorkTemplatePreferences.cadangkan(context),
                     "autofillCredentials" to autofillCredentials,
                     "pusakaPrefs" to pusakaPrefsMap,
                     "gpsTemplates" to customGpsTemplates,
@@ -814,7 +806,6 @@ fun MainScreen(
                     "themePrefs" to themePrefsMap,
                     "appPrefs" to appPrefsMap,
                     "signatures" to signaturesMap,
-                    "hijriOffset" to hijriOffset,
                     "aiApiKey" to aiApiKey,
                     "claudeApiKey" to penaKeys.claude.orEmpty(),
                     "openaiApiKey" to penaKeys.openai.orEmpty(),
@@ -826,7 +817,10 @@ fun MainScreen(
                     "rtRw" to try { com.penagaya.util.RtRwStore.exportJson(context) } catch (_: Exception) { "[]" },
                     // RHK yang sedang disusun untuk SKP tahun baru; ringkasan SKP dari e-Kinerja tidak ikut
                     "skpSusunan" to com.penagaya.util.SkpSusun.cadangkan(context),
-                    "skpLampiran" to com.penagaya.util.SkpSusun.cadangkanLampiran(context)
+                    "skpFolder" to com.penagaya.util.SkpSusun.cadangkanFolder(context),
+                    "skpLampiran" to com.penagaya.util.SkpSusun.cadangkanLampiran(context),
+                    "penaKoreksi" to com.penagaya.util.PenaKoreksi.cadangkan(context),
+                    "penaSampai" to com.penagaya.util.PenaSampai.cadangkan(context)
                 )
                 val json = gson.toJson(backupData)
                 
@@ -886,7 +880,9 @@ fun MainScreen(
 
     val isInitialBackupCheck = remember { mutableStateOf(true) }
     val rtRwChanges by com.penagaya.util.RtRwStore.changes.collectAsState()
-    LaunchedEffect(notes, activities, userProfile, rtRwChanges) {
+    // Susunan dan folder RHK, Lampiran, template aktivitas, Koreksi Saya, serta Sudah Disampaikan tidak lewat ViewModel, jadi dipantau sendiri
+    val perubahanLain by androidx.compose.runtime.produceState(0) { com.penagaya.util.PemicuBackup.perubahan(context).collect { value++ } }
+    LaunchedEffect(notes, activities, userProfile, rtRwChanges, perubahanLain) {
         if (isInitialBackupCheck.value) {
             isInitialBackupCheck.value = false
             return@LaunchedEffect
@@ -1050,7 +1046,6 @@ fun MainScreen(
     // Tanggal cetak yang dipilih pengguna (dipakai ekspor PDF maupun Word)
     var selectedPrintDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showPrintDatePicker by remember { mutableStateOf(false) }
-    var showInfoDialog by remember { mutableStateOf(false) }
     var exportType by remember { mutableStateOf<String?>(null) }
     var showMonthPicker by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -1747,11 +1742,224 @@ fun MainScreen(
         val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
         val primaryTeal = if (isDarkTheme) Color(0xFF2DB8A9) else Color(0xFF0D9488)
 
-        AlertDialog(
-            onDismissRequest = { 
-                showInfoDialog = false 
-                showSheet = true
-            },
+        val tutupInfo = { showInfoDialog = false; showSheet = true }
+        val appVersion = remember {
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+        }
+        val isi: @Composable () -> Unit = {
+            Text(
+                text = "Penagaya adalah platform digital inovatif yang dirancang untuk menghadirkan solusi modern, cepat, dan efisien dalam dokumentasi aktivitas kerja, pelaporan kinerja, dan administrasi harian.",
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                textAlign = TextAlign.Justify,
+                color = bodyColor,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(
+                text = "Fitur Penagaya",
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = titleColor,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            // Item-item fitur unggulan Penagaya (sesuai fitur yang ada sekarang)
+            InfoFeatureItem(
+                icon = Icons.Outlined.EditNote, accent = Color(0xFF0D9488),
+                title = "Aktivitas & Laporan Kinerja",
+                description = "Catat, cari, dan saring aktivitas per bulan dengan template uraian kerja; ekspor laporan ke PDF (dengan pratinjau) dan Word, lengkap dengan tanda tangan Pegawai dan Atasan.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                icon = Icons.Outlined.PictureAsPdf, accent = Color(0xFFDC2626),
+                title = "Bukti Dukung & PDF",
+                description = "Bukti dukung terisi dari profil, dengan template kegiatan, foto dokumentasi, dan pratinjau PDF. PDF dari e-PA, Bukti Dukung, atau aplikasi lain bisa langsung disimpan ke folder RHK di Google Drive.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                icon = Icons.Outlined.TaskAlt, accent = Color(0xFF2F8FC4),
+                title = "SKP e-Kinerja",
+                description = "Susun RHK sendiri atau ambil dari berkas Excel dan Word, lalu isikan ke e-Kinerja. Baca semua periode, lengkapi Bukti Dukung dan Realisasi langsung dari HP, dan lihat jumlah berkas di folder tiap RHK. Anda masuk sendiri dan menekan OK, atau menyalakan OK Otomatis.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                icon = Icons.Outlined.PhotoCamera, accent = Color(0xFFDB2777),
+                title = "Kamera GPS",
+                description = "Tiga gaya bingkai foto (Minimal Glass, Editorial Clean, Compact Pro) berisi jam, tanggal dan hari, alamat, koordinat, catatan, dan mini-map. Panel GPS menampilkan akurasi, kompas, ketinggian, dan tanggal Hijriah.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                icon = Icons.Outlined.CalendarMonth, accent = Color(0xFF0284C7),
+                title = "Kalender 3-in-1 & Pengingat",
+                description = "Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, dengan hari libur nasional dan cuti bersama, pengingat kegiatan, pengingat SKP, serta pengingat jam presensi Pusaka.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                icon = Icons.Outlined.StickyNote2, accent = Color(0xFFD97706),
+                title = "Catatan & Tanya AI",
+                description = "Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                image = R.drawable.ic_pena_ai_3d, accent = Color(0xFF027F75),
+                title = "Pena AI",
+                badge = "Tahap uji & pengembangan",
+                description = "Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, bahtsul masail, dan artikel. Untuk saat ini dibuka terbatas bagi pengguna yang diizinkan Pengembang; telaah kembali jawabannya sebelum dipakai.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                icon = Icons.Outlined.Language, accent = Color(0xFF4F46E5),
+                title = "Portal Layanan",
+                description = "Buka ASN Digital (BKN), SSO Kemenag, e-PA, Pusaka, dan Pi7 tanpa keluar aplikasi; foto dikompres otomatis saat diunggah.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                icon = Icons.Outlined.SettingsBackupRestore, accent = Color(0xFF059669),
+                title = "Backup & Restore",
+                description = "Cadangkan dan pulihkan aktivitas beserta templatenya, catatan, profil, susunan RHK, dan pasangan foldernya.",
+                isDarkTheme = isDarkTheme
+            )
+            InfoFeatureItem(
+                icon = Icons.Outlined.DarkMode, accent = Color(0xFF475569),
+                title = "Ringan & Responsif",
+                description = "Tema terang dan gelap; rapi di HP dan tablet, tegak maupun mendatar, serta di semua ukuran huruf; hemat memori.",
+                isDarkTheme = isDarkTheme
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "Salam hangat,\nDeveloper — Muh Rika Suryawan",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = bodyColor
+            )
+
+            // Kartu Apresiasi Kopi
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.6f) else Color(0xFFF8FAFC),
+                border = BorderStroke(
+                    1.dp,
+                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFE2E8F0)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        val clip = android.content.ClipData.newPlainText("GoPay", "081332139015")
+                        clipboard.setPrimaryClip(clip)
+                        Toast.makeText(context, "Nomor GoPay 0813-3213-9015 disalin!", Toast.LENGTH_SHORT).show()
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isDarkTheme) Color(0xFF78350F).copy(alpha = 0.4f) else Color.White,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDarkTheme) Color(0xFFB45309).copy(alpha = 0.35f) else Color(0xFFE2E8F0)
+                        ),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "☕", fontSize = 18.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Ingin membelikan secangkir kopi?",
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "0813-3213-9015",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = if (isDarkTheme) Color(0xFF0D9488).copy(alpha = 0.25f) else Color(0xFFCCFBF1)
+                            ) {
+                                AutoSizeText(
+                                    text = "GoPay",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDarkTheme) Color(0xFF2DD4BF) else Color(0xFF0F766E),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Salin",
+                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+        val tombol: @Composable () -> Unit = {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val isi = PaddingValues(horizontal = 8.dp)
+                TombolDatar(
+                    onClick = {
+                        showInfoDialog = false
+                        showSheet = true
+                    },
+                    gelap = isDarkTheme, modifier = Modifier.weight(1f).height(44.dp), isi = isi
+                ) { AutoSizeText("Tutup", fontSize = cappedSp(14f, 1.15f), fontWeight = FontWeight.Medium) }
+                TombolTimbul(
+                    onClick = checkUpdateManually,
+                    gelap = isDarkTheme, aktif = !isCheckingUpdate, modifier = Modifier.weight(1.5f).height(44.dp), isi = isi
+                ) {
+                    AutoSizeText(
+                        if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan",
+                        style = teksTimbul(!isCheckingUpdate), fontSize = cappedSp(14f, 1.15f), fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // HP mendatar: kepala ringkas ikut bergulir, jadi seluruh tinggi kotak dipakai untuk membaca
+        if (layarPendek()) Dialog(onDismissRequest = tutupInfo, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp).widthIn(max = 600.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp), color = if (isDarkTheme) Color(0xFF1E293B) else Color.White
+            ) {
+                androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) {
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.foundation.Image(painterResource(id = R.drawable.logo_penagaya), contentDescription = "Logo Penagaya", modifier = Modifier.size(40.dp))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text("PENAGAYA", fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp, color = titleColor, maxLines = 1)
+                                    AutoSizeText("Platform Digital & Dokumentasi Kinerja", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = primaryTeal)
+                                }
+                                if (appVersion.isNotEmpty()) Text("Versi $appVersion", fontSize = 11.sp, color = bodyColor, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
+                            }
+                            isi()
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        tombol()
+                    }
+                }
+            }
+        } else AlertDialog(
+            onDismissRequest = tutupInfo,
             containerColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White,
             title = null,
             text = {
@@ -1792,9 +2000,6 @@ fun MainScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        val appVersion = remember {
-                            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
-                        }
                         if (appVersion.isNotEmpty()) Text(
                             "Versi $appVersion",
                             fontSize = 11.sp,
@@ -1811,194 +2016,11 @@ fun MainScreen(
                                 .weight(1f)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Penagaya adalah platform digital inovatif yang dirancang untuk menghadirkan solusi modern, cepat, dan efisien dalam dokumentasi aktivitas kerja, pelaporan kinerja, dan administrasi harian.",
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                textAlign = TextAlign.Justify,
-                                color = bodyColor,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Text(
-                                text = "Fitur Penagaya",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = titleColor,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-
-                            // Item-item fitur unggulan Penagaya (sesuai fitur yang ada sekarang)
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.EditNote, accent = Color(0xFF0D9488),
-                                title = "Aktivitas & Laporan Kinerja",
-                                description = "Catat, cari, dan saring aktivitas per bulan dengan template uraian kerja; ekspor laporan ke PDF (dengan pratinjau) dan Word, lengkap dengan tanda tangan Pegawai dan Atasan.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.PictureAsPdf, accent = Color(0xFFDC2626),
-                                title = "Bukti Dukung & PDF",
-                                description = "Bukti dukung terisi dari profil (Nama, NIP, Jabatan, Golongan), template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.TaskAlt, accent = Color(0xFF2F8FC4),
-                                title = "SKP e-Kinerja",
-                                description = "Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi langsung dari HP. Penagaya menyiapkan isiannya; Anda masuk sendiri dan menekan OK, atau menyalakan OK Otomatis.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.PhotoCamera, accent = Color(0xFFDB2777),
-                                title = "Kamera GPS",
-                                description = "Tiga gaya bingkai foto (Minimal Glass, Editorial Clean, Compact Pro) berisi jam, tanggal dan hari, alamat, koordinat, catatan, dan mini-map. Panel GPS menampilkan akurasi, kompas, ketinggian, dan tanggal Hijriah.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.CalendarMonth, accent = Color(0xFF0284C7),
-                                title = "Kalender 3-in-1 & Pengingat",
-                                description = "Masehi, Hijriah, dan Pasaran Jawa dalam satu tampilan, dengan hari libur nasional dan cuti bersama, pengingat kegiatan, pengingat SKP, serta pengingat jam presensi Pusaka.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.StickyNote2, accent = Color(0xFFD97706),
-                                title = "Catatan & Tanya AI",
-                                description = "Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                image = R.drawable.ic_pena_ai_3d, accent = Color(0xFF027F75),
-                                title = "Pena AI",
-                                badge = "Tahap uji & pengembangan",
-                                description = "Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dan terjemah Kemenag, tafsir, qaul ulama beserta teks Arabnya, bahtsul masail, dan artikel. Untuk saat ini dibuka terbatas bagi pengguna yang diizinkan Pengembang; telaah kembali jawabannya sebelum dipakai.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.Language, accent = Color(0xFF4F46E5),
-                                title = "Portal Layanan",
-                                description = "Buka ASN Digital (BKN), SSO Kemenag, e-PA, Pusaka, dan Pi7 tanpa keluar aplikasi; foto dikompres otomatis saat diunggah.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.SettingsBackupRestore, accent = Color(0xFF059669),
-                                title = "Backup & Restore",
-                                description = "Cadangkan dan pulihkan aktivitas, catatan, dan profil.",
-                                isDarkTheme = isDarkTheme
-                            )
-                            InfoFeatureItem(
-                                icon = Icons.Outlined.DarkMode, accent = Color(0xFF475569),
-                                title = "Ringan & Responsif",
-                                description = "Tema terang dan gelap; rapi di HP dan tablet, tegak maupun mendatar, serta di semua ukuran huruf; hemat memori.",
-                                isDarkTheme = isDarkTheme
-                            )
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Text(
-                                text = "Salam hangat,\nDeveloper — Muh Rika Suryawan",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = bodyColor
-                            )
-
-                            // Kartu Apresiasi Kopi
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.6f) else Color(0xFFF8FAFC),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isDarkTheme) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFE2E8F0)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        val clip = android.content.ClipData.newPlainText("GoPay", "081332139015")
-                                        clipboard.setPrimaryClip(clip)
-                                        Toast.makeText(context, "Nomor GoPay 0813-3213-9015 disalin!", Toast.LENGTH_SHORT).show()
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (isDarkTheme) Color(0xFF78350F).copy(alpha = 0.4f) else Color.White,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isDarkTheme) Color(0xFFB45309).copy(alpha = 0.35f) else Color(0xFFE2E8F0)
-                                        ),
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(text = "☕", fontSize = 18.sp)
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Ingin membelikan secangkir kopi?",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = "0813-3213-9015",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Surface(
-                                                shape = RoundedCornerShape(4.dp),
-                                                color = if (isDarkTheme) Color(0xFF0D9488).copy(alpha = 0.25f) else Color(0xFFCCFBF1)
-                                            ) {
-                                                AutoSizeText(
-                                                    text = "GoPay",
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isDarkTheme) Color(0xFF2DD4BF) else Color(0xFF0F766E),
-                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = "Salin",
-                                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
+                        ) { isi() }
                     }
                 }
             },
-            confirmButton = {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val isi = PaddingValues(horizontal = 8.dp)
-                    TombolDatar(
-                        onClick = {
-                            showInfoDialog = false
-                            showSheet = true
-                        },
-                        gelap = isDarkTheme, modifier = Modifier.weight(1f).height(44.dp), isi = isi
-                    ) { AutoSizeText("Tutup", fontSize = cappedSp(14f, 1.15f), fontWeight = FontWeight.Medium) }
-                    TombolTimbul(
-                        onClick = checkUpdateManually,
-                        gelap = isDarkTheme, aktif = !isCheckingUpdate, modifier = Modifier.weight(1.5f).height(44.dp), isi = isi
-                    ) {
-                        AutoSizeText(
-                            if (isCheckingUpdate) "Memeriksa…" else "Cek Pembaruan",
-                            style = teksTimbul(!isCheckingUpdate), fontSize = cappedSp(14f, 1.15f), fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
+            confirmButton = { tombol() }
         )
     } }
 
@@ -2286,9 +2308,11 @@ fun MainScreen(
     val responsiveProfileImageSize = ResponsiveUtils.getResponsiveProfileImageSize()
     val headerTextColor = if (isDarkTheme) Color(0xFFE0E3EB) else Color(0xFF3F3A3C)
     
+    LaunchedEffect(showDialog) { if (!showDialog) isianAktivitas = null }
     if (showDialog) {
         AddEditActivityDialog(
             activity = selectedActivity,
+            isian = isianAktivitas,
             isDarkTheme = isDarkTheme,
             onDismiss = { 
                 Logger.debug("Activity dialog dismissed", "PenagayaApp-UI")
@@ -2481,7 +2505,7 @@ fun MainScreen(
                     )
 
                     val cardBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-                    val cardBorder: BorderStroke? = if (isDarkTheme) BorderStroke(1.dp, Color(0xFF334155)) else null
+                    val cardBorder = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
                     val headerTextColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F2B48)
                     val accentIconTint = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF2563EB)
 
@@ -3164,13 +3188,13 @@ fun MainScreen(
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        horizontalArrangement = Arrangement.spacedBy(if (selectedMonth != null && selectedYear != null) 10.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selectedMonth != null && selectedYear != null) {
                             TombolDatar(
                                 onClick = { viewModel.clearMonthYear() }, gelap = isDarkTheme,
-                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).bouncePress().height(responsiveButtonSize.height),
+                                modifier = Modifier.weight(1f).bouncePress().height(responsiveButtonSize.height),
                                 isi = PaddingValues(horizontal = 8.dp)
                             ) {
                                 Text(
@@ -3184,7 +3208,7 @@ fun MainScreen(
                         }
                         TombolTimbul(
                             onClick = { showMonthPicker = true }, gelap = isDarkTheme,
-                            modifier = Modifier.weight(1f).padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp).bouncePress().height(responsiveButtonSize.height),
+                            modifier = Modifier.weight(1f).bouncePress().height(responsiveButtonSize.height),
                             isi = PaddingValues(horizontal = 8.dp)
                         ) {
                             Text(
@@ -3198,7 +3222,7 @@ fun MainScreen(
                         }
                         TombolTimbul(
                             onClick = { showExportDialog = true }, gelap = isDarkTheme,
-                            modifier = Modifier.weight(1f).padding(horizontal = if (selectedMonth != null && selectedYear != null) 8.dp else 12.dp).bouncePress().height(responsiveButtonSize.height),
+                            modifier = Modifier.weight(1f).bouncePress().height(responsiveButtonSize.height),
                             isi = PaddingValues(horizontal = 8.dp)
                         ) {
                             Text(
@@ -4041,7 +4065,9 @@ fun MainScreen(
                             ) {
                                 Text(
                                     text = "Ingin membelikan secangkir kopi?",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    letterSpacing = 0.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
                                 )
@@ -4499,7 +4525,15 @@ fun MainScreen(
                         withContext(Dispatchers.Main) {
                             previewPdfFile = tempFile
                             tempPdfFileForExport = tempFile
-                            onPreviewSave = { exportBuktiDukungLauncher.launch(fileName) }
+                            val tanggal = java.time.Instant.ofEpochMilli(isianBuktiDukung.tanggalMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                            onPreviewSave = {
+                                // Yang belum memakai SKP tetap langsung ke pemilih berkas, seperti sebelumnya
+                                if (!com.penagaya.util.SimpanPdf.adaRhk(context)) exportBuktiDukungLauncher.launch(fileName)
+                                else com.penagaya.util.SimpanPdf.berkas = com.penagaya.util.BerkasPdf(tempFile, fileName, "Dari Bukti Dukung", tanggal, dilihat = true) { jadi ->
+                                    // Sudah tersimpan: formulir ditutup dan dikosongkan untuk laporan berikutnya
+                                    if (jadi) { tempPdfFileForExport = null; showBuktiDukungDialog = false; isianBuktiDukung.reset(); showSheet = true }
+                                }
+                            }
                             // Formulir tetap terbuka di belakang pratinjau, jadi isiannya bisa langsung dibetulkan
                             showPdfPreview = true
                         }
@@ -4599,6 +4633,14 @@ fun MainScreen(
                 showPenaAiScreen = false
                 showSheet = true
             },
+            catatan = notes,
+            onTambahAktivitas = { nama, uraian ->
+                // Formulir terisi; pengguna memeriksa dan menyimpannya sendiri
+                showPenaAiScreen = false
+                selectedActivity = null
+                isianAktivitas = nama to uraian
+                showDialog = true
+            },
             onSaveAsNote = { text ->
                 // Buka editor catatan baru berisi jawaban (judul & isi dipisah otomatis)
                 showPenaAiScreen = false
@@ -4654,9 +4696,11 @@ fun MainScreen(
             profileImageUri = profileImageUri
         )
     } }
+    // Di atas semua layar: berkasnya bisa datang dari e-PA, Bukti Dukung, atau aplikasi lain
+    Isolated { com.penagaya.util.SimpanPdf.berkas?.let { b -> androidx.compose.runtime.key(b) { LembarSimpanPdf(b, isDarkTheme) } } }
     // Pembaruan ditawarkan di tengah layar, hanya saat pengguna di beranda
     Isolated { PemberitahuanPembaruan(
-        diBeranda = !(showDialog || showCalendarDialog || showAktivitas || showBuktiDukungDialog || showNotesScreen || showNoteDialog || showSheet || showBackup || isUserProfileVisible ||
+        diBeranda = !(com.penagaya.util.SimpanPdf.berkas != null || showDialog || showCalendarDialog || showAktivitas || showBuktiDukungDialog || showNotesScreen || showNoteDialog || showSheet || showBackup || isUserProfileVisible ||
             showPdfMergeDialog || showPdfPreview || showExportDialog || showInfoDialog || showSimpenaisScreen || showPenaAiScreen || showPi7Screen || showPusakaScreen || showAsnDigitalScreen || showSkpScreen || showSsoKemenagScreen || showCameraScreen),
         isDarkTheme = isDarkTheme
     ) }
@@ -5055,7 +5099,6 @@ private fun CalendarDialog(
 ) {
     var current by remember { mutableStateOf(LocalDate.now()) }
     var showMonthYearPicker by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
     var showAiSettingsDialog by remember { mutableStateOf(false) }
     var showAddNote by remember { mutableStateOf(false) }
     var selectedDateForNote by remember { mutableStateOf<LocalDate?>(null) }
@@ -5108,7 +5151,7 @@ private fun CalendarDialog(
         topBar = {
             KalenderKepala(
                 bulan = ym, hariIni = hariIni, gelap = isDarkTheme, onPilih = { showMonthYearPicker = true },
-                onGeser = { current = current.plusMonths(it) }, onAtur = { showSettings = true }
+                onGeser = { current = current.plusMonths(it) }
             )
         }
     , content = { innerPadding: androidx.compose.foundation.layout.PaddingValues ->
@@ -5226,7 +5269,7 @@ private fun CalendarDialog(
                 }
                 KisiKalender(
                     bulan = ym, hariIni = hariIni, dipilih = selectedDate, aktivitas = tanggalAktivitas,
-                    pengingat = reminders.filterValues { it.isNotEmpty() }.keys.toSet(), w = w, koreksiHijri = CalendarUtils.getHijriOffsetDays(),
+                    pengingat = reminders.filterValues { it.isNotEmpty() }.keys.toSet(), w = w,
                     modifier = Modifier.padding(top = 16.dp)
                 ) {
                     selectedDate = it
@@ -5500,246 +5543,6 @@ private fun CalendarDialog(
         }
     }
 
-    if (showSettings) {
-        var tempOffset by remember { mutableIntStateOf(CalendarUtils.getHijriOffsetDays().toInt()) }
-        val dialogBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-        val titleColor = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-        val bodyColor = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569)
-        val primaryTeal = WarnaTombol.aksen(isDarkTheme)
-
-        Dialog(
-            onDismissRequest = { showSettings = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth(0.92f)
-                    .clip(RoundedCornerShape(24.dp)),
-                shape = RoundedCornerShape(24.dp),
-                color = dialogBg,
-                tonalElevation = 6.dp,
-                shadowElevation = 8.dp
-            ) {
-                val pendek = layarPendek()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(if (pendek) 16.dp else 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Icon Header
-                    if (!pendek) Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .background(primaryTeal.copy(alpha = 0.12f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = null,
-                            tint = primaryTeal,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-
-                    if (!pendek) Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "Pengaturan Kalender",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = titleColor
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-
-                    Text(
-                        text = "Penyesuaian Tanggal Hijriah",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = bodyColor,
-                            fontSize = 12.5.sp
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    // Stepper Card
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "Koreksi Hari (Offset)",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = bodyColor,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                // Tombol Minus
-                                val canMinus = tempOffset > -2
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .tombolTimbul(CircleShape, isDarkTheme, aktif = canMinus)
-                                        .clickable(enabled = canMinus) { tempOffset-- },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    // Ikon, bukan huruf: letaknya tepat di tengah pada jenis huruf apa pun
-                                    Icon(
-                                        Icons.Rounded.Remove,
-                                        contentDescription = "Kurangi satu hari",
-                                        tint = if (canMinus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-
-                                // Status Tampilan Nilai
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.padding(horizontal = 8.dp)
-                                ) {
-                                    val offsetText = when {
-                                        tempOffset > 0 -> "+$tempOffset Hari"
-                                        tempOffset < 0 -> "$tempOffset Hari"
-                                        else -> "0 Hari"
-                                    }
-                                    val statusDesc = when {
-                                        tempOffset > 0 -> "Maju $tempOffset hari"
-                                        tempOffset < 0 -> "Mundur ${-tempOffset} hari"
-                                        else -> "Standar Kemenag RI"
-                                    }
-                                    val statusColor = when {
-                                        tempOffset > 0 -> Color(0xFF059669)
-                                        tempOffset < 0 -> Color(0xFFDC2626)
-                                        else -> primaryTeal
-                                    }
-
-                                    Text(
-                                        text = offsetText,
-                                        style = MaterialTheme.typography.headlineSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 20.sp,
-                                            color = statusColor
-                                        )
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = statusDesc,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = bodyColor,
-                                            fontWeight = FontWeight.Medium,
-                                            fontSize = 11.5.sp
-                                        )
-                                    )
-                                }
-
-                                // Tombol Plus
-                                val canPlus = tempOffset < 2
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .tombolTimbul(CircleShape, isDarkTheme, aktif = canPlus)
-                                        .clickable(enabled = canPlus) { tempOffset++ },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    // Ikon, bukan huruf: letaknya tepat di tengah pada jenis huruf apa pun
-                                    Icon(
-                                        Icons.Rounded.Add,
-                                        contentDescription = "Tambah satu hari",
-                                        tint = if (canPlus) Color.White else (if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Kotak Info Bantuan
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = primaryTeal.copy(alpha = 0.08f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = primaryTeal,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Gunakan fitur ini jika ada perbedaan 1-2 hari pada penanggalan Hijriah setempat.",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF1E293B),
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 16.sp
-                                )
-                            )
-                        }
-                    }
-
-                    }
-
-                    Spacer(modifier = Modifier.height(if (pendek) 12.dp else 22.dp))
-
-                    // Action Buttons (Batal & Simpan)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TombolDatar(
-                            onClick = { showSettings = false }, gelap = isDarkTheme,
-                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
-                        ) { Text("Batal", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-
-                        TombolTimbul(
-                            onClick = {
-                                CalendarUtils.setHijriOffsetDays(tempOffset.toLong())
-                                scope.launch { CalendarPreferences.setHijriOffsetDays(context, tempOffset) }
-                                showSettings = false
-                            },
-                            gelap = isDarkTheme,
-                            modifier = Modifier.weight(1f).bouncePress().height(44.dp)
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Simpan", style = teksTimbul(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     if (showAddNote && selectedDateForNote != null) {
         val date = selectedDateForNote!!
         val dialogBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
@@ -5893,10 +5696,11 @@ fun AddEditActivityDialog(
     activity: Activity?,
     isDarkTheme: Boolean,
     onDismiss: () -> Unit,
+    isian: Pair<String, String>? = null,
     onSave: (String, String, Long) -> Unit
 ) {
-    var activityName by remember { mutableStateOf(activity?.activityName ?: "") }
-    var workDescription by remember { mutableStateOf(activity?.workDescription ?: "") }
+    var activityName by remember { mutableStateOf(activity?.activityName ?: isian?.first ?: "") }
+    var workDescription by remember { mutableStateOf(activity?.workDescription ?: isian?.second ?: "") }
     var selectedDate by remember { mutableStateOf(activity?.date ?: System.currentTimeMillis()) }
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDate)
     var showDatePicker by remember { mutableStateOf(false) }
@@ -5919,7 +5723,8 @@ fun AddEditActivityDialog(
     val primaryColor = if (isDarkTheme) MaterialTheme.colorScheme.primary else Color(0xFF2B6787)
 
     val handleBackNavigation = {
-        if (activityName.isNotBlank() && workDescription.isNotBlank()) {
+        // Isian dari Pena AI yang belum disentuh tidak tersimpan sendiri saat kembali
+        if (activityName.isNotBlank() && workDescription.isNotBlank() && !(activity == null && isian == activityName to workDescription)) {
             onSave(activityName, workDescription, selectedDate)
         }
         onDismiss()

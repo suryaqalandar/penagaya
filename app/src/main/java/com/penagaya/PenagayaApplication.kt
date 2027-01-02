@@ -21,6 +21,8 @@ class PenagayaApplication : Application() {
         
         // Inisialisasi logger
         Logger.init(this)
+        com.penagaya.util.PenaKoreksi.muat(this)
+        com.penagaya.util.PenaSampai.muat(this)
 
         // Kalender Hijriah versi LF PBNU: muat data lokal, lalu perbarui dari GitHub di latar belakang
         com.penagaya.util.CalendarUtils.init(this)

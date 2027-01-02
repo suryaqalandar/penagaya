@@ -697,10 +697,13 @@ private fun TemplateItemCard(
             Spacer(modifier = Modifier.height(11.dp))
 
             // Baris Aksi Manajemen (Salin, Pindah, Edit, Hapus)
-            Row(
+            // Keempatnya sebaris dan sama tinggi, juga di HP 320 dp berhuruf besar. Bila tetap tidak muat, turun ke baris berikutnya, tidak terpotong
+            val sempit = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.05f
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified) {
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Tombol Salin ke Hari
                 Surface(
@@ -710,7 +713,7 @@ private fun TemplateItemCard(
                     border = androidx.compose.foundation.BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                        modifier = Modifier.height(36.dp).padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -729,8 +732,6 @@ private fun TemplateItemCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
-
                 // Tombol Pindah Hari
                 Surface(
                     onClick = { onMove() },
@@ -739,7 +740,7 @@ private fun TemplateItemCard(
                     border = androidx.compose.foundation.BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                        modifier = Modifier.height(36.dp).padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -750,15 +751,13 @@ private fun TemplateItemCard(
                             modifier = Modifier.size(13.5.dp)
                         )
                         Text(
-                            text = "Pindah Hari",
+                            text = if (sempit) "Pindah" else "Pindah Hari",
                             fontSize = 11.sp,
                             color = WarnaTombol.teks(isDarkTheme),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.width(4.dp))
 
                 // Tombol Edit
                 Surface(
@@ -768,7 +767,7 @@ private fun TemplateItemCard(
                     border = androidx.compose.foundation.BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                        modifier = Modifier.height(36.dp).padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -787,8 +786,6 @@ private fun TemplateItemCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
-
                 // Tombol Hapus
                 Surface(
                     onClick = { onDelete() },
@@ -796,18 +793,16 @@ private fun TemplateItemCard(
                     color = WarnaTombol.datar(isDarkTheme),
                     border = androidx.compose.foundation.BorderStroke(WarnaTombol.TEBAL, WarnaTombol.garis(isDarkTheme))
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Hapus",
                             tint = WarnaTombol.hapus(isDarkTheme),
-                            modifier = Modifier.size(13.5.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
+            }
             }
         }
     }

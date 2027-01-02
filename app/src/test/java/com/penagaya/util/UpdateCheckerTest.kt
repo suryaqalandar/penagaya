@@ -15,4 +15,10 @@ class UpdateCheckerTest {
     }
     /** Jam HP dimundurkan: tidak tertunda berhari-hari. */
     @Test fun jamDimundurkan() { assertTrue(periksa(kini, kini + 6 * jam, kini - 48 * jam)) }
+
+    @Test fun catatanTanpaBarisVersi() {
+        val t = UpdateChecker.bagianTeratas("# Changelog\n\n## Versi 3.2.0 — 2 Januari 2027\n\n### SKP\n* **Satu** hal\n\n## Versi 3.1.0 — 1 Januari 2027\n* Lama\n")
+        org.junit.Assert.assertEquals("SKP\n• Satu hal", t)
+        org.junit.Assert.assertNull(UpdateChecker.bagianTeratas("kosong"))
+    }
 }

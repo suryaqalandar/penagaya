@@ -664,13 +664,34 @@ private fun saveWebPageAsPdf(context: Context, webView: WebView?) {
         PortalSnack.show("Halaman belum siap untuk disimpan sebagai PDF")
         return
     }
+    // Yang punya RHK memakai lembar Simpan PDF; PDF-nya dibuat Penagaya dari pencetak yang sama. Bila gagal, kembali ke layar cetak Android
+    if (!com.penagaya.util.SimpanPdf.adaRhk(context)) { cetakWebPage(context, webView); return }
+    webView.evaluateJavascript(getPreparePrintScript()) { hasil ->
+        val tanggal = tanggalLaporan(hasil)
+        PortalSnack.show("Menyiapkan PDF ${tanggal.orEmpty()}".trim())
+        webView.postDelayed({
+            com.penagaya.util.SimpanPdf.dariWeb(webView, tanggal ?: "e-PA") { f ->
+                if (f == null) cetakWebPage(context, webView)
+                else com.penagaya.util.SimpanPdf.berkas = com.penagaya.util.BerkasPdf(f, tanggal.orEmpty(), "Dari e-PA", tanggal?.let(com.penagaya.util.NamaPdfEpa::tanggal), cetak = { cetakWebPage(context, webView) })
+            }
+        }, 300)
+    }
+}
+
+/** Tanggal kegiatan dari hasil [getPreparePrintScript], atau null bila tidak ditemukan. */
+private fun tanggalLaporan(hasil: String?): String? {
+    val isi = try { org.json.JSONObject(org.json.JSONTokener(hasil.orEmpty()).nextValue() as String) } catch (_: Exception) { null }
+    return com.penagaya.util.NamaPdfEpa.nama(isi?.optString("teks").orEmpty(), isi?.optBoolean("rincian") == true, isi?.optString("tabel").orEmpty())
+}
+
+/** Lewat layar cetak Android; berkasnya disimpan sendiri oleh Android dan tidak diterima Penagaya. */
+private fun cetakWebPage(context: Context, webView: WebView) {
     try {
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager != null) {
             val script = getPreparePrintScript()
             webView.evaluateJavascript(script) { hasil ->
-                val isi = try { org.json.JSONObject(org.json.JSONTokener(hasil).nextValue() as String) } catch (_: Exception) { null }
-                val tanggal = com.penagaya.util.NamaPdfEpa.nama(isi?.optString("teks").orEmpty(), isi?.optBoolean("rincian") == true, isi?.optString("tabel").orEmpty())
+                val tanggal = tanggalLaporan(hasil)
                 // Tanpa tanggal kegiatan, berkasnya tidak diberi tanggal sama sekali
                 val jobName = tanggal ?: "e-PA"
                 webView.postDelayed({

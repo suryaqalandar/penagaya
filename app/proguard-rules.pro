@@ -160,3 +160,5 @@
 -keep class android.provider.DocumentsContract { *; }
 -keep class android.provider.DocumentsProvider { *; }
 
+# Pembuat PDF halaman web harus tetap di paket android.print (lihat PembuatPdfWeb)
+-keep class android.print.PembuatPdfWeb* { *; }

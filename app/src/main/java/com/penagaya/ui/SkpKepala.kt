@@ -39,8 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 
-/** Isi kepala halaman utama SKP: satu tugas saja. [maju]: satu ruas per periode, terisi bila periodenya lengkap. */
-internal class SkpTugasUtama(val judul: String, val ket: String, val maju: List<Boolean> = emptyList(), val tombol: String? = null, val aksi: () -> Unit = {})
+/** Isi kepala halaman utama SKP: satu tugas saja. [maju]: satu ruas per periode, terisi bila periodenya lengkap. [urut]: letaknya di urutan langkah, mis. "Langkah 1 dari 5". */
+internal class SkpTugasUtama(val judul: String, val ket: String, val maju: List<Boolean> = emptyList(), val tombol: String? = null, val urut: String = "", val aksi: () -> Unit = {})
 
 /** Warna kepala halaman utama SKP; biru laut, tanpa garis emas: emas hanya di kubah beranda. */
 internal object WarnaKepala {
@@ -79,6 +79,7 @@ internal fun SkpKepala(x: SkpTugasUtama, gelap: Boolean, sempit: Boolean, ringka
     ) {
         @Composable fun tulisan(m: Modifier) = Column(m) {
             val u = if (sempit) 21f else 25f
+            if (x.urut.isNotEmpty()) Text(x.urut, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(bottom = 8.dp).background(Color.White.copy(alpha = 0.14f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp))
             Text(x.judul, color = Color.White, fontSize = u.sp, lineHeight = (u * 1.3f).sp, fontWeight = FontWeight.Medium)
             Text(x.ket, color = WarnaKepala.KET, fontSize = 14.5.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 3.dp))
             if (x.maju.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 18.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

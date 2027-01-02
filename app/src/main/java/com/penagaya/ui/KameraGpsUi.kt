@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -132,18 +133,20 @@ internal fun GpsStatusChip(quality: GpsQuality, details: GpsLocationDetails, onC
         ).value
     } else 1f
     val dotColor by animateColorAsState(quality.color, tween(250), label = "gpsColor")
+    val sentuh = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = "Lihat lokasi GPS", onClick = onClick)
+            .clickable(sentuh, null, role = Role.Button, onClickLabel = "Lihat lokasi GPS", onClick = onClick)
             .semantics { contentDescription = "$text. ${quality.label}"; liveRegion = LiveRegionMode.Polite },
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
                 .height(32.dp)
-                .background(Cam.Control, CircleShape)
+                .clip(CircleShape)
+                .background(Cam.Control)
+                .indication(sentuh, androidx.compose.foundation.LocalIndication.current)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

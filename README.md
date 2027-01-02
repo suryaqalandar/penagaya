@@ -44,17 +44,17 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 | | Fitur | Yang bisa dilakukan |
 | :---: | --- | --- |
 | 📝 | **Aktivitas & Laporan** | Catat, cari, dan saring aktivitas per bulan; pakai template uraian kerja; ekspor laporan ke **PDF** (dengan pratinjau) dan **Word** dengan tanda tangan Pegawai & Atasan (digambar di layar atau diambil dari foto). |
-| 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), dengan template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF. |
+| 📎 | **Bukti Dukung & PDF** | Buat bukti dukung yang otomatis terisi dari profil (Nama, NIP, Jabatan, Golongan), dengan template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF. PDF dari e-PA, Bukti Dukung, atau aplikasi lain bisa langsung disimpan ke folder RHK di Google Drive, beberapa sekaligus. |
 | ✅ | **SKP e-Kinerja** | Baca semua periode SKP dan lihat satu langkah berikutnya yang perlu dikerjakan, lalu isi Bukti Dukung dan Realisasi beberapa RHK sekaligus dari HP. Juga membantu membuat periode triwulan dan tahunan (final) dengan RHK pilihan Anda, serta mengingatkan sebelum batas waktu. Lihat [cara kerjanya](#cara-kerja-skp-e-kinerja). |
-| 📁 | **Susun RHK & Folder Drive** | Siapkan RHK, Indikator, Target, dan Lampiran untuk SKP tahun baru; indikatornya tersusun otomatis dari bunyi RHK. Folder bukti dukung dibuatkan di Google Drive sesuai nomor dan nama RHK, atau dicocokkan dengan folder yang sudah ada. |
+| 📁 | **Susun RHK & Folder Drive** | Siapkan RHK, Indikator, Target, dan Lampiran untuk SKP tahun baru, ditulis sendiri atau diambil dari berkas Excel dan Word, lalu isikan ke e-Kinerja. Indikatornya tersusun otomatis dari bunyi RHK. Folder bukti dukung dibuatkan di Google Drive sesuai nomor dan nama RHK, atau dicocokkan dengan folder yang sudah ada, dan jumlah berkas di tiap folder bisa dilihat. |
 | 📷 | **Kamera GPS** | Tiga gaya bingkai foto: **Minimal Glass** (bawaan), **Editorial Clean**, dan **Compact Pro**, berisi jam, tanggal dan hari, alamat lengkap, koordinat, catatan, dan mini-map. Gaya terakhir yang dipilih diingat. Panel GPS menampilkan sinyal, akurasi, arah kompas, ketinggian, tanggal Hijriah, dan koordinat DD/DMS. |
 | 📅 | **Kalender 3-in-1** | Masehi, Hijriah, dan Pasaran Jawa dalam tampilan berkotak seperti kalender dinding, lengkap dengan hari libur nasional & cuti bersama (SKB), penanda aktivitas, dan pengingat kegiatan. |
 | 🗒️ | **Catatan** | Tulis catatan dengan kartu berwarna, favorit, dan ekspor PDF. **Mode Mimbar** menampilkan tulisan besar dengan layar tetap menyala untuk khutbah dan ceramah. Naskah bisa dibuat dengan Pena AI atau aplikasi AI pilihan Anda, seperti Gemini, ChatGPT, dan Claude. |
 | ✒️ | **Pena AI** *(tahap uji & pengembangan)* | Untuk saat ini dibuka terbatas bagi pengguna yang diizinkan Pengembang. Asisten keagamaan yang membuka kitab sebelum menjawab: ayat dengan terjemah Kemenag, tafsir, qaul ulama dari kitab mu'tabar beserta teks Arabnya, bahtsul masail, dan artikel. Bisa menyusun khutbah (Indonesia/Jawa), kultum, artikel, terjemah, dan uraian Lapkin. Panjang jawaban bisa dipilih (Pendek–Detail), ada Mode Mimbar dan tombol lapor jawaban keliru. Memakai kunci API milik pengguna (Gemini gratis dengan akun Google, atau SandBase, Mnemonic Router, Claude, OpenAI). |
 | 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive. Ada tampilan desktop yang memenuhi layar dan tombol mengambang saat HP mendatar. |
 | ⏰ | **Pengingat** | Pengingat kegiatan dari kalender, batas waktu SKP, dan jam presensi Pusaka (hanya mengingatkan; presensi tetap dilakukan sendiri). |
-| 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, profil, dan susunan RHK dalam format JSON. Status backup selalu terlihat, dengan peringatan bila terhenti. |
-| 🔄 | **Pembaruan** | Versi baru diberitahukan dan diunduh langsung di dalam aplikasi. |
+| 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas beserta templatenya, catatan, profil, susunan RHK, dan pasangan foldernya dalam format JSON. Status backup selalu terlihat, dengan peringatan bila terhenti. |
+| 🔄 | **Pembaruan** | Versi baru diberitahukan di dalam aplikasi, lalu diunduh lewat halaman unduh Penagaya di peramban. |
 | 🌗 | **Ringan & Responsif** | Tema terang/gelap; rapi di HP dan tablet, tegak maupun mendatar, serta di semua ukuran huruf; hemat memori. |
 
 > **Pena AI masih dalam tahap uji dan pengembangan.** Jawabannya diperiksa otomatis terhadap kitab, tetapi tetap perlu ditelaah sebelum dipakai, terutama untuk keputusan hukum. Untuk persoalan praktis, pastikan kepada kiai atau lembaga bahtsul masail setempat.
@@ -68,7 +68,7 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 3. Tentukan jumlah berkas dan folder Google Drive-nya.
 4. Penagaya membuka formulir e-Kinerja dan mengisinya; Anda memeriksa lalu menekan **OK**. Bila sakelar **OK Otomatis** dinyalakan, OK untuk isian yang sudah disiapkan ditekan oleh Penagaya.
 
-Yang tetap Anda lakukan sendiri: mengunggah berkas ke Google Drive, menekan OK saat membuat SKP atau periode baru, dan mengajukan SKP ke atasan. Ringkasan SKP hanya disimpan di perangkat dan tidak ikut di berkas backup.
+Yang tetap Anda lakukan sendiri: memilih PDF dan folder RHK tujuannya atau mengunggahnya sendiri di Drive, menekan OK saat membuat SKP atau periode baru, dan mengajukan SKP ke atasan. Ringkasan SKP hanya disimpan di perangkat dan tidak ikut di berkas backup.
 
 > Fitur ini masih baru. Periksa kembali isian Anda di e-Kinerja sesudah pengisian selesai.
 

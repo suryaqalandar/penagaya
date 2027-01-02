@@ -23,12 +23,11 @@ import java.util.Locale
  *
  * - Tanggal yang tercakup data NU  : dihitung langsung dari tanggal 1 bulan tersebut.
  * - Setelah bulan NU terakhir      : perkiraan Ummul Qura yang diselaraskan dengan bulan NU terakhir.
- * - Sebelum data NU                : Ummul Qura + koreksi offset dari pengaturan pengguna.
+ * - Sebelum data NU                : Ummul Qura.
  */
 object CalendarUtils {
 
     private val idLocale: Locale = Locale("id", "ID")
-    @Volatile private var hijriOffsetDays: Long = 0
 
     private const val REMOTE_URL =
         "https://raw.githubusercontent.com/suryaqalandar/penagaya/main/docs/kalender-nu.json"
@@ -60,9 +59,6 @@ object CalendarUtils {
         val formatter = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", idLocale)
         return date.format(formatter)
     }
-
-    fun setHijriOffsetDays(offsetDays: Long) { hijriOffsetDays = offsetDays }
-    fun getHijriOffsetDays(): Long = hijriOffsetDays
 
     // ===================== Data NU =====================
 
@@ -143,8 +139,7 @@ object CalendarUtils {
             val shift = alignmentShift(ms)
             return fromUmmalQura(date.minusDays(shift))
         }
-        // Sebelum data NU: Ummul Qura + koreksi pengguna
-        return fromUmmalQura(date, hijriOffsetDays)
+        return fromUmmalQura(date)
     }
 
     /** Selisih hari antara awal bulan versi NU dan versi Ummul Qura untuk bulan yang sama. */
@@ -155,8 +150,8 @@ object CalendarUtils {
         0L
     }
 
-    private fun fromUmmalQura(date: LocalDate, plusDays: Long = 0): HijriDate = try {
-        val h = HijrahDate.from(date).plus(plusDays, ChronoUnit.DAYS)
+    private fun fromUmmalQura(date: LocalDate): HijriDate = try {
+        val h = HijrahDate.from(date)
         HijriDate(h.get(ChronoField.YEAR), h.get(ChronoField.MONTH_OF_YEAR), h.get(ChronoField.DAY_OF_MONTH))
     } catch (_: Exception) {
         HijriDate(0, 1, 1)

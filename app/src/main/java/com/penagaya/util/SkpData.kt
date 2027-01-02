@@ -314,12 +314,15 @@ object Skp {
 
     private val SINGKATAN = listOf("rencana kerja tahunan" to "RKT", "rencana kerja operasional" to "RKO", "rencana kerja dan anggaran" to "RKA", "rencana kerja anggaran" to "RKA", "kantor urusan agama" to "KUA", "sasaran kinerja pegawai" to "SKP", "barang milik negara" to "BMN", "barang milik daerah" to "BMD")
     /** Pasangan kata yang lazim disingkat di kalangan penyuluh. */
-    private val LAZIM = listOf(Regex("\\b(?:bimbingan/penyuluhan|penyuluhan/bimbingan)\\b", RegexOption.IGNORE_CASE) to "Bimluh", Regex("\\b(?:monitoring/evaluasi|pemantauan/evaluasi)\\b", RegexOption.IGNORE_CASE) to "Monev")
+    private val LAZIM = listOf(Regex("\\b(?:bimbingan/penyuluhan|penyuluhan/bimbingan)\\b", RegexOption.IGNORE_CASE) to "Bimluh", Regex("\\b(?:monitoring/evaluasi|pemantauan/evaluasi)\\b", RegexOption.IGNORE_CASE) to "Monev",
+        // Dua kata yang maksudnya sama cukup sekali, dan "pengembangan pelaksanaan tugas model/metode" adalah pengembangan modelnya
+        Regex("\\b(?:bimbingan\\s+)?pembentukan/membentuk\\b", RegexOption.IGNORE_CASE) to "Pembentukan", Regex("\\bpengembangan\\s+pelaksanaan\\s+tugas\\s+(?=\\p{L}+/)", RegexOption.IGNORE_CASE) to "pengembangan ",
+        Regex("\\btim penilai/tim uji kompetensi\\b", RegexOption.IGNORE_CASE) to "Tim Penilai")
     private const val PANJANG = 26
     private val SAMBUNG = setOf("pada", "di", "ke", "bagi", "kepada", "untuk", "dalam", "melalui", "dengan", "yang", "oleh", "sesuai", "secara", "tentang", "terhadap", "dari", "berdasarkan", "sebagai", "guna", "terkait", "mengenai", "antar")
-    private val PEMBUKA = Regex("ter\\p{L}+nya|terlaksana|tersusun|tercapai|meningkatnya|adanya|jumlah|persentase|me\\p{L}+kan|mendukung|menyusun|membuat|penyusunan|pelaksanaan|pembuatan|kegiatan")
+    private val PEMBUKA = Regex("ter\\p{L}+(?:nya|yna)|menjadi|terlaksana|tersusun|tercapai|meningkatnya|adanya|jumlah|persentase|me\\p{L}+kan|mendukung|menyusun|membuat|penyusunan|pelaksanaan|pembuatan|kegiatan")
     /** Kata yang terasa terputus bila menjadi kata terakhir sebutan: "Pemeriksaan Berkas Calon". */
-    private val GANTUNG = setOf("calon", "peserta", "milik", "tingkat", "jenis", "tim", "pihak", "bidang", "sebagai", "wali", "tepat")
+    private val GANTUNG = setOf("calon", "peserta", "milik", "tingkat", "jenis", "tim", "pihak", "bidang", "sebagai", "wali", "tepat", "lintas")
     private val BILANGAN = Regex("[\\d.,/]+%?|%|persen")
     private val PENGISI = setOf("kegiatan", "pelaksanaan", "hasil", "suatu", "para", "berbagai", "setiap")
 
@@ -334,7 +337,7 @@ object Skp {
             (2..minOf(s.length, kata.size)).firstOrNull { termuat(kata.takeLast(it)) }?.let { n -> x = (kata.dropLast(n) + s).joinToString(" ") + x.substringAfter("($s)") }
         }
         x = x.replace(Regex("\\([^)]*\\)"), " ").replace(Regex("[\"“”'‘’<>.:;]"), " ").replace(Regex("\\s*,\\s*(?:dan|atau|serta)?\\s*", RegexOption.IGNORE_CASE), "/")
-            .replace(Regex("\\s+(?:dan/atau|dan|atau|serta|&)\\s+", RegexOption.IGNORE_CASE), "/").replace(Regex("\\s*/\\s*"), "/").trim(' ', '/')
+            .replace(Regex("\\s+(?:dan\\s*/\\s*atau|dan|atau|serta|&)\\s+", RegexOption.IGNORE_CASE), "/").replace(Regex("\\s*/\\s*"), "/").trim(' ', '/')
         LAZIM.forEach { (a, b) -> x = x.replace(a, b) }
         // "Surat Masuk/Surat Keluar" cukup "Surat Masuk/Keluar"
         x = x.replace(Regex("(?<![\\p{L}])(\\p{L}{3,}) (\\p{L}+)/\\1 (?=\\p{L})", RegexOption.IGNORE_CASE), "$1 $2/")
@@ -345,14 +348,23 @@ object Skp {
         return hasil.filter { it.isNotEmpty() }
     }
 
+    /** "Kelompok Sasaran" tidak dipenggal. */
+    private fun utuh(k: List<String>, n: Int) = k[n - 1].equals("kelompok", true) && k[n].equals("sasaran", true)
+
     /** Berapa kata yang dipakai lebih dulu: singkatan cukup sendiri, selebihnya paling banyak tiga kata dan muat satu baris. */
     private fun kataAwal(k: List<List<String>>): Int {
         val satu = k.firstOrNull() ?: return 0
         if (satu[0].split('/').all { it.length >= 2 && it.none(Char::isLowerCase) }) return 1
         val calon = if (satu.size == 1 && '/' !in satu[0]) satu + k.getOrNull(1).orEmpty().take(2) else satu
-        var n = 1; while (n < calon.size && n < 3 && calon.take(n + 1).joinToString(" ").length <= PANJANG) n++
+        var n = 1; while (n < calon.size && n < 3 && calon.take(n + 1).joinToString(" ").length <= PANJANG + if (utuh(calon, n)) 2 else 0) n++
         while (n > 1 && n < calon.size && calon[n - 1].lowercase() in GANTUNG) n--
         return n
+    }
+    /** Nama yang tinggal satu kata karena kata berikutnya terlalu panjang dilengkapi sebagiannya: "Pelayanan Konseling" dari "Pelayanan Konseling/Informasi". */
+    private fun namaAwal(k: List<List<String>>): String {
+        val n = kataAwal(k); val awal = k.flatten().take(n).joinToString(" "); val lanjut = k.firstOrNull()?.getOrNull(1)?.split('/') ?: return awal
+        if (n != 1 || lanjut.size < 2 || awal.split('/').all { it.length >= 2 && it.none(Char::isLowerCase) }) return awal
+        return (lanjut.size - 1 downTo 1).map { "$awal ${lanjut.take(it).joinToString("/")}" }.firstOrNull { it.length <= PANJANG } ?: awal
     }
     /** Sambungkan kata pembeda selama masih pendek; "Keagamaan/Pembangunan" boleh menjadi "Keagamaan" saja. */
     private fun sambungPendek(awal: String, tambah: List<String>): String {
@@ -369,7 +381,7 @@ object Skp {
      * Bila dua RHK bermula sama, sebutannya ditambah kata pembedanya; kalau tetap sama barulah nomornya disertakan.
      */
     fun sebutan(rhk: List<SkpRhk>): Map<String, String> {
-        val l = rhk.distinctBy { it.kunci }; val kata = l.map { kataPenting(it.rhk) }; val nama = kata.map { it.flatten().take(kataAwal(it)).joinToString(" ") }.toMutableList()
+        val l = rhk.distinctBy { it.kunci }; val kata = l.map { kataPenting(it.rhk) }; val nama = kata.map(::namaAwal).toMutableList()
         fun kembar() = l.indices.filter { nama[it].isNotBlank() }.groupBy { nama[it].lowercase() }.values.filter { it.size > 1 }
         // Tambahkan kata yang hanya ada di RHK itu: "Bimbingan/Penyuluhan Tatap Muka" dan "Bimbingan/Penyuluhan Media Sosial"
         val awal = nama.map { it.lowercase() }
