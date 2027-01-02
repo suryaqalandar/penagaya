@@ -215,7 +215,7 @@ internal fun BuktiDukungForm(
                 // 1. Identitas pegawai: cukup satu baris, dibuka bila perlu diubah
                 Kartu(w, null) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = if (ubahIdentitas) "Tutup identitas" else "Ubah identitas") { ubahIdentitas = !ubahIdentitas },
+                        Modifier.fillMaxWidth().meluber(14.dp, 14.dp, 14.dp, if (ubahIdentitas) 0.dp else 14.dp).clickable(role = Role.Button, onClickLabel = if (ubahIdentitas) "Tutup identitas" else "Ubah identitas") { ubahIdentitas = !ubahIdentitas }.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (ubahIdentitas) 0.dp else 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.size(40.dp).background(w.lembut, CircleShape), contentAlignment = Alignment.Center) {
@@ -458,7 +458,7 @@ private fun BarisTtd(w: WarnaForm, nama: String, ada: Boolean, pakai: Boolean, o
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             // Belum ada tanda tangan: mencentang langsung membuka layar tanda tangan
-            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Checkbox) { if (ada) onPakai(!pakai) else onAtur() }
+            Modifier.weight(1f).meluber(8.dp, 0.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) { if (ada) onPakai(!pakai) else onAtur() }.padding(start = 8.dp)
                 .semantics { toggleableState = androidx.compose.ui.state.ToggleableState(dicentang) }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

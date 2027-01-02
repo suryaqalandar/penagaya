@@ -7,6 +7,7 @@ import android.net.Uri
 import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -595,13 +596,14 @@ internal fun SkpPenanda(
     val maju = "${(t.indeks + 1).coerceAtMost(t.jumlah)}/${t.jumlah}"
     val teks = if (tekan) (if (t.perluAtasan) "Pilih $maju" else if (t.jumlah > 1) "OK $maju" else "Tekan OK") else if (tugas !is SkpTugas.Baca && t.tahap !in setOf(Tahap.MASUK, Tahap.JALAN, Tahap.GAGAL)) maju else if (tugas is SkpTugas.Baca && t.periode > 0 && t.tahap == Tahap.JALAN) "${t.terbaca}/${t.periode}" else "SKP"
     val besar = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { if (it > 1.25f) 1.25f / it else 1f }
+    val sentuh = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box {
         Box(
-            Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { onInfo(!buka) }
+            Modifier.heightIn(min = 48.dp).clickable(sentuh, null, role = Role.Button) { onInfo(!buka) }
                 .semantics { contentDescription = "Keterangan SKP, " + (if (tekan) "${if (t.perluAtasan) "Pilih RHK atasan" else "Tekan OK"}, ${maju.replace("/", " dari ")}" else teks) + if (perlu) ", perlu dilihat" else ""; liveRegion = LiveRegionMode.Polite },
             contentAlignment = Alignment.Center
         ) {
-            Row(Modifier.clip(CircleShape).background(latar).padding(horizontal = 11.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(CircleShape).background(latar).indication(sentuh, androidx.compose.foundation.LocalIndication.current).padding(horizontal = 11.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
                     tekan -> Icon(Icons.Outlined.TouchApp, null, tint = warna, modifier = Modifier.size(18.dp))
                     t.gagal || (perlu && t.terputus) -> Icon(Icons.Outlined.ErrorOutline, null, tint = warna, modifier = Modifier.size(17.dp))

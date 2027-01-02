@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -175,13 +176,14 @@ fun ProfileAvatar(name: String, isDark: Boolean, size: Dp = 56.dp, onClick: () -
     val v = ProfilePhoto.version
     val photo = remember(v) { ProfilePhoto.load(context) }
     val initials = profileInitials(name)
+    val sentuh = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
-        Modifier.size(size).clickable(role = Role.Button, onClickLabel = "Ubah foto profil", onClick = onClick)
+        Modifier.size(size).clickable(sentuh, null, role = Role.Button, onClickLabel = "Ubah foto profil", onClick = onClick)
             .semantics { contentDescription = if (photo != null) "Foto profil" else "Belum ada foto profil" }
     ) {
         Box(
             Modifier.size(size).clip(CircleShape)
-                .background(if (isDark) Color(0xFF12352C) else Color(0xFFE1F5EE)),
+                .background(if (isDark) Color(0xFF12352C) else Color(0xFFE1F5EE)).indication(sentuh, androidx.compose.foundation.LocalIndication.current),
             contentAlignment = Alignment.Center
         ) {
             when {

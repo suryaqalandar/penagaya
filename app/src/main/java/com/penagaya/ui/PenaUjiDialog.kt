@@ -50,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -181,7 +182,7 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                                     shape = RoundedCornerShape(20.dp),
                                     color = if (on) accent.copy(alpha = 0.14f) else card,
                                     modifier = Modifier.border(1.dp, if (on) accent else border, RoundedCornerShape(20.dp))
-                                        .clickable { if (on) chosen.remove(kat) else chosen.add(kat) }
+                                        .clip(RoundedCornerShape(20.dp)).clickable { if (on) chosen.remove(kat) else chosen.add(kat) }
                                 ) {
                                     Text("$kat ($n)", fontSize = 13.sp, color = if (on) accent else textColor,
                                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
@@ -222,7 +223,7 @@ fun PenaUjiDialog(keys: PenaAi.Keys?, isDarkTheme: Boolean, onDismiss: () -> Uni
                     items(results.toList(), key = { it.case.id }) { r ->
                         Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(12.dp))
                             .border(1.dp, if (r.ok) accent.copy(alpha = 0.5f) else danger.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                            .clickable { open = r }.padding(12.dp)) {
+                            .clip(RoundedCornerShape(12.dp)).clickable { open = r }.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(22.dp).background((if (r.ok) accent else danger).copy(alpha = 0.14f), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
                                     if (r.ok) Icon(Icons.Default.Check, null, tint = accent, modifier = Modifier.size(15.dp))

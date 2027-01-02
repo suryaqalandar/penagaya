@@ -61,7 +61,7 @@ internal fun ColumnScope.IsiJadikan(w: PenaWarna, onPilih: (PenaJadikan.Bentuk) 
         PenaJadikan.Bentuk.entries.forEachIndexed { i, b ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(w.garis))
             val ikon = when (b) { PenaJadikan.Bentuk.KULTUM -> Icons.Outlined.Schedule; PenaJadikan.Bentuk.POIN -> Icons.AutoMirrored.Filled.FormatListBulleted; PenaJadikan.Bentuk.URAIAN -> Icons.Outlined.Assignment }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onPilih(b) }.heightIn(min = 72.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().bidangBaris(12.dp).clickable { onPilih(b) }.padding(horizontal = 12.dp).heightIn(min = 72.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(if (w.gelap) Color(0xFF134E4A) else Color(0xFFDDEEEC)), contentAlignment = Alignment.Center) { Icon(ikon, null, tint = w.aksen, modifier = Modifier.size(22.dp)) }
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     Text(b.judul, fontSize = 16.sp, lineHeight = 22.sp, color = w.teks)

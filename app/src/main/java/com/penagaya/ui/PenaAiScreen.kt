@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -700,17 +701,16 @@ fun PenaAiScreen(
             LengthPicker(panjang, isDarkTheme, card, border, textColor, subColor) { panjang = it; com.penagaya.util.PenaPanjang.save(context, it) }
             Spacer(Modifier.weight(1f))
             val busy = streaming != null
-            val ready = input.isNotBlank()
+            val ready = input.isNotBlank(); val sentuh = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Box(
                 Modifier
                     .padding(end = 4.dp, bottom = 4.dp)
                     .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = busy || ready, onClickLabel = if (busy) "Berhenti" else "Kirim") { if (busy) streaming?.cancel() else send(input) },
+                    .clickable(sentuh, null, enabled = busy || ready, onClickLabel = if (busy) "Berhenti" else "Kirim") { if (busy) streaming?.cancel() else send(input) },
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.size(40.dp).background(if (busy) penaRed(isDarkTheme) else if (ready) PenaGreen else if (isDarkTheme) Color(0xFF334155) else Color(0xFFD5DDDD), CircleShape),
+                    Modifier.size(40.dp).background(if (busy) penaRed(isDarkTheme) else if (ready) PenaGreen else if (isDarkTheme) Color(0xFF334155) else Color(0xFFD5DDDD), CircleShape).clip(CircleShape).indication(sentuh, androidx.compose.foundation.LocalIndication.current),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

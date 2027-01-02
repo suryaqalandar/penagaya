@@ -302,7 +302,7 @@ internal fun TawaranPeriksa(l: List<PenaKoreksi.Butir>, w: PenaWarna, onIngat: (
         l.forEach { b ->
             val on = b.lama in centang
             Box(Modifier.fillMaxWidth().height(1.dp).background(w.garis))
-            Row(Modifier.fillMaxWidth().toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { centang = if (it) centang + b.lama else centang - b.lama }.heightIn(min = 52.dp).padding(vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth().meluber(16.dp).toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { centang = if (it) centang + b.lama else centang - b.lama }.padding(horizontal = 16.dp).heightIn(min = 52.dp).padding(vertical = 12.dp)) {
                 Box(Modifier.padding(top = 1.dp).size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (on) PenaGreen else Color.Transparent).border(1.5.dp, if (on) PenaGreen else w.redup, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     PasanganKata(b, w)

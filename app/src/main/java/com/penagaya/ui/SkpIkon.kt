@@ -67,8 +67,11 @@ internal fun KotakIkon(gambar: ImageVector, warna: Color, gelap: Boolean, modifi
 @Composable
 internal fun KotakRhk(w: SkpWarna, dalam: PaddingValues = PaddingValues(horizontal = 14.dp), isi: @Composable ColumnScope.() -> Unit) {
     val s = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(s).background(w.kartu).border(1.dp, w.garis, s).padding(dalam), content = isi)
+    Column(Modifier.fillMaxWidth().clip(s).background(w.kartu).border(1.dp, w.garis, s).padding(dalam)) { DalamKotak(dalam) { isi() } }
 }
+/** Memberi tahu isinya berapa jarak ke tepi kotak, supaya [ketukPenuh] bisa memenuhinya. */
+@Composable
+internal fun DalamKotak(dalam: PaddingValues, isi: @Composable () -> Unit) = androidx.compose.runtime.CompositionLocalProvider(LocalTepiKotak provides dalam.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), content = isi)
 
 /** Nomor RHK persis seperti di SKP, di atas warna pastel miliknya; sama di semua halaman dan semua periode. */
 @Composable

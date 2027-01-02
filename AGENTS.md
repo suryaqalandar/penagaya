@@ -58,6 +58,10 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Tombol memakai `ui/TombolKaca.kt`, tiga tingkat: `tombolTimbul` (biru laut) hanya untuk tombol utama dan pilihan aktif (pembagiannya di SKP ada di bagian SKP) (`TombolPutih` di atas kepala biru SKP), `tombolDatar` untuk tombol pendukung, dan ikon kecil di daftar tetap polos. Hapus massal/konfirmasi hapus memakai `hapus = true`. Jangan menulis gradasi tombol baru di layar.
 - Dipakai di Aktivitas, Catatan (daftar dan bilah atas editor), Info, Profil, Kalender, Bukti Dukung, dan dialognya. Beranda, menu, portal, Pena AI, dan Kamera GPS tidak memakai gaya ini.
 
+## Efek sentuh
+- Efek sentuh harus memenuhi kotaknya sampai tepi. Baris di dalam `KotakRhk` atau `Kartu` memakai `Modifier.ketukPenuh`, bukan `clickable`; baris tanpa kotak memakai `bidangBaris`. Kotak yang diketuk sekaligus memuat tombol: bidang ketuknya seluruh kotak, tombolnya tetap punya ketukan sendiri.
+- Latar bersudut harus `clip` sebelum `clickable`. Bidang ketuk 48 dp yang gambarnya lebih kecil: `clickable(sentuh, null)` di luar, `indication(sentuh, ...)` di gambarnya.
+
 ## Kamera GPS
 - Tiga gaya bingkai (`GpsWatermarkStyle`): Minimal Glass (bawaan), Editorial Clean, Compact Pro. Pilihan pengguna disimpan di preferensi `kamera_gps` / `gaya_bingkai`.
 - Panel Minimal Glass adalah kaca gelap (`WatermarkGlass`): isi foto diburamkan di balik panel. Pratinjau mengambil latarnya dari pratinjau kamera (`PreviewGrabber`), foto dari fotonya sendiri; keduanya lewat `WatermarkGlass.scene`.

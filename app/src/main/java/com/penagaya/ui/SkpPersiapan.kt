@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -96,7 +97,7 @@ internal fun KartuLangkah(k: SkpKendali, tahun: Int, nama: String, induk: SkpInd
         val ketuk: (() -> Unit)? = if (aktif) onKini else if (lagi) ({ k.susunTahun = tahun }) else if (gembok) ({ PortalSnack.show(k.kurangLangkah(tahun, kini)) }) else null
         if (l.ordinal > 0 && !aktif && LangkahBaru.entries[l.ordinal - 1] != kini) Box(Modifier.padding(horizontal = 9.dp)) { GarisTipis(w) }
         Row(
-            Modifier.fillMaxWidth().background(if (aktif) (if (isDark) Color(0xFF203A50) else Color(0xFFEDF6FA)) else Color.Transparent, RoundedCornerShape(15.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (aktif) (if (isDark) Color(0xFF203A50) else Color(0xFFEDF6FA)) else Color.Transparent, RoundedCornerShape(15.dp))
                 .then(if (ketuk != null) Modifier.clickable(role = Role.Button, onClick = ketuk) else Modifier).semantics { stateDescription = if (jadi) "Selesai" else if (aktif) "Sedang dikerjakan" else if (gembok) "Terkunci" else "" }
                 .heightIn(min = 60.dp).padding(horizontal = 9.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically
         ) {

@@ -1466,6 +1466,15 @@ class SkpTest {
     /** Isi dan tanggal halaman SKP yang sedang tampil. */
     private fun ganti(data: SkpSemua, h: LocalDate) { k = SkpKendali(RuntimeEnvironment.getApplication(), data, false); layar = k to h }
 
+    /** Efek sentuh memenuhi kotaknya: bidang ketuk tiap baris selebar tombol di bawahnya, dan tepi kotak serta sekitar tombolnya ikut bisa diketuk. */
+    @Test fun sentuhPenuhSampaiTepi() {
+        pasang(false, SkpSemua()); rule.runOnUiThread { listOf(a1, a2).forEachIndexed { i, x -> k.tambahRencana(2027); k.aturRencana(2027, i, SkpSusun.baru().copy(rhk = x)) }; k.susunKe = null; k.susunTahun = 2027 }; rule.waitForIdle()
+        fun batas(m: androidx.compose.ui.test.SemanticsMatcher) = rule.onNode(m).fetchSemanticsNode().boundsInRoot
+        val baris = batas(androidx.compose.ui.test.SemanticsMatcher("RHK 1") { n -> n.config.firstOrNull { it.key == androidx.compose.ui.semantics.SemanticsActions.OnClick }?.let { (it.value as androidx.compose.ui.semantics.AccessibilityAction<*>).label } == "Buka RHK 1" }); val tombol = batas(androidx.compose.ui.test.hasText("Ubah Urutan"))
+        assertEquals(tombol.left, baris.left, 1f); assertEquals(tombol.right, baris.right, 1f)
+        rule.onAllNodesWithText("Lengkapi")[0].fetchSemanticsNode().boundsInRoot.let { assertTrue("tombolnya di dalam bidang barisnya", it.right < baris.right && it.top > baris.top) }
+        rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(baris.right - 3f, baris.center.y)) }; rule.waitForIdle(); assertEquals("tepi kanan, di luar tombol", 0, k.susunKe)
+    }
     private fun jelajah(n: String, gelap: Boolean) {
         pasang(gelap); gambar("skp_${n}_1_utama")
         rule.onAllNodesWithText("Berikutnya").assertCountEquals(0); rule.onNodeWithText("Perbarui").performScrollTo(); gambar("skp_${n}_2_utama_bawah")

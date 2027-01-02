@@ -91,7 +91,7 @@ internal fun SimpanPdfIsi(k: SkpKendali, b: BerkasPdf, isDark: Boolean, hariIni:
                     JudulBagian("Folder RHK, SKP ${t.nama}", w, 18.dp)
                     if (luar.isNotEmpty()) Kecil(if (b.banyak) "${luar.size} berkas bertanggal di luar SKP ${t.nama}. Kirim terpisah supaya tidak masuk ke folder tahun yang salah." else (luar[0].tanggalBukti ?: hariIni).let { "Kegiatannya ${Skp.tanggal(it)}, tetapi SKP ${it.year} belum punya RHK di Penagaya." }, w, Modifier.padding(bottom = 8.dp), warna = w.kurang)
                     val r = rhk; val folder = r?.let { k.folderKirim(t, it) }
-                    KotakRhk(w) { Row(Modifier.fillMaxWidth().then(if (r == null) Modifier.clickable(!b.jalan, role = Role.Button) { b.tahap = BerkasPdf.Tahap.RHK } else Modifier).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    KotakRhk(w) { Row(Modifier.fillMaxWidth().then(if (r == null) Modifier.ketukPenuh(!b.jalan) { b.tahap = BerkasPdf.Tahap.RHK } else Modifier).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (r != null) NomorRhk(k, r, isDark) else KotakIkon(Icons.Outlined.Folder, w.aksen, isDark)
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             Text(r?.let(k::nama) ?: "Pilih RHK", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)
@@ -109,7 +109,7 @@ internal fun SimpanPdfIsi(k: SkpKendali, b: BerkasPdf, isDark: Boolean, hariIni:
                     }, isDark, Modifier.fillMaxWidth().padding(top = 14.dp).setinggi(50.dp), aktif = !b.jalan, isi = ISI_TOMBOL) { TeksTombol(tulisan, timbul = !b.jalan) }
                 }
                 Spacer(Modifier.height(12.dp))
-                KotakRhk(w) { Row(Modifier.fillMaxWidth().clickable(!b.jalan, role = Role.Button) { simpanLain() }.heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                KotakRhk(w) { Row(Modifier.fillMaxWidth().ketukPenuh(!b.jalan) { simpanLain() }.heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     KotakIkon(Icons.Outlined.PhoneAndroid, if (b.jalan) w.redup else w.aksen, isDark)
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text("Simpan di Tempat Lain", color = if (b.jalan) w.redup else w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text(if (b.daftar.size - b.terkirim > 1) "${b.daftar.size - b.terkirim} PDF ke satu folder di HP" else "HP, Drive, atau aplikasi lain", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
                     PanahKanan(w)
@@ -143,7 +143,7 @@ private fun keDrive(c: Context, b: BerkasPdf): Boolean = try {
 /** Isi yang bisa digulir; garis tipis di bawahnya menandakan masih ada lanjutannya. */
 @Composable
 private fun ColumnScope.Bergulir(w: SkpWarna, isi: @Composable ColumnScope.() -> Unit) {
-    val g = rememberScrollState(); Column(Modifier.weight(1f, fill = false).verticalScroll(g), content = isi)
+    val g = rememberScrollState(); Column(Modifier.weight(1f, fill = false).meluber(12.dp).verticalScroll(g).padding(horizontal = 12.dp), content = isi)
     Box(Modifier.fillMaxWidth().height(1.dp).background(if (g.canScrollForward) w.garis else androidx.compose.ui.graphics.Color.Transparent))
 }
 
@@ -195,7 +195,7 @@ private fun ColumnScope.DaftarRhkKirim(k: SkpKendali, t: SkpTahun, semua: List<S
     Bergulir(w) {
         l.forEachIndexed { i, r ->
             if (i > 0) Spacer(Modifier.height(8.dp))
-            KotakRhk(w) { Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onPilih(r) }.heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            KotakRhk(w) { Row(Modifier.fillMaxWidth().ketukPenuh { onPilih(r) }.heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 NomorRhk(k, r, isDark)
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(k.nama(r), color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); if (k.folderKirim(t, r) == null) Text(LEWAT_DRIVE, color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
                 if (r.kunci == dipilih?.kunci) Icon(Icons.Outlined.Check, "Terpilih", tint = w.baik, modifier = Modifier.size(20.dp)) else PanahKanan(w)

@@ -155,7 +155,7 @@ internal fun SkpFolder(k: SkpKendali, f: PembuatFolder, isDark: Boolean, w: SkpW
 /** [folder]: keterangannya nama folder, didahului ikon folder. Centang berarti sudah ada di Drive. */
 @Composable
 private fun BarisBuatan(judul: String, ket: String, jadi: Boolean, w: SkpWarna, depan: @Composable () -> Unit, onKetuk: (() -> Unit)?, buka: Boolean = false, folder: Boolean = false) =
-    Row(Modifier.fillMaxWidth().then(if (onKetuk != null) Modifier.clickable(role = Role.Button, onClickLabel = if (buka) "Selesai mengubah" else "Ubah nama folder", onClick = onKetuk) else Modifier).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (onKetuk != null) Modifier.ketukPenuh(onClickLabel = if (buka) "Selesai mengubah" else "Ubah nama folder", onClick = onKetuk) else Modifier).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         depan()
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(judul, color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp)

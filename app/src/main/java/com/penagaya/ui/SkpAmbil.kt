@@ -136,7 +136,7 @@ private fun AmbilMasuk(x: PengambilRhk, isDark: Boolean, w: SkpWarna) {
     Kecil("Ambil dari edaran Excel (.xlsx) atau Word (.docx). Berkasnya hanya dibaca, tidak disimpan di Penagaya.", w, Modifier.padding(top = 4.dp))
     Spacer(Modifier.height(14.dp))
     KotakRhk(w) {
-        Row(Modifier.fillMaxWidth().clickable(!x.sibuk, role = Role.Button, onClick = pilih).heightIn(min = 66.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().ketukPenuh(!x.sibuk, onClick = pilih).heightIn(min = 66.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             KotakIkon(Icons.Outlined.UploadFile, w.aksen, isDark)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(if (x.sibuk) "Membaca Berkas…" else "Pilih Berkas", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text("Excel atau Word", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
             PanahKanan(w)
@@ -155,7 +155,7 @@ private fun AmbilMasuk(x: PengambilRhk, isDark: Boolean, w: SkpWarna) {
 /** Baris pilihan: judul, keterangan, panah. */
 @Composable
 private fun BarisPilih(judul: String, ket: String, w: SkpWarna, onClick: () -> Unit) = KotakRhk(w) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 62.dp).padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().ketukPenuh(onClick = onClick).heightIn(min = 62.dp).padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) { Text(judul, color = w.teks, fontSize = 15.sp, lineHeight = 21.sp); if (ket.isNotEmpty()) Text(ket, color = w.redup, fontSize = 13.sp, lineHeight = 18.5.sp) }
         PanahKanan(w)
     }
@@ -280,7 +280,7 @@ internal fun KotakDaftar(k: SkpKendali, tahun: Int, isDark: Boolean, w: SkpWarna
     val d = k.daftarRhk(tahun) ?: return; val susun = k.susun(tahun)
     val sisa = remember(d, susun) { val s = susun.map { DaftarRhk.kunci(it.rhk) }.toSet(); d.butir.count { it.kunci !in s } }
     var hapus by remember { mutableStateOf(false) }; if (hapus) LembarHapusDaftar(k, tahun, isDark, w) { hapus = false }
-    KotakRhk(w) { Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Buka daftar RHK") { k.bukaAmbil(tahun) }.heightIn(min = 62.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    KotakRhk(w) { Row(Modifier.fillMaxWidth().ketukPenuh(onClickLabel = "Buka daftar RHK") { k.bukaAmbil(tahun) }.heightIn(min = 62.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         KotakIkon(Icons.AutoMirrored.Outlined.FormatListBulleted, w.aksen, isDark)
         Column(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) { Text("Daftar RHK dari Berkas", color = w.teks, fontSize = 14.5.sp, lineHeight = 20.sp); Text(if (sisa == 0) "Semuanya sudah diambil" else "$sisa RHK belum diambil", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp) }
         IconButton({ hapus = true }, Modifier.size(48.dp)) { Icon(Icons.Outlined.DeleteOutline, "Hapus daftar RHK dari berkas", tint = w.redup, modifier = Modifier.size(22.dp)) }
