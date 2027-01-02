@@ -1697,7 +1697,7 @@ internal fun SourcesCard(
                                     ) {
                                         Text(
                                             it.title, fontFamily = com.penagaya.util.ArabicText.amiri, fontSize = 16.sp, lineHeight = 27.sp,
-                                            color = textColor, modifier = Modifier.fillMaxWidth().padding(end = 8.dp)
+                                            color = textColor, modifier = Modifier.fillMaxWidth().padding(start = 8.dp) // kanan: arahnya RTL
                                         )
                                     }
                                 } else Text(it.title, fontSize = 13.sp, color = textColor, lineHeight = 18.sp, modifier = Modifier.padding(end = 8.dp))

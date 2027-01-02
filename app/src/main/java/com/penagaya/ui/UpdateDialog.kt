@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -95,16 +94,9 @@ internal fun IsiPembaruan(info: UpdateChecker.UpdateInfo, versiSaya: String, isD
                 Spacer(Modifier.height(4.dp))
                 Text(listOf(if (info.percobaan) "Percobaan di APK uji" else if (versi == versiSaya) "Dirilis ${info.publishedLabel}" else "Versi Anda $versiSaya", if (ukuran.isBlank()) "" else "Ukuran\u00A0$ukuran").filter { it.isNotBlank() }.joinToString(". "),
                     color = w.redup, fontSize = 13.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
-                val gulir = rememberScrollState()
-                Box(Modifier.padding(top = if (pendek) 10.dp else 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(w.latar).heightIn(max = with(androidx.compose.ui.platform.LocalDensity.current) { 240.sp.toDp() })) {
-                    Column(Modifier.fillMaxWidth().verticalScroll(gulir).padding(14.dp)) {
-                        Text("Yang Baru", color = w.teks, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
-                        Text(info.notes.ifBlank { "Perbaikan dan penyempurnaan Penagaya." }, color = w.redup, fontSize = 13.5.sp, lineHeight = 20.sp)
-                    }
-                    // Tepinya memudar selama masih ada isi di arah itu
-                    val pudar = listOf(w.latar.copy(alpha = 0f), w.latar)
-                    if (gulir.canScrollForward) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(44.dp).background(Brush.verticalGradient(pudar)))
-                    if (gulir.canScrollBackward) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(28.dp).background(Brush.verticalGradient(pudar.reversed())))
+                Column(Modifier.padding(top = if (pendek) 10.dp else 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(w.latar).heightIn(max = with(androidx.compose.ui.platform.LocalDensity.current) { 240.sp.toDp() }).verticalScroll(rememberScrollState()).padding(14.dp)) {
+                    Text("Yang Baru", color = w.teks, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
+                    Text(info.notes.ifBlank { "Perbaikan dan penyempurnaan Penagaya." }, color = w.redup, fontSize = 13.5.sp, lineHeight = 20.sp)
                 }
             }
             Spacer(Modifier.height(if (pendek) 12.dp else 18.dp))

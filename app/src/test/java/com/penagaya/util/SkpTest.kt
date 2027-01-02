@@ -1034,7 +1034,7 @@ class SkpTest {
         // Ditutup: sisanya tetap disebut, bisa dilanjutkan, dan yang tersimpan sebelumnya tidak hilang dari hitungan
         u { k.laporan = null }; rule.onNodeWithText("9 dari 15 isian sudah tersimpan").assertExists(); rule.onNodeWithText("6 isian belum tersimpan").assertExists(); audit("isikan_${n}_5b_sisa"); rule.onNodeWithText("Selesaikan Sisanya").performClick(); rule.waitForIdle(); rule.onNodeWithText("Lanjutkan").assertExists(); audit("isikan_${n}_5c_lembar")
         u { k.catatSusun(SkpLaporan(tg, setOf(0, 2), emptySet(), 3)) }; assertEquals(10, k.sisaSusun(2027)!!.tersimpan.size); assertEquals("tersimpan", 10, SkpKendali(RuntimeEnvironment.getApplication(), data27("DRAF"), false).sisaSusun(2027)!!.tersimpan.size)
-        rule.onNodeWithText("Tandai Selesai").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Tandai Selesai?").assertExists(); audit("isikan_${n}_5d_tandai"); u { k.tandai = null; k.siapIsi = null }; assertFalse(k.sudahDiisikan(2027))
+        rule.onNodeWithText("Tandai Selesai").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Tandai Selesai?").assertExists(); rule.onAllNodesWithText("Lanjutkan").assertCountEquals(0); audit("isikan_${n}_5d_tandai"); rule.onNodeWithText("Batal").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Tandai Selesai?").assertCountEquals(0); rule.onNodeWithText("Lanjutkan").assertExists(); u { k.siapIsi = null }; assertFalse(k.sudahDiisikan(2027))
         u { k.laporan = k.catatSusun(SkpLaporan(tg, tg.langkah.indices.toSet(), emptySet(), 15)) }; assertNull(k.sisaSusun(2027)); assertTrue(k.sudahDiisikan(2027)); rule.onNodeWithText("3 RHK, 9 indikator, dan Lampiran").assertExists(); audit("isikan_${n}_6_semua")
         u { k.laporan = null }; rule.onNodeWithText("Ajukan SKP 2027").assertExists(); rule.onNodeWithText("Semuanya sudah diisikan").assertExists(); audit("isikan_${n}_7_ajukan"); u { k.aturRencana(2027, 0, SkpRencana(a2, false, isi)) }; rule.onNodeWithText("3 RHK dan Lampiran sudah siap").assertExists(); lapor("isikan_$n")
     }
@@ -1407,6 +1407,12 @@ class SkpTest {
         val c = baru(); val r = Skp.rhkSetahun(c)[0]; val b = BerkasPdf(pdfContoh(), "05 Januari 2027", "Dari Bukti Dukung", LocalDate.of(2027, 1, 5), dilihat = true); pasangPdf(false, c, b, LocalDate.of(2027, 1, 5), mapOf(r.kunci to "f"))
         rule.runOnUiThread { k.ingatKirim(r) }; rule.onNodeWithText("tetapi SKP 2027 belum punya RHK di Penagaya", substring = true).assertExists(); rule.onNodeWithText("Pilih RHK").assertExists(); rule.onAllNodesWithText("Lihat Isinya").assertCountEquals(0); audit("pdf_tahun_lain"); lapor("pdf_tahun_lain")
     }
+    /** Tanpa tanggal di namanya: tidak disebut kegiatan hari ini, dan RHK terakhir baru dipilihkan bila SKP-nya tahun berjalan. */
+    @Test fun pdfTanpaTanggal() {
+        val c = baru(); pasangPdf(false, c, BerkasPdf(pdfContoh(), "Undangan.pdf", "Dibagikan ke Penagaya", null), LocalDate.of(2027, 1, 5))
+        rule.onNodeWithText("Nama berkasnya tidak memuat tanggal kegiatan. Pastikan kegiatannya termasuk SKP ${SimpanPdf.tahun(SkpSemua(listOf(c)), LocalDate.of(2027, 1, 5))!!.nama}.").assertExists(); rule.onAllNodesWithText("Kegiatannya", substring = true).assertCountEquals(0); rule.onNodeWithText("Pilih RHK").assertExists(); audit("pdf_tanpa_tanggal"); lapor("pdf_tanpa_tanggal")
+    }
+    @Test fun pdfTanpaTanggalTahunBerjalan() { pasangPdf(false, baru(), BerkasPdf(pdfContoh(), "Undangan.pdf", "Dibagikan ke Penagaya", null), LocalDate.of(2026, 11, 21)); rule.onNodeWithText("Pilih RHK").assertExists(); rule.onAllNodesWithText("tidak memuat tanggal", substring = true).assertCountEquals(0) }
     @Test fun pdfTanpaRhk() { pasangPdf(false, null, BerkasPdf(pdfContoh(), "Undangan.pdf", "Dibagikan ke Penagaya", null), hari); rule.onNodeWithText("Simpan di Tempat Lain").assertExists(); rule.onNodeWithText("RHK Anda belum terbaca", substring = true).assertExists(); audit("pdf_tanpa_rhk"); lapor("pdf_tanpa_rhk") }
     /** Foldernya sudah dihapus di Drive, dan dua kegiatan di tanggal yang sama. */
     @Test fun pdfFolderHilangDanNamaSama() {

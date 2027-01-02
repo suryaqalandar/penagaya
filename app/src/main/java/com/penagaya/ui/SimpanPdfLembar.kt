@@ -62,9 +62,11 @@ internal fun SimpanPdfIsi(k: SkpKendali, b: BerkasPdf, isDark: Boolean, hariIni:
     val c = LocalContext.current; val w = remember(isDark) { SkpWarna(isDark) }; val lingkup = rememberCoroutineScope()
     val t = remember(k.data, b.tanggal, hariIni) { SimpanPdf.tahun(k.data, b.tanggal ?: hariIni) }; val semua = remember(t) { t?.let(Skp::rhkSetahun).orEmpty() }
     /** Yang tanggal kegiatannya tidak termasuk SKP ini. */
-    val luar = if (t == null) emptyList() else b.daftar.filter { (it.tanggalBukti ?: hariIni) !in t.awal..t.akhir }
+    val luar = if (t == null) emptyList() else b.daftar.filter { x -> x.tanggalBukti?.let { it !in t.awal..t.akhir } == true }
+    /** Yang namanya tidak memuat tanggal. Hanya perlu diperiksa bila SKP ini bukan SKP tahun berjalan. */
+    val tanpaTanggal = if (t == null || hariIni in t.awal..t.akhir) 0 else b.daftar.count { it.tanggalBukti == null }
     // RHK terakhir hanya ditawarkan bila SKP-nya memang memuat tanggal kegiatannya, supaya bukti tidak masuk ke folder tahun lain
-    var rhk by remember(t) { mutableStateOf(if (luar.isEmpty()) semua.firstOrNull { it.kunci == k.rhkKirim } else null) }
+    var rhk by remember(t) { mutableStateOf(if (luar.isEmpty() && tanpaTanggal == 0) semua.firstOrNull { it.kunci == k.rhkKirim } else null) }
     val jalankan = izinGoogle({ b.jalan }, { b.jalan = it }, { b.gagal = it }, "Berkas belum bisa dikirim. Coba lagi.")
     // Simpan di tempat lain: satu berkas lewat pemilih berkas Android, beberapa berkas ke satu folder. Yang sudah masuk Drive hanya ikut bila semuanya sudah masuk
     fun salin(u: (com.penagaya.util.SatuPdf) -> android.net.Uri?) = lingkup.launch {
@@ -89,7 +91,8 @@ internal fun SimpanPdfIsi(k: SkpKendali, b: BerkasPdf, isDark: Boolean, hariIni:
                 if (t == null) { JudulBagian("Folder RHK", w, 18.dp); Kecil("RHK Anda belum terbaca. Buka halaman SKP dan baca SKP Anda dulu, lalu folder RHK-nya muncul di sini.", w) }
                 else {
                     JudulBagian("Folder RHK, SKP ${t.nama}", w, 18.dp)
-                    if (luar.isNotEmpty()) Kecil(if (b.banyak) "${luar.size} berkas bertanggal di luar SKP ${t.nama}. Kirim terpisah supaya tidak masuk ke folder tahun yang salah." else (luar[0].tanggalBukti ?: hariIni).let { "Kegiatannya ${Skp.tanggal(it)}, tetapi SKP ${it.year} belum punya RHK di Penagaya." }, w, Modifier.padding(bottom = 8.dp), warna = w.kurang)
+                    if (luar.isNotEmpty()) Kecil(if (b.banyak) "${luar.size} berkas bertanggal di luar SKP ${t.nama}. Kirim terpisah supaya tidak masuk ke folder tahun yang salah." else luar[0].tanggalBukti!!.let { "Kegiatannya ${Skp.tanggal(it)}, tetapi SKP ${it.year} belum punya RHK di Penagaya." }, w, Modifier.padding(bottom = 8.dp), warna = w.kurang)
+                    else if (tanpaTanggal > 0) Kecil((if (b.banyak) "$tanpaTanggal berkas tidak memuat tanggal kegiatan di namanya." else "Nama berkasnya tidak memuat tanggal kegiatan.") + " Pastikan kegiatannya termasuk SKP ${t.nama}.", w, Modifier.padding(bottom = 8.dp), warna = w.kurang)
                     val r = rhk; val folder = r?.let { k.folderKirim(t, it) }
                     KotakRhk(w) { Row(Modifier.fillMaxWidth().then(if (r == null) Modifier.ketukPenuh(!b.jalan) { b.tahap = BerkasPdf.Tahap.RHK } else Modifier).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (r != null) NomorRhk(k, r, isDark) else KotakIkon(Icons.Outlined.Folder, w.aksen, isDark)

@@ -13,10 +13,11 @@
 * **Simpan PDF langsung ke folder RHK** di Google Drive: dari e-PA, Bukti Dukung, atau aplikasi lain lewat Bagikan. Bisa beberapa sekaligus.
 
 ### 💾 Backup
-* Pasangan **folder RHK** ikut dicadangkan.
+* Pasangan **folder RHK** ikut dicadangkan, dan backup otomatis kini juga berjalan saat susunan RHK, folder, atau Koreksi Saya berubah.
 
 ### 🎨 Tampilan
 * Efek sentuh memenuhi kotaknya, dan kartu di beranda serta menu lebih rapi.
+* Kalender Hijriah sepenuhnya mengikuti **LF PBNU**. Pengaturan koreksi hari dihapus karena tidak diperlukan lagi.
 
 ### 🔄 Pembaruan
 * Versi baru kini **diunduh lewat peramban**. Penagaya tidak lagi meminta izin memasang aplikasi.

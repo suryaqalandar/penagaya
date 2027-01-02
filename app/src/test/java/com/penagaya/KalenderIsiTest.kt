@@ -48,7 +48,7 @@ class KalenderIsiTest {
         rule.setContent { PenagayaTheme(darkTheme = gelap) { Column(Modifier.fillMaxSize().background(w.latar)) {
             KalenderKepala(bulan, kini, gelap, {}, {}, {})
             Column(Modifier.padding(horizontal = 12.dp)) {
-                KisiKalender(bulan, kini, bulan.atDay(9), t(1, 2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 24, 28), t(9, 11, 24, 28), w, 0L, Modifier.padding(top = 16.dp)) { diketuk = it }
+                KisiKalender(bulan, kini, bulan.atDay(9), t(1, 2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 24, 28), t(9, 11, 24, 28), w, Modifier.padding(top = 16.dp)) { diketuk = it }
                 LiburSebulan(HolidayUtils.holidaysIn(bulan), gelap)
             }
         } } }

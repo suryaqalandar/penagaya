@@ -291,8 +291,11 @@ private fun IsiSkp(k: SkpKendali, isDark: Boolean, hariIni: LocalDate, onKembali
         PortalSnackHost(isDark, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = bawah).then(if (tinggiBawah > 0) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) }
     }
 
-    k.siapIsi?.let { LembarIsikan(k, it, isDark, w, hariIni) }
-    k.laporan?.let { LembarLaporan(k, it, isDark, w, hariIni) }
+    // "Tandai Selesai?" menggantikan kotak yang membukanya; bila dibatalkan, kotak itu kembali
+    if (k.tandai == null) {
+        k.siapIsi?.let { LembarIsikan(k, it, isDark, w, hariIni) }
+        k.laporan?.let { LembarLaporan(k, it, isDark, w, hariIni) }
+    }
     k.tandai?.let { LembarTandai(k, it, isDark, w) }
     PengambilFolder(k, isDark, w)
     if (dialog != null && tahun == null && dialog != SkpDialog.ISTILAH) dialog = null

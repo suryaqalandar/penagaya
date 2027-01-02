@@ -697,10 +697,11 @@ private fun TemplateItemCard(
             Spacer(modifier = Modifier.height(11.dp))
 
             // Baris Aksi Manajemen (Salin, Pindah, Edit, Hapus)
-            Row(
+            // Turun ke baris berikutnya bila tidak muat, supaya Hapus tidak terdorong keluar kartu
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Tombol Salin ke Hari
                 Surface(
@@ -729,8 +730,6 @@ private fun TemplateItemCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
-
                 // Tombol Pindah Hari
                 Surface(
                     onClick = { onMove() },
@@ -758,8 +757,6 @@ private fun TemplateItemCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
-
                 // Tombol Edit
                 Surface(
                     onClick = { onEdit() },
@@ -786,8 +783,6 @@ private fun TemplateItemCard(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.width(4.dp))
 
                 // Tombol Hapus
                 Surface(

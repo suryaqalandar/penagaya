@@ -69,14 +69,13 @@ private fun Titik(warna: Color, ukuran: Dp = 5.dp) = Box(Modifier.size(ukuran).b
 /**
  * Kisi berkotak seperti kalender dinding: tanggal di kiri atas, angka Hijriah di kanan atas, pasaran di bawahnya,
  * titik aktivitas dan pengingat di kiri bawah.
- * [koreksiHijri] hanya supaya kisi digambar ulang sesudah koreksi Hijriah diubah di pengaturan.
  */
 @Composable
 internal fun KisiKalender(
     bulan: YearMonth, hariIni: LocalDate, dipilih: LocalDate?, aktivitas: Set<LocalDate>, pengingat: Set<LocalDate>, w: SkpWarna,
-    koreksiHijri: Long, modifier: Modifier = Modifier, onKetuk: (LocalDate) -> Unit
+    modifier: Modifier = Modifier, onKetuk: (LocalDate) -> Unit
 ) {
-    val versi = Triple(CalendarUtils.dataVersion.intValue, HolidayUtils.dataVersion.intValue, koreksiHijri)
+    val versi = CalendarUtils.dataVersion.intValue to HolidayUtils.dataVersion.intValue
     val hijriah = remember(bulan, versi) { (1..bulan.lengthOfMonth()).map { CalendarUtils.hijriFor(bulan.atDay(it)) } }
     val libur = remember(bulan, versi) { HolidayUtils.holidaysIn(bulan).associateBy { it.date } }
     val awal = bulan.atDay(1).dayOfWeek.value % 7
