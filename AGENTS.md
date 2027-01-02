@@ -86,6 +86,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 - Kisi dan daftar libur ada di `ui/KalenderIsi.kt`, bannernya di `ui/KalenderKepala.kt`. Bentuknya berkotak seperti kalender dinding (pilihan pemilik): tanggal di kiri atas, Hijriah di kanan atas, pasaran di bawahnya, titik di kiri bawah; Ahad dan libur berlatar merah muda, cuti bersama jingga muda. Hari ini kotak biru senada banner; tanggal yang baru diketuk berlatar biru muda. Di HP hurufnya tidak ikut membesar, karena tanggal dan angka Hijriah sebaris.
 - Tanggal Hijriah di kisi cukup angkanya; nama bulannya hanya di banner (keputusan pemilik). Titik hijau aktivitas, titik jingga pengingat, tanpa bayangan, dan selalu ada keterangannya di bawah kisi.
 - Kartu "Hari Libur Bulan Ini (SKB 3 Menteri)" satu baris per tanggal, tidak digabung (keputusan pemilik); jingga cuti bersama, merah libur nasional dan Ahad.
+- Pengaturan koreksi hari Hijriah sudah dihapus (diminta pemilik, 2 Januari 2027): tanggalnya sepenuhnya mengikuti data LF PBNU. Jangan dikembalikan.
 - Motif falak: bulan sabit dan bintang tidak boleh berada di balik tombol atau tulisan.
 
 ## Tampilan desktop di portal
@@ -177,6 +178,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 ## Backup dan Menu lainnya
 
 - Keadaan backup (`util/StatusBackup.kt`, `ui/BackupLembar.kt`): Belum, Nyala, atau Terhenti; tampil sebagai lencana di ikon Backup, dan sebagai baris jingga di menu hanya saat terhenti. Kegagalan tidak pernah menghapus `backup_uri`; backup dicoba lagi di perubahan berikutnya. Statusnya di berkas prefs sendiri supaya tidak ikut ke berkas backup.
+- Backup otomatis berjalan saat catatan, aktivitas, profil, pengingat, atau RT/RW berubah. Data yang disimpan langsung di SharedPreferences (susunan dan folder RHK, Lampiran, Koreksi Saya, Sudah Disampaikan) dipantau `util/PemicuBackup.kt`; tambahkan di sana bila ada data baru sejenis.
 - Berkas lama yang isinya lebih banyak daripada data di HP tidak boleh langsung dipakai (akan tertimpa); pulihkan dulu. Selama `MainViewModel.memulihkan`, backup otomatis menunggu.
 - Susunan menu (pilihan pemilik): Bukti Dukung, Catatan, Kamera GPS, Pena AI; ASN Digital, SSO Kemenag, e-PA, Pusaka; Pi7 Image, Backup, Restore, Info. Semua labelnya satu ukuran.
 - Dialog harus utuh di HP mendatar: isinya bergulir, tombolnya tetap di bawah (`layarPendek()`). Hari dimulai Ahad; yang merah hanya Ahad dan libur nasional, Sabtu tidak.
