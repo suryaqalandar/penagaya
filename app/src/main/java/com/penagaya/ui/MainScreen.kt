@@ -490,6 +490,7 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
 
     // ===== Pemberitahuan pembaruan dari GitHub Releases =====
+    var showInfoDialog by remember { mutableStateOf(false) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     val checkUpdateManually: () -> Unit = {
         if (!isCheckingUpdate) {
@@ -497,7 +498,7 @@ fun MainScreen(
             Toast.makeText(context, "Memeriksa pembaruan…", Toast.LENGTH_SHORT).show()
             scope.launch {
                 when (val result = com.penagaya.util.UpdateChecker.check(context, manual = true)) {
-                    is com.penagaya.util.UpdateChecker.Result.Available -> PembaruanLayar.tawarkan(context, result.info, langsung = true)
+                    is com.penagaya.util.UpdateChecker.Result.Available -> { showInfoDialog = false; PembaruanLayar.tawarkan(context, result.info, langsung = true) }   // Info ditutup dulu supaya tidak menyembul di belakangnya
                     is com.penagaya.util.UpdateChecker.Result.UpToDate ->
                         Toast.makeText(context, "Anda sudah memakai versi terbaru (${result.latestTag}).", Toast.LENGTH_LONG).show()
                     is com.penagaya.util.UpdateChecker.Result.Failed ->
@@ -1054,7 +1055,6 @@ fun MainScreen(
     // Tanggal cetak yang dipilih pengguna (dipakai ekspor PDF maupun Word)
     var selectedPrintDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showPrintDatePicker by remember { mutableStateOf(false) }
-    var showInfoDialog by remember { mutableStateOf(false) }
     var exportType by remember { mutableStateOf<String?>(null) }
     var showMonthPicker by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }

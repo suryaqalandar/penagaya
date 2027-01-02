@@ -158,16 +158,15 @@ object UpdateChecker {
     }
 
     /** Ambil bagian teratas CHANGELOG.md (pembaruan terbaru) sebagai catatan pembaruan. */
-    private fun fetchChangelogSection(): String? = try {
-        val text = httpGet(CHANGELOG_URL)
+    private fun fetchChangelogSection(): String? = try { bagianTeratas(httpGet(CHANGELOG_URL)) } catch (_: Exception) { null }
+
+    /** Tanpa baris judul "Versi …", karena nomor versinya sudah menjadi judul kotak pembaruan. */
+    internal fun bagianTeratas(text: String): String? {
         val start = text.indexOf("\n## ")
-        if (start < 0) null else {
-            val rest = text.substring(start + 1)
-            val end = listOf(rest.indexOf("\n---"), rest.indexOf("\n## ", 4)).filter { it > 0 }.minOrNull() ?: rest.length
-            cleanMarkdown(rest.substring(0, end)).takeIf { it.isNotBlank() }
-        }
-    } catch (_: Exception) {
-        null
+        if (start < 0) return null
+        val rest = text.substring(start + 1)
+        val end = listOf(rest.indexOf("\n---"), rest.indexOf("\n## ", 4)).filter { it > 0 }.minOrNull() ?: rest.length
+        return cleanMarkdown(rest.substring(0, end).substringAfter('\n', "")).takeIf { it.isNotBlank() }
     }
 
     private fun cleanMarkdown(md: String): String = md.lines().joinToString("\n") { line ->

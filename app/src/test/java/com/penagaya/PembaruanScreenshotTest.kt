@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.LayoutDirection
@@ -45,7 +47,7 @@ class PembaruanScreenshotTest {
         val v = rule.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
         File("build/screenshots").mkdirs(); File("build/screenshots/$nama.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
-    private fun kotak(nama: String, gelap: Boolean = false, tombol: String = "Perbarui Sekarang") {
+    private fun kotak(nama: String, gelap: Boolean = false, tombol: String = "Perbarui Sekarang", info: UpdateChecker.UpdateInfo = this.info) {
         potret("pembaruan-$nama") { Box(Modifier.fillMaxSize().background(Color(0xFF667077)), contentAlignment = Alignment.Center) { IsiPembaruan(info, "3.0.0", gelap, {}, {}) } }
         rule.onNodeWithText(tombol).assertIsDisplayed(); rule.onNodeWithText("Nanti").assertIsDisplayed()
     }
@@ -57,6 +59,15 @@ class PembaruanScreenshotTest {
     @Test fun mendatar() = kotak("4-mendatar")
     @Config(sdk = [34], qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", application = PenagayaApplication::class)
     @Test fun kecil() = kotak("5-kecil")
+
+    /** Catatan perubahan yang sebenarnya: panjang, tepinya memudar, dan bisa digulir sampai akhir. */
+    private val panjang get() = info.copy(notes = UpdateChecker.bagianTeratas(File("../CHANGELOG.md").readText())!!)
+    @Test fun panjang() {
+        kotak("6-panjang", info = panjang); val akhir = rule.onNodeWithText(panjang.notes.lines().first { it.isNotBlank() }, substring = true)
+        akhir.performTouchInput { repeat(12) { swipeUp() } }; rule.waitForIdle()
+        val v = rule.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File("build/screenshots/pembaruan-7-panjang-bawah.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    @Test fun panjangGelap() = kotak("8-panjang-gelap", gelap = true, info = panjang)
 
     /** Play Protect: Penagaya tidak boleh bisa memasang aplikasi lain. */
     @Test fun tanpaIzinMemasang() {

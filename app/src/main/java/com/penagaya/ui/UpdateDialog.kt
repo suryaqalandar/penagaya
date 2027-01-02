@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -81,7 +82,6 @@ private fun mb(b: Long) = "%.1f".format(java.util.Locale("id", "ID"), b / 1_048_
 internal fun IsiPembaruan(info: UpdateChecker.UpdateInfo, versiSaya: String, isDarkTheme: Boolean, onPerbarui: () -> Unit, onTutup: () -> Unit) {
     val w = remember(isDarkTheme) { SkpWarna(isDarkTheme) }; val pendek = layarPendek(); val sempit = hurufBesar()
     val versi = info.tag.removePrefix("v").removePrefix("V"); val ukuran = if (info.apkSizeBytes > 0) "${mb(info.apkSizeBytes)}\u00A0MB" else ""
-    @Composable fun kecil(t: String, m: Modifier = Modifier) = Text(t, color = w.redup, fontSize = 13.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = m)
     Surface(shape = RoundedCornerShape(28.dp), color = w.kartu, contentColor = w.teks, border = BorderStroke(1.dp, w.garis), modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp).widthIn(max = if (pendek) 480.dp else 380.dp).fillMaxWidth()) {
         Column(Modifier.padding(if (pendek) 16.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // Yang bergulir hanya isinya; tombolnya selalu utuh di bawah
@@ -93,12 +93,19 @@ internal fun IsiPembaruan(info: UpdateChecker.UpdateInfo, versiSaya: String, isD
                 Text(if (versi == versiSaya && !info.percobaan) "Perbaikan Penagaya $versi" else "Penagaya $versi Tersedia",
                     color = w.teks, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(4.dp))
-                kecil(listOf(if (info.percobaan) "Percobaan di APK uji" else if (versi == versiSaya) "Dirilis ${info.publishedLabel}" else "Versi Anda $versiSaya", if (ukuran.isBlank()) "" else "Ukuran\u00A0$ukuran").filter { it.isNotBlank() }.joinToString(". "))
-                Column(Modifier.padding(top = if (pendek) 10.dp else 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(w.latar).heightIn(max = with(androidx.compose.ui.platform.LocalDensity.current) { 240.sp.toDp() }).verticalScroll(rememberScrollState()).padding(14.dp)) {
-                    Text("Yang Baru", color = w.teks, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
-                    Text(info.notes.ifBlank { "Perbaikan dan penyempurnaan Penagaya." }, color = w.redup, fontSize = 13.5.sp, lineHeight = 20.sp)
+                Text(listOf(if (info.percobaan) "Percobaan di APK uji" else if (versi == versiSaya) "Dirilis ${info.publishedLabel}" else "Versi Anda $versiSaya", if (ukuran.isBlank()) "" else "Ukuran\u00A0$ukuran").filter { it.isNotBlank() }.joinToString(". "),
+                    color = w.redup, fontSize = 13.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+                val gulir = rememberScrollState()
+                Box(Modifier.padding(top = if (pendek) 10.dp else 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(w.latar).heightIn(max = with(androidx.compose.ui.platform.LocalDensity.current) { 240.sp.toDp() })) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(gulir).padding(14.dp)) {
+                        Text("Yang Baru", color = w.teks, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
+                        Text(info.notes.ifBlank { "Perbaikan dan penyempurnaan Penagaya." }, color = w.redup, fontSize = 13.5.sp, lineHeight = 20.sp)
+                    }
+                    // Tepinya memudar selama masih ada isi di arah itu
+                    val pudar = listOf(w.latar.copy(alpha = 0f), w.latar)
+                    if (gulir.canScrollForward) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(44.dp).background(Brush.verticalGradient(pudar)))
+                    if (gulir.canScrollBackward) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(28.dp).background(Brush.verticalGradient(pudar.reversed())))
                 }
-                kecil("Diunduh lewat peramban." + (if (pendek) " " else "\n") + "Data Anda tetap ada.", Modifier.padding(top = 12.dp))
             }
             Spacer(Modifier.height(if (pendek) 12.dp else 18.dp))
             // Tombol utama di atas dan pasangannya di bawah; berdampingan bila layarnya pendek
