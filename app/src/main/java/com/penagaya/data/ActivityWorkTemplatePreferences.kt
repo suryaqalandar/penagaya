@@ -5,6 +5,8 @@ import androidx.core.content.edit
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.util.Calendar
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 
 enum class ActivityDayKey(val code: String, val displayName: String, val chipLabel: String) {
@@ -312,6 +314,25 @@ object ActivityWorkTemplatePreferences {
             saveTemplates(context, current)
         }
         return current
+    }
+
+    /** Untuk berkas backup; kosong selama masih sama dengan bawaan. Nama kolomnya ditulis sendiri, karena nama kolom Gson di APK rilis disingkat dan bisa berbeda antarversi. */
+    fun cadangkan(context: Context): String {
+        if (context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_TEMPLATES, null).isNullOrBlank()) return ""
+        val l = getTemplates(context); if (l == getDefaultTemplates()) return ""
+        return JSONArray(l.map { JSONObject().put("id", it.id).put("hari", it.dayKey).put("kegiatan", it.activityName).put("uraian", it.workDescription).put("kategori", it.category) }).toString()
+    }
+
+    /** Isi cadangan didahulukan. Template yang dibuat atau diubah di HP ini tetap ada, dan template bawaan yang sudah dihapus di cadangan tidak muncul lagi. */
+    fun pulihkan(context: Context, isi: String) {
+        val baru = JSONArray(isi.ifBlank { return }).let { a -> List(a.length()) { a.getJSONObject(it) } }
+            .filter { o -> o.optString("kegiatan").isNotBlank() && ActivityDayKey.values().any { it.code == o.optString("hari") } }
+            .map { ActivityWorkTemplate(it.optString("id").ifBlank { UUID.randomUUID().toString() }, it.getString("hari"), it.getString("kegiatan"), it.optString("uraian"), it.optString("kategori")) }
+        if (baru.isEmpty()) return
+        val bawaan = getDefaultTemplates().associateBy { it.id }; val disini = getTemplates(context); val milik = disini.filter { it != bawaan[it.id] }.associateBy { it.id }
+        val hasil = baru.map { b -> if (b == bawaan[b.id]) milik[b.id] ?: b else b }
+        fun sama(a: ActivityWorkTemplate, b: ActivityWorkTemplate) = a.id == b.id || a.dayKey == b.dayKey && a.activityName == b.activityName && a.workDescription == b.workDescription
+        saveTemplates(context, milik.values.filter { m -> hasil.none { sama(it, m) } } + hasil)
     }
 
     fun resetToDefaults(context: Context): List<ActivityWorkTemplate> {

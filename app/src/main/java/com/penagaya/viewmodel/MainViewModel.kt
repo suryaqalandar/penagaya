@@ -580,6 +580,8 @@ class MainViewModel(private val repository: PenagayaRepository, private val cont
                     }
                 }
 
+                (backupData["templateAktivitas"] as? String)?.let { raw -> runCatching { com.penagaya.data.ActivityWorkTemplatePreferences.pulihkan(context, raw) }.onFailure { Logger.error("Failed to restore activity templates", null, "PenagayaApp-ViewModel") } }
+
                 // Restore web autofill credentials
                 val autofillCredentials = backupData["autofillCredentials"] as? Map<*, *>
                 if (autofillCredentials != null) {

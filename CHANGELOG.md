@@ -13,7 +13,8 @@
 * **Simpan PDF langsung ke folder RHK** di Google Drive: dari e-PA, Bukti Dukung, atau aplikasi lain lewat Bagikan. Bisa beberapa sekaligus.
 
 ### 💾 Backup
-* Pasangan **folder RHK** ikut dicadangkan, dan backup otomatis kini juga berjalan saat susunan RHK, folder, atau Koreksi Saya berubah.
+* **Template aktivitas** dan pasangan **folder RHK** ikut dicadangkan.
+* Backup otomatis kini juga berjalan saat template, susunan RHK, folder, atau Koreksi Saya berubah.
 
 ### 🎨 Tampilan
 * Efek sentuh memenuhi kotaknya, dan kartu di beranda serta menu lebih rapi.

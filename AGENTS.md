@@ -178,7 +178,7 @@ Baca berkas ini sebelum mengubah kode. Bila ragu, tanyakan kepada pemilik proyek
 ## Backup dan Menu lainnya
 
 - Keadaan backup (`util/StatusBackup.kt`, `ui/BackupLembar.kt`): Belum, Nyala, atau Terhenti; tampil sebagai lencana di ikon Backup, dan sebagai baris jingga di menu hanya saat terhenti. Kegagalan tidak pernah menghapus `backup_uri`; backup dicoba lagi di perubahan berikutnya. Statusnya di berkas prefs sendiri supaya tidak ikut ke berkas backup.
-- Backup otomatis berjalan saat catatan, aktivitas, profil, pengingat, atau RT/RW berubah. Data yang disimpan langsung di SharedPreferences (susunan dan folder RHK, Lampiran, Koreksi Saya, Sudah Disampaikan) dipantau `util/PemicuBackup.kt`; tambahkan di sana bila ada data baru sejenis.
+- Backup otomatis berjalan saat catatan, aktivitas, profil, pengingat, atau RT/RW berubah. Data yang disimpan langsung di SharedPreferences (susunan dan folder RHK, Lampiran, template aktivitas, Koreksi Saya, Sudah Disampaikan) dipantau `util/PemicuBackup.kt`; tambahkan di sana bila ada data baru sejenis.
 - Berkas lama yang isinya lebih banyak daripada data di HP tidak boleh langsung dipakai (akan tertimpa); pulihkan dulu. Selama `MainViewModel.memulihkan`, backup otomatis menunggu.
 - Susunan menu (pilihan pemilik): Bukti Dukung, Catatan, Kamera GPS, Pena AI; ASN Digital, SSO Kemenag, e-PA, Pusaka; Pi7 Image, Backup, Restore, Info. Semua labelnya satu ukuran.
 - Dialog harus utuh di HP mendatar: isinya bergulir, tombolnya tetap di bawah (`layarPendek()`). Hari dimulai Ahad; yang merah hanya Ahad dan libur nasional, Sabtu tidak.

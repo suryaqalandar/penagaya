@@ -27,6 +27,8 @@ class PemicuBackupTest {
         skp.edit().putString("folder_rhk", "{\"a\":\"b\"}").commit(); jeda(); assertEquals(2, n.get())
         c.getSharedPreferences("pena_koreksi", Context.MODE_PRIVATE).edit().putString("daftar", "[1]").commit(); jeda(); assertEquals(3, n.get())
         c.getSharedPreferences("pena_sampai", Context.MODE_PRIVATE).edit().putString("daftar", "[1]").commit(); jeda(); assertEquals(4, n.get())
+        val tpl = com.penagaya.data.ActivityWorkTemplatePreferences; tpl.getTemplates(c); jeda(); assertEquals("template bawaan tidak memicu backup", 4, n.get())
+        tpl.deleteTemplate(c, "def_min_1"); jeda(); assertEquals(5, n.get())
         s.cancel()
     }
 }

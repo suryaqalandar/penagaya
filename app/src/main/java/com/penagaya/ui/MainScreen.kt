@@ -798,6 +798,7 @@ fun MainScreen(
                     "reminders" to remindersJsonForBackup,
                     "formHistory" to formHistoryMap,
                     "templates" to templatesJson,
+                    "templateAktivitas" to ActivityWorkTemplatePreferences.cadangkan(context),
                     "autofillCredentials" to autofillCredentials,
                     "pusakaPrefs" to pusakaPrefsMap,
                     "gpsTemplates" to customGpsTemplates,
@@ -879,7 +880,7 @@ fun MainScreen(
 
     val isInitialBackupCheck = remember { mutableStateOf(true) }
     val rtRwChanges by com.penagaya.util.RtRwStore.changes.collectAsState()
-    // Susunan dan folder RHK, Lampiran, Koreksi Saya, serta Sudah Disampaikan tidak lewat ViewModel, jadi dipantau sendiri
+    // Susunan dan folder RHK, Lampiran, template aktivitas, Koreksi Saya, serta Sudah Disampaikan tidak lewat ViewModel, jadi dipantau sendiri
     val perubahanLain by androidx.compose.runtime.produceState(0) { com.penagaya.util.PemicuBackup.perubahan(context).collect { value++ } }
     LaunchedEffect(notes, activities, userProfile, rtRwChanges, perubahanLain) {
         if (isInitialBackupCheck.value) {
@@ -1816,7 +1817,7 @@ fun MainScreen(
             InfoFeatureItem(
                 icon = Icons.Outlined.SettingsBackupRestore, accent = Color(0xFF059669),
                 title = "Backup & Restore",
-                description = "Cadangkan dan pulihkan aktivitas, catatan, profil, susunan RHK, dan pasangan foldernya.",
+                description = "Cadangkan dan pulihkan aktivitas beserta templatenya, catatan, profil, susunan RHK, dan pasangan foldernya.",
                 isDarkTheme = isDarkTheme
             )
             InfoFeatureItem(

@@ -15,15 +15,15 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 
-/** Memberi tahu backup otomatis bila data yang tersimpan di SharedPreferences berubah: susunan dan folder RHK, Lampiran, Koreksi Saya, dan Sudah Disampaikan. */
+/** Memberi tahu backup otomatis bila data yang tersimpan di SharedPreferences berubah: susunan dan folder RHK, Lampiran, template aktivitas, Koreksi Saya, dan Sudah Disampaikan. */
 object PemicuBackup {
     /** Hanya yang ikut dicadangkan. Ringkasan SKP dari e-Kinerja di tempat yang sama tidak dihitung. */
-    internal fun isi(c: Context): List<String> = listOf(SkpSusun.cadangkan(c), SkpSusun.cadangkanFolder(c), SkpSusun.cadangkanLampiran(c), PenaKoreksi.cadangkan(c), PenaSampai.cadangkan(c))
+    internal fun isi(c: Context): List<String> = listOf(SkpSusun.cadangkan(c), SkpSusun.cadangkanFolder(c), SkpSusun.cadangkanLampiran(c), PenaKoreksi.cadangkan(c), PenaSampai.cadangkan(c), com.penagaya.data.ActivityWorkTemplatePreferences.cadangkan(c))
 
     /** Ditunggu sampai [jeda] tanpa perubahan, supaya mengetik panjang tidak menulis backup berkali-kali. */
     @OptIn(FlowPreview::class)
     fun perubahan(c: Context, jeda: Long = 4_000): Flow<Unit> = callbackFlow {
-        val simpanan = listOf("skp", "pena_koreksi", "pena_sampai").map { c.getSharedPreferences(it, Context.MODE_PRIVATE) }
+        val simpanan = listOf("skp", "pena_koreksi", "pena_sampai", "activity_work_templates_prefs").map { c.getSharedPreferences(it, Context.MODE_PRIVATE) }
         val pendengar = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
         simpanan.forEach { it.registerOnSharedPreferenceChangeListener(pendengar) }
         awaitClose { simpanan.forEach { it.unregisterOnSharedPreferenceChangeListener(pendengar) } }
