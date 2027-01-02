@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
@@ -74,7 +75,8 @@ internal enum class JenisBukti(val nama: String, val judul: String, val subjudul
 /** Isian formulir Bukti Dukung. Dipegang layar utama agar tetap ada saat pratinjau PDF dibuka lalu ditutup. */
 @Stable
 internal class IsianBuktiDukung {
-    var jenis by mutableStateOf(JenisBukti.UMUM)
+    /** Kosong sampai dipilih; selama kosong, kolom lain belum bisa diisi dan PDF-nya belum bisa dibuat (diminta pemilik). */
+    var jenis by mutableStateOf<JenisBukti?>(null)
     var judulManual by mutableStateOf("")
     var subjudulManual by mutableStateOf("")
     var nama by mutableStateOf("")
@@ -100,7 +102,7 @@ internal class IsianBuktiDukung {
     }
 
     fun reset() {
-        jenis = JenisBukti.UMUM; judulManual = ""; subjudulManual = ""
+        jenis = null; judulManual = ""; subjudulManual = ""
         nama = ""; nip = ""; jabatan = ""; pangkat = ""
         sasaran = ""; alamat = ""; tanggalMillis = System.currentTimeMillis(); waktu = ""; materi = ""; keterangan = KETERANGAN_AWAL
         foto = null; memproses = false; profilTerisi = false
@@ -115,18 +117,18 @@ internal class IsianBuktiDukung {
     }
 
     fun data() = BuktiDukungExporter.Data(
-        judul = if (jenis == JenisBukti.MANUAL) judulManual else jenis.judul,
-        subjudul = if (jenis == JenisBukti.MANUAL) subjudulManual else jenis.subjudul,
+        judul = if (jenis == JenisBukti.MANUAL) judulManual else jenis?.judul.orEmpty(),
+        subjudul = if (jenis == JenisBukti.MANUAL) subjudulManual else jenis?.subjudul.orEmpty(),
         nama = nama, nip = nip, jabatan = jabatan, pangkat = pangkat, sasaran = sasaran, alamat = alamat,
         hariTanggal = hariTanggal, waktu = waktu, materi = materi, keterangan = keterangan, tanggal = tanggal
     )
 
     /** Nama template bawaan: sasaran/binaan; bila belum diisi, jenis kegiatannya. Tidak pernah kosong. */
-    val namaTemplateBawaan: String get() = sasaran.trim().replace(Regex("\\s+"), " ").ifEmpty { jenis.nama }
+    val namaTemplateBawaan: String get() = sasaran.trim().replace(Regex("\\s+"), " ").ifEmpty { jenis?.nama ?: "Bukti Dukung" }
 
     fun jadiTemplate(namaTemplate: String) = BuktiDukungTemplate(
         name = namaTemplate, sasaranBinaan = sasaran, alamat = alamat, tanggal = "", waktu = waktu, materi = materi,
-        keterangan = keterangan, jenis = jenis.nama, judul = judulManual, subjudul = subjudulManual
+        keterangan = keterangan, jenis = jenis?.nama, judul = judulManual, subjudul = subjudulManual
     )
 
     fun terapkan(t: BuktiDukungTemplate) {
@@ -186,6 +188,11 @@ internal fun BuktiDukungForm(
     var pilihTanggal by remember { mutableStateOf(false) }
     var ubahIdentitas by remember { mutableStateOf(false) }
     // Saat mengetik, bar bawah disembunyikan supaya kolom yang diisi tidak terdesak
+    // Jenis kegiatan dipilih lebih dulu; mengetuk yang masih terkunci memberi tahu langkahnya
+    val konteks = LocalContext.current; val gulir = rememberScrollState(); val lingkup = rememberCoroutineScope()
+    val terkunci: (() -> Unit)? = if (isian.jenis != null) null else ({
+        Toast.makeText(konteks, "Pilih jenis kegiatan dulu", Toast.LENGTH_SHORT).show(); lingkup.launch { gulir.animateScrollTo(0) }
+    })
     val mengetik = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Surface(Modifier.fillMaxSize(), color = w.latar, contentColor = w.teks) {
@@ -209,7 +216,7 @@ internal fun BuktiDukungForm(
             }
 
             Column(
-                Modifier.weight(1f).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 16.dp),
+                Modifier.weight(1f).amanSamping().widthIn(max = LEBAR_ISI_HALAMAN).fillMaxWidth().verticalScroll(gulir).padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 1. Identitas pegawai: cukup satu baris, dibuka bila perlu diubah
@@ -242,23 +249,24 @@ internal fun BuktiDukungForm(
                 Kartu(w, "Detail kegiatan") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PilihJenis(w, isian.jenis) { isian.jenis = it }
+                        if (terkunci != null) Text("Kolom di bawah bisa diisi sesudah jenis kegiatannya dipilih.", color = w.redup, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 2.dp))
                         if (isian.jenis == JenisBukti.MANUAL) {
                             Kolom(w, Icons.Default.Edit, "Judul laporan", isian.judulManual, { isian.judulManual = it })
                             Kolom(w, Icons.Default.Description, "Subjudul laporan", isian.subjudulManual, { isian.subjudulManual = it })
                         }
-                        Kolom(w, Icons.Default.SupervisorAccount, "Sasaran/binaan", isian.sasaran, { isian.sasaran = it })
-                        Kolom(w, Icons.Default.LocationOn, "Alamat", isian.alamat, { isian.alamat = it })
+                        Kolom(w, Icons.Default.SupervisorAccount, "Sasaran/binaan", isian.sasaran, { isian.sasaran = it }, terkunci = terkunci)
+                        Kolom(w, Icons.Default.LocationOn, "Alamat", isian.alamat, { isian.alamat = it }, terkunci = terkunci)
                         // Layar sempit atau huruf besar: tanggal dan waktu ditumpuk agar tidak terpotong-potong
                         val konfig = androidx.compose.ui.platform.LocalConfiguration.current
-                        val tanggal: @Composable (Modifier) -> Unit = { m -> KolomTekan(w, Icons.Default.DateRange, "Tanggal", isian.tanggal, m) { pilihTanggal = true } }
-                        val waktu: @Composable (Modifier) -> Unit = { m -> Kolom(w, Icons.Default.Schedule, "Waktu", isian.waktu, { isian.waktu = it }, m, contoh = "08.00 - 10.00") }
+                        val tanggal: @Composable (Modifier) -> Unit = { m -> KolomTekan(w, Icons.Default.DateRange, "Tanggal", isian.tanggal, m, terkunci = terkunci) { pilihTanggal = true } }
+                        val waktu: @Composable (Modifier) -> Unit = { m -> Kolom(w, Icons.Default.Schedule, "Waktu", isian.waktu, { isian.waktu = it }, m, contoh = "08.00 - 10.00", terkunci = terkunci) }
                         if (konfig.screenWidthDp / konfig.fontScale < 320f) {
                             tanggal(Modifier); waktu(Modifier)
                         } else Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             tanggal(Modifier.weight(1f).fillMaxHeight()); waktu(Modifier.weight(1f).fillMaxHeight())
                         }
-                        Kolom(w, Icons.Default.MenuBook, "Materi/tema", isian.materi, { isian.materi = it })
-                        Kolom(w, Icons.Default.Info, "Keterangan", isian.keterangan, { isian.keterangan = it })
+                        Kolom(w, Icons.Default.MenuBook, "Materi/tema", isian.materi, { isian.materi = it }, terkunci = terkunci)
+                        Kolom(w, Icons.Default.Info, "Keterangan", isian.keterangan, { isian.keterangan = it }, terkunci = terkunci)
                     }
                 }
 
@@ -280,17 +288,18 @@ internal fun BuktiDukungForm(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
-                        Modifier.size(50.dp).tombolDatar(CircleShape, isDarkTheme).clickable(role = Role.Button) { simpanTemplate = true },
+                        Modifier.size(50.dp).tombolDatar(CircleShape, isDarkTheme).clickable(role = Role.Button) { terkunci?.invoke() ?: run { simpanTemplate = true } },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Save, contentDescription = "Simpan isian sebagai template", tint = WarnaTombol.teks(isDarkTheme), modifier = Modifier.size(22.dp)) }
+                    ) { Icon(Icons.Default.Save, contentDescription = "Simpan isian sebagai template", tint = WarnaTombol.teks(isDarkTheme).copy(alpha = if (terkunci == null) 1f else 0.45f), modifier = Modifier.size(22.dp)) }
                     Row(
-                        Modifier.weight(1f).height(50.dp).tombolTimbul(PIL, isDarkTheme).clickable(enabled = !isian.memproses, role = Role.Button, onClick = onPratinjau),
+                        Modifier.weight(1f).height(50.dp).tombolTimbul(PIL, isDarkTheme, aktif = terkunci == null).clickable(enabled = !isian.memproses, role = Role.Button, onClick = terkunci ?: onPratinjau),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val tulisan = if (terkunci == null) Color.White else if (isDarkTheme) Color(0xFFA9B8C5) else Color(0xFF4F6472)
                         if (isian.memproses) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                        else Icon(Icons.Default.PictureAsPdf, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        else Icon(Icons.Default.PictureAsPdf, null, tint = tulisan, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(if (isian.memproses) "Menyiapkan…" else "Pratinjau PDF", style = teksTimbul(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(if (isian.memproses) "Menyiapkan…" else "Pratinjau PDF", style = teksTimbul(terkunci == null), color = tulisan, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -316,26 +325,30 @@ private fun Kartu(w: WarnaForm, judul: String?, isi: @Composable ColumnScope.() 
     }
 }
 
-private fun Modifier.bingkaiKolom(w: WarnaForm, aktif: Boolean): Modifier {
+private fun Modifier.bingkaiKolom(w: WarnaForm, aktif: Boolean, terkunci: Boolean = false): Modifier {
     val bentuk = RoundedCornerShape(14.dp)
-    return clip(bentuk).background(w.kolom).border(if (aktif) 1.5.dp else 1.dp, if (aktif) w.aksen else w.garis, bentuk)
+    return clip(bentuk).background(if (terkunci) w.latar else w.kolom).border(if (aktif) 1.5.dp else 1.dp, if (aktif) w.aksen else w.garis, bentuk).alpha(if (terkunci) 0.5f else 1f)
 }
+
+/** Kolom yang masih terkunci tetap menanggapi ketukan, supaya pengguna tahu apa yang harus dilakukan dulu. */
+private fun Modifier.ketukTerkunci(aksi: (() -> Unit)?): Modifier = if (aksi == null) this else clip(RoundedCornerShape(14.dp)).clickable(onClick = aksi)
 
 /** Kolom isian: labelnya menjadi tulisan kecil di atas begitu kolom terisi atau sedang diisi. */
 @Composable
-private fun Kolom(w: WarnaForm, ikon: ImageVector, label: String, nilai: String, onUbah: (String) -> Unit, modifier: Modifier = Modifier, contoh: String? = null) {
+private fun Kolom(w: WarnaForm, ikon: ImageVector, label: String, nilai: String, onUbah: (String) -> Unit, modifier: Modifier = Modifier, contoh: String? = null, terkunci: (() -> Unit)? = null) {
     val sumber = remember { MutableInteractionSource() }
     val fokus by sumber.collectIsFocusedAsState()
     BasicTextField(
         value = nilai,
         onValueChange = onUbah,
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
+        modifier = modifier.fillMaxWidth().ketukTerkunci(terkunci).semantics { contentDescription = label },
+        enabled = terkunci == null,
         interactionSource = sumber,
         cursorBrush = SolidColor(w.aksen),
         textStyle = TextStyle(fontFamily = com.penagaya.ui.theme.AppFonts.ui, color = w.teks, fontSize = 14.sp, lineHeight = 19.sp),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrect = false),
         decorationBox = { isi ->
-            Row(Modifier.bingkaiKolom(w, fokus).heightIn(min = 54.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.bingkaiKolom(w, fokus, terkunci != null).heightIn(min = 54.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ikon, null, tint = w.aksen, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -352,30 +365,30 @@ private fun Kolom(w: WarnaForm, ikon: ImageVector, label: String, nilai: String,
 }
 
 @Composable
-private fun KolomTekan(w: WarnaForm, ikon: ImageVector, label: String, nilai: String, modifier: Modifier = Modifier, warnaIkon: Color = w.aksen, akhir: (@Composable () -> Unit)? = null, onTekan: () -> Unit) {
+private fun KolomTekan(w: WarnaForm, ikon: ImageVector, label: String, nilai: String, modifier: Modifier = Modifier, warnaIkon: Color = w.aksen, akhir: (@Composable () -> Unit)? = null, terkunci: (() -> Unit)? = null, menonjol: Boolean = false, onTekan: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().bingkaiKolom(w, false).clickable(role = Role.Button, onClick = onTekan).heightIn(min = 54.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().ketukTerkunci(terkunci).bingkaiKolom(w, menonjol, terkunci != null).then(if (terkunci == null) Modifier.clickable(role = Role.Button, onClick = onTekan) else Modifier).heightIn(min = 54.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(ikon, null, tint = warnaIkon, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = w.redup, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
-            Text(nilai, fontSize = 14.sp, lineHeight = 19.sp)
+            if (nilai.isEmpty()) Text(label, color = w.aksen, fontSize = 14.sp, lineHeight = 19.sp)
+            else { Text(label, color = w.redup, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1); Text(nilai, fontSize = 14.sp, lineHeight = 19.sp) }
         }
         akhir?.invoke()
     }
 }
 
 @Composable
-private fun PilihJenis(w: WarnaForm, jenis: JenisBukti, onPilih: (JenisBukti) -> Unit) {
+private fun PilihJenis(w: WarnaForm, jenis: JenisBukti?, onPilih: (JenisBukti) -> Unit) {
     var buka by remember { mutableStateOf(false) }
     // Menu biasa, bukan ExposedDropdownMenuBox: kotak itu menangani ketukan sendiri, sehingga bersama ketukan kolom
     // menunya terbuka lalu langsung tertutup
     BoxWithConstraints {
         val lebar = maxWidth
         KolomTekan(
-            w, jenis.ikon, "Jenis kegiatan", jenis.nama, warnaIkon = jenis.warna,
+            w, jenis?.ikon ?: Icons.Default.Layers, if (jenis == null) "Pilih jenis kegiatan" else "Jenis kegiatan", jenis?.nama.orEmpty(), warnaIkon = jenis?.warna ?: w.aksen, menonjol = jenis == null,
             akhir = { Icon(Icons.Default.KeyboardArrowDown, null, tint = w.redup, modifier = Modifier.size(22.dp).rotate(if (buka) 180f else 0f)) }
         ) { buka = true }
         DropdownMenu(expanded = buka, onDismissRequest = { buka = false }, modifier = Modifier.width(lebar), offset = androidx.compose.ui.unit.DpOffset(0.dp, 4.dp), shape = RoundedCornerShape(16.dp), containerColor = w.kartu, border = BorderStroke(1.dp, w.garis)) {
@@ -625,7 +638,7 @@ private fun DialogSimpanTemplate(isian: IsianBuktiDukung, isDarkTheme: Boolean, 
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Menyimpan: ${isian.jenis.nama}, sasaran (${isian.sasaran.ifBlank { "-" }}), alamat, waktu, materi, dan keterangan. Tanggal dan foto tidak ikut.",
+                            text = "Menyimpan: ${isian.jenis?.nama.orEmpty()}, sasaran (${isian.sasaran.ifBlank { "-" }}), alamat, waktu, materi, dan keterangan. Tanggal dan foto tidak ikut.",
                             fontSize = 11.5.sp,
                             color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B),
                             lineHeight = 16.sp

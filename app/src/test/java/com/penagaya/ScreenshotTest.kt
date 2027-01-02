@@ -312,6 +312,8 @@ class ScreenshotTest {
             bukaMenu()
             klikMenu("Bukti Dukung")
             composeRule.waitForIdle()
+            composeRule.onNodeWithText("Pilih jenis kegiatan").performClick(); composeRule.waitForIdle()
+            composeRule.onNodeWithText("Binaan Umum").performClick(); composeRule.waitForIdle()
             val materi = composeRule.onNodeWithContentDescription("Materi/tema")
             materi.performScrollTo()
             materi.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString("Keutamaan sedekah")) }

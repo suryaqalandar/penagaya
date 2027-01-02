@@ -12,6 +12,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -70,7 +72,7 @@ class BuktiDukungFormTest {
     }
 
     private fun isi(i: IsianBuktiDukung) = i.apply {
-        isiDariProfil(profil); sasaran = "Majelis Taklim Al-Hidayah"; alamat = "RT 01/RW 02, Ngantru, Kec. Trenggalek, Kab. Trenggalek"
+        jenis = JenisBukti.UMUM; isiDariProfil(profil); sasaran = "Majelis Taklim Al-Hidayah"; alamat = "RT 01/RW 02, Ngantru, Kec. Trenggalek, Kab. Trenggalek"
         waktu = "08.00 - 10.00"; materi = "Keutamaan sedekah dan kepedulian sosial"; tanggalMillis = 1_798_000_000_000L
     }
 
@@ -127,7 +129,7 @@ class BuktiDukungFormTest {
 
     @Test fun jabatanPegawaiMengikutiProfil() {
         val guru = profil.copy(position = "Guru Ahli Muda", jabatanPegawai = "Guru Pendidikan Agama Islam")
-        val (_, teks) = pdf("pdf_6_guru", IsianBuktiDukung().apply { isiDariProfil(guru) }, guru, ttd = false)
+        val (_, teks) = pdf("pdf_6_guru", IsianBuktiDukung().apply { jenis = JenisBukti.UMUM; isiDariProfil(guru) }, guru, ttd = false)
         assertTrue(teks[0].contains("Guru Pendidikan Agama Islam")); assertTrue(!teks[0].contains("Penyuluh Agama Islam"))
         assertEquals("Guru Ahli Muda", BuktiDukungExporter.jabatanPegawai("", "Guru Ahli Muda"))
     }
@@ -161,7 +163,7 @@ class BuktiDukungFormTest {
     }
 
     @Test fun namaTemplateTerisiOtomatisDariSasaran() {
-        assertEquals("Binaan Umum", IsianBuktiDukung().namaTemplateBawaan)
+        assertEquals("Binaan Umum", IsianBuktiDukung().apply { jenis = JenisBukti.UMUM }.namaTemplateBawaan)
         assertEquals("Al-Falah Ngantru", IsianBuktiDukung().apply { sasaran = "  Al-Falah\n Ngantru " }.namaTemplateBawaan)
         fun tersimpan() = kotlinx.coroutines.runBlocking { TemplatePreferences.getTemplates(context).first() }.map { it.name }
         kotlinx.coroutines.runBlocking { TemplatePreferences.restoreTemplatesJson(context, "[]") }
@@ -183,6 +185,31 @@ class BuktiDukungFormTest {
         assertEquals(listOf("Majelis Taklim Al-Hidayah", "Majelis Taklim Al-Hidayah", "Rutinan Kamis"), tersimpan().sorted())
     }
 
+    /** Jenis kegiatan kosong dulu; kolom lain, template, dan pratinjau baru terbuka sesudah jenisnya dipilih. */
+    @Test fun kolomTerkunciSampaiJenisDipilih() {
+        for ((i, q) in listOf("in-rID-w360dp-h800dp-port-notnight-xxhdpi", "in-rID-w320dp-h568dp-port-notnight-xhdpi", "in-rID-w780dp-h360dp-land-notnight-xxhdpi", "in-rID-w360dp-h800dp-port-notnight-xxhdpi").withIndex()) {
+            RuntimeEnvironment.setQualifiers(q); RuntimeEnvironment.setFontScale(if (i == 1) 1.3f else 1f); val gelap = i == 3
+            ActivityScenario.launch(ComponentActivity::class.java).use { sc ->
+                val isian = IsianBuktiDukung(); var pratinjau = 0
+                sc.onActivity { a -> a.setContent { PenagayaTheme(darkTheme = gelap) { BuktiDukungForm(isian, profil, gelap, true, false, true, false, {}, {}, {}, {}, {}, { pratinjau++ }) } } }
+                rule.waitForIdle(); org.junit.Assert.assertNull(isian.jenis); gambar(sc, "terkunci_${i}_awal")
+                val kolom = listOf("Sasaran/binaan", "Alamat", "Waktu", "Materi/tema", "Keterangan")
+                for (k in kolom) rule.onNodeWithContentDescription(k).assertIsNotEnabled()
+                rule.onNodeWithContentDescription("Alamat").performScrollTo().performClick(); rule.waitForIdle()
+                assertEquals("Pilih jenis kegiatan dulu", org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); org.robolectric.shadows.ShadowToast.reset()
+                rule.onNodeWithText("Tanggal").performScrollTo().performClick(); rule.waitForIdle(); rule.onAllNodes(isDialog()).assertCountEquals(0)
+                rule.onNodeWithText("Pratinjau PDF").performClick(); rule.onNodeWithContentDescription("Simpan isian sebagai template").performClick(); rule.waitForIdle()
+                assertEquals(0, pratinjau); rule.onAllNodes(isDialog()).assertCountEquals(0); assertEquals("Pilih jenis kegiatan dulu", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+                rule.onNodeWithText("Pilih jenis kegiatan").performScrollTo().performClick(); rule.waitForIdle(); rule.onNode(hasText("Binaan Khusus") and hasAnyAncestor(isPopup())).performClick(); rule.waitForIdle()
+                assertEquals(JenisBukti.KHUSUS, isian.jenis); for (k in kolom) rule.onNodeWithContentDescription(k).assertIsEnabled()
+                rule.onNodeWithContentDescription("Alamat").performScrollTo().performTextReplacement("Ngantru"); assertEquals("Ngantru", isian.alamat)
+                rule.onNodeWithText("Pratinjau PDF").performClick(); rule.waitForIdle(); assertEquals(1, pratinjau); gambar(sc, "terkunci_${i}_terbuka")
+                isian.reset(); rule.waitForIdle(); rule.onNodeWithText("Pilih jenis kegiatan").assertExists()
+            }
+        }
+        RuntimeEnvironment.setFontScale(1f)
+    }
+
     @Test fun semuaJenisKegiatanBisaDipilih() {
         for ((q, nama) in listOf("in-rID-w360dp-h800dp-port-notnight-xxhdpi" to "tegak", "in-rID-w780dp-h360dp-land-notnight-xxhdpi" to "lanskap")) {
             RuntimeEnvironment.setQualifiers(q)
@@ -190,7 +217,7 @@ class BuktiDukungFormTest {
                 val isian = IsianBuktiDukung()
                 sc.onActivity { a -> a.setContent { PenagayaTheme(darkTheme = false) { BuktiDukungForm(isian, profil, false, true, false, true, false, {}, {}, {}, {}, {}, {}) } } }
                 for (j in JenisBukti.entries.drop(1) + JenisBukti.UMUM) {
-                    rule.onNodeWithText("Jenis kegiatan").performScrollTo().performClick(); rule.waitForIdle()
+                    rule.onNode(hasText(if (isian.jenis == null) "Pilih jenis kegiatan" else "Jenis kegiatan")).performScrollTo().performClick(); rule.waitForIdle()
                     val pilihan = rule.onNode(hasText(j.nama) and hasAnyAncestor(isPopup()))
                     if (j == JenisBukti.KHUSUS) {
                         for (k in JenisBukti.entries) rule.onNode(hasText(k.nama) and hasAnyAncestor(isPopup())).assertExists()

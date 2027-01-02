@@ -11,6 +11,7 @@
 
 ### 📎 Bukti Dukung & PDF
 * **Simpan PDF langsung ke folder RHK** di Google Drive: dari e-PA, Bukti Dukung, atau aplikasi lain lewat Bagikan. Bisa beberapa sekaligus.
+* Di Bukti Dukung, **jenis kegiatan dipilih lebih dulu**, lalu kolom lainnya terbuka.
 
 ### 💾 Backup
 * **Template aktivitas** dan pasangan **folder RHK** ikut dicadangkan.
