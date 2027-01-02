@@ -98,7 +98,7 @@ internal fun IsiPembaruan(info: UpdateChecker.UpdateInfo, versiSaya: String, isD
                     Text("Yang Baru", color = w.teks, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
                     Text(info.notes.ifBlank { "Perbaikan dan penyempurnaan Penagaya." }, color = w.redup, fontSize = 13.5.sp, lineHeight = 20.sp)
                 }
-                kecil("Diunduh lewat peramban. Data Anda tetap ada.", Modifier.padding(top = 12.dp))
+                kecil("Diunduh lewat peramban." + (if (pendek) " " else "\n") + "Data Anda tetap ada.", Modifier.padding(top = 12.dp))
             }
             Spacer(Modifier.height(if (pendek) 12.dp else 18.dp))
             // Tombol utama di atas dan pasangannya di bawah; berdampingan bila layarnya pendek
