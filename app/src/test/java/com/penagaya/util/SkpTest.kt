@@ -291,6 +291,10 @@ class SkpTest {
         assertEquals("yang bermula sama dibedakan", listOf("Bimluh Tatap Muka", "Bimluh Media Sosial"), sebut("Terlaksananya bimbingan atau penyuluhan tatap muka", "Terlaksananya bimbingan atau penyuluhan melalui media sosial"))
         assertEquals("tulisan sama persis tetap satu", 1, sebut("Materi", "Materi").toSet().size); assertEquals(listOf("Materi", "Materi A"), sebut("Materi", "Materi A"))
         assertEquals(listOf("1"), sebut("()"))
+        // Nama yang dulu terpotong atau tidak menyebut pokoknya
+        assertEquals(listOf("Pembentukan Kelompok Sasaran", "Kebutuhan Kerjasama", "Kerjasama Lintas Sektoral", "Pengembangan Model/Metode", "Pelayanan Konseling", "Anggota Tim Penilai"),
+            sebut("Terlaksananya bimbingan pembentukan dan/ atau membentuk kelompok sasaran bimbingan atau penyuluhan keagamaan", "Terindentifikasinya kebutuhan kerjasama lintas sektoral bimbingan atau penyuluhan", "Terlaksananya kerjasama lintas sektoral bimbingan atau penyuluhan",
+                "Terlaksananya pengembangan pelaksanaan tugas model/metode/program bimbingan atau Penyuluhan keagamaan", "Terlaksananya pelayanan konseling atau informasi Kategori I", "Menjadi anggota Tim Penilai/Tim Uji Kompetensi"))
     }
 
     @Test fun sebutanUntukJabatanLain() {

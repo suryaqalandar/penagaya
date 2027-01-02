@@ -1843,13 +1843,13 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.PictureAsPdf, accent = Color(0xFFDC2626),
                                 title = "Bukti Dukung & PDF",
-                                description = "Bukti dukung terisi dari profil (Nama, NIP, Jabatan, Golongan), template kegiatan yang bisa disimpan, foto dokumentasi, dan pratinjau PDF.",
+                                description = "Bukti dukung terisi dari profil, dengan template kegiatan, foto dokumentasi, dan pratinjau PDF. PDF dari e-PA, Bukti Dukung, atau aplikasi lain bisa langsung disimpan ke folder RHK di Google Drive.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
                                 icon = Icons.Outlined.TaskAlt, accent = Color(0xFF2F8FC4),
                                 title = "SKP e-Kinerja",
-                                description = "Baca semua periode SKP, lihat RHK yang belum lengkap atau kurang dari target, lalu isi Bukti Dukung dan Realisasi langsung dari HP. Penagaya menyiapkan isiannya; Anda masuk sendiri dan menekan OK, atau menyalakan OK Otomatis.",
+                                description = "Susun RHK sendiri atau ambil dari berkas Excel dan Word, lalu isikan ke e-Kinerja. Baca semua periode, lengkapi Bukti Dukung dan Realisasi langsung dari HP, dan lihat jumlah berkas di folder tiap RHK. Anda masuk sendiri dan menekan OK, atau menyalakan OK Otomatis.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
@@ -1886,7 +1886,7 @@ fun MainScreen(
                             InfoFeatureItem(
                                 icon = Icons.Outlined.SettingsBackupRestore, accent = Color(0xFF059669),
                                 title = "Backup & Restore",
-                                description = "Cadangkan dan pulihkan aktivitas, catatan, dan profil.",
+                                description = "Cadangkan dan pulihkan aktivitas, catatan, profil, susunan RHK, dan pasangan foldernya.",
                                 isDarkTheme = isDarkTheme
                             )
                             InfoFeatureItem(
@@ -1945,6 +1945,7 @@ fun MainScreen(
                                         Text(
                                             text = "Ingin membelikan secangkir kopi?",
                                             fontSize = 11.5.sp,
+                                            lineHeight = 16.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
                                         )
@@ -2488,7 +2489,7 @@ fun MainScreen(
                     )
 
                     val cardBg = if (isDarkTheme) Color(0xFF1E293B) else Color.White
-                    val cardBorder: BorderStroke? = if (isDarkTheme) BorderStroke(1.dp, Color(0xFF334155)) else null
+                    val cardBorder = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0))
                     val headerTextColor = if (isDarkTheme) Color(0xFFF1F5F9) else Color(0xFF0F2B48)
                     val accentIconTint = if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF2563EB)
 
@@ -4048,7 +4049,9 @@ fun MainScreen(
                             ) {
                                 Text(
                                     text = "Ingin membelikan secangkir kopi?",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    letterSpacing = 0.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF475569)
                                 )

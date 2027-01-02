@@ -1,5 +1,29 @@
 # Changelog - Penagaya App
 
+## Versi 3.2.0 — belum dirilis
+
+### ✅ SKP e-Kinerja
+* SKP tahun baru disiapkan lewat **lima langkah** yang berurutan, jadi jelas mulai dari mana.
+* **Ambil RHK dari berkas** Excel atau Word, atau dari tulisan yang ditempel, lalu pilih RHK yang dipakai.
+* **Isikan susunan RHK ke e-Kinerja**: RHK, indikator, target, dan Lampiran. Anda yang memeriksa dan mengajukan SKP-nya.
+* **Jumlah berkas bukti dukung** terlihat di tiap RHK, apa pun format berkasnya, selama foldernya dibagikan lewat tautan.
+* Nama pendek RHK lebih jelas dan tidak terputus.
+
+### 📎 Bukti Dukung & PDF
+* **Simpan PDF langsung ke folder RHK** di Google Drive: dari e-PA, Bukti Dukung, atau aplikasi lain lewat Bagikan. Bisa beberapa sekaligus.
+
+### 💾 Backup
+* Pasangan **folder RHK** ikut dicadangkan.
+
+### 🎨 Tampilan
+* Efek sentuh memenuhi kotaknya, dan kartu di beranda serta menu lebih rapi.
+
+### ✒️ Pena AI (tahap uji & pengembangan)
+* **Periksa Naskah** menunjukkan kesalahan, dan naskah baru berubah sesudah Anda mengetuk Betulkan.
+* **Koreksi Saya** mengingat pilihan kata Anda.
+* **Jadikan Bentuk Lain**: kultum, poin ceramah, atau uraian aktivitas dari naskah yang sama.
+* **Sudah Disampaikan** mencatat tema dan tempat, dan **Saran Tema** muncul menjelang hari besar Islam.
+
 ## Versi 3.1.0 — 1 Januari 2027
 
 ### ✅ SKP e-Kinerja

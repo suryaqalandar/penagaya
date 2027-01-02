@@ -70,10 +70,10 @@ class PembaruanScreenshotTest {
         var beranda by androidx.compose.runtime.mutableStateOf(false)
         try {
             rule.setContent { com.penagaya.ui.PemberitahuanPembaruan(beranda, false, jendelaAktif = true) }
-            rule.runOnUiThread { layar.tawarkan(c, info, langsung = false) }
+            rule.runOnUiThread { layar.tawarkan(c, info.copy(tag = "v9.9.0"), langsung = false) }
             rule.mainClock.advanceTimeBy(2000); rule.onNodeWithText("Nanti").assertDoesNotExist()
             beranda = true; rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
-            rule.onNodeWithText("Penagaya 3.1.0 Tersedia").assertIsDisplayed(); rule.onNodeWithText("Lewati Versi Ini").assertDoesNotExist()
+            rule.onNodeWithText("Penagaya 9.9.0 Tersedia").assertIsDisplayed(); rule.onNodeWithText("Lewati Versi Ini").assertDoesNotExist()
             rule.onNodeWithText("Nanti").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Nanti").assertDoesNotExist()
             val sisa = p.getLong("tunda_sampai_ms", 0) - System.currentTimeMillis()
