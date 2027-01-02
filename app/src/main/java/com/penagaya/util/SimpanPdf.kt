@@ -50,16 +50,15 @@ class BerkasPdf(isi: List<SatuPdf>, val asal: String, val dilihat: Boolean = fal
 
     /**
      * Kirim ke folder buatan Penagaya, satu per satu; yang sudah masuk tidak dikirim lagi. Nomor pengenalnya disiapkan dulu per folder, jadi mencoba
-     * lagi sesudah sambungan putus tidak membuat berkas dobel. [catat] dipanggil tiap satu berkas masuk.
+     * lagi sesudah sambungan putus tidak membuat berkas dobel.
      */
-    suspend fun kirim(kunci: String, folder: String, ciri: (SatuPdf) -> Map<String, String> = { emptyMap() }, catat: (SatuPdf) -> Unit = {}) {
+    suspend fun kirim(kunci: String, folder: String) {
         if (!FolderDrive.masihAda(kunci, folder)) throw FolderDrive.Galat("Folder RHK ini tidak ditemukan di Drive. Mungkin sudah dihapus, atau akun Google-nya berbeda.")
         val ada = FolderDrive.isi(kunci, folder); val nama = ada.map { it.nama }.toMutableList()
         daftar.filter { !it.terkirim && it.nomor.first != folder }.let { l -> if (l.isNotEmpty()) FolderDrive.siapkanId(kunci, l.size).forEachIndexed { i, id -> l[i].nomor = folder to id } }
         daftar.toList().filter { !it.terkirim }.forEach { x ->
             val lama = ada.firstOrNull { it.id == x.nomor.second }
-            x.hasil = lama?.nama ?: SimpanPdf.takSama(x.namaBerkas, nama).also { n -> FolderDrive.unggah(kunci, x.nomor.second, x.isi, n, folder, ciri(x)); nama += n }
-            catat(x)
+            x.hasil = lama?.nama ?: SimpanPdf.takSama(x.namaBerkas, nama).also { n -> FolderDrive.unggah(kunci, x.nomor.second, x.isi, n, folder); nama += n }
         }
         tahap = Tahap.TERKIRIM
     }

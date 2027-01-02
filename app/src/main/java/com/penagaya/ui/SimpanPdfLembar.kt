@@ -105,9 +105,7 @@ internal fun SimpanPdfIsi(k: SkpKendali, b: BerkasPdf, isDark: Boolean, hariIni:
                     val tulisan = when { b.jalan -> if (b.banyak) "Mengirim ${(b.terkirim + 1).coerceAtMost(b.daftar.size)} dari ${b.daftar.size}" else "Mengirim"; folder == null -> "Lanjut di Drive"; b.gagal.isNotBlank() -> "Coba Lagi"; hurufBesar() -> "Kirim ke Folder"; r != null -> "Kirim ke Folder RHK ${k.nomor(r).trim().trimEnd('.')}".trim(); else -> "" }
                     if (r != null) TombolTimbul({
                         if (folder == null) { k.ingatKirim(r); if (keDrive(c, b)) b.tahap = BerkasPdf.Tahap.DIBAWA else b.gagal = "Aplikasi Google Drive tidak ditemukan. Pakai Simpan di Tempat Lain." }
-                        else { k.ingatKirim(r); jalankan { kunci ->
-                            b.kirim(kunci, folder, { x -> mapOf("bukti" to com.penagaya.util.FolderDrive.tanda(r), "thn" to "${t.awal.year}") + x.tanggalBukti?.let { mapOf("tgl" to "$it") }.orEmpty() }) { x -> k.catatBukti(t, r, x.tanggalBukti ?: hariIni) }
-                        } }
+                        else { k.ingatKirim(r); jalankan { kunci -> b.kirim(kunci, folder) } }
                     }, isDark, Modifier.fillMaxWidth().padding(top = 14.dp).setinggi(50.dp), aktif = !b.jalan, isi = ISI_TOMBOL) { TeksTombol(tulisan, timbul = !b.jalan) }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -124,7 +122,7 @@ internal fun SimpanPdfIsi(k: SkpKendali, b: BerkasPdf, isDark: Boolean, hariIni:
             DuaTombol(isDark, "Buka Folder", { layar(c)?.let { PilihDrive.bukaAplikasi(it, url) } }, "Simpan Juga di HP", ::simpanLain)
             TombolTimbul(tutup, isDark, Modifier.fillMaxWidth().padding(top = 10.dp).setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
         }
-        BerkasPdf.Tahap.DIBAWA -> Akhir("Lanjutkan di Drive", "Pilih folder RHK ${rhk?.let(k::nama).orEmpty()} di aplikasi Drive, lalu unggah. Penagaya tidak bisa melihat apakah berkasnya sudah masuk, jadi tidak ikut dihitung.", w, centang = false) {
+        BerkasPdf.Tahap.DIBAWA -> Akhir("Lanjutkan di Drive", "Pilih folder RHK ${rhk?.let(k::nama).orEmpty()} di aplikasi Drive, lalu unggah. Penagaya tidak bisa melihat apakah berkasnya sudah masuk.", w, centang = false) {
             DuaTombol(isDark, "Buka Drive Lagi", { keDrive(c, b) }, "Kembali", { b.tahap = BerkasPdf.Tahap.PILIH })
             TombolTimbul(tutup, isDark, Modifier.fillMaxWidth().padding(top = 10.dp).setinggi(50.dp), isi = ISI_TOMBOL) { TeksTombol("Selesai", timbul = true) }
         }

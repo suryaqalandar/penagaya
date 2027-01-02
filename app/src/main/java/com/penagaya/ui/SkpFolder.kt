@@ -110,14 +110,15 @@ internal fun izinGoogle(sibuk: () -> Boolean, atur: (Boolean) -> Unit, gagal: (S
     }
 }
 
-/** Membaca ulang hitungan PDF tiap RHK saat halamannya dibuka dan sesudah lembar Simpan PDF ditutup. */
+/** Membaca jumlah berkas di folder bukti dukung saat halamannya dibuka, dan sekali lagi sesudah lembar Simpan PDF ditutup. */
 @Composable
-internal fun SegarkanBukti(k: SkpKendali, t: com.penagaya.util.SkpTahun) {
-    val a = layar(LocalContext.current); val terbuka = com.penagaya.util.SimpanPdf.berkas != null
-    androidx.compose.runtime.LaunchedEffect(t.awal, terbuka) { if (terbuka) k.ulangBukti() else if (a != null) k.segarkanBukti(a, t) }
+internal fun SegarkanBukti(k: SkpKendali, t: com.penagaya.util.SkpTahun, tambahan: List<String> = emptyList()) {
+    val terbuka = com.penagaya.util.SimpanPdf.berkas != null; var sesudah by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(t.awal, terbuka, tambahan) { if (terbuka) sesudah = true else { k.segarkanBukti(t, tambahan, sesudah); sesudah = false } }
 }
-internal const val KET_BUKTI = "PDF yang dihitung hanya yang dikirim lewat Penagaya."
-internal fun tulisBukti(n: Int?) = when (n) { null -> ""; 0 -> "Belum ada PDF terkirim"; else -> "$n PDF terkirim" }
+/** [untuk]: nama periodenya; kosong berarti seluruh isi folder. */
+internal fun tulisBukti(n: Int?, untuk: String = "di Drive") = when (n) { null -> ""; 0 -> "Belum ada berkas $untuk"; else -> "$n berkas $untuk" }
+internal const val TERTUTUP = "Foldernya belum bisa dibuka lewat link"
 
 /** Yang sudah jadi dicatat walau belum semuanya. */
 @Composable

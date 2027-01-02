@@ -61,6 +61,7 @@ import com.penagaya.util.gabung
 import com.penagaya.util.denganInduk
 import com.penagaya.util.tambahPeriode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -219,32 +220,38 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     val rhkKirim: String get() = setelan.getString("rhk_kirim", "").orEmpty()
     fun ingatKirim(r: com.penagaya.util.SkpRhk) { setelan.edit().putString("rhk_kirim", r.kunci).apply() }
 
-    // Hitungan PDF tiap RHK: dibaca dari Drive, disimpan di HP supaya tetap tampil tanpa internet
-    private var bukti by mutableStateOf(bacaBukti())
-    private fun bacaBukti(): Map<String, List<LocalDate>> = try { org.json.JSONObject(setelan.getString("bukti_drive", "{}")!!).let { o -> o.keys().asSequence().associateWith { n -> o.getJSONArray(n).let { a -> List(a.length()) { LocalDate.parse(a.getString(it)) } } } } } catch (_: Exception) { emptyMap() }
-    private fun simpanBukti(x: Map<String, List<LocalDate>>) { bukti = x; simpanSetelan("bukti_drive", org.json.JSONObject(x.mapValues { (_, l) -> org.json.JSONArray(l.map { "$it" }) }).toString()) }
-    private var buktiDibaca = 0L
-    /** Jumlah PDF yang dikirim lewat Penagaya untuk kegiatan [a] sampai [z]. Null bila foldernya bukan buatan Penagaya atau hitungannya belum pernah terbaca: yang tidak diketahui tidak ditulis nol. */
-    fun jumlahBukti(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk, a: LocalDate, z: LocalDate): Int? = if (contoh != null || folderKirim(t, r) == null) null else bukti[kunciFolder(t, r)]?.count { it in a..z }
-    fun catatBukti(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk, tanggal: LocalDate) = bacaBukti().let { b -> simpanBukti(b + (kunciFolder(t, r) to b[kunciFolder(t, r)].orEmpty() + tanggal)) }
-    /** Dibaca ulang dari Drive tanpa pernah menampilkan permintaan izin; bila belum bisa, hitungan terakhir tetap dipakai. */
-    suspend fun segarkanBukti(a: android.app.Activity, t: com.penagaya.util.SkpTahun) {
-        if (contoh != null) return
-        bukti = bacaBukti(); val folder = com.penagaya.util.Skp.rhkSetahun(t).mapNotNull { r -> folderKirim(t, r)?.let { r to it } }; if (folder.isEmpty() || System.currentTimeMillis() - buktiDibaca < 30_000) return
-        suspend fun baca(kunci: String) {
-            // Akun Google yang lain tidak melihat folder ini; hitungannya jangan dijadikan nol
-            val milik = com.penagaya.util.FolderDrive.cari(kunci, "${t.awal.year}").map { it.id }.toSet(); val ada = folder.filter { it.second in milik }; if (ada.isEmpty()) return
-            val l = com.penagaya.util.FolderDrive.terkirim(kunci); val pemilik = ada.associate { (r, id) -> id to r.kunci }; val tanda = ada.associate { (r, _) -> com.penagaya.util.FolderDrive.tanda(r) to r.kunci }
-            val hitung = l.groupBy { x -> x.induk.firstNotNullOfOrNull { pemilik[it] } ?: if (x.tahun == "${t.awal.year}") tanda[x.rhk] else null }
-            simpanBukti(bacaBukti() + ada.associate { (r, _) -> kunciFolder(t, r) to hitung[r.kunci].orEmpty().map { it.tanggal } }); buktiDibaca = System.currentTimeMillis()
-        }
-        try {
-            val izin = com.penagaya.util.IzinDrive.minta(a) as? com.penagaya.util.IzinDrive.Hasil.Ada ?: return
-            try { baca(izin.kunci) } catch (e: com.penagaya.util.FolderDrive.Galat) { if (!e.ulangi) throw e; com.penagaya.util.IzinDrive.lupakan(a, izin.kunci); (com.penagaya.util.IzinDrive.minta(a) as? com.penagaya.util.IzinDrive.Hasil.Ada)?.let { baca(it.kunci) } }
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { com.penagaya.util.Logger.error("Hitungan bukti belum terbaca: ${e.javaClass.simpleName}", null, "PenagayaApp-SKP") }
+    // ---------- Jumlah berkas bukti dukung di Drive ----------
+    // Semua berkas di folder bukti dukung, apa pun formatnya dan siapa pun yang mengunggah; dibaca lewat link-nya, lalu disimpan di HP supaya tetap tampil tanpa internet
+    private var isiFolder by mutableStateOf(com.penagaya.util.HitungBukti.baca(app))
+    private fun kode(url: String) = if (com.penagaya.util.IsiDrive.alamat(url) == null) null else com.penagaya.util.Skp.kodeTautan(url).ifBlank { null }
+    private fun tautanBukti(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk) = t.periode.flatMap { p -> p.rhk.orEmpty().filter { it.kunci == r.kunci }.flatMap { x -> x.aspek.flatMap { a -> a.bukti.map { p to it.url } } } }
+    private fun folderBukti(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk): List<String> = (listOf(folderCocok(t, r)) + tautanBukti(t, r).map { it.second }).filter { kode(it) != null }.distinctBy(::kode)
+    private fun isi(url: List<String>) = url.map { isiFolder[kode(it)] ?: return null }.takeIf { it.isNotEmpty() }
+    /** Seluruh isi folder RHK ini. Null bila belum punya folder atau belum terbaca: yang tidak diketahui tidak ditulis nol. */
+    fun jumlahBukti(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk): Int? = if (contoh != null) null else isi(folderBukti(t, r))?.takeIf { l -> l.any { it.terbuka } }?.flatMap { it.berkas }?.distinctBy { it.id }?.size
+    /** Berkas untuk kegiatan [a] sampai [z]. Folder yang hanya dipakai di satu triwulan dihitung utuh; folder setahun dipilah menurut tanggal berkasnya. [url]: folder yang sedang dipasang di periode itu. */
+    fun jumlahBukti(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk, a: LocalDate, z: LocalDate, url: String = ""): Int? {
+        if (contoh != null) return null
+        val semua = (folderBukti(t, r) + url).filter { kode(it) != null }.distinctBy(::kode); if (semua.isEmpty()) return null
+        if (a <= t.awal && z >= t.akhir) return isi(semua)?.takeIf { l -> l.any { it.terbuka } }?.flatMap { it.berkas }?.distinctBy { it.id }?.size
+        val sendiri = url.ifBlank { tautanBukti(t, r).firstOrNull { it.first.sama(a, z) }?.second.orEmpty() }
+        if (khususPeriode(t, r, a, z, sendiri)) return isiFolder[kode(sendiri)]?.takeIf { it.terbuka }?.berkas?.size
+        return isi(semua)?.takeIf { l -> l.any { it.terbuka } }?.flatMap { it.berkas }?.distinctBy { it.id }?.count { b -> b.tanggal?.let { it in a..z } == true }
     }
-    /** Supaya kiriman yang baru masuk langsung terhitung. */
-    fun ulangBukti() { buktiDibaca = 0 }
+    private fun khususPeriode(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk, a: LocalDate, z: LocalDate, url: String): Boolean {
+        val c = kode(url) ?: return false; return !folderTetap(t) && kode(folderCocok(t, r)) != c && tautanBukti(t, r).none { (p, u) -> !p.sama(a, z) && !com.penagaya.util.tahunan(p.awal, p.akhir) && kode(u) == c }
+    }
+    /** Ada folder RHK ini yang tidak bisa dibuka lewat link, jadi atasan juga tidak bisa membukanya. */
+    fun buktiTertutup(t: com.penagaya.util.SkpTahun, r: com.penagaya.util.SkpRhk, url: String = "") = contoh == null && (folderBukti(t, r) + url).any { isiFolder[kode(it)]?.terbuka == false }
+    /** Membaca ulang isi folder yang sudah lama tidak dibaca, beberapa sekaligus. Yang gagal karena jaringan tetap memakai hitungan terakhir. */
+    suspend fun segarkanBukti(t: com.penagaya.util.SkpTahun, tambahan: List<String> = emptyList(), semua: Boolean = false) {
+        if (contoh != null) return
+        val kini = System.currentTimeMillis(); val perlu = (com.penagaya.util.Skp.rhkSetahun(t).flatMap { folderBukti(t, it) } + tambahan).filter { kode(it) != null }.distinctBy(::kode).filter { u -> semua || isiFolder[kode(u)].let { it == null || kini - it.dibaca !in 0..600_000 } }
+        if (perlu.isEmpty()) return
+        val pintu = kotlinx.coroutines.sync.Semaphore(4)
+        kotlinx.coroutines.coroutineScope { perlu.forEach { u -> launch { pintu.acquire(); try { com.penagaya.util.HitungBukti.hitung(u, t.awal.year)?.let { synchronized(pintu) { isiFolder = isiFolder + (kode(u)!! to it) } } } finally { pintu.release() } } } }
+        com.penagaya.util.HitungBukti.simpan(app, isiFolder)
+    }
 
     /** RHK setahun yang belum punya tautan, juga belum dari hasil pencocokan atau buatan Penagaya. */
     fun tanpaFolder(t: com.penagaya.util.SkpTahun) = perluFolder(t).filter { folderCocok(t, it).isBlank() }
@@ -457,7 +464,7 @@ class SkpKendali(private val app: Context, awal: SkpSemua, dariPortal: Boolean) 
     }
     /** Daftar SKP yang kebetulan terbuka: statusnya (Draf, Pengajuan, Persetujuan) ikut diperbarui. */
     fun amatiInduk(h: SkpHalaman) { val d = data.denganInduk(h.induk); if (d != data) { data = d; SkpSimpanan.simpan(app, d) } }
-    fun hapusData() { rancangan = null; siapIsi = null; diisikan = emptyMap(); tersisa = emptyMap(); tandai = null; setelan.edit().remove("susun_diisikan").remove("susun_tersisa").apply(); data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); cocok = null; folder = null; simpanFolderRhk(emptyMap()); SkpSimpanan.hapus(app) }
+    fun hapusData() { rancangan = null; siapIsi = null; diisikan = emptyMap(); tersisa = emptyMap(); tandai = null; setelan.edit().remove("susun_diisikan").remove("susun_tersisa").apply(); data = SkpSemua(); khasBaru = false; tahunPilih = null; periodePilih = null; rhkPilih = null; buatPilih = null; draf.clear(); drafAksi.clear(); cocok = null; folder = null; simpanFolderRhk(emptyMap()); isiFolder = emptyMap(); com.penagaya.util.HitungBukti.simpan(app, isiFolder); SkpSimpanan.hapus(app) }
 }
 
 /** Pencocokan folder yang sedang diperiksa pengguna. Belum ada yang dipasang sebelum tombol Pasang diketuk. */

@@ -45,6 +45,8 @@ class SkpTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val out = File("build/screenshots").apply { mkdirs() }
     private val hari = LocalDate.parse("2026-12-25")
+    /** Uji tidak pernah membaca Drive sungguhan. */
+    init { IsiDrive.ambil = { throw java.io.IOException("uji") } }
     private fun t(s: String) = LocalDate.parse(s)
     private val drive = "https://drive.google.com/drive/folders/"
     private val a1 = "Tersusunnya Rencana Kerja Tahunan dan Rencana Kerja Operasional contoh pada kelompok sasaran"
@@ -759,7 +761,7 @@ class SkpTest {
     private val b1 = "Terlaksananya pelayanan konsultasi keagamaan dan pembangunan"; private val b2 = "Terlaksananya bimbingan atau penyuluhan"; private val b3 = "Terlaksananya publikasi bimbingan atau penyuluhan melalui media sosial"; private val b4 = "Terlaksananya konsultasi"
     /** Triwulan pertama: belum ada tautan sama sekali. */
     private fun baru() = SkpTahun(t("2026-01-01"), t("2026-12-31"), listOf(SkpPeriode(t("2026-01-01"), t("2026-03-31"), t("2026-12-30"), "", listOf(a1, "Terkumpulnya data dan bahan bimbingan atau penyuluhan", b1, b3, b4, "Terkelolanya surat masuk").mapIndexed { i, s -> rhk("${i + 1}", s, "3", url = kosong) })), 1L)
-    private fun tunggu(periksa: () -> Unit) { val batas = System.currentTimeMillis() + 5_000; while (true) { rule.waitForIdle(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); try { periksa(); return } catch (e: AssertionError) { if (System.currentTimeMillis() > batas) throw e; Thread.sleep(40) } } }
+    private fun tunggu(periksa: () -> Unit) { val batas = System.currentTimeMillis() + 20_000; while (true) { rule.waitForIdle(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); try { periksa(); return } catch (e: AssertionError) { if (System.currentTimeMillis() > batas) throw e; Thread.sleep(40) } } }
     private fun cocokkan(n: String, gelap: Boolean) {
         val c = baru(); val p = c.periode[0]; pasang(gelap, SkpSemua(listOf(c))); IsiDrive.ambil = { 200 to halaman(namaFolder) }
         // Peramban tidak selalu mengirim nama foldernya; diambil dari halamannya
@@ -1297,19 +1299,16 @@ class SkpTest {
     private fun pdfContoh() = java.io.File(RuntimeEnvironment.getApplication().cacheDir, "contoh.pdf").apply { writeText("%PDF-1.4\n" + "contoh isi ".repeat(20)) }
     /** Drive tiruan untuk berkas: [putus] = sambungan putus sesudah berkasnya sebenarnya sudah masuk. */
     private inner class BerkasTiruan(val folder: Set<String>, var putus: Boolean = false) {
-        val isi = linkedMapOf<String, Pair<String, String>>(); val ciri = mutableMapOf<String, org.json.JSONObject>(); var kirim = 0; var nomor = 0; var putusKe = 0; var akunLain = false
+        val isi = linkedMapOf<String, Pair<String, String>>(); var kirim = 0; var nomor = 0; var putusKe = 0
         fun pasang() {
             FolderDrive.kirim = { alamat, _, kunci -> when {
                 kunci == "habis" -> 401 to "{}"
                 "generateIds" in alamat -> 200 to """{"ids":[${(1..Regex("count=(\\d+)").find(alamat)!!.groupValues[1].toInt()).joinToString(",") { "\"berkas${++nomor}\"" }}]}"""
-                akunLain -> 200 to """{"files":[]}"""
-                "google-apps.folder" in alamat -> 200 to org.json.JSONObject().put("files", org.json.JSONArray(folder.map { org.json.JSONObject().put("id", it).put("name", it) })).toString()
-                "application%2Fpdf" in alamat -> { val l = isi.entries.toList(); val mulai = if ("pageToken" in alamat) 2 else 0; 200 to org.json.JSONObject().put("files", org.json.JSONArray(l.drop(mulai).take(if (mulai == 0) 2 else 99).map { (id, x) -> org.json.JSONObject().put("name", x.first).put("parents", org.json.JSONArray(listOf(x.second))).put("createdTime", "2026-11-06T01:00:00Z").also { o -> ciri[id]?.let { o.put("appProperties", it) } } })).also { if (mulai == 0 && l.size > 2) it.put("nextPageToken", "lanjut") }.toString() }
                 "?q=" in alamat -> { val q = java.net.URLDecoder.decode(alamat, "UTF-8"); val f = Regex("'(\\w+)' in parents").find(q)!!.groupValues[1]; 200 to org.json.JSONObject().put("files", org.json.JSONArray(isi.filter { it.value.second == f }.map { org.json.JSONObject().put("id", it.key).put("name", it.value.first) })).toString() }
                 else -> alamat.substringAfter("/files/").substringBefore('?').let { if (it in folder) 200 to """{"id":"$it","trashed":false}""" else 404 to "{}" }
             } }
             FolderDrive.kirimBerkas = { ket, b, _ -> val o = org.json.JSONObject(ket); val id = o.getString("id"); kirim++; assertTrue(b.length() > 0); assertEquals("application/pdf", o.getString("mimeType"))
-                if (kirim == putusKe) throw java.io.IOException("putus"); if (id in isi) 409 to "{}" else { o.optJSONObject("appProperties")?.let { ciri[id] = it }; isi[id] = o.getString("name") to o.getJSONArray("parents").getString(0); if (putus) { putus = false; throw java.io.IOException("putus") }; 200 to "{}" } }
+                if (kirim == putusKe) throw java.io.IOException("putus"); if (id in isi) 409 to "{}" else { isi[id] = o.getString("name") to o.getJSONArray("parents").getString(0); if (putus) { putus = false; throw java.io.IOException("putus") }; 200 to "{}" } }
         }
     }
     private fun pasangPdf(gelap: Boolean, c: SkpTahun?, b: BerkasPdf, hari: LocalDate, milik: Map<String, String> = emptyMap(), pilihan: Map<String, String> = emptyMap(), tutup: () -> Unit = {}) {
@@ -1353,7 +1352,6 @@ class SkpTest {
         rule.onNodeWithText("Kirim ke Folder", substring = true).performScrollTo().performClick(); tunggu { rule.onNodeWithText("Coba Lagi").assertExists() }; rule.onNodeWithText("2 dari 5 PDF sudah masuk.", substring = true).assertExists(); rule.onAllNodesWithText("Ganti").assertCountEquals(0); audit("pdfb_${n}_3_putus")
         rule.onNodeWithText("Coba Lagi").performScrollTo().performClick(); tunggu { rule.onNodeWithText("Sudah di Drive").assertExists() }; rule.onNodeWithText("5 PDF masuk ke folder", substring = true).assertExists(); audit("pdfb_${n}_4_terkirim"); lapor("pdfb_$n")
         assertEquals(listOf("05 November 2026.pdf", "Undangan rapat koordinasi lintas sektor.pdf", "12 November 2026.pdf", "12 November 2026 (2).pdf", "20 November 2026.pdf"), d.isi.values.map { it.first }); assertEquals(setOf("folder1"), d.isi.values.map { it.second }.toSet())
-        assertEquals(5, k.jumlahBukti(c, rhk[1], t("2026-10-01"), t("2026-12-31"))); assertEquals(0, k.jumlahBukti(c, rhk[1], t("2026-01-01"), t("2026-03-31")))
     }
     @Test fun pdfBanyakBiasa() = alurBanyakPdf("b360")
     @Test @Config(qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", fontScale = 1.3f) fun pdfBanyak320Huruf130() = alurBanyakPdf("a320_h130", true)
@@ -1361,21 +1359,39 @@ class SkpTest {
     @Test @Config(qualifiers = "in-rID-w780dp-h360dp-land-notnight-xhdpi") fun pdfBanyakMendatar() = alurBanyakPdf("d780_lanskap")
     @Test @Config(qualifiers = "in-rID-w800dp-h1280dp-notnight-mdpi") fun pdfBanyakTablet() = alurBanyakPdf("f800_tablet")
 
-    /** Hitungan dibaca dari Drive: dari foldernya, dari penandanya bila dipindah ke subfolder, dan akun Google lain tidak menjadikannya nol. */
+    /** Bentuk isi satu folder bukti dukung; nama berkasnya meniru cara orang menamainya, alamatnya karangan. */
+    private fun isiFolder(kode: String, berkas: List<Pair<String, String>>, folder: List<String> = emptyList()) = "<html><head><title>x</title></head><body>" + folder.mapIndexed { i, n -> """<div class="flip-entry"><div class="flip-entry-info"><a href="https://drive.google.com/drive/folders/${kode}Sub$i" target="_blank"><div class="flip-entry-title">$n</div></a></div><div class="flip-entry-last-modified"><div>4/13/26</div></div></div>""" }.joinToString("") +
+        berkas.mapIndexed { i, (n, u) -> """<div class="flip-entry"><div class="flip-entry-info"><a href="${if (n.endsWith(".pptx")) "https://docs.google.com/presentation/d/${kode}Berkas$i/edit" else "https://drive.google.com/file/d/${kode}Berkas$i/view?usp=drive_web"}" target="_blank"><div class="flip-entry-thumb"></div><div class="flip-entry-title">$n</div></a></div><div class="flip-entry-last-modified"><div>$u</div></div></div>""" }.joinToString("") + "</body></html>"
     private fun hitunganBukti(n: String, gelap: Boolean = false) {
-        val c = baru(); val rhk = Skp.rhkSetahun(c); val milik = rhk.dropLast(1).mapIndexed { i, r -> r.kunci to "folder$i" }.toMap(); val d = BerkasTiruan(milik.values.toSet()).also { it.pasang() }; IzinDrive.minta = { IzinDrive.Hasil.Ada("baru") }
-        d.isi["a"] = "05 Januari 2026.pdf" to "folder0"; d.isi["b"] = "Undangan.pdf" to "folder0"; d.ciri["b"] = org.json.JSONObject().put("tgl", "2026-02-09"); d.isi["c"] = "Foto.pdf" to "subfolder"; d.ciri["c"] = org.json.JSONObject().put("bukti", FolderDrive.tanda(rhk[0])).put("thn", "2026").put("tgl", "2026-03-31"); d.isi["d"] = "10 April 2026.pdf" to "folder1"; d.isi["e"] = "Tanpa tanggal.pdf" to "folder1"; d.isi["f"] = "01 Januari 2026.pdf" to "folderLain"
-        val app = RuntimeEnvironment.getApplication(); pasang(gelap, SkpSemua(listOf(c))); val e = app.getSharedPreferences("skp", 0).edit(); e.putString("folder_rhk", org.json.JSONObject(milik.map { (r, id) -> "${c.awal}|$r" to drive + id }.toMap() + ("${c.awal}|${rhk.last().kunci}" to drive + "pilihanSaya")).toString()).putStringSet("folder_milik", milik.values.map { Skp.kodeTautan(drive + it) }.toSet()).commit()
-        rule.runOnUiThread { ganti(SkpSemua(listOf(c)), t("2026-03-20")) }; rule.waitForIdle(); assertNull("belum pernah dibaca, jadi tidak ditulis nol", k.jumlahBukti(c, rhk[0], c.awal, c.akhir))
-        val p = c.periode[0]; rule.runOnUiThread { k.periodePilih = p.awal to p.akhir }; tunggu { rule.onNodeWithText("3 PDF terkirim").assertExists() }; rule.onAllNodesWithText(com.penagaya.ui.KET_BUKTI, substring = true).assertCountEquals(1); audit("bukti_${n}_1_triwulan")
-        assertEquals(3, k.jumlahBukti(c, rhk[0], p.awal, p.akhir)); assertEquals(0, k.jumlahBukti(c, rhk[1], p.awal, p.akhir)); assertEquals("tanpa tanggal: tanggal dikirim", 2, k.jumlahBukti(c, rhk[1], c.awal, c.akhir)); assertNull("folder pilihan sendiri tidak dihitung", k.jumlahBukti(c, rhk.last(), c.awal, c.akhir))
-        rule.runOnUiThread { k.periodePilih = null }; rule.waitForIdle(); rule.onNodeWithText("Rincian RHK").performScrollTo().performClick(); tunggu { rule.onNodeWithText("3 PDF terkirim").assertExists(); rule.onNodeWithText("Target Setahun, PDF Triwulan 1").assertExists() }; audit("bukti_${n}_2_rincian"); lapor("bukti_$n")
-        d.akunLain = true; k.ulangBukti(); kotlinx.coroutines.runBlocking { k.segarkanBukti(rule.activity, c) }; assertEquals(3, k.jumlahBukti(c, rhk[0], p.awal, p.akhir))
-        d.akunLain = false; d.isi.remove("a"); k.ulangBukti(); kotlinx.coroutines.runBlocking { k.segarkanBukti(rule.activity, c) }; assertEquals("yang dihapus di Drive tidak dihitung lagi", 2, k.jumlahBukti(c, rhk[0], p.awal, p.akhir))
+        val c = baru(); val rhk = Skp.rhkSetahun(c); val app = RuntimeEnvironment.getApplication(); java.io.File(app.noBackupFilesDir, "bukti_drive.json").delete(); var ambil = 0; var mati = false
+        val halaman = mutableMapOf(
+            "folderNol" to (200 to isiFolder("folderNol", listOf("1-12-26.pdf" to "12/26/26", "Bukti_Dukung_05012026.pdf" to "7/19/26", "IMG_20260209_101500.jpg" to "7/19/26", "Video kegiatan.mp4" to "2/3/26", "Materi 3 Maret 2026.pptx" to "7/19/26", "Foto tanpa tanggal.png" to ""), listOf("Triwulan 2"))),
+            "folderNolSub0" to (200 to isiFolder("folderNolSub0", listOf("Daftar hadir.jpg" to "7/19/26", "Bukti_Dukung_02032026 (1).pdf" to "7/19/26"))),
+            "folderSatu" to (200 to isiFolder("folderSatu", emptyList())), "folderDua" to (401 to ""))
+        IsiDrive.ambil = { a -> ambil++; if (mati) throw java.io.IOException("putus"); assertTrue("bahasanya ditetapkan supaya tanggalnya pasti", a.endsWith("&hl=en")); halaman[a.substringAfter("id=").substringBefore('&')] ?: (500 to "") }
+        pasang(gelap, SkpSemua(listOf(c))); app.getSharedPreferences("skp", 0).edit().putString("folder_rhk", org.json.JSONObject(listOf("folderNol", "folderSatu", "folderDua", "folderGagal").mapIndexed { i, f -> "${c.awal}|${rhk[i].kunci}" to drive + f }.toMap()).toString()).commit()
+        rule.runOnUiThread { ganti(SkpSemua(listOf(c)), t("2026-05-20")) }; rule.waitForIdle(); assertNull("belum dibaca, jadi tidak ditulis nol", k.jumlahBukti(c, rhk[0])); val p = c.periode[0]
+        rule.runOnUiThread { k.periodePilih = p.awal to p.akhir }; tunggu { rule.onNodeWithText("5 berkas Triwulan 1").assertExists() }; rule.onNodeWithText("Belum ada berkas Triwulan 1").assertExists(); tunggu { rule.onNodeWithText("Foldernya belum bisa dibuka lewat link").assertExists() }; rule.onAllNodesWithText("dikenali dari tanggal di namanya", substring = true).assertCountEquals(1); audit("bukti_${n}_1_triwulan")
+        assertEquals("semua format dan isi subfolder", 8, k.jumlahBukti(c, rhk[0])); assertEquals(0, k.jumlahBukti(c, rhk[1])); assertNull(k.jumlahBukti(c, rhk[2])); assertTrue(k.buktiTertutup(c, rhk[2])); assertNull("gagal dibaca: tidak diketahui", k.jumlahBukti(c, rhk[3])); assertFalse(k.buktiTertutup(c, rhk[3]))
+        assertEquals("subfolder Triwulan 2 berlaku untuk nama tanpa tanggal", 1, k.jumlahBukti(c, rhk[0], t("2026-04-01"), t("2026-06-30"))); assertEquals(1, k.jumlahBukti(c, rhk[0], t("2026-10-01"), t("2026-12-31"))); assertEquals("periode tahunan: semuanya", 8, k.jumlahBukti(c, rhk[0], c.awal, c.akhir))
+        rule.runOnUiThread { k.periodePilih = null }; rule.waitForIdle(); val dulu = ambil; rule.onNodeWithText("Rincian RHK").performScrollTo().performClick(); tunggu { rule.onNodeWithText("8 berkas di Drive").assertExists() }; rule.onNodeWithText("Belum ada berkas di Drive").assertExists(); audit("bukti_${n}_2_rincian"); assertTrue("yang baru dibaca tidak dibaca ulang", ambil - dulu <= 1)
+        rule.onNodeWithText(k.nama(rhk[0])).performScrollTo().performClick(); rule.waitForIdle(); listOf("Triwulan 1: 5 berkas", "Triwulan 2: 1 berkas", "Lainnya: 2 berkas").forEach { rule.onNodeWithText(it).assertExists() }; audit("bukti_${n}_3_rinci"); lapor("bukti_$n")
+        // Tanpa internet: hitungan terakhir tetap tampil, juga sesudah aplikasi dibuka lagi
+        mati = true; kotlinx.coroutines.runBlocking { k.segarkanBukti(c, semua = true) }; assertEquals(8, k.jumlahBukti(c, rhk[0])); val baru = SkpKendali(app, SkpSemua(listOf(c)), false); assertEquals(8, baru.jumlahBukti(c, rhk[0])); assertEquals(5, baru.jumlahBukti(c, rhk[0], p.awal, p.akhir)); assertTrue(baru.buktiTertutup(c, rhk[2]))
+        mati = false; halaman["folderNol"] = 200 to isiFolder("folderNol", listOf("1-12-26.pdf" to "12/26/26")); kotlinx.coroutines.runBlocking { k.segarkanBukti(c, semua = true) }; assertEquals("yang dihapus di Drive tidak dihitung lagi", 1, k.jumlahBukti(c, rhk[0]))
         // Ganti HP: pasangan folder ikut cadangan, yang sudah ada di HP baru tidak tertimpa
-        val isi = SkpSusun.cadangkanFolder(app); app.getSharedPreferences("skp", 0).edit().clear().commit(); assertEquals("", SkpSusun.cadangkanFolder(app)); assertNull(SkpKendali(app, SkpSemua(listOf(c)), false).folderKirim(c, rhk[0]))
+        app.getSharedPreferences("skp", 0).edit().putStringSet("folder_milik", setOf(Skp.kodeTautan(drive + "folderNol"))).commit(); val isi = SkpSusun.cadangkanFolder(app); app.getSharedPreferences("skp", 0).edit().clear().commit(); assertEquals("", SkpSusun.cadangkanFolder(app)); assertNull(SkpKendali(app, SkpSemua(listOf(c)), false).folderKirim(c, rhk[0]))
         app.getSharedPreferences("skp", 0).edit().putString("folder_rhk", org.json.JSONObject(mapOf("${c.awal}|${rhk[1].kunci}" to drive + "baruDiHp")).toString()).commit(); SkpSusun.pulihkanFolder(app, isi); SkpSusun.pulihkanFolder(app, "")
-        SkpKendali(app, SkpSemua(listOf(c)), false).let { x -> assertEquals("folder0", x.folderKirim(c, rhk[0])); assertEquals(drive + "baruDiHp", x.folderCocok(c, rhk[1])); assertEquals(drive + "pilihanSaya", x.folderCocok(c, rhk.last())); assertNull(x.folderKirim(c, rhk.last())) }
+        SkpKendali(app, SkpSemua(listOf(c)), false).let { x -> assertEquals("folderNol", x.folderKirim(c, rhk[0])); assertEquals(drive + "baruDiHp", x.folderCocok(c, rhk[1])); assertEquals(drive + "folderDua", x.folderCocok(c, rhk[2])); assertNull(x.folderKirim(c, rhk[2])) }
+    }
+    @Test fun tanggalBerkasDikenali() {
+        fun baca(s: String) = TanggalBerkas.nama(s, 2026)?.toString()
+        mapOf("1-12-26.pdf" to "2026-12-01", "Bukti_Dukung_01042026.pdf" to "2026-04-01", "Bukti_Dukung_03032026~1.pdf" to "2026-03-03", "Bukti_Dukung_10032026 (1).pdf" to "2026-03-10", "Bukti_Dukung_20122026-2.pdf" to "2026-12-20", "Screenshot_2026-04-14-13-28-53-139_com.contoh.android-edit.jpg" to "2026-04-14", "IMG_20260105_093000.jpg" to "2026-01-05", "VID-20261231-WA0001.mp4" to "2026-12-31",
+            "05 Januari 2026.pdf" to "2026-01-05", "24 Des 2026 (2).pdf" to "2026-12-24", "RKO Februari 2026.docx" to "2026-02-01", "RKO_Agustus.pdf" to "2026-08-01", "7 Mei.jpg" to "2026-05-07", "31-2-26.pdf" to null, "Undangan rapat.pdf" to null, "Materi marhaban.pptx" to null, "1250 berkas.pdf" to null).forEach { (s, h) -> assertEquals(s, h, baca(s)) }
+        fun folder(s: String) = TanggalBerkas.folder(s, 2026)?.toString()
+        assertEquals("2026-04-01", folder("TW II")); assertEquals("2026-10-01", folder("Triwulan 4")); assertEquals("2025-07-01", folder("TW 3 2025")); assertEquals("2026-03-01", folder("Maret")); assertNull(folder("Foto"))
+        val h = t("2026-05-20"); fun ubah(s: String) = TanggalBerkas.diubah(s, h)?.toString()
+        assertEquals("2026-04-13", ubah("4/13/26")); assertEquals("2026-04-14", ubah("14/4/26")); assertEquals("2026-04-13", ubah("Apr 13")); assertEquals("2025-12-30", ubah("Dec 30")); assertEquals("2026-05-20", ubah("9:36 AM")); assertNull(ubah(""))
     }
     @Test fun buktiBiasa() = hitunganBukti("b360")
     @Test fun buktiGelap() = hitunganBukti("b360_gelap", true)
