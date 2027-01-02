@@ -54,7 +54,7 @@ Catat aktivitas, susun laporan & bukti dukung, lengkapi SKP e-Kinerja, ambil fot
 | 🌐 | **Portal Layanan** | Buka **e-PA (Simpenais)**, **Pusaka**, **SSO Kemenag**, **ASN Digital (BKN)**, dan **Pi7** tanpa keluar aplikasi; unggah foto (dikompres otomatis ≤ 100 KB) dan PDF dari Google Drive. Ada tampilan desktop yang memenuhi layar dan tombol mengambang saat HP mendatar. |
 | ⏰ | **Pengingat** | Pengingat kegiatan dari kalender, batas waktu SKP, dan jam presensi Pusaka (hanya mengingatkan; presensi tetap dilakukan sendiri). |
 | 💾 | **Backup & Restore** | Cadangkan dan pulihkan aktivitas, catatan, profil, susunan RHK, dan pasangan foldernya dalam format JSON. Status backup selalu terlihat, dengan peringatan bila terhenti. |
-| 🔄 | **Pembaruan** | Versi baru diberitahukan dan diunduh langsung di dalam aplikasi. |
+| 🔄 | **Pembaruan** | Versi baru diberitahukan di dalam aplikasi, lalu diunduh lewat halaman unduh Penagaya di peramban. |
 | 🌗 | **Ringan & Responsif** | Tema terang/gelap; rapi di HP dan tablet, tegak maupun mendatar, serta di semua ukuran huruf; hemat memori. |
 
 > **Pena AI masih dalam tahap uji dan pengembangan.** Jawabannya diperiksa otomatis terhadap kitab, tetapi tetap perlu ditelaah sebelum dipakai, terutama untuk keputusan hukum. Untuk persoalan praktis, pastikan kepada kiai atau lembaga bahtsul masail setempat.

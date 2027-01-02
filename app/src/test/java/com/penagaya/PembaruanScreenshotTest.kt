@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.penagaya.ui.IsiPembaruan
-import com.penagaya.util.UnduhPembaruan.Keadaan
 import com.penagaya.util.UpdateChecker
 import org.junit.Rule
 import org.junit.Test
@@ -33,37 +32,39 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Tangkapan jendela pembaruan di setiap keadaan, dan huruf Amiri untuk ayat (tanda waqaf dan madd). */
+/** Tangkapan jendela pembaruan di berbagai layar, dan huruf Amiri untuk ayat (tanda waqaf dan madd). */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "in-rID-w360dp-h900dp-notnight-xhdpi", application = PenagayaApplication::class)
 class PembaruanScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
-    private val info = UpdateChecker.UpdateInfo("v3.1.0", "Penagaya v3.1.0", "• Status backup selalu terlihat\n• Catatan bisa dibaca di Mode Mimbar\n• Pembaruan diunduh di dalam aplikasi", "", "", "", 6_790_696, "2 Januari 2027", "k")
+    private val info = UpdateChecker.UpdateInfo("v3.1.0", "Penagaya v3.1.0", "• Status backup selalu terlihat\n• Catatan bisa dibaca di Mode Mimbar\n• PDF disimpan langsung ke folder RHK", "", "", 6_790_696, "2 Januari 2027", "k")
 
     private fun potret(nama: String, isi: @androidx.compose.runtime.Composable () -> Unit) {
         rule.setContent(isi); rule.waitForIdle()
         val v = rule.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
         File("build/screenshots").mkdirs(); File("build/screenshots/$nama.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
-    private fun keadaan(nama: String, k: Keadaan, izin: Boolean = false, gelap: Boolean = false, tombol: String) {
-        potret("pembaruan-$nama") { Box(Modifier.fillMaxSize().background(Color(0xFF667077)), contentAlignment = Alignment.Center) { IsiPembaruan(info, "3.0.0", k, izin, gelap, {}, {}, {}, {}, {}) } }
-        rule.onNodeWithText(tombol).assertIsDisplayed()
+    private fun kotak(nama: String, gelap: Boolean = false, tombol: String = "Perbarui Sekarang") {
+        potret("pembaruan-$nama") { Box(Modifier.fillMaxSize().background(Color(0xFF667077)), contentAlignment = Alignment.Center) { IsiPembaruan(info, "3.0.0", gelap, {}, {}) } }
+        rule.onNodeWithText(tombol).assertIsDisplayed(); rule.onNodeWithText("Nanti").assertIsDisplayed()
     }
 
-    @Test fun tersedia() = keadaan("1-tersedia", Keadaan.Diam, tombol = "Perbarui Sekarang")
-    @Test fun mengunduh() = keadaan("2-mengunduh", Keadaan.Mengunduh(3_300_000, 6_790_696), tombol = "Lanjut di Latar Belakang")
-    @Test fun izin() = keadaan("3-izin", Keadaan.Siap(File("a")), izin = true, tombol = "Buka Izin")
-    @Test fun siap() = keadaan("4-siap", Keadaan.Siap(File("a")), gelap = true, tombol = "Pasang")
-    @Test fun gagal() = keadaan("5-gagal", Keadaan.Gagal("Unduhan terputus. Periksa internet, lalu ketuk Coba Lagi. Unduhan akan diteruskan."), tombol = "Coba Lagi")
-    @Test fun hurufBesar() { RuntimeEnvironment.setFontScale(1.6f); keadaan("6-huruf-160", Keadaan.Diam, tombol = "Perbarui") }
+    @Test fun tersedia() = kotak("1-tersedia")
+    @Test fun gelap() = kotak("2-gelap", gelap = true)
+    @Test fun hurufBesar() { RuntimeEnvironment.setFontScale(1.6f); kotak("3-huruf-160", tombol = "Perbarui") }
     @Config(sdk = [34], qualifiers = "in-rID-w640dp-h320dp-land-notnight-xhdpi", application = PenagayaApplication::class)
-    @Test fun mendatar() = keadaan("7-mendatar", Keadaan.Diam, tombol = "Perbarui Sekarang")
-
+    @Test fun mendatar() = kotak("4-mendatar")
     @Config(sdk = [34], qualifiers = "in-rID-w320dp-h568dp-notnight-xhdpi", application = PenagayaApplication::class)
-    @Test fun kecil() = keadaan("8-kecil", Keadaan.Mengunduh(3_300_000, 6_790_696), tombol = "Lanjut di Latar Belakang")
+    @Test fun kecil() = kotak("5-kecil")
 
-    /** Menunggu beranda, "Nanti" berarti enam jam, dan unduhan di latar belakang memberi tahu lagi saat selesai. */
+    /** Play Protect: Penagaya tidak boleh bisa memasang aplikasi lain. */
+    @Test fun tanpaIzinMemasang() {
+        val izin = rule.activity.packageManager.getPackageInfo(rule.activity.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toList()
+        org.junit.Assert.assertTrue("android.permission.INTERNET" in izin); org.junit.Assert.assertFalse("android.permission.REQUEST_INSTALL_PACKAGES" in izin)
+    }
+
+    /** Menunggu beranda, "Nanti" berarti enam jam, dan Perbarui Sekarang membuka halaman unduh di peramban. */
     @Test fun alurPemberitahuan() {
         val c = rule.activity; val p = c.getSharedPreferences("update_checker_prefs", 0); val layar = com.penagaya.ui.PembaruanLayar
         p.edit().clear().putLong("last_check_ms", System.currentTimeMillis()).commit()
@@ -79,13 +80,13 @@ class PembaruanScreenshotTest {
             val sisa = p.getLong("tunda_sampai_ms", 0) - System.currentTimeMillis()
             org.junit.Assert.assertTrue("$sisa", sisa in 6 * 3_600_000L - 60_000..6 * 3_600_000L)
 
-            rule.runOnUiThread { layar.tawarkan(c, info, langsung = true); com.penagaya.util.UnduhPembaruan._keadaan.value = Keadaan.Mengunduh(1, 9) }
+            rule.runOnUiThread { layar.tawarkan(c, info, langsung = true) }
             rule.waitForIdle(); org.junit.Assert.assertEquals(0L, p.getLong("tunda_sampai_ms", 0))
-            rule.onNodeWithText("Lanjut di Latar Belakang").performClick(); rule.waitForIdle()
-            rule.onNodeWithText("Mengunduh Pembaruan").assertDoesNotExist(); org.junit.Assert.assertEquals(0L, p.getLong("tunda_sampai_ms", 0))
-            rule.runOnUiThread { com.penagaya.util.UnduhPembaruan._keadaan.value = Keadaan.Siap(File("a")) }
-            rule.waitForIdle(); rule.mainClock.advanceTimeBy(2000); rule.onNodeWithText("Pasang").assertIsDisplayed()
-        } finally { com.penagaya.util.UnduhPembaruan._keadaan.value = Keadaan.Diam; layar.info = null; layar.terbuka = false; layar.antre = false }
+            rule.onNodeWithText("Perbarui Sekarang").performClick(); rule.waitForIdle()
+            val i = org.robolectric.Shadows.shadowOf(c).nextStartedActivity
+            org.junit.Assert.assertEquals(android.content.Intent.ACTION_VIEW, i.action); org.junit.Assert.assertEquals(UpdateChecker.HALAMAN_UNDUH, i.dataString)
+            rule.onNodeWithText("Nanti").assertDoesNotExist(); org.junit.Assert.assertTrue(p.getLong("tunda_sampai_ms", 0) > 0)
+        } finally { layar.info = null; layar.terbuka = false; layar.antre = false }
     }
 
     @Test fun hurufAyat() = potret("amiri-ayat") {

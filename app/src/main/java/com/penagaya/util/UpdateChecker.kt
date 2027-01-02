@@ -24,6 +24,8 @@ object UpdateChecker {
     private const val REPO = "suryaqalandar/penagaya"
     private const val API_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
     private const val CHANGELOG_URL = "https://raw.githubusercontent.com/$REPO/main/CHANGELOG.md"
+    /** Halaman unduh resmi, sama dengan tujuan barcode: berkas terbaru terunduh sendiri di peramban, lengkap dengan cara memasangnya. */
+    const val HALAMAN_UNDUH = "https://suryaqalandar.github.io/penagaya/unduh"
     private const val PREFS = "update_checker_prefs"
     private const val KEY_LAST_CHECK = "last_check_ms"
     private const val KEY_TUNDA = "tunda_sampai_ms"
@@ -38,13 +40,10 @@ object UpdateChecker {
         val title: String,
         val notes: String,
         val pageUrl: String,
-        val apkUrl: String,
         val apkName: String,
         val apkSizeBytes: Long,
         val publishedLabel: String,
         val releaseKey: String,
-        /** Sidik jari berkas dari GitHub; kosong bila tidak dicantumkan. */
-        val apkSha256: String = "",
         /** Hanya di APK uji dan debug: rilis yang sama ditawarkan supaya alurnya bisa dicoba. */
         val percobaan: Boolean = false
     )
@@ -79,7 +78,7 @@ object UpdateChecker {
             // Build debug dan APK uji: "Cek Pembaruan" selalu menampilkan dialog, juga enam jam sesudah "Nanti", agar bisa dicoba
             val debugPreview = !newer && (manual || tunda > 0) && (isDebugBuild(context) || com.penagaya.BuildConfig.UJI)
             if (!newer && !debugPreview) {
-                UnduhPembaruan.bersihkan(context)
+                java.io.File(context.cacheDir, "pembaruan").deleteRecursively()   // sisa unduhan dari versi 3.1.0
                 return@withContext Result.UpToDate(tag)
             }
             val notes = fetchChangelogSection() ?: cleanMarkdown(body)
@@ -89,12 +88,10 @@ object UpdateChecker {
                     title = release.optString("name").ifBlank { "Penagaya $tag" },
                     notes = notes,
                     pageUrl = release.optString("html_url"),
-                    apkUrl = asset.optString("browser_download_url"),
                     apkName = asset.optString("name"),
                     apkSizeBytes = asset.optLong("size"),
                     publishedLabel = formatDate(assetUpdatedMs),
                     releaseKey = releaseKey,
-                    apkSha256 = asset.optString("digest").substringAfter("sha256:", ""),
                     percobaan = debugPreview
                 )
             )
@@ -114,6 +111,11 @@ object UpdateChecker {
 
     /** Pemberitahuannya sudah tampil, jadi penundaannya selesai. */
     fun tampil(context: Context) { prefs(context).edit().remove(KEY_TUNDA).remove("skipped_release_key").apply() }
+
+    /** Mengunduh dan memasang diserahkan ke peramban dan Android. False bila tidak ada peramban. */
+    fun bukaHalamanUnduh(context: Context): Boolean = try {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(HALAMAN_UNDUH)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    } catch (e: Exception) { Logger.warning("Halaman unduh tidak terbuka: ${e.javaClass.simpleName}", "UpdateChecker"); false }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

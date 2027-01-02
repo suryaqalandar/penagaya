@@ -23,7 +23,7 @@ configure<ApplicationExtension> {
         targetSdk = 36
         versionCode = 8
         versionName = "3.2.0"
-        // Hanya build_type=release-uji yang menyalakannya; rilis dan debug selalu false. Dipakai untuk mencoba unduhan pembaruan.
+        // Hanya build_type=release-uji yang menyalakannya; rilis dan debug selalu false. Dipakai untuk mencoba pemberitahuan pembaruan.
         buildConfigField("boolean", "UJI", (System.getenv("PENAGAYA_UJI") == "true").toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

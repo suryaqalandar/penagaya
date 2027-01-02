@@ -18,6 +18,9 @@
 ### 🎨 Tampilan
 * Efek sentuh memenuhi kotaknya, dan kartu di beranda serta menu lebih rapi.
 
+### 🔄 Pembaruan
+* Versi baru kini **diunduh lewat peramban**. Penagaya tidak lagi meminta izin memasang aplikasi.
+
 ### ✒️ Pena AI (tahap uji & pengembangan)
 * Khutbah lebih teliti: nukilan tafsir tepat di bawah ayatnya, harakat lebih lengkap, dan bahasa Jawa lebih luwes.
 * **Periksa Naskah** menunjukkan kesalahan, dan naskah baru berubah sesudah Anda mengetuk Betulkan.
