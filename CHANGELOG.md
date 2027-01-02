@@ -1,6 +1,6 @@
 # Changelog - Penagaya App
 
-## Versi 3.2.0 — belum dirilis
+## Versi 3.2.0 — 2 Januari 2027
 
 ### ✅ SKP e-Kinerja
 * SKP tahun baru disiapkan lewat **lima langkah** yang berurutan, jadi jelas mulai dari mana.
@@ -19,6 +19,7 @@
 * Efek sentuh memenuhi kotaknya, dan kartu di beranda serta menu lebih rapi.
 
 ### ✒️ Pena AI (tahap uji & pengembangan)
+* Khutbah lebih teliti: nukilan tafsir tepat di bawah ayatnya, harakat lebih lengkap, dan bahasa Jawa lebih luwes.
 * **Periksa Naskah** menunjukkan kesalahan, dan naskah baru berubah sesudah Anda mengetuk Betulkan.
 * **Koreksi Saya** mengingat pilihan kata Anda.
 * **Jadikan Bentuk Lain**: kultum, poin ceramah, atau uraian aktivitas dari naskah yang sama.
