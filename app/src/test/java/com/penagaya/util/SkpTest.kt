@@ -838,8 +838,9 @@ class SkpTest {
     /** Perbarui di lembar Pengumuman berupa tombol yang sama dengan di halaman depan, dan tanda bacanya rapi. */
     @Test fun lembarPengumuman() {
         assertEquals("Pemberitahuan Contoh\nSampai 31 Januari 2027, setiap hari pukul 19.00 WIB.", Skp.rapikanPengumuman("Pemberitahuan Contoh\nSampai 31  Januari 2027 , setiap hari pukul 19.00 WIB ."))
-        pasang(false, SkpSemua(listOf(contoh()), "Pemberitahuan Pemeliharaan Contoh\nPemeliharaan berkala berlangsung sampai 31 Januari 2027 , setiap hari pukul 19.00 WIB hingga 07.00 WIB keesokan harinya ."))
-        val depan = rule.onNodeWithText("Perbarui").getUnclippedBoundsInRoot(); rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText("Pengumuman e-Kinerja").performClick(); rule.waitForIdle(); gambar("skp_pengumuman")
+        assertEquals("Unduh PDF pukul 16.00–19.00 WIB.\nBaris – kedua", Skp.rapikanPengumuman("Unduh PDF pukul 16.00 – 19.00 WIB .\nBaris – kedua"))
+        pasang(false, SkpSemua(listOf(contoh()), "Pemberitahuan Pemeliharaan Contoh\nPemeliharaan berkala berlangsung sampai 31 Januari 2027 , setiap hari pukul 19.00 WIB hingga 07.00 WIB keesokan harinya .\nSelama periode pemeliharaan, fitur unduh Excel dan PDF hanya tersedia setiap hari pukul 16.00 – 19.00 WIB ."))
+        rule.waitForIdle(); val depan = rule.onNodeWithText("Perbarui").getUnclippedBoundsInRoot(); rule.onNodeWithContentDescription("Menu SKP").performClick(); rule.waitForIdle(); rule.onNodeWithText("Pengumuman e-Kinerja").performClick(); rule.waitForIdle(); gambar("skp_pengumuman")
         val lembar = rule.onNode(hasText("Perbarui") and hasAnyAncestor(isDialog())).getUnclippedBoundsInRoot(); assertEquals((depan.right - depan.left).value, (lembar.right - lembar.left).value, 0.6f); assertEquals((depan.bottom - depan.top).value, (lembar.bottom - lembar.top).value, 0.6f)
     }
     /** Pembuka tidak punya panah kembali, jadi tombol bawaan perangkat harus mengeluarkan pengguna dari SKP. */

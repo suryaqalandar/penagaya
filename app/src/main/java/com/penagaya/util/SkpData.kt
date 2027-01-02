@@ -432,8 +432,8 @@ object Skp {
     fun angka(s: String): Double? = Regex("\\d+(?:[.,]\\d+)?").find(s)?.value?.replace(',', '.')?.toDoubleOrNull()
 
     /** Alamat yang sama walau berbeda buntut (?hl=ID, ?usp=sharing): untuk Drive dibandingkan kode berkas atau foldernya. */
-    /** Sisa jarak dari huruf tebal di halamannya: "2027 , setiap" dan "harinya ." */
-    fun rapikanPengumuman(s: String) = s.lines().joinToString("\n") { it.replace(Regex("[ \\t]+"), " ").replace(Regex(" +([,.;:!?)])"), "$1").trim() }.trim()
+    /** Sisa jarak dari huruf tebal di halamannya: "2027 , setiap", "harinya .", dan "16.00 – 19.00" */
+    fun rapikanPengumuman(s: String) = s.lines().joinToString("\n") { it.replace(Regex("[ \\t]+"), " ").replace(Regex(" +([,.;:!?)])"), "$1").replace(Regex("(?<=\\d) ?– ?(?=\\d)"), "–").trim() }.trim()
 
     fun kodeTautan(url: String): String {
         val u = url.trim()

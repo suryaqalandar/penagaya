@@ -5,6 +5,9 @@
 ### 🌐 e-PA
 * **Tombol menu** (garis dua di kiri atas) kini bisa dibuka di tampilan ponsel.
 
+### ✅ SKP e-Kinerja
+* **Pengumuman e-Kinerja** kini tampil utuh, termasuk jam unduh Excel dan PDF.
+
 ## Versi 3.2.0 — 2 Januari 2027
 
 ### ✅ SKP e-Kinerja

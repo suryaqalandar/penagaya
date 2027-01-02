@@ -343,8 +343,11 @@ window.__pgSkp = window.__pgSkp || (function () {
   }
   function pengumuman() {
     var h = '';
-    Array.prototype.forEach.call(document.querySelectorAll('div,p,section'), function (e) {
-      if (h || !/^\s*pemberitahuan/i.test(e.textContent)) return; var s = teks(e); if (/^pemberitahuan/i.test(s) && s.length < 700 && s.length > 30 && tampak(e)) h = pisahJudul(e, s);
+    Array.prototype.forEach.call(document.querySelectorAll('aside,div,p,section'), function (e) {
+      if (h || !/^\s*pemberitahuan/i.test(e.textContent)) return; var s = teks(e); if (!/^pemberitahuan/i.test(s) || s.length >= 700 || s.length <= 30 || !tampak(e)) return;
+      // Tiap paragraf di barisnya sendiri, asalkan semua tulisannya memang ada di paragraf itu
+      var p = Array.prototype.filter.call(e.querySelectorAll('p'), function (x) { return teks(x); });
+      h = p.length > 1 && rapi(p.map(teks).join(' ')) === s ? [pisahJudul(p[0], teks(p[0]))].concat(p.slice(1).map(teks)).join('\n') : pisahJudul(e, s);
     });
     return h;
   }
@@ -370,10 +373,11 @@ window.__pgSkp = window.__pgSkp || (function () {
       var r = bagian(!!d || !!ak), f = formulir();
       if (h.jenis === 'DAFTAR') r.forEach(function (x) {
         var nl = !!punya(x, /^penilaian$/i); if (!nl && !punya(x, /^deta?il skp$/i)) return;
-        var m = rapi(x.isi).match(/\bStatus\s+(.+?)\s+Keterangan/i), pd = rapi(x.isi).match(/\b(Kuantitatif|Kualitatif)\b/i);
+        // "Status Pegawai" bukan status SKP-nya. Status yang kosong ditulis "-", supaya tidak dikira sudah disetujui
+        var m = rapi(x.isi).match(/\bStatus\s+(?!Pegawai\b)(?:(?!Keterangan\b)(.+?)\s+)?Keterangan/i), st = m ? m[1] || '-' : '', pd = rapi(x.isi).match(/\b(Kuantitatif|Kualitatif)\b/i);
         // SKP yang masih disusun ikut dicatat, walau belum bisa dinilai
-        h.induk.push({ a: x.a, z: x.z, status: m ? m[1] : '', pendekatan: pd ? pd[1] : '', nilai: nl });
-        if (nl) h.skp.push({ a: x.a, z: x.z, status: m ? m[1] : '' });
+        h.induk.push({ a: x.a, z: x.z, status: st, pendekatan: pd ? pd[1] : '', nilai: nl });
+        if (nl) h.skp.push({ a: x.a, z: x.z, status: st });
       });
       if (h.jenis === 'PENILAIAN') r.forEach(function (x) {
         if (!punya(x, BUKTI)) { if (x.garis && !h.skp.length) h.skp.push({ a: x.a, z: x.z, status: '' }); return; }
